@@ -22,6 +22,7 @@ import type {
   View,
 } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { useDraft } from '../common/drafts.ts';
 import { withoutBlock } from '../chat/Chat.tsx';
 import {
   Alert,
@@ -190,7 +191,7 @@ function Said({ m, task }: { m: Message; task: TaskView }): ReactNode {
 /** このセッションへ直接書く欄 */
 function Direct({ task }: { task: TaskView }): ReactNode {
   const action = useAction();
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`tell:${task.id}`);
   const queued = task.queued ?? [];
   const send = async (): Promise<void> => {
     if (action.busy || task.checking || text.trim() === '') return;
@@ -448,7 +449,7 @@ function Overview({
         ) : (
           <ul className="plain">
             {view.places.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="place">
                 <PlaceTag>{p.name}</PlaceTag>{' '}
                 <span className="mut">
                   <PathText>{p.dir}</PathText>

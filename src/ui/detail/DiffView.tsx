@@ -71,7 +71,9 @@ export function FileDiff({
     if (!shown) return;
     let on = true;
     const load = async (): Promise<void> => {
-      const got = await client.diff(task, file.file).catch((e: unknown) => String(e));
+      const got = await client
+        .diff(task, file.file)
+        .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
       if (on) setText(got);
     };
     void load();

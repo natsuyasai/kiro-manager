@@ -11,6 +11,7 @@ import type {
   Settings,
   Task,
 } from '../../shared/types.ts';
+import { Bad, messageOf } from './errors.ts';
 import { asJson, asText } from './json.ts';
 import type { Proc } from './proc.ts';
 
@@ -29,6 +30,11 @@ export interface Docs {
 export type Kind = keyof Docs;
 
 const SEQUENCE = 'seq';
+
+export const unsaved = (why: string): string =>
+  /full/i.test(why)
+    ? 'ディスクの空き容量が足りないため、記録を保存できません。空き容量を増やしてから、もう一度操作してください。'
+    : `記録を保存できません。ほかのプログラムが記録のファイルを使っていないか確認してから、もう一度操作してください（${why}）。`;
 
 export class Store {
   readonly #db: DatabaseSync;
@@ -79,6 +85,15 @@ export class Store {
     (this.#docs[known] as Map<string, unknown>).set(id, json);
   }
 
+  /** 記録できない時は、英語の理由のままにせず、利用者にできることを書く */
+  #write(one: () => unknown): void {
+    try {
+      one();
+    } catch (e) {
+      throw new Bad(unsaved(messageOf(e)));
+    }
+  }
+
   get<K extends Kind>(kind: K, id: string): Docs[K] | undefined {
     return this.#docs[kind].get(id);
   }
@@ -88,14 +103,14 @@ export class Store {
   }
 
   put<K extends Kind>(kind: K, doc: Docs[K]): Docs[K] {
+    this.#write(() => this.#put.run(kind, doc.id, JSON.stringify(doc)));
     this.#docs[kind].set(doc.id, doc);
-    this.#put.run(kind, doc.id, JSON.stringify(doc));
     return doc;
   }
 
   del(kind: Kind, id: string): void {
+    this.#write(() => this.#del.run(kind, id));
     this.#docs[kind].delete(id);
-    this.#del.run(kind, id);
   }
 
   /** 1から始まる通し番号。消した番号は使い直さない */
@@ -103,7 +118,7 @@ export class Store {
     const n = (this.#sequence.get(name) ?? 0) + 1;
     this.#sequence.set(name, n);
     const json = { id: SEQUENCE, ...Object.fromEntries(this.#sequence) };
-    this.#put.run('kv', SEQUENCE, JSON.stringify(json));
+    this.#write(() => this.#put.run('kv', SEQUENCE, JSON.stringify(json)));
     return n;
   }
 

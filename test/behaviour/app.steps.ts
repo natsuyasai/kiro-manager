@@ -28,6 +28,7 @@ const ACTS: Record<string, string> = {
   調査だけの作業でファイルを書こうとする: 'researchwrite',
   作業の途中で一度落ちる: 'crash',
   サインインしていない: 'signedout',
+  ワークスペースの外のフォルダでコマンドを実行しようとする: 'elsewhere',
   利用上限に達している: 'credit',
   MCPサーバーを起動する: 'mcp',
   メインセッションの途中で一度落ちる: 'maincrash',
@@ -97,7 +98,7 @@ export const appSteps: Steps<AppWorld> = {
   },
   'Kiroが、{}': (w, act) => {
     const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
-    if (run !== undefined) w.options = { env: { KM_RUN: run } };
+    if (run !== undefined) w.options = { env: { ...w.options.env, KM_RUN: run } };
     else if (act === 'ゆっくり動く') w.options = { env: { KM_SLOW: '400' } };
     else {
       const bad = ACTS[act];
@@ -136,6 +137,18 @@ export const appSteps: Steps<AppWorld> = {
     await x.do('say', { project: x.project, text: `「${w.own}」のメモをまとめて。` });
   },
   共通仕様を承認するところまで進める: agreed,
+  '「{}」と、新しい依頼として送信する': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text, fresh: true });
+  },
+  '依頼は、新しい順に「{}」と、配送日の依頼の2つになる': async (w, title) => {
+    const titles = ((await w.view()).projects[0]?.jobs ?? []).map((j) => j.title).toReversed();
+    expect(titles).toEqual([title, expect.stringContaining('配送日')]);
+  },
+  '作業「{}」は、配送日の依頼のまま': async (w, title) => {
+    const { jobs = [] } = (await w.view()).projects[0] ?? {};
+    expect((await w.task(title)).job).toBe(jobs[0]?.id);
+  },
   '作業「{}」を開始する': async (w, title) => await w.start(title),
   '作業「{}」を、テストコマンドなしで開始する': async (w, title) =>
     await w.start(title, { test: '' }),
@@ -352,6 +365,11 @@ export const appSteps: Steps<AppWorld> = {
   許可は一度も表示されていない: (w) => w.neverAsked(),
   '許可の注意に「{}」とある': async (w, care) => {
     await w.ask((a) => a.care.join('\n').includes(care), `注意「${care}」のある許可`);
+  },
+  '許可に、実行するフォルダとして、ワークスペースの外のフォルダが書いてある': async (w) => {
+    const a = await w.asked();
+    const area = await (await w.tool()).area(a.actor);
+    expect(a.cwd).toBe(path.dirname(area.dir));
   },
   '「次から確認しない」は選べない': async (w) => {
     expect((await w.asked()).canRemember).toBe(false);

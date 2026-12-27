@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { KIND_LABEL } from '../../shared/states.ts';
 import type { AreaMode, Look, Place, PlaceInput, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Card, Care, Field, Fold } from '../common/parts.tsx';
+import { Alert, Button, Card, Care, Field, Fold, QuietEnterContext } from '../common/parts.tsx';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
 
 const modeOf = (kind: Task['kind'], place: Look | Place): AreaMode => {
@@ -48,108 +48,110 @@ export function StartCard({ task, place, auto = false, onDone }: Props): ReactNo
   const name = place?.name ?? task.look?.name ?? '';
   return (
     <Card title={`${name}: ${TITLE[task.kind]}`} since={task.since}>
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void start();
-        }}
-      >
-        {open ? (
-          <div className="stack">
-            <Field
-              label="作業名"
-              value={title}
-              onChange={setTitle}
-              error={action.errorOf('title')}
-            />
-            <Field
-              label="内容"
-              rows={4}
-              value={goal}
-              onChange={setGoal}
-              error={action.errorOf('goal')}
-            />
-            <Field
-              label="完了の条件"
-              rows={2}
-              value={done}
-              onChange={setDone}
-              error={action.errorOf('done')}
-            />
-          </div>
-        ) : (
-          <dl>
-            <dt>作業名</dt>
-            <dd>{title}</dd>
-            <dt>内容</dt>
-            <dd className="lines">{goal}</dd>
-            <dt>完了の条件</dt>
-            <dd className="lines">{done}</dd>
-            <dt>種類</dt>
-            <dd>{KIND_LABEL[task.kind]}</dd>
-          </dl>
-        )}
-        {where === null ? null : (
-          <div className={isNew ? 'box' : undefined}>
-            {isNew ? <h3>このプロジェクトで初めて使うフォルダです</h3> : null}
+      <QuietEnterContext value>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void start();
+          }}
+        >
+          {open ? (
+            <div className="stack">
+              <Field
+                label="作業名"
+                value={title}
+                onChange={setTitle}
+                error={action.errorOf('title')}
+              />
+              <Field
+                label="内容"
+                rows={4}
+                value={goal}
+                onChange={setGoal}
+                error={action.errorOf('goal')}
+              />
+              <Field
+                label="完了の条件"
+                rows={2}
+                value={done}
+                onChange={setDone}
+                error={action.errorOf('done')}
+              />
+            </div>
+          ) : (
             <dl>
-              <dt>ワークスペース</dt>
-              <dd>
-                <code>{where.dir}</code>
-              </dd>
+              <dt>作業名</dt>
+              <dd>{title}</dd>
+              <dt>内容</dt>
+              <dd className="lines">{goal}</dd>
+              <dt>完了の条件</dt>
+              <dd className="lines">{done}</dd>
+              <dt>種類</dt>
+              <dd>{KIND_LABEL[task.kind]}</dd>
             </dl>
-            <WhatChanges mode={modeOf(task.kind, where)} place={where} />
-            {auto && where.git === null && task.kind !== 'research' ? (
-              <Care>
-                自動承認がオンです。このフォルダはGitがないため、自動で許可したコマンドによる変更は、元に戻せないことがあります。
-              </Care>
-            ) : null}
-            {isNew ? (
-              <ul className="notes">
-                {where.notes.map((n) => (
-                  <li key={n}>{n}</li>
-                ))}
-              </ul>
-            ) : null}
-            {input === null ? null : (
-              <>
-                <dl>
-                  {where.git === null ? null : (
-                    <>
-                      <dt>元にするブランチ</dt>
-                      <dd>
-                        <code>{input.base}</code>
-                      </dd>
-                      <dt>準備コマンド</dt>
-                      <dd>{input.prepare === '' ? 'なし' : <code>{input.prepare}</code>}</dd>
-                    </>
-                  )}
-                  <dt>テストコマンド</dt>
-                  <dd>{input.test === '' ? 'なし' : <code>{input.test}</code>}</dd>
-                </dl>
-                <Fold
-                  open={field === 'name' || field === 'base'}
-                  title="ワークスペースの名前と、実行するコマンドを変更"
-                >
-                  <PlaceFields place={where} value={input} onChange={setInput} action={action} />
-                </Fold>
-              </>
-            )}
+          )}
+          {where === null ? null : (
+            <div className={isNew ? 'box' : undefined}>
+              {isNew ? <h3>このプロジェクトで初めて使うフォルダです</h3> : null}
+              <dl>
+                <dt>ワークスペース</dt>
+                <dd>
+                  <code>{where.dir}</code>
+                </dd>
+              </dl>
+              <WhatChanges mode={modeOf(task.kind, where)} place={where} />
+              {auto && where.git === null && task.kind !== 'research' ? (
+                <Care>
+                  自動承認がオンです。このフォルダはGitがないため、自動で許可したコマンドによる変更は、元に戻せないことがあります。
+                </Care>
+              ) : null}
+              {isNew ? (
+                <ul className="notes">
+                  {where.notes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {input === null ? null : (
+                <>
+                  <dl>
+                    {where.git === null ? null : (
+                      <>
+                        <dt>元にするブランチ</dt>
+                        <dd>
+                          <code>{input.base}</code>
+                        </dd>
+                        <dt>準備コマンド</dt>
+                        <dd>{input.prepare === '' ? 'なし' : <code>{input.prepare}</code>}</dd>
+                      </>
+                    )}
+                    <dt>テストコマンド</dt>
+                    <dd>{input.test === '' ? 'なし' : <code>{input.test}</code>}</dd>
+                  </dl>
+                  <Fold
+                    open={field === 'name' || field === 'base'}
+                    title="ワークスペースの名前と、実行するコマンドを変更"
+                  >
+                    <PlaceFields place={where} value={input} onChange={setInput} action={action} />
+                  </Fold>
+                </>
+              )}
+            </div>
+          )}
+          <Alert>{action.general(['title', 'goal', 'done', 'name', 'base'])}</Alert>
+          <div className="actions">
+            <Button type="submit" tone="primary" disabled={action.busy}>
+              {isNew ? 'このフォルダの使用を許可して開始' : '作業を開始'}
+            </Button>
+            {open ? null : <Button onClick={() => setEditing(true)}>内容を編集</Button>}
+            <span className="far" />
+            <Button disabled={action.busy} onClick={() => void drop()}>
+              開始せずに中止
+            </Button>
           </div>
-        )}
-        <Alert>{action.general(['title', 'goal', 'done', 'name', 'base'])}</Alert>
-        <div className="actions">
-          <Button type="submit" tone="primary" disabled={action.busy}>
-            {isNew ? 'このフォルダの使用を許可して開始' : '作業を開始'}
-          </Button>
-          {open ? null : <Button onClick={() => setEditing(true)}>内容を編集</Button>}
-          <span className="far" />
-          <Button disabled={action.busy} onClick={() => void drop()}>
-            開始せずに中止
-          </Button>
-        </div>
-      </form>
+        </form>
+      </QuietEnterContext>
     </Card>
   );
 }

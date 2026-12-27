@@ -10,8 +10,12 @@ import { dig } from '../../src/server/common/json.ts';
 import { countMcp, runningMcp } from '../../src/server/kiro/mcp.ts';
 import { descendants, parsePs, parseWinProcs, same } from '../../src/server/common/proc.ts';
 import type { Proc } from '../../src/server/common/proc.ts';
-import { Store } from '../../src/server/common/store.ts';
-import { cut, decodeOutput, LineReader } from '../../src/server/common/text.ts';
+import { recent } from '../../src/server/overview.ts';
+import { Store, unsaved } from '../../src/server/common/store.ts';
+import { cut, decodeOutput, LineReader, shorten, Tail } from '../../src/server/common/text.ts';
+import { parseDiff } from '../../src/shared/diff.ts';
+import { splitPaths } from '../../src/shared/prose.ts';
+import type { Message } from '../../src/shared/types.ts';
 import { text, words } from './arbitraries.ts';
 
 describe('文字', () => {
@@ -194,7 +198,67 @@ test('Gitの変更の数。タブの入った名前と、文字でないファ�
   ]);
 });
 
+const m = (id: number, who: string, to: string): Message => ({
+  id: `m${id}`,
+  project: 'j1',
+  who,
+  to,
+  text: '',
+  bad: '',
+  at: '',
+});
+
+describe('長いもの', () => {
+  test('長い出力は終わりを残し、文字の途中で切れても読める', () => {
+    const tail = new Tail(20);
+    const all = Buffer.from(`${'あ'.repeat(30)}\n合格 12\n不合格 1\n`);
+    for (let i = 0; i < all.length; i += 7) tail.push(all.subarray(i, i + 7));
+    expect(tail.text()).toMatch(/不合格 1\n$/);
+    expect(tail.text()).not.toMatch(/[^合不格\d\s]/);
+  });
+  test('長い差分は行の切れ目で止め、残りの行数を書く', () => {
+    const lines = ['+aaa', '+bbb', '+ccc', '+ddd'];
+    expect(shorten(lines.join('\n'), 100)).toBe(lines.join('\n'));
+    const short = shorten(`${lines.join('\n')}\n`, 10).split('\n');
+    expect(short).toEqual(['+aaa', '+bbb', expect.stringContaining('残りの2行')]);
+    // 切ったことは、変わった行ではなく、注意として出る
+    expect(parseDiff(short.join('\n')).map((l) => l.kind)).toEqual(['add', 'add', 'note']);
+  });
+  test('作業が多く話しても、会話は減らない。減らした時は数が分かる', () => {
+    const talk = [m(1, 'user', 'main'), m(2, 'main', 'user')];
+    const work = Array.from({ length: 9 }, (_, i) => m(i + 10, 't1', 'manager'));
+    const got = recent([...talk, ...work], 3);
+    expect(got.msgs.map((x) => x.id)).toEqual(['m1', 'm2', 'm16', 'm17', 'm18']);
+    expect(got.older).toBe(0);
+    expect(recent([...talk, m(3, 'user', 'main'), ...work], 2).older).toBe(1);
+  });
+});
+
+test('差分の「改行なし」は、日本語で書く', () => {
+  const lines = parseDiff('@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n');
+  expect(lines.at(-1)).toMatchObject({ kind: 'note', text: 'ファイルの終わりに改行がありません' });
+});
+
+test.each([
+  ['場所は C:\\work\\api です', ['C:\\work\\api']],
+  ['場所は/home/me/apiです。', ['/home/me/apiです']],
+  ['https://example.com/a/b を読む', []],
+  ['入力/出力、A/B、12/27、and/or', []],
+])('「%s」の中の場所', (line, want) => {
+  expect(splitPaths(line).filter((_, i) => i % 2 === 1)).toEqual(want);
+  expect(splitPaths(line).join('')).toBe(line);
+});
+
 describe('台帳', () => {
+  test('記録できない理由を、日本語で伝える', () => {
+    const s = new Store(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kml-')), 'l.sqlite'));
+    s.close();
+    // 閉じた後は、書けない
+    const p = { id: 'p', pid: 1, ppid: 0, start: '1', name: 'x' };
+    expect(() => s.put('proc', p)).toThrow(/^記録を保存できません/);
+    expect(s.get('proc', 'p')).toBeUndefined();
+    expect(unsaved('database or disk is full')).toMatch(/^ディスクの空き容量が足りない/);
+  });
   test('閉じて開き直しても残り、番号は使い直さない', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kml-')), 'a', 'l.sqlite');
     const s = new Store(file);

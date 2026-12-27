@@ -3,12 +3,14 @@ import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ProjectView, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Card, clock, Field, StatusChip } from '../common/parts.tsx';
 
 const OWN = '自分で入力';
 
 /** 選ぶか、自分で書くかして、1つの答えを送る */
 export function Answer({
+  draft,
   options,
   proposal = null,
   action,
@@ -18,6 +20,8 @@ export function Answer({
   children,
   onSend,
 }: {
+  /** 書きかけの文を覚えておく名前 */
+  draft: string;
   options: readonly string[];
   /** メインセッションの返事案 */
   proposal?: string | null;
@@ -26,22 +30,28 @@ export function Answer({
   error: string | null;
   label?: string;
   children?: ReactNode;
-  onSend: (text: string, fromProposal: boolean) => void;
+  /** 送信できたらtrue */
+  onSend: (text: string, fromProposal: boolean) => Promise<boolean>;
 }): ReactNode {
   const name = useId();
   const [picked, setPicked] = useState<string | null>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`answer:${draft}`);
   const choices =
     proposal === null ? options : [proposal, ...options.filter((o) => o !== proposal)];
-  const now = picked ?? proposal ?? (choices.length === 0 ? OWN : null);
+  // 提案は後から届くことがある。もう選んだか書き始めた答えは、変えない
+  const mine = picked === OWN || (picked !== null && choices.includes(picked)) ? picked : null;
+  const now = mine ?? (text === '' ? null : OWN) ?? proposal ?? (choices.length === 0 ? OWN : null);
+  const send = async (words: string, fromProposal: boolean): Promise<void> => {
+    if (await onSend(words, fromProposal)) setText('');
+  };
   const own = now === OWN;
   return (
     <form
       className="stack"
       onSubmit={(e) => {
         e.preventDefault();
-        if (own) onSend(text, false);
-        else if (now !== null) onSend(now, now === proposal);
+        if (own) void send(text, false);
+        else if (now !== null) void send(now, now === proposal);
       }}
     >
       {choices.length === 0 ? null : (
@@ -50,7 +60,7 @@ export function Answer({
           {[...choices, OWN].map((c) => (
             <label key={c}>
               <input type="radio" name={name} checked={now === c} onChange={() => setPicked(c)} />
-              <span>
+              <span className="lines">
                 {c}
                 {c === proposal ? <span className="mut">（メインセッションの提案）</span> : null}
               </span>
@@ -65,7 +75,7 @@ export function Answer({
           value={text}
           onChange={setText}
           onSend={() => {
-            if (!busy && text.trim() !== '') onSend(text, false);
+            if (!busy && text.trim() !== '') void send(text, false);
           }}
         />
       ) : null}
@@ -104,9 +114,10 @@ export function ReplyCard({ task, place, thinking = false, onDone }: TaskProps):
       : task.state === 'unread'
         ? `${place}の報告を読み取れませんでした。作業は終わっていますか？`
         : `メインセッションからの追加の指示を、${place}に送信しますか？`;
-  const send = async (text: string, fromProposal: boolean): Promise<void> => {
+  const send = async (text: string, fromProposal: boolean): Promise<boolean> => {
     const ok = await action.run(fromProposal ? 'sendProposal' : 'answer', { id: task.id, text });
     if (ok !== null) onDone();
+    return ok !== null;
   };
   const finished = async (): Promise<void> => {
     if ((await action.run('asDone', { id: task.id })) !== null) onDone();
@@ -135,14 +146,14 @@ export function ReplyCard({ task, place, thinking = false, onDone }: TaskProps):
         </div>
       ) : null}
       <Answer
-        key={proposal ?? ''}
+        draft={task.id}
         options={isQuestion ? (report?.options ?? []) : []}
         proposal={proposal}
         action={isQuestion ? '回答を送信' : '指示を送信'}
         label={isQuestion ? '回答' : '指示'}
         busy={action.busy}
         error={action.error}
-        onSend={(text, own) => void send(text, own)}
+        onSend={send}
       >
         {proposal === null || isQuestion ? null : (
           <>
@@ -212,19 +223,22 @@ export function MainQuestionCard({ project, onDone }: MainProps): ReactNode {
   const action = useAction();
   const { question } = project;
   if (question === null) return null;
-  const send = async (answer: string): Promise<void> => {
+  const send = async (answer: string): Promise<boolean> => {
     const text = `質問「${question.text}」への回答: ${answer}`;
-    if ((await action.run('say', { project: project.id, text })) !== null) onDone();
+    const ok = await action.run('say', { project: project.id, text });
+    if (ok !== null) onDone();
+    return ok !== null;
   };
   return (
     <Card title={question.text}>
       <p className="mut">メインセッションからの質問です。</p>
       <Answer
+        draft={`${project.id}:${question.text}`}
         options={question.options}
         action="回答を送信"
         busy={action.busy}
         error={action.error}
-        onSend={(text) => void send(text)}
+        onSend={send}
       />
     </Card>
   );

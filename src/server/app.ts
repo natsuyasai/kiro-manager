@@ -179,17 +179,27 @@ async function main(): Promise<void> {
   await manager.recover();
 
   let going = false;
-  const quit = async (): Promise<void> => {
+  const quit = async (code = 0): Promise<void> => {
     if (going) return;
     going = true;
     say('\nKiroを停止して、アプリを終了します…');
     await manager.close();
     store.close();
-    process.exit(0);
+    process.exit(code);
   };
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', ...(WIN ? ['SIGBREAK'] : [])]) {
     process.on(s, () => void quit());
   }
+  // 思いがけない失敗でも、Kiroを残さずに止め、できることを伝える
+  const crash = (e: unknown): void => {
+    if (going) return;
+    say(`\n内部のエラーのため、アプリを終了します: ${messageOf(e)}`);
+    say('記録は残っています。もう一度起動すると、続きから再開できます。');
+    setTimeout(() => process.exit(1), 10_000).unref();
+    void quit(1).catch(() => process.exit(1));
+  };
+  process.on('uncaughtException', crash);
+  process.on('unhandledRejection', crash);
   const { url } = await serve(manager, {
     pages,
     port: Number(option('--port') ?? 0),

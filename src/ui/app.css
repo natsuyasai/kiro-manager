@@ -256,6 +256,13 @@ dt {
   flex-wrap: wrap;
   gap: 4px;
 }
+.bar .tab {
+  flex: none;
+}
+/* 長いプロジェクト名だけが縮む */
+.bar .shrinks {
+  flex: 0 1 auto;
+}
 .brand {
   font-weight: 600;
   display: inline-flex;
@@ -272,6 +279,7 @@ dt {
   flex: 1;
 }
 .theme {
+  position: relative;
   display: inline-flex;
   gap: 6px;
   align-items: center;
@@ -887,8 +895,18 @@ legend {
 .messages ol {
   gap: 12px;
 }
-.messages li {
+.messages .plain > li {
   display: grid;
+}
+.messages .older {
+  text-align: center;
+  padding-bottom: 12px;
+}
+.examples {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 4px;
 }
 .messages time {
   font: var(--small);
@@ -975,6 +993,15 @@ legend {
 .brief .name {
   flex: 1;
   overflow-wrap: anywhere;
+}
+.pane .place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: baseline;
+}
+.pane .place .tag {
+  align-items: center;
 }
 /* 右の詳細 */
 .columns > .pane {
@@ -1076,7 +1103,7 @@ legend {
   margin-inline-start: 15%;
   justify-self: end;
 }
-.messages .event {
+.messages .plain > .event {
   display: flex;
   gap: 8px;
   color: var(--mut);
@@ -1121,10 +1148,32 @@ legend {
   .resizer {
     display: none;
   }
+  .brand .name {
+    display: none;
+  }
+  /* 見えなくても、読み上げでは選ぶ欄の名前になる */
+  .theme span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (min-width: 900px) {
+  .bar,
+  .bar nav {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 899px) {
   /* ページの名前は、1行を使って横に並べる */
   .bar nav {
     flex: 1 0 100%;
     order: 1;
+  }
+  .theme {
+    margin-inline-start: auto;
   }
 }
 @media (min-width: 720px) and (max-width: 1099px) {
@@ -1143,6 +1192,59 @@ legend {
   .talk-body,
   .talk-foot {
     padding-inline: 12px;
+  }
+}
+/* 低い窓や、文字を大きくした画面。会話に高さを譲る */
+@media (max-height: 700px) {
+  .bar {
+    padding-block: 4px;
+    min-height: 44px;
+  }
+  .talk-top {
+    padding-block: 2px;
+    min-height: 40px;
+  }
+  .talk-foot {
+    padding-bottom: 8px;
+  }
+  .composer textarea {
+    min-height: 24px;
+  }
+}
+@media (max-height: 480px) {
+  .bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    padding-block: 2px;
+    min-height: 40px;
+  }
+  .bar > * {
+    flex: none;
+  }
+  .bar nav {
+    flex: none;
+    flex-wrap: nowrap;
+    order: 0;
+  }
+  .bar .far,
+  .brand,
+  .badge {
+    display: none;
+  }
+  .talk-foot {
+    gap: 4px;
+    padding-top: 4px;
+  }
+  /* 入力欄とボタンを横に並べる。送り先の説明は、書いている間だけ出す */
+  .talk .composer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 4px 8px;
+  }
+  .talk .composer .far,
+  .talk .composer:not(:focus-within) .hint {
+    display: none;
   }
 }
 @media (min-width: 1100px) {

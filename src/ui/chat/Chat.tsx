@@ -14,6 +14,7 @@ import {
 } from './AnswerCards.tsx';
 import { AutoSwitch } from './Auto.tsx';
 import { useAction } from '../common/client.ts';
+import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
@@ -167,8 +168,6 @@ function TurnCard({
 }): ReactNode {
   const task = view.tasks.find((t) => t.id === turn.task);
   const ask = view.asks.find((a) => a.id === turn.id);
-  const area = view.areas.find((a) => a.id === task?.area);
-  const place = view.places.find((p) => p.id === task?.place);
   const card = { project, onDone };
   const owner = useId();
   return (
@@ -194,7 +193,7 @@ function TurnCard({
       </p>
       <CardOwner value={task === undefined ? undefined : owner}>
         {ask !== undefined ? (
-          <PermitCard ask={ask} place={area?.cwd ?? place?.dir ?? project.dir} onDone={onDone} />
+          <PermitCard ask={ask} onDone={onDone} />
         ) : task !== undefined ? (
           <TaskCard view={view} project={project} task={task} onDone={onDone} onOpen={onOpen} />
         ) : turn.id.endsWith('-question') ? (
@@ -210,7 +209,13 @@ function TurnCard({
 }
 
 /** 最初の依頼を送るまでの案内 */
-function Start(): ReactNode {
+function Start({
+  examples,
+  onPick,
+}: {
+  examples: readonly string[];
+  onPick: (text: string) => void;
+}): ReactNode {
   return (
     <section className="stack calm">
       <h2>依頼を入力してください</h2>
@@ -218,6 +223,16 @@ function Start(): ReactNode {
         <li>
           <h3>依頼を送信する</h3>
           <p>してほしいことと、使うフォルダのパスを、下の入力欄に書いて送信します。</p>
+          {examples.length === 0 ? null : (
+            <div className="examples">
+              <p className="mut">選ぶと、入力欄に入ります。</p>
+              {examples.map((e) => (
+                <Button key={e} onClick={() => onPick(e)}>
+                  {e}
+                </Button>
+              ))}
+            </div>
+          )}
         </li>
         <li>
           <h3>作業を確認して開始する</h3>
@@ -254,8 +269,9 @@ const showWhole = (box: HTMLElement, card: HTMLElement): void => {
 interface Props {
   view: View;
   project: ProjectView;
-  /** 増えるたびに、入力欄へ移る */
-  composing?: number;
+  /** 「新しい依頼」を押した直後。入力欄へ移り、新しい依頼として書き始める */
+  composing?: boolean;
+  onComposed?: () => void;
   jump?: Jump;
   /** 詳細パネルを開いているか */
   paned?: boolean;
@@ -266,11 +282,13 @@ interface Props {
 }
 
 const nothing = (): void => undefined;
+const FRESH = 'fresh';
 
 export function Chat({
   view,
   project,
-  composing = 0,
+  composing = false,
+  onComposed = nothing,
   jump,
   paned = false,
   onPane = nothing,
@@ -279,10 +297,17 @@ export function Chat({
 }: Props): ReactNode {
   const action = useAction();
   const form = useRef<HTMLFormElement>(null);
+  const [text, setText] = useDraft(`say:${project.id}`);
+  /** 進行中の依頼があっても、新しい依頼として送る */
+  const [mode, setMode] = useDraft(`mode:${project.id}`);
+  const toInput = (): void => form.current?.querySelector('textarea')?.focus();
+  // 押されたことは、次に描く時に受け取る。入力欄へは、描いた後に移る
+  if (composing && mode !== FRESH) setMode(FRESH);
   useEffect(() => {
-    if (composing > 0) form.current?.querySelector('textarea')?.focus();
-  }, [composing]);
-  const [text, setText] = useState('');
+    if (!composing) return;
+    form.current?.querySelector('textarea')?.focus();
+    onComposed();
+  }, [composing, onComposed]);
   const log = useRef<HTMLDivElement>(null);
   /** いちばん下を追いかける */
   const stick = useRef(true);
@@ -300,11 +325,14 @@ export function Chat({
   const items = timeline(view.msgs, turns);
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutBlock(view.main?.live ?? '') : '';
+  const begun = view.msgs.some((m) => m.who === 'user' && m.to === 'main');
+  /** 始め方の案内を出している。案内は上から読む */
+  const guiding = !begun && turns.length === 0;
   const shape = items.map((i) => i.id).join(' ');
   useLayoutEffect(() => {
     const box = log.current;
     // 前の会話を読んでいる間は、勝手に動かさない
-    if (box === null || !stick.current) return;
+    if (box === null || !stick.current || guiding) return;
     const cards = [...box.querySelectorAll<HTMLElement>('.turn')];
     const known = shown.current;
     shown.current = new Set(cards.map((c) => c.id));
@@ -321,7 +349,7 @@ export function Chat({
     if (oldest !== undefined && box.scrollHeight > box.clientHeight) {
       box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - GAP);
     }
-  }, [shape, live, project.main]);
+  }, [shape, live, project.main, guiding]);
   const show = useCallback((to: Selected | null, focus: boolean): void => {
     const box = log.current;
     const cards = [...(box?.querySelectorAll<HTMLElement>('.turn') ?? [])];
@@ -353,14 +381,16 @@ export function Chat({
   const send = async (): Promise<void> => {
     if (action.busy || text.trim() === '') return;
     stick.current = true;
-    if ((await action.run('say', { project: project.id, text })) !== null) setText('');
+    const args = { project: project.id, text, ...(fresh ? { fresh } : {}) };
+    if ((await action.run('say', args)) === null) return;
+    setText('');
+    setMode('');
   };
   const stop = async (): Promise<void> => {
     await action.run('stopMain', { project: project.id });
   };
-  const begun = view.msgs.some((m) => m.who === 'user' && m.to === 'main');
-  const examples = begun ? [] : view.examples;
   const job = currentJob(project, view.tasks);
+  const fresh = mode === FRESH && job !== null;
   return (
     <main className="talk" aria-label="メインセッション">
       <header className="talk-top">
@@ -391,7 +421,18 @@ export function Chat({
         }}
       >
         <div className="talk-body">
-          {begun || turns.length > 0 ? null : <Start />}
+          {guiding ? (
+            <Start
+              examples={view.examples}
+              onPick={(example) => {
+                setText(example);
+                toInput();
+              }}
+            />
+          ) : null}
+          {view.older === 0 ? null : (
+            <p className="mut older">これより古い{view.older}件は表示していません。</p>
+          )}
           <SettlingContext value={settling}>
             <ol className={settling ? 'plain settling' : 'plain'}>
               {items.map((i) =>
@@ -435,16 +476,6 @@ export function Chat({
             </Button>
           </p>
         )}
-        {examples.length === 0 ? null : (
-          <div className="stack">
-            <h2>依頼の例</h2>
-            {examples.map((e) => (
-              <Button key={e} tone="quiet" onClick={() => setText(e)}>
-                {e}
-              </Button>
-            ))}
-          </div>
-        )}
         <form
           className="composer"
           ref={form}
@@ -458,7 +489,7 @@ export function Chat({
             rows={2}
             onSend={() => void send()}
             hint={
-              job === null
+              job === null || fresh
                 ? '新しい依頼として送信します。'
                 : `進行中の依頼「${job.title}」への指示として送信します。`
             }
@@ -468,6 +499,18 @@ export function Chat({
           />
           <div className="actions">
             <AutoSwitch view={view} project={project} />
+            {fresh ? (
+              <Button
+                small
+                tone="quiet"
+                onClick={() => {
+                  setMode('');
+                  toInput();
+                }}
+              >
+                進行中の依頼への指示に切り替える
+              </Button>
+            ) : null}
             <span className="far" />
             <Button type="submit" disabled={action.busy || text.trim() === ''}>
               <SendHorizontal size={16} aria-hidden="true" />

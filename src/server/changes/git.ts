@@ -5,10 +5,10 @@ import path from 'node:path';
 import type { Area, ChangedFile, Commit, CopiedFile, GitPlace } from '../../shared/types.ts';
 import { run, WIN } from '../common/proc.ts';
 import type { RunResult } from '../common/proc.ts';
+import { shorten } from '../common/text.ts';
 
 const NO_HOOK = ['-c', `core.hooksPath=${WIN ? 'NUL' : '/dev/null'}`];
 const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
-const MAX_TEXT = 200_000;
 const MAX_COPY = 1_000_000;
 /** このアプリが共通仕様の写しを置くフォルダ */
 export const OWN_DIR = '.kiro-manager';
@@ -117,6 +117,7 @@ function countLines(file: string): number | null {
   try {
     const b = fs.readFileSync(file);
     if (b.includes(0)) return null;
+    if (b.length === 0) return 0;
     const lines = b.toString().split('\n').length;
     return b.at(-1) === 10 ? lines - 1 : lines;
   } catch {
@@ -154,11 +155,12 @@ export async function patch(wt: Place, file: string): Promise<string> {
   if (fresh) {
     const b = fs.readFileSync(path.join(wt.dir, file));
     if (b.includes(0)) return '文字のファイルではないため表示しません。';
-    const lines = b.toString().slice(0, MAX_TEXT).split('\n');
-    return lines.map((l) => `+${l}`).join('\n');
+    if (b.length === 0) return '空のファイルです。';
+    const lines = b.toString().replace(/\n$/, '').split('\n');
+    return shorten(lines.map((l) => `+${l}`).join('\n'));
   }
   const text = await git(wt.dir, ['--literal-pathspecs', ...DIFF, wt.base, '--', file]);
-  return text === '' ? 'このファイルに変更はありません。' : text.slice(0, MAX_TEXT);
+  return text === '' ? 'このファイルに変更はありません。' : shorten(text);
 }
 
 export interface Removable {

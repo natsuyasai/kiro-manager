@@ -271,6 +271,8 @@ export interface Ask {
   label: string;
   title: string;
   command: string | null;
+  /** コマンドが実際に始まるフォルダ */
+  cwd: string;
   files: string[];
   care: string[];
   canRemember: boolean;
@@ -341,6 +343,8 @@ export interface View {
   tree: TreeTask[];
   main: ActorView | null;
   msgs: Message[];
+  /** 長いため渡していない、古い会話の数 */
+  older: number;
   perms: Permission[];
   areas: Area[];
   /** 動いているKiroの数 */
@@ -390,7 +394,8 @@ interface ByProject {
 /** 画面から頼める操作と、その引数 */
 export interface Ops {
   permit: { id: string; yes: boolean; remember: boolean };
-  say: { project: string; text: string };
+  /** freshなら、進行中の依頼があっても、新しい依頼として始める */
+  say: { project: string; text: string; fresh?: boolean };
   resumeMain: ByProject;
   stopMain: ByProject;
   keepGoing: ByProject;

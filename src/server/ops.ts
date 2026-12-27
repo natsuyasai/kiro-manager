@@ -68,7 +68,7 @@ type Doable = Exclude<Op, 'quit'>;
 
 const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   permit: (a) => ({ ...byId(a), yes: yes(a, 'yes'), remember: yes(a, 'remember') }),
-  say: (a) => ({ ...byProject(a), text: text(a, 'text') }),
+  say: (a) => ({ ...byProject(a), text: text(a, 'text'), fresh: a['fresh'] === true }),
   resumeMain: byProject,
   stopMain: byProject,
   keepGoing: byProject,

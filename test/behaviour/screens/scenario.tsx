@@ -12,6 +12,8 @@ const VIEWPORTS: Record<string, string> = {
   '@狭い画面': 'mobile1',
   '@低い窓': 'low',
   '@高い窓': 'tall',
+  '@小さい画面': 'laptop',
+  '@とても低い窓': 'tiny',
 };
 
 let world = new ScreenWorld();

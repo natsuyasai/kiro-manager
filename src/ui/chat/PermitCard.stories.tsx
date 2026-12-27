@@ -6,7 +6,7 @@ import { ask, calls, refuse, withClient } from '../../../test/support/fixtures.t
 const meta = {
   title: 'カード/許可',
   component: PermitCard,
-  args: { ask: ask(), place: 'C:\\Users\\me\\kw\\f1-a3f2c1', onDone: fn() },
+  args: { ask: ask(), onDone: fn() },
   decorators: [withClient()],
 } satisfies Meta<typeof PermitCard>;
 export default meta;

@@ -2,13 +2,17 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { ChevronRight, Folder, TriangleAlert } from 'lucide-react';
-import { KEY_HINT, onEnter } from '../../shared/keys.ts';
+import { splitPaths } from '../../shared/prose.ts';
+import { KEY_HINT, onEnter as whatEnterDoes } from '../../shared/keys.ts';
 import type { SendKey, TaskState, TaskView } from '../../shared/types.ts';
 import { StateIcon } from './icons.tsx';
 import { needsUser, STATE_LABEL } from '../../shared/states.ts';
 
 /** 文を送る欄で使う、送信のキー */
 export const SendKeyContext = createContext<SendKey>('enter');
+
+/** 1行の欄のEnterで送信しない。押すと作業が始まるなど、取り消せないことが起きるフォームで使う */
+export const QuietEnterContext = createContext(false);
 
 type Tone = 'primary' | 'plain' | 'danger' | 'quiet';
 
@@ -109,10 +113,9 @@ export function PathText({ children }: { children: string }): ReactNode {
   );
 }
 
-const PATH = /((?:[A-Za-z]:[\\/]|\/)[^\s「」『』、。]+)/;
 /** 文の中の場所だけを、読みやすい形にする */
 export function Prose({ children }: { children: string }): ReactNode {
-  return children.split(PATH).map((part, i) =>
+  return splitPaths(children).map((part, i) =>
     // splitの決まりで、1つおきに場所が来る
     i % 2 === 1 ? <PathText key={i}>{part}</PathText> : part,
   );
@@ -187,9 +190,6 @@ export function Elapsed({ since }: { since: string }): ReactNode {
   return <time dateTime={since}>{duration(now - Date.parse(since))}</time>;
 }
 
-export const clock = (at: string): string =>
-  new Date(at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
-
 /** 日付と時刻 */
 export const day = (at: string): string =>
   new Date(at).toLocaleString('ja-JP', {
@@ -198,6 +198,12 @@ export const day = (at: string): string =>
     hour: '2-digit',
     minute: '2-digit',
   });
+
+/** 今日なら時刻だけ。前の日の分には、日付も付ける */
+export const clock = (at: string): string =>
+  new Date(at).toDateString() === new Date().toDateString()
+    ? new Date(at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+    : day(at);
 
 export function Alert({ children }: { children: ReactNode }): ReactNode {
   return children === null ? null : (
@@ -228,6 +234,8 @@ interface FieldProps {
   placeholder?: string;
   /** あれば、決めたキーで送信する欄になる。使えるキーも欄の下に出す */
   onSend?: () => void;
+  /** 1行の欄でEnterを押した時にすること */
+  onEnter?: () => void;
   /** 設定にかかわらず、この欄で使う送信のキー */
   sendMode?: SendKey;
 }
@@ -242,6 +250,7 @@ export function Field({
   rows = 1,
   placeholder,
   onSend,
+  onEnter,
   sendMode,
 }: FieldProps): ReactNode {
   const id = useId();
@@ -267,10 +276,17 @@ export function Field({
     const { isComposing, keyCode } = e.nativeEvent;
     const { key, shiftKey, ctrlKey, altKey, metaKey, repeat } = e;
     const press = { key, shiftKey, ctrlKey, altKey, metaKey, repeat, isComposing, keyCode };
-    const does = onSend === undefined ? 'none' : onEnter(press, mode);
+    const does = onSend === undefined ? 'none' : whatEnterDoes(press, mode);
     if (does === 'none') return;
     e.preventDefault();
     if (does === 'send') onSend?.();
+  };
+  const quiet = useContext(QuietEnterContext);
+  const onLineKey = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key !== 'Enter' || (onEnter === undefined && !quiet)) return;
+    e.preventDefault();
+    // 日本語の変換を確定するEnterでは、何もしない
+    if (!e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) onEnter?.();
   };
   return (
     <div className="field">
@@ -278,7 +294,7 @@ export function Field({
       {rows > 1 ? (
         <textarea rows={rows} onKeyDown={onKeyDown} {...shared} />
       ) : (
-        <input type="text" {...shared} />
+        <input type="text" onKeyDown={onLineKey} {...shared} />
       )}
       {help === undefined ? null : (
         <p className="hint" id={`${id}-hint`}>
@@ -320,6 +336,11 @@ interface ModalProps {
   onClose: () => void;
 }
 
+const show = (dialog: HTMLDialogElement): void => {
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>('[data-first], input:not([type]), input, textarea')?.focus();
+};
+
 /** 前面に出す窓。閉じたら、開いたボタンへ戻る */
 function Modal({ title, children, onClose }: ModalProps): ReactNode {
   const ref = useRef<HTMLDialogElement>(null);
@@ -327,8 +348,7 @@ function Modal({ title, children, onClose }: ModalProps): ReactNode {
   useEffect(() => {
     const dialog = ref.current;
     const before = document.activeElement;
-    dialog?.showModal();
-    dialog?.querySelector<HTMLElement>('[data-first], input:not([type]), input, textarea')?.focus();
+    if (dialog !== null) show(dialog);
     return () => {
       dialog?.close();
       if (before instanceof HTMLElement) before.focus();
@@ -340,6 +360,12 @@ function Modal({ title, children, onClose }: ModalProps): ReactNode {
       aria-labelledby={id}
       onCancel={(e) => {
         e.preventDefault();
+        onClose();
+      }}
+      onClose={(e) => {
+        // Escを続けて押すと、ブラウザーは止めさせずに窓を閉じる。画面の状態とずれないよう、出し直してから閉じる手順に入る
+        if (e.target !== ref.current || ref.current.open) return;
+        show(ref.current);
         onClose();
       }}
     >
@@ -400,6 +426,8 @@ interface FormProps {
   dirty: boolean;
   /** 主なボタンのほかに置くもの */
   more?: ReactNode;
+  /** 1行の欄のEnterでは決定しない */
+  quietEnter?: boolean;
   onSubmit: () => void;
   onClose: () => void;
 }
@@ -413,12 +441,14 @@ export function FormDialog({
   busy,
   dirty,
   more,
+  quietEnter = false,
   onSubmit,
   onClose,
 }: FormProps): ReactNode {
   const [leaving, setLeaving] = useState(false);
   const close = (): void => {
-    if (dirty && !leaving) setLeaving(true);
+    if (leaving) setLeaving(false);
+    else if (dirty) setLeaving(true);
     else onClose();
   };
   return (
@@ -430,7 +460,7 @@ export function FormDialog({
           if (ready && !busy) onSubmit();
         }}
       >
-        {children}
+        <QuietEnterContext value={quietEnter}>{children}</QuietEnterContext>
         {leaving ? (
           <div className="care" role="alert">
             <TriangleAlert size={16} aria-hidden="true" />
@@ -459,10 +489,10 @@ export function FormDialog({
   );
 }
 
-/** 確認が必要なもののカード。見出しはF6や、答えた後に選ばれる */
 /** カードの上に書いた作業の名前。同じワークスペースのカードが並んでも、読み上げで区別できるようにする */
 export const CardOwner = createContext<string | undefined>(undefined);
 
+/** 確認が必要なもののカード。見出しはF6や、答えた後に選ばれる */
 export function Card({
   title,
   since,

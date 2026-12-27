@@ -21,6 +21,9 @@ fs.symlinkSync(path.join(root, 'sub'), path.join(root, 'src', 'inner'));
 afterAll(() => {
   fs.rmSync(TMP, { recursive: true, force: true });
 });
+/** バックアップのないフォルダで */
+const lossy = (command: string): string | null =>
+  whyAsk(command, { root, cwd: root, reading: false, lossy: true });
 const why = (command: string, reading = false, cwd = root): string | null =>
   whyAsk(command, { root, cwd, reading });
 
@@ -764,5 +767,18 @@ describe('許可の判断との組み合わせ', () => {
     expect(judge({ kind: 'other', title: '何か' }, on).auto).toBeNull();
     expect(judge({ kind: 'fetch', rawInput: { path: 'src/a' } }, on).auto).toBeNull();
     expect(judge(edit('src/a'), { ...on, edits: 'read' }).auto).toBe('reject');
+  });
+});
+
+describe('元に戻せないフォルダ', () => {
+  test.each(['cp a.txt b.txt', 'mv a.txt b.txt', 'echo x > a.txt', 'Set-Content a.txt x'])(
+    '%s は、上書きできるので確認する',
+    (c) => {
+      expect(why(c)).toBeNull();
+      expect(lossy(c)).toContain('元に戻せません');
+    },
+  );
+  test.each(['cat a.txt', 'mkdir b', 'npm test', 'git status'])('%s は、そのまま通す', (c) => {
+    expect(lossy(c)).toBeNull();
   });
 });

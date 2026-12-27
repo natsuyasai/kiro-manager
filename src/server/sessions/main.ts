@@ -119,26 +119,27 @@ export class MainSession {
    * 利用者の文を受けた後の依頼。前の依頼の作業が残っている間、メインセッションが考えている間、質問への答えは、
    * 同じ依頼の続きとみなす。まだ作業のない依頼は、新しい文で題名を付け直す
    */
-  #jobsAfter(p: Project, text: string): Job[] {
+  #jobsAfter(p: Project, text: string, fresh: boolean): Job[] {
     const jobs = p.jobs ?? [];
     const tasks = this.#core.tasksOf(p.id);
-    if (currentJob(p, tasks) !== null) return jobs;
+    const title = jobTitle(text);
+    const started: Job[] = [...jobs, { id: `k${this.#core.store.next('job')}`, title }];
+    if (currentJob(p, tasks) !== null) return fresh ? started : jobs;
     const last = lastJob(p);
     const mine = tasks.filter((t) => t.job !== undefined && t.job === last?.id);
-    const title = jobTitle(text);
     if (last !== undefined && mine.length === 0) {
       return jobs.map((j) => (j === last ? { ...j, title } : j));
     }
-    return [...jobs, { id: `k${this.#core.store.next('job')}`, title }];
+    return started;
   }
 
-  say({ project, text }: Ops['say']): void {
+  say({ project, text, fresh = false }: Ops['say']): void {
     const p = this.#core.projectOf(project);
     must(text.trim() !== '', '内容を入力してください。', 'text');
     this.#refusals.delete(project);
     this.#core.log(project, 'user', 'main', text.trim());
     this.#core.setProject(p, {
-      jobs: this.#jobsAfter(p, text),
+      jobs: this.#jobsAfter(p, text, fresh),
       question: null,
       finish: null,
       hidden: false,
@@ -159,6 +160,8 @@ export class MainSession {
     if (this.#core.closing || p.main !== 'idle' || p.inbox.length === 0) return;
     this.#awake.delete(id);
     const batch = [...p.inbox];
+    // 応答の間に新しい依頼が届いても、この応答の提案は、今の依頼のものにする
+    const job = lastJob(p);
     this.#core.setProject(p, { main: 'running', mainWhy: '' });
     try {
       const { actor, text } = await this.#mainActor(p, batch.join('\n\n'));
@@ -174,7 +177,7 @@ export class MainSession {
       this.#core.setProject(p, { inbox: p.inbox.slice(batch.length) });
       if (read.ok) {
         this.#core.log(id, 'main', 'user', read.body === '' ? '（本文なし）' : read.body);
-        for (const a of read.actions) await this.#act(p, a);
+        for (const a of read.actions) await this.#act(p, a, job);
       } else {
         const bad =
           'メインセッションの返信を正しく読み取れませんでした。受け取った全文を表示しています。続ける時は、もう一度依頼を送信してください。';
@@ -210,10 +213,10 @@ export class MainSession {
     return { actor, text: `${head}\n\n${text}` };
   }
 
-  async #act(p: Project, a: Action): Promise<void> {
+  async #act(p: Project, a: Action, job: Job | undefined): Promise<void> {
     switch (a.type) {
       case 'start':
-        await this.#propose(p, a);
+        await this.#propose(p, a, job);
         break;
       case 'send':
         this.#core.setTask(this.#core.taskOf(a.task), { proposal: a.text });
@@ -228,7 +231,7 @@ export class MainSession {
   }
 
   /** メインセッションの頼みを、利用者が確かめる案にする。使えない場所なら、案にせず理由を返す */
-  async #propose(p: Project, a: Action & { type: 'start' }): Promise<void> {
+  async #propose(p: Project, a: Action & { type: 'start' }, job: Job | undefined): Promise<void> {
     const places = this.#core.placesOf(p.id);
     let place = places.find((x) => x.name === a.place);
     let seen: Look | null = null;
@@ -245,7 +248,7 @@ export class MainSession {
       if (place === undefined) seen = r;
     }
     this.#parts.starts.newTask(p, {
-      ...pick(a, lastJob(p)),
+      ...pick(a, job),
       place: place?.id ?? null,
       look: seen,
       after: a.after,

@@ -17,6 +17,8 @@ export interface Ground {
   cwd: string;
   /** 調査だけの作業。何も変えないコマンドだけを通す */
   reading: boolean;
+  /** バックアップがなく、上書きすると元に戻せない */
+  lossy?: boolean;
 }
 
 /** 確認が必要な理由。自動で通してよければnull */
@@ -27,6 +29,7 @@ const HIDDEN = 'KiroかGitの設定フォルダを使うコマンドです';
 const UNKNOWN = 'このアプリが内容を判断できないコマンドです';
 const DELETES = 'ファイルやフォルダを削除するコマンドです';
 const NETWORK = '外部との通信か、パッケージの追加をするコマンドです';
+const LOSSY = 'このフォルダでは、コマンドで上書きしたファイルを元に戻せません';
 const HISTORY = 'Gitの履歴か、コミットしていない変更が失われることがあるコマンドです';
 const OPTION = '確認していないオプションが付いていて、別のプログラムが動くことがあります';
 const INLINE = 'コマンドの中に書かれたプログラムを実行します';
@@ -318,7 +321,7 @@ class Judge {
     if (MAKES.has(name)) {
       const making = name === 'new-item' || name === 'ni';
       if (making && text.some((a) => /^-f|link|junction/.test(a))) return UNKNOWN;
-      return this.args(args, { globs: false });
+      return this.args(args, { globs: false }) ?? this.#loses(name);
     }
     if (TOOLS.has(name)) {
       return text[0] === 'init' ? UNKNOWN : this.#tool(name, args);
@@ -335,6 +338,12 @@ class Judge {
       return all ? this.#tool(name, args.filter(isOption)) : UNKNOWN;
     }
     return UNKNOWN;
+  }
+
+  /** バックアップのないフォルダで、すでにあるファイルを上書きできるもの */
+  #loses(name: string): Reason {
+    const adds = ['mkdir', 'md', 'new-item', 'ni', 'touch', 'add-content', 'ac'].includes(name);
+    return this.#g.lossy === true && !adds ? LOSSY : null;
   }
 
   #sub(name: string, args: readonly Word[]): Reason {
@@ -354,6 +363,7 @@ class Judge {
       if (this.#g.reading) return CHANGES;
       const why = /[*?]/.test(w.text) ? UNKNOWN : this.#place(w.text);
       if (why !== null) return why;
+      if (this.#g.lossy === true) return LOSSY;
     }
     const name = plainName(program.text);
     if (name === 'cd' || name === 'set-location') return this.#enter(c, next);

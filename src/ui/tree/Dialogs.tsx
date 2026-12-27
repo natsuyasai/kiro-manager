@@ -24,10 +24,11 @@ export function NewProjectDialog({
   const folders = view.projects.map((p) => folderOf(p.dir));
   const folder = written ?? (name.trim() === '' ? '' : suggestFolder(name, folders));
   // 書いている途中の空欄は、まだ誤りとして出さない
-  const problem = name === '' ? null : labelProblem(name, names);
-  const badFolder = folder === '' && written === null ? null : folderProblem(folder, folders);
+  const problem = name === '' ? null : labelProblem(name.trim(), names);
+  const badFolder =
+    folder === '' && written === null ? null : folderProblem(folder.trim(), folders);
   const make = async (): Promise<void> => {
-    const r = await action.run('newProject', { name, folder });
+    const r = await action.run('newProject', { name: name.trim(), folder: folder.trim() });
     if (r !== null) onMade(r.id);
   };
   return (
@@ -74,10 +75,11 @@ export function RenameDialog({
   const action = useAction();
   const [name, setName] = useState(project.name);
   const others = view.projects.filter((p) => p.id !== project.id).map((p) => p.name);
-  const same = name === project.name;
-  const problem = same ? null : labelProblem(name, others);
+  const same = name.trim() === project.name;
+  const problem = same ? null : labelProblem(name.trim(), others);
   const save = async (): Promise<void> => {
-    if ((await action.run('renameProject', { id: project.id, name })) !== null) onClose();
+    if ((await action.run('renameProject', { id: project.id, name: name.trim() })) !== null)
+      onClose();
   };
   return (
     <FormDialog
@@ -152,6 +154,7 @@ export function NewSessionDialog({
   };
   return (
     <FormDialog
+      quietEnter
       title={`「${project.name}」に新しいセッションを追加`}
       action={isNew ? 'このフォルダの使用を許可して開始' : 'セッションを開始'}
       ready={ready}
@@ -196,6 +199,9 @@ export function NewSessionDialog({
             onChange={(v) => {
               setDir(v);
               setLook(null);
+            }}
+            onEnter={() => {
+              if (!search.busy && dir.trim() !== '') void check();
             }}
             error={search.error ?? undefined}
           />

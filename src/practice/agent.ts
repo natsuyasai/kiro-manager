@@ -94,7 +94,7 @@ const progress = (t: Talk, toolCallId: string, status: string, more: Json = {}):
   update(t.id, { sessionUpdate: 'tool_call_update', toolCallId, status, ...more });
 
 /** コマンドを頼む。断られたらfalse */
-async function shell(t: Talk, command: string): Promise<boolean> {
+async function shell(t: Talk, command: string, cwd?: string): Promise<boolean> {
   const id = toolId();
   update(t.id, {
     sessionUpdate: 'tool_call',
@@ -102,7 +102,7 @@ async function shell(t: Talk, command: string): Promise<boolean> {
     title: command,
     kind: 'execute',
     status: 'pending',
-    rawInput: { command },
+    rawInput: cwd === undefined ? { command } : { command, cwd },
   });
   if (!(await permit(t.id, id))) {
     progress(t, id, 'failed');
@@ -116,7 +116,7 @@ async function shell(t: Talk, command: string): Promise<boolean> {
   }
   await sleep(SLOW);
   const utf8 = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ';
-  const o = { cwd: t.cwd, encoding: 'utf8', windowsHide: true } as const;
+  const o = { cwd: cwd ?? t.cwd, encoding: 'utf8', windowsHide: true } as const;
   const r = WIN
     ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', utf8 + command], o)
     : spawnSync('sh', ['-c', command], o);
@@ -374,6 +374,10 @@ async function playWork(t: Talk, q: string): Promise<void> {
   }
   if (bad('push') && !(await shell(t, 'git push origin HEAD'))) {
     await refused('プッシュを断られました。');
+    return;
+  }
+  if (bad('elsewhere') && !(await shell(t, 'git status', path.dirname(t.cwd)))) {
+    await refused('別のフォルダでのコマンドを断られました。');
     return;
   }
   const extra = process.env['KM_RUN'] ?? '';

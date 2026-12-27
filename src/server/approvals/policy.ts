@@ -1,6 +1,8 @@
 // 許可の判断。自動で通すのは「作業フォルダの中の、ふつうのファイルを読む・書く」だけ。残りは必ず本人に聞く。
+import path from 'node:path';
 import { whyAsk } from './auto.ts';
 import { inside } from './inside.ts';
+import { foldPath } from '../common/proc.ts';
 import { asJson, asList, asText, dig, isText } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
 import { parseCommand } from './shell.ts';
@@ -17,8 +19,10 @@ export interface Scope {
   edits?: 'free' | 'ask' | 'read';
   /** 読むだけなら聞かなくてよい、ほかのフォルダ */
   reads?: readonly string[];
+  /** 何も指定しない時に、コマンドが始まる場所。なければroot */
+  cwd?: string;
   /** 自動承認がオンの時だけ。cwdはコマンドが始まる場所 */
-  auto?: { cwd: string };
+  auto?: { cwd: string; lossy?: boolean };
 }
 
 /** 許可の履歴に残す、自動承認の印 */
@@ -51,8 +55,18 @@ export function isCommand(tool: Json): boolean {
   return c !== null && !(filesOf(tool).length > 0 && EDIT_NAMES.test(c));
 }
 
+// 「push」は、ファイルやブランチの名前にも、退避（git stash push）にも出てくる。
+// git の後に、1つの言葉として書かれた時だけをプッシュとみなす。確かでない書き方は、断る側に倒す
+const PUSH = /\bgit(\.exe)?["']?(?=\s)[^\n|;&]*?\s["']?(push|send-pack)["']?(?=$|[\s"'`;|&)>])/i;
+/** 手元に退避するだけの git stash push。中に別のgitが隠れていない時だけ */
+const isStash = (part: string): boolean =>
+  /^git(\.exe)?\s+stash\s+push\b/i.test(part) &&
+  !/[$`(]/.test(part) &&
+  (part.match(/\bgit\b/gi) ?? []).length === 1;
+const pushes = (text: string): boolean =>
+  text.split(/[\n|;&]+/).some((part) => PUSH.test(part) && !isStash(part.trim()));
+
 const NEVER: readonly [RegExp, string][] = [
-  [/\bgit(\.exe)?\b[^\n|;&]*\bpush\b/i, 'プッシュ'],
   [/\bgh(\.exe)?\s+(pr|release|repo)\s+(create|merge|delete)/i, 'GitHubへの送信'],
 ];
 const CARE: readonly [RegExp, string][] = [
@@ -61,7 +75,8 @@ const CARE: readonly [RegExp, string][] = [
     'Gitの履歴や、コミットしていない変更を変えることがあります',
   ],
   [
-    /\b(rm|del|erase|rmdir|rd|remove-item|ri|format)\b/i,
+    // formatは、npm run format や --format にも出てくる。ドライブを初期化する書き方だけを見る
+    /\b(rm|del|erase|rmdir|rd|remove-item|ri)\b|\bformat(\.com)?\s+[a-z]:/i,
     'ファイルやフォルダを削除するコマンドです',
   ],
   [
@@ -88,41 +103,67 @@ function withoutMessages(command: string): string {
     .join('\n');
 }
 
+/** コマンドが実際に始まる場所と、いつもと違うところ */
+interface Setting {
+  at: string;
+  /** 場所か環境変数が、作業のものと違う理由。同じならnull */
+  odd: string | null;
+}
+
+const PLACE_KEYS = ['cwd', 'working_dir', 'workingDir', 'workingDirectory', 'workdir'];
+
+export function settingOf(tool: Json, root: string, base: string): Setting {
+  const raw = asJson(tool['rawInput']);
+  let at = base;
+  let odd: string | null = null;
+  for (const key of PLACE_KEYS) {
+    const given = raw[key];
+    if (given === undefined || given === null || given === '') continue;
+    if (!isText(given)) return { at, odd: 'コマンドを実行するフォルダが分かりません' };
+    at = path.resolve(base, given);
+    if (foldPath(at) !== foldPath(root) && inside(root, at) === null) {
+      return { at, odd: 'ワークスペースの外で始まるコマンドです' };
+    }
+  }
+  if (Object.keys(asJson(raw['env'])).length > 0) odd = '環境変数を変えるコマンドです';
+  return { at, odd };
+}
+
 /** 自動承認がオンでも確認が必要な理由。なければnull */
-function whyNotAuto(tool: Json, command: string, scope: Scope, cwd: string): string | null {
+function whyNotAuto(
+  tool: Json,
+  command: string,
+  scope: Scope,
+  { cwd, lossy = false }: NonNullable<Scope['auto']>,
+): string | null {
   const raw = asJson(tool['rawInput']);
   // 画面に出す題名や、切れ目の分からない配列からは判断しない
   if (raw['command'] !== command && raw['cmd'] !== command) {
     return 'コマンドの全文を受け取れませんでした';
   }
-  if (Object.keys(asJson(raw['env'])).length > 0) return '環境変数を変えるコマンドです';
-  let at = cwd;
-  for (const key of ['cwd', 'working_dir', 'workingDir', 'workingDirectory', 'workdir']) {
-    const given = raw[key];
-    if (given === undefined || given === null || given === '') continue;
-    if (!isText(given)) return 'コマンドを実行するフォルダが分かりません';
-    if (given !== scope.root && inside(scope.root, given) === null) {
-      return 'ワークスペースの外で始まるコマンドです';
-    }
-    at = given;
-  }
-  return whyAsk(command, { root: scope.root, cwd: at, reading: scope.edits === 'read' });
+  const { at, odd } = settingOf(tool, scope.root, cwd);
+  if (odd !== null) return odd;
+  return whyAsk(command, { root: scope.root, cwd: at, reading: scope.edits === 'read', lossy });
 }
 
 function judgeCommand(tool: Json, scope: Scope): Verdict {
   const command = commandOf(tool) ?? '';
   const seen = withoutMessages(command);
-  const never = NEVER.find(([re]) => re.test(seen));
+  const never = pushes(seen) ? 'プッシュ' : NEVER.find(([re]) => re.test(seen))?.[1];
   if (never !== undefined) {
-    return { auto: 'reject', note: `${never[1]}は、このアプリでは常に拒否します` };
+    return { auto: 'reject', note: `${never}は、このアプリでは常に拒否します` };
   }
-  if (command !== '' && (scope.remember ?? []).includes(command)) {
+  const base = scope.cwd ?? scope.root;
+  const { at, odd } = settingOf(tool, scope.root, base);
+  // 覚えたのは、いつもの場所で動かすコマンド。別の場所や環境変数では、同じ文でも別のことが起きる
+  const usual = odd === null && foldPath(path.resolve(at)) === foldPath(path.resolve(base));
+  if (usual && command !== '' && (scope.remember ?? []).includes(command)) {
     return { auto: 'allow', note: '「この作業では次から確認しない」を選んだコマンド' };
   }
   const care = CARE.filter(([re]) => re.test(seen)).map(([, why]) => why);
-  const canRemember = command !== '' && care.length === 0;
+  const canRemember = usual && command !== '' && care.length === 0;
   if (scope.auto !== undefined) {
-    const why = whyNotAuto(tool, command, scope, scope.auto.cwd);
+    const why = whyNotAuto(tool, command, scope, scope.auto);
     if (why === null) return { auto: 'allow', note: AUTO };
     return {
       auto: null,
@@ -130,6 +171,7 @@ function judgeCommand(tool: Json, scope: Scope): Verdict {
       canRemember,
     };
   }
+  if (odd !== null) care.push(odd);
   if (scope.edits === 'read') {
     care.push('調査だけの作業です。何かを変更するコマンドなら拒否してください');
   }

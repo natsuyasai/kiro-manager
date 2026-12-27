@@ -1,12 +1,24 @@
 // 画面に渡す全体と、確認が必要なものの一覧。
 import path from 'node:path';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
-import type { ActorView, Turn as Waiting, View } from '../shared/types.ts';
+import type { ActorView, Message, Turn as Waiting, View } from '../shared/types.ts';
 import { commandOf } from './approvals/policy.ts';
 import type { Core } from './common/core.ts';
 import { asText } from './common/json.ts';
 import { mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
+
+const MAX_TALK = 300;
+
+const inTalk = (m: Message): boolean => m.who === 'main' || m.to === 'main';
+
+/** 画面に渡す分。会話と、作業ごとのやり取りを別々に数えるので、作業が多く話しても会話は減らない */
+export function recent(all: readonly Message[], max = MAX_TALK): Pick<View, 'msgs' | 'older'> {
+  const talk = all.filter(inTalk);
+  const work = all.filter((m) => !inTalk(m));
+  const kept = new Set([...talk.slice(-max), ...work.slice(-max)]);
+  return { msgs: all.filter((m) => kept.has(m)), older: Math.max(0, talk.length - max) };
+}
 
 export class Overview {
   readonly #core: Core;
@@ -111,7 +123,7 @@ export class Overview {
           })),
       ),
       main: this.#actorView(mainId(project)),
-      msgs: this.#core.messages((m) => m.project === project, 300),
+      ...recent(this.#core.store.all('msg', (m) => m.project === project)),
       perms: this.#core.store.all('perm', (p) => p.project === project).slice(-300),
       areas: this.#core.store.all('area', (a) => a.project === project && a.mode !== 'read'),
       running: this.#parts.actors.running.size,

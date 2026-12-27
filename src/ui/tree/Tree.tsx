@@ -1,6 +1,6 @@
 // 左のツリー。プロジェクト、依頼、作業を、1行ずつ並べる。
 import { ChevronRight, Ellipsis, Plus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { currentRow, moveBy, rowsOf, spoken } from '../../shared/tree.ts';
 import type { Row } from '../../shared/tree.ts';
@@ -46,6 +46,12 @@ function RowMenu({
   onClose: () => void;
 }): ReactNode {
   const ref = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(at.bottom + 2);
+  useLayoutEffect(() => {
+    // 下に入りきらなければ、ボタンの上に出す
+    const height = ref.current?.offsetHeight ?? 0;
+    if (at.bottom + 2 + height > window.innerHeight - 8) setTop(Math.max(8, at.top - height - 2));
+  }, [at]);
   useEffect(() => {
     ref.current?.querySelector('button')?.focus();
     const outside = (e: PointerEvent): void => {
@@ -74,7 +80,7 @@ function RowMenu({
       tabIndex={-1}
       aria-label={`${name}のメニュー`}
       className="menu"
-      style={{ top: at.bottom + 2, left: Math.max(8, at.right - 220) }}
+      style={{ top, left: Math.max(8, at.right - 220) }}
       onKeyDown={move}
     >
       {MENU.map(([action, text]) => (

@@ -13,12 +13,10 @@ export const SettlingContext = createContext(false);
 
 interface Props {
   ask: Ask;
-  /** この作業を始めた場所 */
-  place: string;
   onDone: () => void;
 }
 
-export function PermitCard({ ask, place, onDone }: Props): ReactNode {
+export function PermitCard({ ask, onDone }: Props): ReactNode {
   const action = useAction();
   const [held, setHeld] = useState(true);
   const [remember, setRemember] = useState(false);
@@ -44,7 +42,7 @@ export function PermitCard({ ask, place, onDone }: Props): ReactNode {
       <dl>
         <dt>実行するフォルダ</dt>
         <dd>
-          <PathText>{place}</PathText>
+          <PathText>{ask.cwd}</PathText>
         </dd>
         {ask.files.length === 0 ? null : (
           <>

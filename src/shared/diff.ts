@@ -32,7 +32,9 @@ export function parseDiff(text: string): DiffLine[] {
     else if (line.startsWith(' ')) {
       out.push({ kind: 'same', number: after++, text: body });
       before++;
-    } else if (line !== '') out.push({ kind: 'note', number: null, text: line });
+    } else if (line.startsWith('\\'))
+      out.push({ kind: 'note', number: null, text: 'ファイルの終わりに改行がありません' });
+    else if (line !== '') out.push({ kind: 'note', number: null, text: line });
   }
   return out;
 }

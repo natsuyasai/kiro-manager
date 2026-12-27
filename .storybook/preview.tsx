@@ -23,6 +23,16 @@ const preview: Preview = {
         ...MINIMAL_VIEWPORTS,
         low: { name: '低い窓', styles: { width: '1280px', height: '560px' }, type: 'desktop' },
         tall: { name: '高い窓', styles: { width: '1440px', height: '1000px' }, type: 'desktop' },
+        laptop: {
+          name: '文字を大きくしたノートパソコン',
+          styles: { width: '1024px', height: '640px' },
+          type: 'desktop',
+        },
+        tiny: {
+          name: '文字をとても大きくした窓',
+          styles: { width: '640px', height: '360px' },
+          type: 'desktop',
+        },
         middle: {
           name: '中くらいの窓',
           styles: { width: '900px', height: '700px' },

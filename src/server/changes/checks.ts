@@ -6,7 +6,7 @@ import type { Area, ChangedFile, Check, Ops, Task, TaskState } from '../../share
 import type { Core } from '../common/core.ts';
 import { found, messageOf, must } from '../common/errors.ts';
 import { killTree } from '../common/proc.ts';
-import { decodeOutput } from '../common/text.ts';
+import { Tail } from '../common/text.ts';
 import { MAX_SHOWN, now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import * as Git from './git.ts';
@@ -154,15 +154,10 @@ export class Checks {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, CI: '1' },
       });
-      const chunks: Buffer[] = [];
-      let size = 0;
+      const tail = new Tail(MAX_OUTPUT);
       let late = false;
-      const add = (d: Buffer): void => {
-        if (size < MAX_OUTPUT) chunks.push(d);
-        size += d.length;
-      };
-      p.stdout.on('data', add);
-      p.stderr.on('data', add);
+      p.stdout.on('data', (d: Buffer) => tail.push(d));
+      p.stderr.on('data', (d: Buffer) => tail.push(d));
       this.commands.set(id, p);
       const timer = setTimeout(() => {
         late = true;
@@ -172,11 +167,11 @@ export class Checks {
         clearTimeout(timer);
         if (this.commands.get(id) === p) this.commands.delete(id);
         const head = late ? '（制限時間を超えたため停止しました）\n' : '';
-        const out = head + decodeOutput(Buffer.concat(chunks)).slice(-MAX_SHOWN);
+        const out = head + tail.text().slice(-MAX_SHOWN);
         resolve({ ok: code === 0, ms: Date.now() - start, out });
       };
       p.on('error', (e) => {
-        add(Buffer.from(messageOf(e)));
+        tail.push(Buffer.from(messageOf(e)));
         end(-1);
       });
       p.on('close', end);

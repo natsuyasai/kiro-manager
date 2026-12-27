@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Area, Place, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { useDraft } from '../common/drafts.ts';
 import { Counts } from '../detail/DiffView.tsx';
 import { TestResult } from '../detail/Changes.tsx';
 import { Alert, Button, Card, Care, Field } from '../common/parts.tsx';
@@ -67,7 +68,7 @@ const wayOf = (task: Task, area: Area | null): Way => {
 export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactNode {
   const action = useAction();
   const [back, setBack] = useState(false);
-  const [words, setWords] = useState('');
+  const [words, setWords] = useDraft(`fix:${task.id}`);
   const [copied, setCopied] = useState('');
   const name = place?.name ?? '';
   const way = wayOf(task, area);
@@ -92,7 +93,9 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
     await action.run('recheck', { id: task.id });
   };
   const sendBack = async (): Promise<void> => {
-    if ((await action.run('answer', { id: task.id, text: words })) !== null) onDone();
+    if ((await action.run('answer', { id: task.id, text: words })) === null) return;
+    setWords('');
+    onDone();
   };
   const copy = async (text: string): Promise<void> => {
     try {

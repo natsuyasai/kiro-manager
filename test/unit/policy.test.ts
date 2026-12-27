@@ -6,7 +6,13 @@ import { test as prop, fc } from '@fast-check/vitest';
 import { afterAll, describe, expect, test } from 'vitest';
 import type { Json } from '../../src/server/common/json.ts';
 import { inside } from '../../src/server/approvals/inside.ts';
-import { commandOf, filesOf, isCommand, judge } from '../../src/server/approvals/policy.ts';
+import {
+  commandOf,
+  filesOf,
+  isCommand,
+  judge,
+  settingOf,
+} from '../../src/server/approvals/policy.ts';
 import { relPath } from './arbitraries.ts';
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kmp 日本-')));
@@ -103,6 +109,11 @@ const many = (kind: string, ...paths: string[]): Json => ({
   locations: paths.map((p) => ({ path: p })),
 });
 
+const at = (cwd: unknown, more: Json = {}): Json => ({
+  kind: 'execute',
+  rawInput: { command: 'npm test', cwd, ...more },
+});
+
 describe('許可の判断', () => {
   prop.prop([relPath, fc.constantFrom('read', 'search', 'edit')])(
     '中の読み書きは通す',
@@ -195,6 +206,59 @@ describe('許可の判断', () => {
     const v = judge(command(c), { root, remember: [] });
     expect(v).toMatchObject({ auto: null, canRemember: false });
     expect(v.auto === null && v.care.join('')).toContain(care);
+  });
+  test.each([
+    'git add src/push.js',
+    'git add src/push/a.js',
+    'git log -- src/push',
+    'git checkout -b feature/push',
+    'git stash push -m wip',
+    'node push.mjs',
+    'npm run push-types',
+  ])('%s は、名前に「push」があるだけなので断らない', (c) => {
+    expect(judge(command(c), { root }).auto).toBeNull();
+  });
+  test.each([
+    "git 'push' origin",
+    'git -C dir push',
+    'git stash push; git push',
+    'git stash push $(git push)',
+    'git send-pack x',
+    'sh -c "git push"',
+  ])('%s は、書き方を変えたプッシュなので断る', (c) => {
+    expect(judge(command(c), { root }).auto).toBe('reject');
+  });
+  test.each(['npm run format', 'dotnet format', 'eslint --format json src'])(
+    '%s は、削除とは言わない',
+    (c) => {
+      const v = judge(command(c), { root });
+      expect(v.auto === null && v.care.join('')).not.toContain('削除');
+    },
+  );
+  test('ドライブの初期化は、削除と伝える', () => {
+    const v = judge(command('format D: /q'), { root });
+    expect(v.auto === null && v.care.join('')).toContain('削除');
+  });
+  test('覚えたコマンドも、別のフォルダや環境変数では、もう一度聞く', () => {
+    const scope = { root, remember: ['npm test'] };
+    expect(judge(at(root), scope).auto).toBe('allow');
+    expect(judge(at('.'), scope).auto).toBe('allow');
+    expect(judge(at('src'), scope)).toMatchObject({ auto: null, canRemember: false });
+    expect(judge(at(out), scope)).toEqual({
+      auto: null,
+      care: ['ワークスペースの外で始まるコマンドです'],
+      canRemember: false,
+    });
+    expect(judge(at(7), scope)).toMatchObject({ auto: null, canRemember: false });
+    expect(judge(at(root, { env: { A: '1' } }), scope)).toMatchObject({
+      auto: null,
+      care: ['環境変数を変えるコマンドです'],
+    });
+  });
+  test('カードに出すのは、実際に始まる場所', () => {
+    expect(settingOf(at('src'), root, root).at).toBe(path.join(root, 'src'));
+    expect(settingOf(at(out), root, root).at).toBe(out);
+    expect(settingOf(at(undefined), root, root)).toEqual({ at: root, odd: null });
   });
   test('ふつうのコマンドは注意なしで聞き、覚えられる', () => {
     expect(judge(command('npm test'), { root })).toEqual({

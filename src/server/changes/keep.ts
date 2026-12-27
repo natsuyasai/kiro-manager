@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { ChangedFile, UndoResult } from '../../shared/types.ts';
 import { messageOf } from '../common/errors.ts';
 import { run, WIN } from '../common/proc.ts';
+import { shorten } from '../common/text.ts';
 
 export interface Limits {
   files: number;
@@ -21,7 +22,6 @@ export const LIMITS: Limits = {
 };
 /** 作り直せるので保管しないフォルダ */
 const REMAKE = new Set(['node_modules', '.venv', 'venv', '__pycache__', '.git']);
-const MAX_DIFF = 200_000;
 
 export interface Survey {
   /** 保管できるファイル（フォルダからの場所） */
@@ -340,7 +340,7 @@ export class Keep {
     if (/^Binary files /m.test(text)) return '文字のファイルではないため表示しません。';
     // 見出しには保管場所の名前が出るので、最初の区切りから見せる
     const start = text.indexOf('\n@@ ');
-    return start === -1 ? '空のファイルです。' : text.slice(start + 1, start + 1 + MAX_DIFF);
+    return start === -1 ? '空のファイルです。' : shorten(text.slice(start + 1));
   }
 
   /** 保管してある、最後に調べた時の中身 */

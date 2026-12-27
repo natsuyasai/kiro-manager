@@ -8,7 +8,7 @@ import type { Json } from '../common/json.ts';
 import { cut } from '../common/text.ts';
 import { MAX_SHOWN, now, placesIn, random } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
-import { AUTO, commandOf, filesOf, isCommand, judge } from './policy.ts';
+import { AUTO, commandOf, filesOf, isCommand, judge, settingOf } from './policy.ts';
 import type { Scope, Verdict } from './policy.ts';
 
 interface PendingAsk {
@@ -45,6 +45,7 @@ export class Permits {
 
   async #ask(
     who: Who,
+    at: string,
     tool: Json,
     v: Verdict & { auto: null },
     onYes: () => void = () => undefined,
@@ -56,6 +57,7 @@ export class Permits {
       ...who,
       title: (title === '' ? 'Kiroから説明のない操作' : title).slice(0, 300),
       command: isCommand(tool) ? commandOf(tool) : null,
+      cwd: at,
       files: filesOf(tool),
       care: v.care,
       canRemember: v.canRemember && this.#core.store.get('task', who.actor) !== undefined,
@@ -94,20 +96,29 @@ export class Permits {
     keep: Keep | null = null,
   ): Promise<boolean> {
     // 求めが届いたその時のスイッチだけを見る。すでに画面で待っているものは、オンにしても通さない
-    const auto = this.autoOn.has(who.project) ? { auto: { cwd } } : {};
-    const v = judge(tool, { ...scope, ...auto });
+    const auto = this.autoOn.has(who.project)
+      ? { auto: { cwd, lossy: keep?.mode === 'edits' } }
+      : {};
+    const v = judge(tool, { ...scope, cwd, ...auto });
+    const { at } = settingOf(tool, scope.root, cwd);
     const files = keep === null || isCommand(tool) ? [] : placesIn(scope.root, tool);
     const hold = (): void => {
       if (tool['kind'] !== 'read' && tool['kind'] !== 'search')
         for (const f of files) keep?.hold(f);
     };
-    if (v.auto === null) return await this.#ask(who, tool, v, hold);
+    if (v.auto === null) return await this.#ask(who, at, tool, v, hold);
     if (v.auto === 'allow' && tool['kind'] === 'edit' && keep !== null) {
       // Gitのない場所では、元に戻せる編集だけを自動で通す
       const care = files.map((f) => keep.guard(f)).flatMap((g) => (g.ok ? [] : [g.care]));
       if (care.length > 0) {
         const reasons = [...new Set(care)];
-        return await this.#ask(who, tool, { auto: null, care: reasons, canRemember: false }, hold);
+        return await this.#ask(
+          who,
+          at,
+          tool,
+          { auto: null, care: reasons, canRemember: false },
+          hold,
+        );
       }
     }
     if (isCommand(tool) || v.auto === 'reject' || v.note === AUTO) {

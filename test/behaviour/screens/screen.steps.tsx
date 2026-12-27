@@ -247,6 +247,27 @@ export const screenSteps: Steps<ScreenWorld> = {
     const options = ['2026-12-27', '12月27日'];
     addTask(w.client, { title, state: 'question', report: { ...report, options } }, true);
   },
+  'メインセッションが、作業「{}」への回答に「{}」と提案する': (w, title, text) =>
+    w.client.change((v) => ({
+      ...v,
+      tasks: v.tasks.map((t) => (t.title === title ? { ...t, proposal: text } : t)),
+    })),
+  '前の日に、メインセッションが「{}」と話している': (w, text) => {
+    const m = said({ text, at: ago(48 * 3600) });
+    w.client.change((v) => ({ ...v, msgs: [m, ...v.msgs] }));
+  },
+  '会話が長すぎて、古い{}件を省略している': (w, count) =>
+    w.client.change((v) => ({ ...v, msgs: talk(60), older: Number(count) })),
+  'プロジェクトが{}個ある': (w, count) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: [
+        ...v.projects.slice(0, 1),
+        ...Array.from({ length: Number(count) - 1 }, (_, i) =>
+          project({ id: `p${i + 2}`, name: `プロジェクト${i + 2}`, jobs: [] }),
+        ),
+      ],
+    })),
   '作業「{}」の結果が、注意点「{}」付きで待っている': (w, title, note) =>
     addTask(
       w.client,
@@ -358,6 +379,11 @@ export const screenSteps: Steps<ScreenWorld> = {
 
   // 押す、選ぶ、入力する
   '「{}」を押す': async (w, name) => await press(w, name),
+  '下の端に見えている「{}」を押す': async (w, name) => {
+    const b = await w.canvas.findByRole('button', { name }, SLOW);
+    b.scrollIntoView({ block: 'end' });
+    await userEvent.click(b);
+  },
   '「{}」のスイッチを押す': async (w, name) => {
     await userEvent.click(w.canvas.getByRole('switch', { name: new RegExp(`^${name}`) }));
   },
@@ -436,6 +462,13 @@ export const screenSteps: Steps<ScreenWorld> = {
     // 本物のEscが起こすのと同じ知らせ
     w.canvas.getByRole('dialog').dispatchEvent(new Event('cancel', { cancelable: true }));
   },
+  'Escを押し、続けてブラウザーが窓を閉じる': async (w) => {
+    // 続けて押したEscは、ブラウザーが止めさせずに窓を閉じることがある
+    const dialog = w.canvas.getByRole<HTMLDialogElement>('dialog');
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await isShown(() => document.body, '入力した内容は失われます');
+    dialog.close();
+  },
   会話を上まで戻して読む: async (w) => {
     await fireEvent.wheel(log(), { deltaY: -500 });
     log().scrollTop = 0;
@@ -489,6 +522,28 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(w.canvas.queryByRole('dialog')).toBeNull()),
   '「{}」という見出しのページが開く': async (w, name) => {
     await expect(await w.canvas.findByRole('heading', { level: 1, name })).toBeVisible();
+  },
+  '「{}」に「{}」と入っている': async (w, label, text) =>
+    await expect(await w.canvas.findByLabelText(label)).toHaveValue(text),
+  '「{}」を選んだまま、「{}」という回答が残っている': async (w, choice, text) => {
+    await expect(await w.canvas.findByRole('radio', { name: choice })).toBeChecked();
+    await expect(await w.canvas.findByLabelText('入力する内容')).toHaveValue(text);
+  },
+  '「{}」の時刻に、日付も付いている': async (_w, text) =>
+    await waitFor(() => {
+      const line = [...document.querySelectorAll('.said')].find((e) =>
+        e.textContent.includes(text),
+      );
+      void expect(line?.querySelector('time')?.textContent).toMatch(/^\d+\/\d+ \d+:\d\d$/);
+    }, SLOW),
+  'メニューの項目は、すべて画面の中に見えている': async (w) => {
+    const items = await w.canvas.findAllByRole('menuitem');
+    await expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      const r = item.getBoundingClientRect();
+      await expect(r.top, item.textContent).toBeGreaterThanOrEqual(0);
+      await expect(r.bottom, item.textContent).toBeLessThanOrEqual(window.innerHeight);
+    }
   },
   '「{}」に、キーボードの位置がある': async (w, name) =>
     await waitFor(() => {
@@ -620,6 +675,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(sent('say')).toEqual([{ project: 'j1', text }]));
     await expect(writes()).toEqual(['say']);
   },
+  '「{}」が、新しい依頼として送信される': async (_w, text) =>
+    await waitFor(() => expect(sent('say')).toEqual([{ project: 'j1', text, fresh: true }])),
   '「{}」と「{}」の2行が、1つのメッセージとして送信される': async (_w, first, second) =>
     await waitFor(() =>
       expect(sent('say')).toEqual([{ project: 'j1', text: `${first}\n${second}` }]),
@@ -688,6 +745,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     }
     await expect(document.documentElement.scrollTop).toBe(0);
   },
+  '会話は、読める高さで見えている': async () =>
+    await expect(log().getBoundingClientRect().height).toBeGreaterThan(110),
   '入力欄と「送信」は、いつも見えている': async (w) => {
     for (const e of [
       composer(w),
