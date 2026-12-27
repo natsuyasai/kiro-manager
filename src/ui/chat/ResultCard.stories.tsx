@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { Changes, ResultCard } from './ResultCard.tsx';
+import { Changes } from '../detail/Changes.tsx';
+import { ResultCard } from './ResultCard.tsx';
 import {
   area,
   calls,

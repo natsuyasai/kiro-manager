@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { messageOf } from './common/errors.ts';
 import { Manager } from './manager.ts';
-import type { Kiro } from './manager.ts';
+import type { Kiro } from './common/core.ts';
 import { systemDirs, within } from './projects/place.ts';
 import { WIN } from './common/proc.ts';
 import { makeSamples, sampleTexts } from './samples.ts';

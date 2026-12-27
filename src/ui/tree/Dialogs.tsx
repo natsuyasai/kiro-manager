@@ -5,7 +5,7 @@ import { folderOf, folderProblem, labelProblem, suggestFolder } from '../../shar
 import type { Look, NewSession, PlaceInput, ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Care, Field, FormDialog } from '../common/parts.tsx';
-import { inputOf, PlaceFields, WhatChanges } from '../chat/StartCard.tsx';
+import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
 
 export function NewProjectDialog({
   view,

@@ -1,0 +1,158 @@
+// 記録と、画面への知らせ。ほかの部分は、これを通して記録を読み書きする。
+import { PANE } from '../../shared/states.ts';
+import type { Area, Message, Place, Project, Settings, Task } from '../../shared/types.ts';
+import { found } from './errors.ts';
+import type { Store } from './store.ts';
+import { now } from './values.ts';
+
+const TOUCH_MS = 80;
+
+export interface Kiro {
+  cmd: string;
+  pre: string[];
+  version: string;
+}
+
+export interface ManagerOptions {
+  store: Store;
+  /** 記録を置くフォルダ */
+  data: string;
+  kiro: Kiro;
+  practice: boolean;
+  sample: boolean;
+  /** 作業用コピーを置く場所の初めの値 */
+  wtRoot: string;
+  /** プロジェクトのフォルダを置く場所の初めの値 */
+  root: string;
+  /** サンプルで最初に送る文の例 */
+  examples: string[];
+  /** このアプリを展開したフォルダか */
+  isUnpacked: (dir: string) => boolean;
+}
+
+export class Core {
+  readonly options: ManagerOptions;
+  readonly store: Store;
+  readonly #waiters = new Set<() => void>();
+  #touching: NodeJS.Timeout | null = null;
+  rev = 1;
+  closing = false;
+
+  constructor(o: ManagerOptions) {
+    this.options = o;
+    this.store = o.store;
+  }
+
+  touch(): void {
+    if (this.#touching !== null) return;
+    this.#touching = setTimeout(() => {
+      this.#touching = null;
+      this.rev++;
+      for (const wake of this.#waiters) wake();
+      this.#waiters.clear();
+    }, TOUCH_MS);
+  }
+
+  /** 画面が持っている版と違うものになるまで待つ */
+  async wait(rev: number, ms: number): Promise<void> {
+    if (this.rev !== rev) return;
+    await new Promise<void>((resolve) => {
+      const wake = (): void => {
+        clearTimeout(timer);
+        this.#waiters.delete(wake);
+        resolve();
+      };
+      const timer = setTimeout(wake, ms);
+      this.#waiters.add(wake);
+    });
+  }
+
+  log(
+    project: string,
+    who: string,
+    to: string,
+    text: string,
+    { bad = '', ...about }: { bad?: string; task?: string; asked?: string } = {},
+  ): void {
+    const id = `m${String(this.store.next('msg')).padStart(7, '0')}`;
+    this.store.put('msg', { id, project, who, to, text, bad, ...about, at: now() });
+    this.touch();
+  }
+
+  messages(keep: (m: Message) => boolean, last: number): Message[] {
+    return this.store.all('msg', keep).slice(-last);
+  }
+
+  settings(): Settings {
+    // 前の版の記録にない項目は、初めの値で補う
+    return {
+      id: 'settings',
+      max: 2,
+      hooks: true,
+      wtRoot: this.options.wtRoot,
+      root: this.options.root,
+      sendKey: 'enter',
+      theme: 'system',
+      pane: PANE.first,
+      ...this.store.get('kv', 'settings'),
+    };
+  }
+
+  placeOf(id: string | null): Place {
+    return found(
+      this.store.get('place', id ?? ''),
+      'ワークスペースの記録が見つかりません。画面を再読み込みしてください。',
+    );
+  }
+
+  taskOf(id: string): Task {
+    return found(this.store.get('task', id), '作業が見つかりません。');
+  }
+
+  projectOf(id: string): Project {
+    return found(this.store.get('project', id), 'プロジェクトが見つかりません。');
+  }
+
+  areaOf(t: Task): Area {
+    return found(this.store.get('area', t.area ?? ''), 'まだ開始していない作業です。');
+  }
+
+  tasksOf(project: string): Task[] {
+    return this.store.all('task', (t) => t.project === project);
+  }
+
+  placesOf(project: string): Place[] {
+    return this.store.all('place', (p) => p.project === project);
+  }
+
+  placeName(t: Task): string {
+    return this.store.get('place', t.place ?? '')?.name ?? t.look?.name ?? '';
+  }
+
+  setTask(t: Task, change: Partial<Task>): void {
+    const at = now();
+    if (change.state !== undefined && change.state !== t.state) t.since = at;
+    Object.assign(t, change, { at });
+    this.store.put('task', t);
+    this.touch();
+  }
+
+  setProject(p: Project, change: Partial<Project>): void {
+    const waits =
+      change.main === 'stopped' || typeof change.finish === 'string' || Boolean(change.question);
+    Object.assign(p, change, waits ? { mainAt: now() } : {});
+    this.store.put('project', p);
+    this.touch();
+  }
+
+  /** 利用者がカードで選んだことを、会話に1行で残す。Kiroには伝えない */
+  chose(t: Task, asked: string, what: string): void {
+    this.log(t.project, 'manager', 'main', `作業「${t.title}」${what}`, { task: t.id, asked });
+  }
+
+  /** 出来事を会話に残した後で、利用者を待ち始める。カードが、その出来事の下に並ぶ */
+  waitsForUser(t: Task): void {
+    t.since = now();
+    this.setTask(t, {});
+  }
+}

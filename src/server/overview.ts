@@ -1,0 +1,121 @@
+// 画面に渡す全体と、確認が必要なものの一覧。
+import path from 'node:path';
+import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
+import type { ActorView, Turn as Waiting, View } from '../shared/types.ts';
+import { commandOf } from './approvals/policy.ts';
+import type { Core } from './common/core.ts';
+import { asText } from './common/json.ts';
+import { mainId } from './common/values.ts';
+import type { Parts } from './parts.ts';
+
+export class Overview {
+  readonly #core: Core;
+  readonly #parts: Parts;
+
+  constructor(parts: Parts) {
+    this.#core = parts.core;
+    this.#parts = parts;
+  }
+
+  #actorView(id: string): ActorView | null {
+    const a = this.#parts.actors.running.get(id);
+    if (a === undefined) return null;
+    const s = a.session;
+    const tools = s === null ? [] : [...s.tools.entries()].slice(-12);
+    const quiet = a.busy && s !== null && s.last > 0 && !s.asking;
+    return {
+      live: a.live.slice(-6000),
+      tools: tools.map(([key, t]) => {
+        const command = t['kind'] === 'execute' ? commandOf(t) : null;
+        const title = command ?? asText(t['title']);
+        return { id: key, title: title.slice(0, 200), status: asText(t['status']) };
+      }),
+      quiet: quiet ? Math.round((Date.now() - s.last) / 1000) : 0,
+      flow: a.flow,
+    };
+  }
+
+  /** すべてのプロジェクトから、利用者の番のものを待っている順に集める */
+  #turns(): Waiting[] {
+    const out: Waiting[] = [];
+    for (const p of this.#core.store.all('project', (x) => !x.hidden)) {
+      const add = (
+        id: string,
+        task: string | null,
+        label: string,
+        title: string,
+        since: string,
+      ): void => {
+        out.push({ id, project: p.id, projectName: p.name, task, label, title, since });
+      };
+      const said = this.#core.messages((m) => m.project === p.id && m.who === 'main', 1)[0]?.at;
+      const at = p.mainAt ?? said ?? p.at;
+      if (p.main === 'stopped')
+        add(`${p.id}-main`, null, 'メインセッションが停止中', p.mainWhy, at);
+      if (p.question !== null)
+        add(`${p.id}-question`, null, 'メインセッションからの質問', p.question.text, at);
+      if (p.finish !== null) add(`${p.id}-finish`, null, '依頼の完了', p.finish, at);
+      const tasks = this.#core.tasksOf(p.id);
+      for (const t of tasks) {
+        if (needsUser(t))
+          add(t.id, t.id, STATE_LABEL[t.state], `${this.#core.placeName(t)}: ${t.title}`, t.since);
+      }
+      for (const { view: a } of this.#parts.permits.asks.values()) {
+        if (a.project !== p.id) continue;
+        const task = tasks.some((t) => t.id === a.actor) ? a.actor : null;
+        add(a.id, task, '許可待ち', `${a.label}: ${a.command ?? a.title}`, a.at);
+      }
+    }
+    return out.toSorted((a, b) => (a.since < b.since ? -1 : 1));
+  }
+
+  view(project: string): View {
+    const asks = [...this.#parts.permits.asks.values()].map((a) => a.view);
+    const projects = this.#core.store
+      .all('project', (p) => !p.hidden)
+      .map(({ inbox, ...p }) => ({
+        ...p,
+        waiting: inbox.length,
+        live: this.#core.tasksOf(p.id).filter((t) => isLive(t.state)).length,
+        auto: this.#parts.permits.autoOn.has(p.id),
+      }));
+    return {
+      rev: this.#core.rev,
+      practice: this.#core.options.practice,
+      sample: this.#core.options.sample,
+      examples: this.#core.options.examples,
+      version: this.#core.options.kiro.version,
+      settings: this.#core.settings(),
+      rootAtRisk: this.#core.options.isUnpacked(path.dirname(this.#parts.settings.root)),
+      projects,
+      turns: this.#turns(),
+      asks: asks.filter((a) => a.project === project),
+      places: this.#core.placesOf(project),
+      tasks: this.#core.tasksOf(project).map((t) => ({
+        ...t,
+        act: this.#actorView(t.id),
+        asking: asks.some((a) => a.actor === t.id),
+      })),
+      tree: projects.flatMap((p) =>
+        this.#core
+          .tasksOf(p.id)
+          .filter((t) => t.state !== 'dropped')
+          .map(({ id, project: of, title, state, checking, job, ...t }) => ({
+            id,
+            project: of,
+            title,
+            state,
+            checking,
+            ...(job === undefined ? {} : { job }),
+            place: this.#core.store.get('place', t.place ?? '')?.name ?? t.look?.name ?? '',
+          })),
+      ),
+      main: this.#actorView(mainId(project)),
+      msgs: this.#core.messages((m) => m.project === project, 300),
+      perms: this.#core.store.all('perm', (p) => p.project === project).slice(-300),
+      areas: this.#core.store.all('area', (a) => a.project === project && a.mode !== 'read'),
+      running: this.#parts.actors.running.size,
+      kept: this.#core.store.all('area').reduce((n, a) => n + a.bytes, 0),
+    };
+  }
+}

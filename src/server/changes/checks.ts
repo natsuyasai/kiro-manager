@@ -1,0 +1,236 @@
+// 終わったと報告された作業の検査と、承認。
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { isLive, isOpen, stateAfterCheck } from '../../shared/states.ts';
+import type { Area, ChangedFile, Check, Ops, Task, TaskState } from '../../shared/types.ts';
+import type { Core } from '../common/core.ts';
+import { found, messageOf, must } from '../common/errors.ts';
+import { killTree } from '../common/proc.ts';
+import { decodeOutput } from '../common/text.ts';
+import { MAX_SHOWN, now } from '../common/values.ts';
+import type { Parts } from '../parts.ts';
+import * as Git from './git.ts';
+
+const TEST_MS = Number(process.env['KM_TEST_MS'] ?? 15 * 60_000);
+
+const MAX_OUTPUT = 4_000_000;
+
+export const noCheck = (note: string): Check => ({
+  test: null,
+  files: [],
+  log: [],
+  head: '',
+  dirty: [],
+  notes: [note],
+  at: now(),
+});
+
+interface CommandResult {
+  ok: boolean;
+  out: string;
+  ms: number;
+}
+
+/** 途中で止まっている状態。確認しても、この状態のままにする */
+const PAUSED: ReadonlySet<TaskState> = new Set(['question', 'blocked', 'unread', 'stopped']);
+
+/** 検査の結果を1行で */
+function checkLine(c: Check): string {
+  const test = c.test === null ? '' : `、テスト${c.test.ok ? '合格' : '不合格'}`;
+  const notes = c.notes.length > 0 ? `。${c.notes.join('')}` : '';
+  return `変更${c.files.length}ファイル、コミット${c.log.length}件${test}${notes}`;
+}
+
+function checkMessage(t: Task, place: string, c: Check): string {
+  const failed =
+    c.test === null || c.test.ok ? '' : `\nテストの出力の終わり:\n${c.test.out.slice(-1500)}`;
+  const wait = t.kind === 'agree' ? '\nこの共通仕様は、利用者が承認するまで待ってください。' : '';
+  return `作業 ${t.id}（${place}「${t.title}」）が終わったと報告しました: ${t.report?.summary ?? ''}
+管理アプリの検査: ${checkLine(c)}${failed}${wait}`;
+}
+
+export class Checks {
+  readonly #core: Core;
+  readonly #parts: Parts;
+  readonly commands = new Map<string, ChildProcess>();
+
+  constructor(parts: Parts) {
+    this.#core = parts.core;
+    this.#parts = parts;
+  }
+
+  /** 「完了」と書かれても完了にはしない。差分とテストをこのアプリが自分で調べる */
+  async inspect(t: Task, w: Area, open: number): Promise<void> {
+    // 止まっている作業なら、今の変更を見るだけで状態は変えない
+    const paused = PAUSED.has(t.state);
+    this.#core.setTask(t, { ...(paused ? {} : { state: 'check' }), checking: true, check: null });
+    const place = this.#core.placeOf(t.place);
+    const testing = !paused && t.kind === 'work' && place.test !== '';
+    try {
+      const before = await this.changes(w);
+      const test = testing ? await this.command(t.id, place.test, w.cwd) : null;
+      const s = w.mode === 'worktree' ? await this.changes(w) : before;
+      if (!t.checking) return;
+      const notes = this.#checkNotes(t, w, s, open);
+      if (t.kind === 'work' && w.mode === 'worktree' && !testing && !paused) {
+        notes.push('テストコマンドが設定されていないため、テストは実行していません。');
+      }
+      const check: Check = {
+        ...s,
+        test: test === null ? null : { ...test, cmd: place.test },
+        notes,
+        at: now(),
+      };
+      if (paused) {
+        this.#core.setTask(t, { checking: false, check });
+        return;
+      }
+      this.#core.setTask(t, {
+        checking: false,
+        check,
+        state: stateAfterCheck(t.kind, w.mode, check),
+      });
+      this.#parts.main.report(
+        t,
+        checkMessage(t, place.name, check),
+        `作業「${t.title}」の変更とテストを検査しました: ${checkLine(check)}`,
+      );
+      this.#core.waitsForUser(t);
+    } catch (e) {
+      const note = `変更の検査中にエラーが起きました。「もう一度検査」で、やり直せます: ${messageOf(e).slice(0, 300)}`;
+      this.#core.setTask(t, { checking: false, check: noCheck(note) });
+    }
+  }
+
+  async changes(w: Area): Promise<Omit<Check, 'test' | 'notes' | 'at'>> {
+    if (w.mode === 'worktree') return await Git.summary(w);
+    const keep = this.#parts.areas.keepOf(w);
+    const files = keep?.scan() ?? [];
+    this.#core.store.put('area', Object.assign(w, { bytes: keep?.bytes ?? 0 }));
+    return { files, log: [], head: '', dirty: [] };
+  }
+
+  #checkNotes(
+    t: Task,
+    w: Area,
+    s: { files: ChangedFile[]; dirty: string[] },
+    open: number,
+  ): string[] {
+    const notes: string[] = [];
+    if (open > 0) notes.push('まだ終わっていないコマンドがあるかもしれません。');
+    if (s.files.length === 0) notes.push('変更が1つもありません。');
+    if (s.dirty.length > 0) notes.push(`コミットしていない変更が${s.dirty.length}件あります。`);
+    const keep = this.#parts.areas.keepOf(w);
+    if (keep !== null) {
+      const unknown = s.files.filter((f) => f.origin === 'unknown' && !f.undone).length;
+      if (unknown > 0) {
+        notes.push(
+          `${unknown}件は、Kiroの編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
+        );
+      }
+      if (keep.lost.length > 0) {
+        const names = keep.lost.slice(0, 5).join('、');
+        notes.push(`バックアップできなかったため、元に戻せないファイルがあります: ${names}`);
+      }
+      if (keep.mode === 'edits') {
+        notes.push('大きいフォルダのため、コマンドによる変更は一覧に表示されません。');
+      }
+    }
+    const { agreement } = this.#core.projectOf(t.project);
+    if (agreement !== null && t.kind === 'work' && t.agreed !== agreement.id) {
+      notes.push('共通仕様が変わる前に開始した作業です。');
+    }
+    return notes;
+  }
+
+  /** 登録されたコマンドを実行する */
+  async command(id: string, cmd: string, cwd: string): Promise<CommandResult> {
+    return await new Promise((resolve) => {
+      const start = Date.now();
+      const p = spawn(cmd, {
+        cwd,
+        shell: true,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, CI: '1' },
+      });
+      const chunks: Buffer[] = [];
+      let size = 0;
+      let late = false;
+      const add = (d: Buffer): void => {
+        if (size < MAX_OUTPUT) chunks.push(d);
+        size += d.length;
+      };
+      p.stdout.on('data', add);
+      p.stderr.on('data', add);
+      this.commands.set(id, p);
+      const timer = setTimeout(() => {
+        late = true;
+        killTree(p.pid);
+      }, TEST_MS);
+      const end = (code: number | null): void => {
+        clearTimeout(timer);
+        if (this.commands.get(id) === p) this.commands.delete(id);
+        const head = late ? '（制限時間を超えたため停止しました）\n' : '';
+        const out = head + decodeOutput(Buffer.concat(chunks)).slice(-MAX_SHOWN);
+        resolve({ ok: code === 0, ms: Date.now() - start, out });
+      };
+      p.on('error', (e) => {
+        add(Buffer.from(messageOf(e)));
+        end(-1);
+      });
+      p.on('close', end);
+    });
+  }
+
+  recheck({ id }: Ops['recheck']): void {
+    const t = this.#core.taskOf(id);
+    const can = t.kind !== 'research' && isOpen(t.state) && !isLive(t.state);
+    must(can && !t.checking, '今は検査できません。実行中の作業が終わってから試してください。');
+    this.#parts.starts.slot();
+    void this.inspect(t, this.#core.areaOf(t), 0);
+  }
+
+  /** 確認した。Gitならマージ待ちに、その場の変更なら完了にする */
+  accept({ id }: Ops['accept']): void {
+    const t = this.#core.taskOf(id);
+    must(
+      t.state === 'check' && !t.checking,
+      'この作業は、今は承認できません。画面の表示が変わるまで待ってください。',
+    );
+    if (this.#core.areaOf(t).mode !== 'worktree') {
+      this.#complete(t, '');
+      return;
+    }
+    const { since } = t;
+    this.#core.setTask(t, { state: 'ready' });
+    this.#core.chose(t, since, 'の変更を承認しました。');
+    this.#core.waitsForUser(t);
+  }
+
+  async merged({ id }: Ops['merged']): Promise<void> {
+    const t = this.#core.taskOf(id);
+    must(t.state === 'ready' && !t.checking, 'マージ待ちの作業だけで使える操作です。');
+    const git = found(this.#core.placeOf(t.place).git, 'Gitのないワークスペースです。');
+    const args = ['merge-base', '--is-ancestor', t.check?.head ?? '', `refs/heads/${git.base}`];
+    const inBase = (await Git.tryGit(git.top, args)).code === 0;
+    this.#complete(
+      t,
+      inBase
+        ? `${git.base} にマージされています`
+        : `${git.base} に、このコミットは見つかりません（スカッシュマージなら正常です）`,
+    );
+  }
+
+  #complete(t: Task, merged: string): void {
+    const { since } = t;
+    this.#core.setTask(t, { state: 'done', merged });
+    void this.#parts.actors.stopActor(t.id);
+    this.#parts.main.report(
+      t,
+      `作業 ${t.id} の結果を、利用者が確認して完了にしました。`,
+      `作業「${t.title}」を完了にしました。`,
+      { asked: since },
+    );
+  }
+}

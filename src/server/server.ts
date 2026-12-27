@@ -87,7 +87,7 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
     if (name === 'quit') {
       json(res, 200, {});
       o.onQuit();
-    } else if (isDoable(name)) json(res, 200, await doOp(m, name, args));
+    } else if (isDoable(name)) json(res, 200, await doOp(m.ops, name, args));
     else no(res, 400, '知らない操作です。');
   };
 

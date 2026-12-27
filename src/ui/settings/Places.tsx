@@ -26,7 +26,7 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import { HideDialog } from '../tree/Sidebar.tsx';
-import { inputOf, PlaceFields, WhatChanges } from '../chat/StartCard.tsx';
+import { inputOf, PlaceFields, WhatChanges } from './PlaceFields.tsx';
 
 /** 前もって場所を足す。調べた結果を見てから決める */
 function AddPlace({ project, onClose }: { project: string; onClose: () => void }): ReactNode {

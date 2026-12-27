@@ -11,7 +11,6 @@ import type {
 import { Bad } from './common/errors.ts';
 import { asJson } from './common/json.ts';
 import type { Json } from './common/json.ts';
-import type { Manager } from './manager.ts';
 
 const wrong = (field: string): Bad => new Bad(`届いた内容の形が違います（${field}）。`);
 
@@ -128,7 +127,8 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
 };
 
 type Result = OpResults[keyof OpResults] | null | void;
-type Doer = { [K in Doable]: (a: Ops[K]) => Result | Promise<Result> };
+/** 操作ごとの、受け持ち先 */
+export type Doer = { [K in Doable]: (a: Ops[K]) => Result | Promise<Result> };
 
 export const isDoable = (op: string): op is Doable => Object.hasOwn(READ, op);
 
@@ -138,5 +138,4 @@ async function run<K extends Doable>(m: Doer, op: K, a: Json): Promise<unknown> 
   return (await m[op](READ[op](a))) ?? {};
 }
 
-export const doOp = async (m: Manager, op: Doable, a: Json): Promise<unknown> =>
-  await run(m, op, a);
+export const doOp = async (m: Doer, op: Doable, a: Json): Promise<unknown> => await run(m, op, a);

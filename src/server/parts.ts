@@ -1,0 +1,32 @@
+// このアプリを作る部分の一覧。部分どうしは、これを通して呼び合う。
+import type { Core } from './common/core.ts';
+import type { Actors } from './kiro/actors.ts';
+import type { Permits } from './approvals/permits.ts';
+import type { Projects } from './projects/projects.ts';
+import type { Places } from './projects/places.ts';
+import type { SettingsKeeper } from './projects/settings.ts';
+import type { MainSession } from './sessions/main.ts';
+import type { Starts } from './sessions/starts.ts';
+import type { Tasks } from './sessions/tasks.ts';
+import type { Areas } from './changes/areas.ts';
+import type { Undo } from './changes/undo.ts';
+import type { Checks } from './changes/checks.ts';
+import type { Agreements } from './changes/agreements.ts';
+import type { Overview } from './overview.ts';
+
+export interface Parts {
+  core: Core;
+  actors: Actors;
+  permits: Permits;
+  projects: Projects;
+  places: Places;
+  settings: SettingsKeeper;
+  main: MainSession;
+  starts: Starts;
+  tasks: Tasks;
+  areas: Areas;
+  undo: Undo;
+  checks: Checks;
+  agreements: Agreements;
+  overview: Overview;
+}

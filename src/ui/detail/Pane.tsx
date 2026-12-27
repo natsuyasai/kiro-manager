@@ -39,7 +39,7 @@ import {
   StatusChip,
   TaskChip,
 } from '../common/parts.tsx';
-import { Changes } from '../chat/ResultCard.tsx';
+import { Changes } from './Changes.tsx';
 import { MAIN, placeName, turnOf, visible } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 

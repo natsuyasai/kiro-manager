@@ -1,0 +1,117 @@
+// 作業をするフォルダ。作業用コピー、変更前のバックアップ、削除。
+import fs from 'node:fs';
+import path from 'node:path';
+import { isOpen } from '../../shared/states.ts';
+import type { Area, CleanupPreview, Ops, Task } from '../../shared/types.ts';
+import type { Core } from '../common/core.ts';
+import { found, must } from '../common/errors.ts';
+import { random } from '../common/values.ts';
+import type { Progress } from '../kiro/prompts.ts';
+import type { Parts } from '../parts.ts';
+import { realDir } from '../projects/place.ts';
+import * as Git from './git.ts';
+import { Keep } from './keep.ts';
+
+export class Areas {
+  readonly #core: Core;
+  readonly keeps = new Map<string, Keep>();
+
+  constructor(parts: Parts) {
+    this.#core = parts.core;
+  }
+
+  /** 始める前に、作業のフォルダを用意する。Gitなら写しを作り、なければ変更前の内容を保管する */
+  async ensureArea(t: Task): Promise<Area> {
+    const old = this.#core.store.get('area', t.area ?? '');
+    if (old !== undefined && !old.gone) {
+      must(
+        fs.existsSync(old.cwd),
+        '作業フォルダが見つかりません。移動した場合は、元のフォルダに戻してください。',
+      );
+      return old;
+    }
+    const place = this.#core.placeOf(t.place);
+    must(realDir(place.dir) !== null, `ワークスペースのフォルダが見つかりません: ${place.dir}`);
+    const id = `f${this.#core.store.next('area')}`;
+    const common = { id, project: t.project, place: place.id, copied: [], bytes: 0, gone: false };
+    let area: Area;
+    if (t.kind === 'research' || place.git === null) {
+      const mode = t.kind === 'research' ? 'read' : 'plain';
+      const here = { dir: place.dir, cwd: place.dir, branch: '', base: '', prepared: true };
+      let bytes = 0;
+      if (mode === 'plain') {
+        const keep = Keep.take(place.dir, this.#keepDir(id));
+        this.keeps.set(id, keep);
+        ({ bytes } = keep);
+      }
+      area = { ...common, ...here, mode, bytes };
+    } else {
+      const name = `${id}-${random()}`;
+      const branch = `kiro/${name}`;
+      const dir = path.join(this.#core.settings().wtRoot, name);
+      const made = await Git.addWorktree(place.git, dir, branch);
+      const cwd = path.join(dir, place.git.sub);
+      const prepared = place.prepare === '';
+      area = { ...common, mode: 'worktree', dir, cwd, branch, ...made, prepared };
+    }
+    this.#core.store.put('area', area);
+    this.#core.setTask(t, { area: id });
+    return area;
+  }
+
+  #keepDir(area: string): string {
+    return path.join(this.#core.options.data, 'keep', area);
+  }
+
+  keepOf(a: Area): Keep | null {
+    if (a.mode !== 'plain') return null;
+    const keep = this.keeps.get(a.id) ?? Keep.open(a.dir, this.#keepDir(a.id));
+    this.keeps.set(a.id, keep);
+    return keep;
+  }
+
+  async progress(a: Area): Promise<Progress> {
+    if (a.mode === 'worktree') {
+      const s = await Git.summary(a);
+      return { log: s.log.map((c) => `${c.hash} ${c.subject}`), changed: s.dirty };
+    }
+    const files = this.keepOf(a)?.scan() ?? [];
+    return { log: [], changed: files.filter((f) => !f.undone).map((f) => f.file) };
+  }
+
+  /** sureでなければ、消えるものを挙げるだけ */
+  async cleanup({ id, sure }: Ops['cleanup']): Promise<{ preview: CleanupPreview | null }> {
+    const w = found(this.#core.store.get('area', id), '作業フォルダが見つかりません。');
+    must(!w.gone && w.mode !== 'read', 'すでに削除されています。');
+    const used = this.#core.store.all('task', (t) => t.area === id && isOpen(t.state));
+    must(
+      used.length === 0,
+      'このフォルダを使う作業が終わっていません。完了か中止にしてから削除してください。',
+    );
+    if (!sure) {
+      const { mode, dir, branch, bytes } = w;
+      const none = { dirty: [], ignored: [] };
+      const { dirty, ignored } = mode === 'worktree' ? await Git.removable(w) : none;
+      return { preview: { mode, dir, branch, bytes, dirty, ignored } };
+    }
+    if (w.mode === 'worktree') {
+      await Git.removeWorktree(
+        found(this.#core.placeOf(w.place).git, 'Gitのないワークスペースです。'),
+        w,
+      );
+    } else {
+      this.keeps.delete(id);
+      fs.rmSync(this.#keepDir(id), { recursive: true, force: true });
+    }
+    this.#core.store.put('area', Object.assign(w, { gone: true, bytes: 0 }));
+    this.#core.touch();
+    return { preview: null };
+  }
+
+  async diff(id: string, file: string): Promise<string> {
+    const w = this.#core.areaOf(this.#core.taskOf(id));
+    must(!w.gone, '作業用コピーかバックアップを削除したため、差分は表示できません。');
+    const keep = this.keepOf(w);
+    return keep === null ? await Git.patch(w, file) : await keep.patch(file);
+  }
+}
