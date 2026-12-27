@@ -93,7 +93,7 @@ describe.concurrent('Gitのないフォルダ', () => {
       await x.ask(1);
       const id = await x.start('work');
       await x.task(id, 'check');
-      const p = await x.do('newProject', { name: 'もう1つ' });
+      const p = await x.do('newProject', { name: 'もう1つ', folder: 'もう1つ' });
       x.project = p.id;
       const text = (await x.view()).examples[1] ?? '';
       await x.do('say', { project: p.id, text });

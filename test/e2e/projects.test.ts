@@ -9,20 +9,47 @@ describe.concurrent('プロジェクトと場所', () => {
     await withTool({}, async (x) => {
       const root = path.join(x.data, 'projects');
       expect(fs.readdirSync(root)).toEqual(['既定']);
-      const { id } = await x.do('newProject', { name: 'ECサイト' });
+      const { id } = await x.do('newProject', { name: 'ECサイト', folder: 'ECサイト' });
       fs.writeFileSync(path.join(root, 'ECサイト', 'メモ.txt'), 'x');
-      await expect(x.do('newProject', { name: 'ecサイト' })).rejects.toThrow('同じ名前');
-      await expect(x.do('newProject', { name: 'CON' })).rejects.toThrow('[name]');
-      await x.do('renameProject', { id, name: '店のサイト' });
+      await expect(x.do('newProject', { name: 'ecサイト', folder: 'ecサイト' })).rejects.toThrow(
+        '同じ名前',
+      );
+      await expect(x.do('newProject', { name: 'CON', folder: 'CON' })).rejects.toThrow('[folder]');
+      await expect(x.do('newProject', { name: '別', folder: 'ecサイト' })).rejects.toThrow(
+        '[folder]',
+      );
+      await x.do('moveProject', { id, folder: '店のサイト' });
+      expect((await x.view()).projects.map((p) => p.name)).toEqual(['既定', 'ECサイト']);
       expect(fs.readFileSync(path.join(root, '店のサイト', 'メモ.txt'), 'utf8')).toBe('x');
       await x.do('hideProject', { id });
       expect((await x.view()).projects.map((p) => p.name)).toEqual(['既定']);
       expect(fs.existsSync(path.join(root, '店のサイト', 'メモ.txt'))).toBe(true);
       // 同じ名前で作ると、前の記録ごと戻る
-      expect(await x.do('newProject', { name: '店のサイト' })).toEqual({ id });
+      expect(await x.do('newProject', { name: '店のサイト', folder: '店のサイト' })).toEqual({
+        id,
+      });
       const [first] = (await x.view()).projects;
       await x.do('hideProject', { id });
       await expect(x.do('hideProject', { id: first?.id ?? '' })).rejects.toThrow('最後の1つ');
+    });
+  });
+
+  test('表示名とフォルダ名は別々に変えられる', async () => {
+    await withTool({}, async (x) => {
+      const root = path.join(x.data, 'projects');
+      const { id } = await x.do('newProject', { name: 'A社: 注文/在庫', folder: 'a-shop' });
+      expect(fs.readdirSync(root).toSorted()).toEqual(['a-shop', '既定']);
+      const now = async (): Promise<[string, string]> => {
+        const p = (await x.view()).projects.find((q) => q.id === id);
+        return [p?.name ?? '', path.basename(p?.dir ?? '')];
+      };
+      await x.do('renameProject', { id, name: 'A社の注文' });
+      expect(await now()).toEqual(['A社の注文', 'a-shop']);
+      await x.do('moveProject', { id, folder: 'order' });
+      expect(await now()).toEqual(['A社の注文', 'order']);
+      expect(fs.readdirSync(root).toSorted()).toEqual(['order', '既定']);
+      await expect(x.do('renameProject', { id, name: '既定' })).rejects.toThrow('[name]');
+      await expect(x.do('moveProject', { id, folder: '既定' })).rejects.toThrow('[folder]');
     });
   });
 
@@ -31,7 +58,9 @@ describe.concurrent('プロジェクトと場所', () => {
       const out = path.join(x.home, 'out');
       fs.mkdirSync(out);
       fs.symlinkSync(out, path.join(x.data, 'projects', 'リンク'));
-      await expect(x.do('newProject', { name: 'リンク' })).rejects.toThrow('リンク');
+      await expect(x.do('newProject', { name: 'リンク', folder: 'リンク' })).rejects.toThrow(
+        'リンク',
+      );
     });
   });
 

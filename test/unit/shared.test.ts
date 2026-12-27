@@ -3,7 +3,16 @@ import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { explainCommand } from '../../src/shared/commands.ts';
 import { parseDiff } from '../../src/shared/diff.ts';
-import { DEFAULT_PROJECT, foldName, MAX_NAME, nameProblem } from '../../src/shared/names.ts';
+import {
+  DEFAULT_PROJECT,
+  folderOf,
+  folderProblem,
+  foldName,
+  jobTitle,
+  labelProblem,
+  MAX_NAME,
+  suggestFolder,
+} from '../../src/shared/names.ts';
 import {
   isLive,
   isOpen,
@@ -20,7 +29,7 @@ describe('プロジェクトの名前', () => {
   prop.prop([fc.oneof(fc.string({ unit: 'grapheme' }), text)])(
     '通した名前は、ルートのすぐ下の1つのフォルダになる',
     (name) => {
-      if (nameProblem(name) !== null) return;
+      if (folderProblem(name, []) !== null) return;
       for (const p of [path.win32, path.posix]) {
         const root = p === path.win32 ? 'C:\\root' : '/root';
         const at = p.resolve(root, name);
@@ -30,9 +39,9 @@ describe('プロジェクトの名前', () => {
     },
   );
   prop.prop([text, text])('同じに見える名前は、2つ作れない', (a, b) => {
-    fc.pre(nameProblem(a) === null && nameProblem(b) === null);
-    expect(nameProblem(a, [b]) === null).toBe(foldName(a) !== foldName(b));
-    expect(nameProblem(a, [a.normalize('NFD').toUpperCase().toLowerCase()])).not.toBeNull();
+    fc.pre(folderProblem(a, []) === null && folderProblem(b, []) === null);
+    expect(folderProblem(a, [b]) === null).toBe(foldName(a) !== foldName(b));
+    expect(folderProblem(a, [a.normalize('NFD').toUpperCase().toLowerCase()])).not.toBeNull();
   });
   test.each([
     ['', '名前を書いて'],
@@ -53,11 +62,12 @@ describe('プロジェクトの名前', () => {
     ['Com1', '特別'],
     ['lpt9 .x', '特別'],
   ])('%j は使えない', (name, why) => {
-    expect(nameProblem(name)).toContain(why);
+    expect(folderProblem(name, [])).toContain(why);
   });
   test('同じ名前は、理由を伝える。既定の名前も使える形', () => {
-    expect(nameProblem('a', ['A'])).toBe('同じ名前のプロジェクトがあります。');
-    expect(nameProblem(DEFAULT_PROJECT)).toBeNull();
+    expect(folderProblem('a', ['A'])).toContain('ほかのプロジェクトが使っています');
+    expect(labelProblem('a', ['A'])).toBe('同じ名前のプロジェクトがあります。');
+    expect(folderProblem(DEFAULT_PROJECT, [])).toBeNull();
     // 大文字にすると同じでも、小文字で違うものは別の名前
     expect(foldName('ß')).not.toBe(foldName('SS'));
   });
@@ -72,7 +82,55 @@ describe('プロジェクトの名前', () => {
     '既定',
     'あ'.repeat(MAX_NAME),
   ])('%j は使える', (name) => {
-    expect(nameProblem(name, ['ほか'])).toBeNull();
+    expect(folderProblem(name, ['ほか'])).toBeNull();
+  });
+});
+
+describe('表示名とフォルダ名', () => {
+  const any = fc.oneof(fc.string({ unit: 'grapheme' }), text);
+  prop.prop([any, fc.array(any, { maxLength: 4 })])(
+    'どんな表示名からも、使えるフォルダ名の案ができる',
+    (name, others) => {
+      const twice = [...others, suggestFolder(name, others)];
+      expect(folderProblem(suggestFolder(name, others), others)).toBeNull();
+      expect(folderProblem(suggestFolder(name, twice), twice)).toBeNull();
+    },
+  );
+  prop.prop([any])('そのまま使える名前なら、案も同じ', (name) => {
+    fc.pre(folderProblem(name, []) === null);
+    expect(suggestFolder(name, [])).toBe(name);
+  });
+  prop.prop([any])('題名は、改行を含まない短い1行', (words) => {
+    const title = jobTitle(words);
+    expect(title.length).toBeLessThanOrEqual(40);
+    expect(title).not.toMatch(/\n/);
+  });
+  test.each([
+    ['A社: 注文/在庫', [], 'A社- 注文-在庫'],
+    ['在庫', ['在庫', '在庫-2'], '在庫-3'],
+    ['CON', [], 'project-CON'],
+    ['...', [], 'project'],
+    ['  .. a . b ..  ', [], 'a . b'],
+    ['nul .txt', [], 'project-nul .txt'],
+    ['あ'.repeat(80), ['あ'.repeat(60)], `${'あ'.repeat(58)}-2`],
+  ])('%j の案', (name, others, made) => {
+    expect(suggestFolder(name, others)).toBe(made);
+  });
+  test('表示名には、フォルダに使えない文字も書ける', () => {
+    expect(labelProblem('A社: 注文/在庫', [])).toBeNull();
+    expect(labelProblem('', [])).toContain('書いて');
+    expect(labelProblem('a\nb', [])).toContain('見えない');
+    expect([folderOf('C:\\p\\店'), folderOf('/p/shop')]).toEqual(['店', 'shop']);
+  });
+  test('頼みごとの題名は、初めの一文', () => {
+    expect(jobTitle('注文に配送日を足して。APIは「C:\\work」です。')).toBe('注文に配送日を足して');
+    expect(jobTitle('「D:\\資料\\会議 メモ」と /home/me/a を1つに。')).toBe(
+      '「会議 メモ」と a を1つに',
+    );
+    expect(jobTitle('。\n  a   b')).toBe('。 a b');
+    expect(jobTitle('あ'.repeat(40))).toBe('あ'.repeat(40));
+    expect(jobTitle('注文/在庫を1/2にして')).toBe('注文/在庫を1/2にして');
+    expect(jobTitle(`  ${'あ'.repeat(50)}\nb`)).toBe(`${'あ'.repeat(39)}…`);
   });
 });
 

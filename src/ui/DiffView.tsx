@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { parseDiff } from '../shared/diff.ts';
@@ -81,6 +82,7 @@ export function FileDiff({
   return (
     <details open={shown} onToggle={(e) => setShown(e.currentTarget.open)} className="file">
       <summary>
+        <ChevronRight className="twist" size={16} aria-hidden="true" />
         <span className="name">{file.file}</span>
         <Counts file={file} />
       </summary>

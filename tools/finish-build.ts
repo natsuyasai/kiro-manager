@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PARTS = ['react', 'react-dom', 'scheduler'];
+const PARTS = ['react', 'react-dom', 'scheduler', 'lucide-react'];
 
 const texts = PARTS.map((name) => {
   const dir = path.join('node_modules', name);

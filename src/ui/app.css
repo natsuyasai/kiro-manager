@@ -1,25 +1,33 @@
 /* 色、文字の大きさ、間の広さは、ここで決めたものだけを使う */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #16181d);
-  --zone: light-dark(#f4f4f1, #20232a);
-  --ink: light-dark(#16181d, #f1f2f4);
-  --mut: light-dark(#565b66, #b4b9c4);
-  --line: light-dark(#7f8590, #7f8694);
-  --soft: light-dark(#d9dad6, #3a3e48);
-  --act: light-dark(#1a4fd6, #8fb0ff);
-  --on: light-dark(#fff, #16181d);
-  --you: #ffd43b;
+  --bg: light-dark(#fff, #17191e);
+  --zone: light-dark(#f6f7f9, #1e2127);
+  --raise: light-dark(#fff, #23262d);
+  --hover: light-dark(#eceef2, #2a2e36);
+  --pick: light-dark(#e4e7ed, #323742);
+  --ink: light-dark(#1b1e25, #eceef2);
+  --mut: light-dark(#5a6170, #a9b0be);
+  /* 押す物と入力欄の枠。3:1以上 */
+  --line: light-dark(#7b8292, #757d8d);
+  /* 区切りだけに使う線 */
+  --soft: light-dark(#e1e4ea, #31353e);
+  --act: light-dark(#1d53d8, #8fb0ff);
+  --on: light-dark(#fff, #14161a);
+  --you: light-dark(#8f5500, #ffc94d);
+  --you-bg: light-dark(#fff3d6, #3b2f14);
   --ok: light-dark(#0b6b3a, #74dba0);
   --ng: light-dark(#b3121d, #ff9ea3);
-  --add: light-dark(#e2f4e8, #173526);
-  --del: light-dark(#fde8e8, #43191d);
+  --add: light-dark(#e4f5ea, #173526);
+  --del: light-dark(#fdeaea, #43191d);
   --large: 600 20px/28px var(--font);
-  --head: 600 18px/26px var(--font);
+  --head: 600 16px/24px var(--font);
   --body: 14px/22px var(--font);
-  --small: 12px/16px var(--font);
+  --small: 12px/18px var(--font);
   --font: 'Segoe UI Variable Text', 'Segoe UI', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
-  --mono: Consolas, 'BIZ UDGothic', monospace;
+  --mono: 'Cascadia Mono', Consolas, 'BIZ UDGothic', monospace;
+  --round: 6px;
+  --round-large: 10px;
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -81,7 +89,7 @@ pre {
   margin: 0;
   padding: 12px;
   background: var(--zone);
-  border-radius: 4px;
+  border-radius: var(--round);
   white-space: pre-wrap;
   max-height: 320px;
   overflow: auto;
@@ -90,10 +98,44 @@ summary {
   cursor: pointer;
   min-height: 28px;
   padding: 3px 0;
-  border-radius: 4px;
+  border-radius: var(--round);
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  padding-inline-end: 8px;
+}
+.fold > summary > span {
+  overflow-wrap: anywhere;
+}
+.fold > summary:hover {
+  background: var(--hover);
+}
+.twist {
+  flex: none;
+  color: var(--mut);
+}
+.fold > summary > .twist {
+  margin-top: 3px;
+}
+.fold[open] > summary > .twist {
+  transform: rotate(90deg);
+}
+.fold-body {
+  padding: 8px 0 8px 20px;
+}
+svg {
+  flex: none;
 }
 :focus-visible {
-  outline: 3px solid var(--act);
+  outline: 2px solid var(--act);
   outline-offset: 2px;
 }
 /* 見出しは、移った先を示すだけなので細くする */
@@ -203,7 +245,9 @@ dt {
   gap: 8px 16px;
   align-items: center;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--soft);
+  min-height: 52px;
+  background: var(--bg);
 }
 .bar nav {
   display: flex;
@@ -212,18 +256,23 @@ dt {
 }
 .brand {
   font-weight: 600;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
 }
 .badge {
-  border: 1px dashed var(--line);
-  border-radius: 4px;
-  padding: 0 8px;
+  border-radius: 12px;
+  padding: 1px 10px;
+  background: var(--hover);
+  font: var(--small);
 }
 .tab {
   min-height: 36px;
   padding: 7px 12px;
   border: 0;
-  border-bottom: 3px solid transparent;
+  border-radius: var(--round);
   background: none;
+  color: var(--mut);
   cursor: pointer;
   max-width: 240px;
   overflow: hidden;
@@ -231,19 +280,21 @@ dt {
   white-space: nowrap;
 }
 .tab:hover {
-  background: var(--zone);
+  background: var(--hover);
 }
 .tab[aria-current] {
   font-weight: 600;
-  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--pick);
 }
 .count {
   display: inline-block;
   margin-inline-start: 4px;
   padding: 0 8px;
   border-radius: 12px;
-  background: var(--you);
-  color: #16181d;
+  background: var(--you-bg);
+  color: var(--you);
+  font: 600 var(--small);
 }
 .lost {
   display: flex;
@@ -257,11 +308,14 @@ dt {
 
 /* ボタン */
 .button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
   min-height: 36px;
   padding: 7px 16px;
   border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--bg);
+  border-radius: var(--round);
+  background: var(--raise);
   font-weight: 600;
   line-height: 20px;
   cursor: pointer;
@@ -269,7 +323,7 @@ dt {
   overflow-wrap: anywhere;
 }
 .button:hover:not(:disabled) {
-  background: var(--zone);
+  background: var(--hover);
 }
 .button.primary {
   background: var(--act);
@@ -285,6 +339,8 @@ dt {
 }
 .button.quiet {
   border-color: transparent;
+  background: none;
+  color: var(--mut);
   font-weight: 400;
 }
 .button.small {
@@ -307,28 +363,64 @@ dt {
   justify-content: flex-end;
 }
 
-.chip {
+.chip,
+.tag,
+.yours {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+}
+.chip {
   font-weight: 600;
   white-space: nowrap;
 }
-.chip.you {
-  background: var(--you);
-  border-color: var(--you);
-  color: #16181d;
+.tag {
+  overflow-wrap: anywhere;
 }
-.chip.ok {
+.chip.you,
+.yours,
+.mark.you {
+  color: var(--you);
+}
+.yours {
+  font-weight: 600;
+}
+.chip.ok,
+.mark.done {
   color: var(--ok);
-  border-color: var(--ok);
 }
-.chip.ng {
+.chip.ng,
+.mark.ng {
   color: var(--ng);
-  border-color: var(--ng);
+}
+.mark.none,
+.mark.end {
+  color: var(--mut);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--mut);
+}
+.with-button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.thinking span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.path.short {
+  white-space: nowrap;
+}
+.path {
+  font: 13px/20px var(--mono);
+  overflow-wrap: anywhere;
 }
 .ok-text {
   color: var(--ok);
@@ -352,8 +444,8 @@ legend {
   width: 100%;
   padding: 6px 10px;
   border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--bg);
+  border-radius: var(--round);
+  background: var(--raise);
 }
 .field textarea {
   resize: vertical;
@@ -379,17 +471,52 @@ legend {
 }
 .check input,
 .choices input {
+  appearance: none;
   flex: none;
   width: 18px;
   height: 18px;
   margin: 2px 0;
-  accent-color: var(--act);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raise);
+  display: grid;
+  place-content: center;
+}
+.choices input {
+  border-radius: 50%;
+}
+.check input::before,
+.choices input::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+}
+.check input::before {
+  background: var(--on);
+  clip-path: polygon(14% 47%, 0 62%, 40% 100%, 100% 18%, 84% 4%, 38% 70%);
+}
+.choices input::before {
+  border-radius: 50%;
+  background: var(--on);
+  width: 8px;
+  height: 8px;
+}
+.check input:checked,
+.choices input:checked {
+  background: var(--act);
+  border-color: var(--act);
+}
+.check input:checked::before,
+.choices input:checked::before {
+  transform: none;
 }
 .check span,
 .choices span {
   overflow-wrap: anywhere;
 }
 .choices legend {
+  padding: 0;
   margin-bottom: 4px;
 }
 .choices.line {
@@ -397,12 +524,16 @@ legend {
   flex-wrap: wrap;
   gap: 0 24px;
 }
+.care > svg {
+  margin-top: 3px;
+  color: var(--you);
+}
 .care {
   display: flex;
   gap: 8px;
   padding: 8px 12px;
-  border-inline-start: 4px solid var(--you);
-  background: var(--zone);
+  border-radius: var(--round);
+  background: var(--you-bg);
 }
 
 /* 3つの区画 */
@@ -411,18 +542,76 @@ legend {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.list {
+.list,
+.talk {
   background: var(--zone);
-  padding: 16px;
+}
+.list {
+  padding: 12px 8px;
+}
+.tree {
   display: grid;
-  gap: 8px;
-  align-content: start;
+  gap: 1px;
 }
-.list h2 {
-  font: 600 var(--body);
+.node {
+  --in: 0px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 8px 4px calc(4px + var(--in));
+  border-radius: var(--round);
+  cursor: pointer;
+  user-select: none;
 }
-.list ul {
-  margin-bottom: 8px;
+.node.job {
+  --in: 12px;
+}
+.node.task {
+  --in: 32px;
+}
+.node.task .twist {
+  display: none;
+}
+.node.project {
+  font-weight: 600;
+}
+.node.project:not(:first-child) {
+  margin-top: 8px;
+}
+.node:hover {
+  background: var(--hover);
+}
+.node[aria-selected='true'] {
+  background: var(--pick);
+}
+.node:focus-visible {
+  outline-offset: -2px;
+}
+.node .twist {
+  display: grid;
+  width: 16px;
+}
+.node[aria-expanded='true'] .twist svg {
+  transform: rotate(90deg);
+}
+.node .title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node .state:empty {
+  display: none;
+}
+.node .state {
+  flex: none;
+  font: var(--small);
+  color: var(--mut);
+}
+.node .state.you {
+  color: var(--you);
+  font-weight: 600;
 }
 .item {
   width: 100%;
@@ -430,7 +619,7 @@ legend {
   gap: 4px;
   padding: 8px 12px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--round);
   background: none;
   text-align: start;
   cursor: pointer;
@@ -448,20 +637,30 @@ legend {
   border-color: var(--soft);
 }
 .stage {
-  padding: 16px 24px 32px;
+  padding: 24px;
+}
+.stage-body {
+  max-width: 760px;
+  margin: 0 auto;
   display: grid;
-  gap: 16px;
+  gap: 24px;
   align-content: start;
 }
-.stage-top .title {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  align-items: center;
+.stage-top {
+  display: grid;
+  gap: 4px;
 }
 .card {
   display: grid;
   gap: 12px;
+  padding: 16px 20px 20px;
+  border: 1px solid var(--soft);
+  border-radius: var(--round-large);
+  background: var(--raise);
+}
+.command {
+  padding: 12px 16px;
+  font-size: 14px;
 }
 .card-top {
   display: flex;
@@ -472,18 +671,39 @@ legend {
 .calm {
   padding: 24px 0;
 }
+.details .button.danger:not(:hover) {
+  border-color: transparent;
+  background: none;
+}
+.fold .chip {
+  vertical-align: bottom;
+}
 .details {
   border-top: 1px solid var(--soft);
   padding-top: 12px;
 }
 .tools li {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  display: flex;
   gap: 8px;
+  align-items: flex-start;
+  padding: 3px 0;
+}
+.tools svg {
+  margin-top: 3px;
+  color: var(--mut);
+}
+.tools .completed svg {
+  color: var(--ok);
+}
+.tools .failed svg {
+  color: var(--ng);
+}
+.tools code {
+  flex: 1;
 }
 .talk {
   padding: 16px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--soft);
   display: grid;
   gap: 12px;
   align-content: start;
@@ -491,7 +711,7 @@ legend {
 .messages {
   max-height: 50vh;
   overflow-y: auto;
-  border-radius: 4px;
+  border-radius: var(--round);
 }
 .messages ol {
   gap: 12px;
@@ -503,10 +723,38 @@ legend {
   font: var(--small);
   color: var(--mut);
 }
+/* 入力欄と送るボタンを、1つの枠にまとめる */
+.composer {
+  border: 1px solid var(--line);
+  border-radius: var(--round-large);
+  background: var(--raise);
+  padding: 8px;
+  display: grid;
+  gap: 4px;
+}
+.composer:focus-within {
+  border-color: var(--act);
+  box-shadow: 0 0 0 1px var(--act);
+}
+.composer label {
+  padding: 0 4px;
+  font: var(--small);
+  color: var(--mut);
+}
+.composer textarea {
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  resize: none;
+  outline: none;
+}
+.composer .actions {
+  justify-content: flex-end;
+}
 .messages .me {
-  background: var(--zone);
+  background: var(--pick);
   padding: 8px 12px;
-  border-radius: 4px;
+  border-radius: var(--round);
   margin-inline-start: 24px;
 }
 .messages .event {
@@ -537,7 +785,7 @@ legend {
     overflow-y: auto;
   }
   .columns {
-    grid-template-columns: 256px minmax(0, 1fr) 336px;
+    grid-template-columns: 288px minmax(0, 1fr) 344px;
     min-height: 0;
   }
   .columns > * {
@@ -547,7 +795,7 @@ legend {
   .talk {
     grid-column: auto;
     border-top: 0;
-    border-inline-start: 1px solid var(--line);
+    border-inline-start: 1px solid var(--soft);
     grid-template-rows: auto minmax(0, 1fr);
     align-content: stretch;
   }
@@ -559,7 +807,7 @@ legend {
 /* 差分 */
 .files {
   border: 1px solid var(--soft);
-  border-radius: 4px;
+  border-radius: var(--round);
 }
 .file + .file {
   border-top: 1px solid var(--soft);
@@ -572,13 +820,11 @@ legend {
   min-height: 36px;
   background: var(--zone);
 }
-.file summary::before {
-  content: '▶';
-  font-size: 12px;
-  color: var(--mut);
+.file[open] > summary > .twist {
+  transform: rotate(90deg);
 }
-.file[open] summary::before {
-  content: '▼';
+.file summary > .twist {
+  margin-top: 3px;
 }
 .file .name {
   flex: 1;
@@ -656,8 +902,22 @@ dialog ul {
 @media (prefers-reduced-motion: no-preference) {
   .button,
   .item,
+  .node,
   .tab {
-    transition: background-color 0.1s;
+    transition: background-color 0.12s;
+  }
+  .twist,
+  .twist svg {
+    transition: transform 0.12s;
+  }
+  .mark.run,
+  .tools .in_progress svg {
+    animation: turn 1.6s linear infinite;
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
   }
 }
 @media (forced-colors: active) {

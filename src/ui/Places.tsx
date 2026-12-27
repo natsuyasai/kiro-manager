@@ -1,7 +1,7 @@
 // プロジェクトの設定。場所、名前、片付け、許可の記録。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { nameProblem } from '../shared/names.ts';
+import { folderOf, folderProblem, labelProblem } from '../shared/names.ts';
 import type {
   Area,
   CleanupPreview,
@@ -12,6 +12,7 @@ import type {
   View,
 } from '../shared/types.ts';
 import { useAction } from './client.ts';
+import type { Action } from './client.ts';
 import {
   Alert,
   Button,
@@ -224,6 +225,52 @@ function Cleanup({ area, place }: { area: Area; place: string }): ReactNode {
   );
 }
 
+/** 1つの名前を直す欄 */
+function Rename({
+  label,
+  hint,
+  now,
+  action: text,
+  problemOf,
+  field,
+  onSave,
+}: {
+  label: string;
+  hint: string;
+  now: string;
+  action: string;
+  problemOf: (value: string) => string | null;
+  field: string;
+  onSave: (action: Action, value: string) => Promise<void>;
+}): ReactNode {
+  const action = useAction();
+  const [value, setValue] = useState(now);
+  const problem = value === now ? null : problemOf(value);
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave(action, value);
+      }}
+    >
+      <Field
+        label={label}
+        value={value}
+        onChange={setValue}
+        hint={hint}
+        error={problem ?? action.errorOf(field)}
+      />
+      <Alert>{action.general([field])}</Alert>
+      <div className="actions">
+        <Button type="submit" disabled={action.busy || value === now || problem !== null}>
+          {text}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function ProjectName({
   view,
   project,
@@ -234,47 +281,55 @@ function ProjectName({
   onGone: () => void;
 }): ReactNode {
   const action = useAction();
-  const [name, setName] = useState(project.name);
   const [hiding, setHiding] = useState(false);
-  const others = view.projects.filter((p) => p.id !== project.id).map((p) => p.name);
-  const problem = name === project.name ? null : nameProblem(name, others);
-  const rename = async (): Promise<void> => {
-    await action.run('renameProject', { id: project.id, name });
-  };
+  const { id } = project;
+  const others = view.projects.filter((p) => p.id !== id);
+  const folder = folderOf(project.dir);
   const hide = async (): Promise<void> => {
-    if ((await action.run('hideProject', { id: project.id })) !== null) onGone();
+    if ((await action.run('hideProject', { id })) !== null) onGone();
   };
   return (
     <section className="stack" aria-label="プロジェクトの名前">
       <h2>名前とフォルダ</h2>
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void rename();
+      <Rename
+        key={`name ${project.name}`}
+        label="表示名"
+        hint="この道具の中で見せる名前です。フォルダは変わりません。"
+        now={project.name}
+        action="表示名を変える"
+        field="name"
+        problemOf={(v) =>
+          labelProblem(
+            v,
+            others.map((p) => p.name),
+          )
+        }
+        onSave={async (a, name) => {
+          await a.run('renameProject', { id, name });
         }}
-      >
-        <Field
-          label="プロジェクトの名前"
-          value={name}
-          onChange={setName}
-          hint="フォルダの名前も同じに変わります。"
-          error={problem ?? action.errorOf('name')}
-        />
-        <p>
-          <code>{project.dir}</code>
-        </p>
-        <Alert>{hiding ? null : action.general(['name'])}</Alert>
-        <div className="actions">
-          <Button type="submit" disabled={action.busy || name === project.name || problem !== null}>
-            名前を変える
-          </Button>
-          <span className="far" />
-          <Button tone="danger" onClick={() => setHiding(true)}>
-            一覧から外す
-          </Button>
-        </div>
-      </form>
+      />
+      <Rename
+        key={`folder ${folder}`}
+        label="フォルダ名"
+        hint={`今の場所: ${project.dir}。変える時は、このプロジェクトのメインと作業を先に止めてください。`}
+        now={folder}
+        action="フォルダ名を変える"
+        field="folder"
+        problemOf={(v) =>
+          folderProblem(
+            v,
+            others.map((p) => folderOf(p.dir)),
+          )
+        }
+        onSave={async (a, name) => {
+          await a.run('moveProject', { id, folder: name });
+        }}
+      />
+      <div className="actions end">
+        <Button tone="danger" onClick={() => setHiding(true)}>
+          一覧から外す
+        </Button>
+      </div>
       {hiding ? (
         <ConfirmDialog
           title={`「${project.name}」を一覧から外しますか？`}
@@ -283,7 +338,7 @@ function ProjectName({
           onClose={() => setHiding(false)}
           onYes={() => void hide()}
         >
-          <p>フォルダも記録も消しません。同じ名前で作り直すと、続きから使えます。</p>
+          <p>フォルダも記録も消しません。同じフォルダ名で作り直すと、続きから使えます。</p>
           <Alert>{action.error}</Alert>
         </ConfirmDialog>
       ) : null}
@@ -337,7 +392,7 @@ export function ProjectSettings({
           </ul>
         </section>
       )}
-      <ProjectName key={project.name} view={view} project={project} onGone={onGone} />
+      <ProjectName view={view} project={project} onGone={onGone} />
       <section className="stack" aria-label="許可の記録">
         <h2>許可の記録</h2>
         {view.perms.length === 0 ? (

@@ -1,8 +1,10 @@
+import { SendHorizontal } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Message, ProjectView, View } from '../shared/types.ts';
 import { useAction } from './client.ts';
-import { Button, Care, clock, Field, StatusChip } from './parts.tsx';
+import { StateIcon } from './icons.tsx';
+import { Button, Care, clock, Field, Fold, Prose } from './parts.tsx';
 
 /** 書きかけの枠は見せない */
 export const withoutBlock = (live: string): string =>
@@ -13,7 +15,9 @@ function Bubble({ m }: { m: Message }): ReactNode {
     return (
       <li className="me">
         <span className="sr">あなた: </span>
-        <p className="lines">{m.text}</p>
+        <p className="lines">
+          <Prose>{m.text}</Prose>
+        </p>
         <time dateTime={m.at}>{clock(m.at)}</time>
       </li>
     );
@@ -23,7 +27,9 @@ function Bubble({ m }: { m: Message }): ReactNode {
       <li>
         <span className="sr">メイン: </span>
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
-        <p className="lines">{m.text}</p>
+        <p className="lines">
+          <Prose>{m.text}</Prose>
+        </p>
         <time dateTime={m.at}>{clock(m.at)}</time>
       </li>
     );
@@ -31,10 +37,11 @@ function Bubble({ m }: { m: Message }): ReactNode {
   const [first = '', ...rest] = m.text.split('\n');
   return (
     <li className="event">
-      <details>
-        <summary>{first.slice(0, 80)}</summary>
-        <p className="lines">{rest.length === 0 ? m.text : rest.join('\n')}</p>
-      </details>
+      <Fold title={first.slice(0, 80)}>
+        <p className="lines">
+          <Prose>{rest.length === 0 ? m.text : rest.join('\n')}</Prose>
+        </p>
+      </Fold>
     </li>
   );
 }
@@ -99,8 +106,10 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
         </ol>
       </div>
       {project.main === 'running' ? (
-        <p className="row">
-          <StatusChip tone="run">メインが考え中</StatusChip>
+        <p className="with-button thinking">
+          <span>
+            <StateIcon mark="run" /> メインが考え中
+          </span>
           <Button small disabled={action.busy} onClick={() => void stop()}>
             中断する
           </Button>
@@ -117,7 +126,7 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
         </div>
       )}
       <form
-        className="stack"
+        className="composer"
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -125,13 +134,14 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
       >
         <Field
           label="メインに伝える"
-          rows={3}
+          rows={2}
           value={text}
           onChange={setText}
           error={action.errorOf('text') ?? action.general() ?? undefined}
         />
         <div className="actions">
           <Button type="submit" disabled={action.busy || text.trim() === ''}>
+            <SendHorizontal size={16} aria-hidden="true" />
             送る
           </Button>
         </div>

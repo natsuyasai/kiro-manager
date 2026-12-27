@@ -4,19 +4,33 @@ import type { ReactNode, Ref } from 'react';
 import type { Area, ChangedFile, Check, Place, Task, UndoResult } from '../shared/types.ts';
 import { useAction } from './client.ts';
 import { FileDiff } from './DiffView.tsx';
-import { Alert, Button, Card, Care, Checkbox, ConfirmDialog, Field, StatusChip } from './parts.tsx';
+import {
+  Alert,
+  Button,
+  Card,
+  Care,
+  Checkbox,
+  ConfirmDialog,
+  Field,
+  Fold,
+  StatusChip,
+} from './parts.tsx';
 
 function TestResult({ check }: { check: Check }): ReactNode {
   const { test } = check;
   if (test === null) return null;
   return (
-    <details open={!test.ok}>
-      <summary>
-        <StatusChip tone={test.ok ? 'ok' : 'ng'}>テスト{test.ok ? '合格' : '不合格'}</StatusChip>{' '}
-        <code>{test.cmd}</code>
-      </summary>
+    <Fold
+      open={!test.ok}
+      title={
+        <>
+          <StatusChip tone={test.ok ? 'ok' : 'ng'}>テスト{test.ok ? '合格' : '不合格'}</StatusChip>{' '}
+          <code>{test.cmd}</code>
+        </>
+      }
+    >
       <pre>{test.out === '' ? '（出力なし）' : test.out}</pre>
-    </details>
+    </Fold>
   );
 }
 
@@ -61,8 +75,7 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
   const own = check.files.filter((f) => f.origin === 'kiro');
   const other = check.files.filter((f) => f.origin === 'unknown');
   return (
-    <details className="box">
-      <summary>変更を元に戻す</summary>
+    <Fold className="box" title="変更を元に戻す">
       <div className="stack">
         {own.length === 0 ? null : <ul className="plain">{own.map(row)}</ul>}
         {other.length === 0 ? null : (
@@ -107,7 +120,7 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
           <p>戻しても、今の中身は保管します。「もう一度入れる」で取り出せます。</p>
         </ConfirmDialog>
       ) : null}
-    </details>
+    </Fold>
   );
 }
 

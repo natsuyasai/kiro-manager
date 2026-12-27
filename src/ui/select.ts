@@ -1,5 +1,5 @@
 // どの作業を開くかの決まり。
-import type { ProjectView, TaskView, Turn, View } from '../shared/types.ts';
+import type { Place, ProjectView, TaskView, Turn, View } from '../shared/types.ts';
 
 export const MAIN = 'main';
 /** 開いているもの。作業の番号か、メイン */
@@ -10,6 +10,9 @@ export const mainNeeds = (p: ProjectView, view: View): boolean =>
   p.question !== null ||
   p.finish !== null ||
   view.asks.some((a) => a.actor === `main-${p.id}`);
+
+export const placeName = (t: TaskView, places: readonly Place[]): string =>
+  places.find((p) => p.id === t.place)?.name ?? t.look?.name ?? '';
 
 export const turnsOf = (view: View, project: string): Turn[] =>
   view.turns.filter((t) => t.project === project);

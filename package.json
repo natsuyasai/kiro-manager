@@ -1,6 +1,6 @@
 {
   "name": "kiro-manager",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "1つのメインから、いろいろな場所のKiro CLIをまとめて動かす、Windows向けの画面つきツール（非公式）",
   "type": "module",
@@ -20,6 +20,7 @@
     "test:checks": "cd checks/1-basic && node test.mjs && cd ../2-followup && node test.mjs"
   },
   "dependencies": {
+    "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

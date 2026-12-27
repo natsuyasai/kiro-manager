@@ -1,3 +1,4 @@
+import { LogOut, SunMoon, Workflow } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { View } from '../shared/types.ts';
@@ -12,7 +13,7 @@ import { nextTurn, openNow, turnsOf } from './select.ts';
 import type { Selected } from './select.ts';
 import { SettingsPage } from './SettingsPage.tsx';
 import { Stage } from './Stage.tsx';
-import { TaskList } from './TaskList.tsx';
+import { Tree } from './Tree.tsx';
 
 const RETRY_MS = 2000;
 
@@ -61,12 +62,18 @@ function ProjectPage({
   id,
   picked,
   onPick,
+  onOpen,
+  toggled,
+  onToggle,
   refresh,
 }: {
   view: View;
   id: string;
   picked: Selected | null;
   onPick: (picked: Selected | null) => void;
+  onOpen: OpenProject;
+  toggled: ReadonlyMap<string, boolean>;
+  onToggle: (id: string, open: boolean) => void;
   refresh: () => void;
 }): ReactNode {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -94,16 +101,25 @@ function ProjectPage({
   const next = nextTurn(view, id, now);
   return (
     <div className="columns">
-      <TaskList view={view} project={project} now={now} onPick={onPick} />
+      <Tree
+        view={view}
+        project={id}
+        now={now}
+        toggled={toggled}
+        onToggle={onToggle}
+        onOpen={onOpen}
+      />
       <main className="stage">
-        <Stage view={view} project={project} now={now} onDone={done} headingRef={heading} />
-        {next === undefined || turn !== '' ? null : (
-          <div className="actions">
-            <Button onClick={() => onPick(next.task ?? 'main')}>
-              次のあなたの番を開く: {next.title}
-            </Button>
-          </div>
-        )}
+        <div className="stage-body">
+          <Stage view={view} project={project} now={now} onDone={done} headingRef={heading} />
+          {next === undefined || turn !== '' ? null : (
+            <div className="actions">
+              <Button onClick={() => onPick(next.task ?? 'main')}>
+                次のあなたの番を開く: {next.title}
+              </Button>
+            </div>
+          )}
+        </div>
       </main>
       <Conversation key={id} view={view} project={project} />
     </div>
@@ -146,6 +162,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [page, setPage] = useState<Page>(start);
   const [project, setProject] = useState('');
   const [picked, setPicked] = useState<Selected | null>(null);
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [quitting, setQuitting] = useState(false);
   const [over, setOver] = useState(false);
   const { view, lost, refresh } = useView(client, project);
@@ -185,7 +202,10 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   return (
     <div className="app">
       <header className="bar">
-        <span className="brand">Kiroセッション管理</span>
+        <span className="brand">
+          <Workflow size={20} aria-hidden="true" />
+          Kiroセッション管理
+        </span>
         {view?.practice === true ? (
           <span className="badge">練習: Kiroは使いません</span>
         ) : view?.sample === true ? (
@@ -211,9 +231,11 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
         </nav>
         <span className="far" />
         <Button tone="quiet" small onClick={toggleTheme}>
+          <SunMoon size={16} aria-hidden="true" />
           明暗
         </Button>
         <Button tone="quiet" small onClick={() => setQuitting(true)}>
+          <LogOut size={16} aria-hidden="true" />
           終了
         </Button>
       </header>
@@ -254,6 +276,9 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
           id={project}
           picked={picked}
           onPick={setPicked}
+          onOpen={open}
+          toggled={toggled}
+          onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
           refresh={refresh}
         />
       )}

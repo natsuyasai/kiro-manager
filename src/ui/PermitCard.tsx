@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react';
 import { explainCommand } from '../shared/commands.ts';
 import type { Ask } from '../shared/types.ts';
 import { useAction } from './client.ts';
-import { Alert, Button, Card, Care, Checkbox } from './parts.tsx';
+import { Alert, Button, Card, Care, Checkbox, Fold, PathText } from './parts.tsx';
 
 /** 続けて押した時に、次の求めを読まずに許可しないよう、出てからこの間は押せない */
 export const HOLD_MS = 1000;
@@ -34,14 +34,16 @@ export function PermitCard({ ask, place, onDone, headingRef }: Props): ReactNode
   const off = held || action.busy;
   return (
     <Card title={`${ask.label}で、${what}`} since={ask.at} headingRef={headingRef}>
-      {ask.command === null ? <p>{ask.title}</p> : <pre>{ask.command}</pre>}
-      {explained === null ? null : <p>{explained}</p>}
+      {ask.command === null ? <p>{ask.title}</p> : <pre className="command">{ask.command}</pre>}
+      {explained === null ? null : <p className="mut">{explained}</p>}
       {ask.care.map((c) => (
         <Care key={c}>{c}</Care>
       ))}
       <dl>
         <dt>始める場所</dt>
-        <dd>{place}</dd>
+        <dd>
+          <PathText>{place}</PathText>
+        </dd>
         {ask.files.length === 0 ? null : (
           <>
             <dt>対象</dt>
@@ -50,10 +52,9 @@ export function PermitCard({ ask, place, onDone, headingRef }: Props): ReactNode
         )}
       </dl>
       {ask.command !== null && ask.care.length === 0 ? null : (
-        <details>
-          <summary>中身を見る</summary>
+        <Fold title="中身を見る">
           <pre>{ask.detail}</pre>
-        </details>
+        </Fold>
       )}
       {ask.canRemember ? (
         <Checkbox checked={remember} onChange={setRemember}>

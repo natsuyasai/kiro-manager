@@ -97,8 +97,7 @@ export const F6であなたの番へ移る: Story = {
 export const 動いている作業: Story = {
   play: async ({ canvas }) => {
     await openProject(canvas);
-    const list = within(canvas.getByRole('navigation', { name: '作業の一覧' }));
-    await userEvent.click(list.getByRole('button', { name: /配送日を出す/ }));
+    await userEvent.click(canvas.getByRole('treeitem', { name: /配送日を出す/ }));
     await expect(await canvas.findByText('一覧の行を直しています。')).toBeVisible();
     await expect(canvas.getByText(/3分20秒、動きがありません/)).toBeVisible();
     // 開いているもののほかに、あなたの番があることを伝える
@@ -183,8 +182,10 @@ export const 調べた結果: Story = {
   play: async ({ canvas }) => {
     await openProject(canvas);
     await expect(canvas.getByText('いま、あなたの番のものはありません')).toBeVisible();
-    await userEvent.click(canvas.getByText(/終わった作業/));
-    await userEvent.click(canvas.getByRole('button', { name: /配送日を足す/ }));
+    // 済んだ頼みごとは閉じている。開くと、中の作業が見える
+    await expect(canvas.queryByRole('treeitem', { name: /注文APIに/ })).toBeNull();
+    await userEvent.click(canvas.getByRole('treeitem', { name: /注文に配送日を足して/ }));
+    await userEvent.click(canvas.getByRole('treeitem', { name: /注文APIに/ }));
     await expect(await canvas.findByText(/id: 整数/)).toBeVisible();
   },
 };
@@ -228,7 +229,7 @@ export const 終了する: Story = {
 
 export const 明暗の切り替え: Story = {
   play: async ({ canvas, globals }) => {
-    const colors = { light: 'rgb(255, 255, 255)', dark: 'rgb(22, 24, 29)' };
+    const colors = { light: 'rgb(255, 255, 255)', dark: 'rgb(23, 25, 30)' };
     const dark = globals['theme'] === 'dark';
     await expect(shade(document.body)).toBe(dark ? colors.dark : colors.light);
     await userEvent.click(await canvas.findByRole('button', { name: '明暗' }));

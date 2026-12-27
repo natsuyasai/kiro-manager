@@ -5,7 +5,14 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DEFAULT_PROJECT, foldName, nameProblem } from '../shared/names.ts';
+import {
+  DEFAULT_PROJECT,
+  folderOf,
+  folderProblem,
+  foldName,
+  jobTitle,
+  labelProblem,
+} from '../shared/names.ts';
 import {
   isLive,
   isOpen,
@@ -27,6 +34,7 @@ import type {
   Ops,
   Place,
   PlaceInput,
+  Job,
   Project,
   Settings,
   Task,
@@ -267,7 +275,8 @@ export class Manager {
     this.#stopAll(INTERRUPTED);
     // 初めの置き場所を記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#store.get('kv', 'settings') === undefined) this.#store.put('kv', this.#settings());
-    if (this.#store.all('project').length === 0) this.#makeProject(DEFAULT_PROJECT);
+    if (this.#store.all('project').length === 0)
+      this.#makeProject(DEFAULT_PROJECT, DEFAULT_PROJECT);
   }
 
   #stopAll(why: string): void {
@@ -533,12 +542,29 @@ export class Manager {
     if (!hold) void this.#pump(project);
   }
 
+  /**
+   * 利用者の文を受けた後の頼みごと。前の頼みごとの作業が残っている間、メインが考えている間、質問への答えは、
+   * 同じ頼みごとの続きとみなす。まだ作業のない頼みごとは、新しい文で題名を付け直す
+   */
+  #jobsAfter(p: Project, text: string): Job[] {
+    const jobs = p.jobs ?? [];
+    const last = jobs.at(-1);
+    const mine = this.#tasks(p.id).filter((t) => t.job !== undefined && t.job === last?.id);
+    const going = mine.some((t) => isOpen(t.state) || t.state === 'proposed');
+    const thinking = p.main === 'running' || p.question !== null;
+    if (last !== undefined && (going || thinking)) return jobs;
+    const title = jobTitle(text);
+    if (last !== undefined && mine.length === 0) return [...jobs.slice(0, -1), { ...last, title }];
+    return [...jobs, { id: `k${this.#store.next('job')}`, title }];
+  }
+
   say({ project, text }: Ops['say']): void {
     const p = this.#project(project);
     must(text.trim() !== '', '文を書いてください。', 'text');
     this.#refusals.delete(project);
     this.#log(project, 'user', 'main', text.trim());
     this.#setProject(p, {
+      jobs: this.#jobsAfter(p, text),
       question: null,
       finish: null,
       hidden: false,
@@ -635,9 +661,11 @@ export class Manager {
       if (place === undefined) seen = r;
     }
     const at = now();
+    const job = p.jobs?.at(-1);
     this.#store.put('task', {
       id: `t${this.#store.next('task')}`,
       project: p.id,
+      ...(job === undefined ? {} : { job: job.id }),
       place: place?.id ?? null,
       look: seen,
       kind: a.kind,
@@ -683,19 +711,42 @@ export class Manager {
   }
 
   // ── プロジェクト ──
-  #names(except = ''): string[] {
-    return this.#store.all('project', (p) => p.id !== except && !p.hidden).map((p) => p.name);
+  #others(except = ''): Project[] {
+    return this.#store.all('project', (p) => p.id !== except && !p.hidden);
+  }
+
+  #checkLabel(name: string, except = ''): void {
+    const problem = labelProblem(
+      name,
+      this.#others(except).map((p) => p.name),
+    );
+    if (problem !== null) throw new Bad(problem, 'name');
+  }
+
+  /** rootのすぐ下のフォルダ名として使えるか */
+  #checkFolder(root: string, folder: string, except = ''): void {
+    const beside = this.#others(except).filter(
+      (p) => foldName(path.dirname(p.dir)) === foldName(realOr(root)),
+    );
+    const problem = folderProblem(
+      folder,
+      beside.map((p) => folderOf(p.dir)),
+    );
+    if (problem !== null) throw new Bad(problem, 'folder');
   }
 
   /** ルートのすぐ下のフォルダを用意する。すでにあれば、中身に触らずそのまま使う */
-  #makeProject(name: string): Project {
+  #makeProject(name: string, folder: string): Project {
     const { root } = this.#settings();
-    fs.mkdirSync(path.join(root, name), { recursive: true });
-    const dir = found(realDir(path.join(root, name)), 'プロジェクトのフォルダを作れませんでした。');
+    fs.mkdirSync(path.join(root, folder), { recursive: true });
+    const dir = found(
+      realDir(path.join(root, folder)),
+      'プロジェクトのフォルダを作れませんでした。',
+    );
     must(
       path.dirname(dir) === realDir(root),
       'その名前のフォルダは、別の場所へのリンクです。ほかの名前にしてください。',
-      'name',
+      'folder',
     );
     const [old] = this.#store.all('project', (p) => foldName(p.dir) === foldName(dir));
     if (old !== undefined) {
@@ -720,10 +771,10 @@ export class Manager {
     return project;
   }
 
-  newProject({ name }: Ops['newProject']): { id: string } {
-    const problem = nameProblem(name, this.#names());
-    if (problem !== null) throw new Bad(problem, 'name');
-    return { id: this.#makeProject(name).id };
+  newProject({ name, folder }: Ops['newProject']): { id: string } {
+    this.#checkLabel(name);
+    this.#checkFolder(this.#settings().root, folder);
+    return { id: this.#makeProject(name, folder).id };
   }
 
   #mustRest(p: Project, what: string): void {
@@ -731,31 +782,36 @@ export class Manager {
     must(p.main !== 'running' && !busy, `動いている作業があります。止めてから${what}ください。`);
   }
 
-  async renameProject({ id, name }: Ops['renameProject']): Promise<void> {
+  /** 表示名だけを変える。フォルダにも、動いている作業にも触らない */
+  renameProject({ id, name }: Ops['renameProject']): void {
+    this.#checkLabel(name, id);
+    this.#setProject(this.#project(id), { name });
+  }
+
+  async moveProject({ id, folder }: Ops['moveProject']): Promise<void> {
     const p = this.#project(id);
-    const problem = nameProblem(name, this.#names(id));
-    if (problem !== null) throw new Bad(problem, 'name');
-    this.#mustRest(p, '名前を変えて');
-    const dir = path.join(path.dirname(p.dir), name);
+    this.#checkFolder(path.dirname(p.dir), folder, id);
+    this.#mustRest(p, 'フォルダの名前を変えて');
+    const dir = path.join(path.dirname(p.dir), folder);
     const same = foldName(dir) === foldName(p.dir);
-    must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'name');
+    must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');
     await this.#stopActor(mainId(id));
     try {
       fs.renameSync(p.dir, dir);
     } catch (e) {
       throw new Bad(
         `フォルダの名前を変えられません。ほかのプログラムが使っていないか確かめてください（${messageOf(e)}）。`,
-        'name',
+        'folder',
       );
     }
-    this.#setProject(p, { name, dir });
+    this.#setProject(p, { dir });
   }
 
-  /** 一覧から外すだけ。フォルダも記録も残り、同じ名前で作ると戻る */
+  /** 一覧から外すだけ。フォルダも記録も残り、同じフォルダ名で作ると戻る */
   async hideProject({ id }: Ops['hideProject']): Promise<void> {
     const p = this.#project(id);
     this.#mustRest(p, '外して');
-    must(this.#names(id).length > 0, '最後の1つは外せません。');
+    must(this.#others(id).length > 0, '最後の1つは外せません。');
     for (const t of this.#tasks(id)) void this.#stopActor(t.id);
     await this.#stopActor(mainId(id));
     this.#setProject(p, { hidden: true });
@@ -1576,6 +1632,19 @@ export class Manager {
         act: this.#actorView(t.id),
         asking: asks.some((a) => a.actor === t.id),
       })),
+      tree: projects.flatMap((p) =>
+        this.#tasks(p.id)
+          .filter((t) => t.state !== 'dropped')
+          .map(({ id, project: of, title, state, checking, job, ...t }) => ({
+            id,
+            project: of,
+            title,
+            state,
+            checking,
+            ...(job === undefined ? {} : { job }),
+            place: this.#store.get('place', t.place ?? '')?.name ?? t.look?.name ?? '',
+          })),
+      ),
       main: this.#actorView(mainId(project)),
       msgs: this.#messages((m) => m.project === project, 300),
       perms: this.#store.all('perm', (p) => p.project === project).slice(-100),

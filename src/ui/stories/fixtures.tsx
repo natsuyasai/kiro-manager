@@ -13,11 +13,13 @@ import type {
   Place,
   ProjectView,
   TaskView,
+  TreeTask,
   Turn,
   View,
 } from '../../shared/types.ts';
 import { ClientContext, Refused } from '../client.ts';
 import type { Client } from '../client.ts';
+import { placeName } from '../select.ts';
 
 export const ago = (seconds: number): string => new Date(Date.now() - seconds * 1000).toISOString();
 
@@ -144,6 +146,7 @@ export const ask = (o: Partial<Ask> = {}): Ask => ({
 export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   id: 'j1',
   name: 'ECサイト',
+  jobs: [{ id: 'k1', title: '注文に配送日を足して' }],
   dir: 'C:\\tools\\kiro-manager\\projects\\ECサイト',
   main: 'idle',
   mainWhy: '',
@@ -169,7 +172,14 @@ export const turn = (o: Partial<Turn> = {}): Turn => ({
   ...o,
 });
 
+/** 見本の作業から、横のツリーの分を作る */
+const treeOf = (o: Partial<View>): TreeTask[] =>
+  (o.tasks ?? [])
+    .filter((t) => t.state !== 'dropped')
+    .map((t) => ({ ...t, job: t.job ?? 'k1', place: placeName(t, o.places ?? [place()]) }));
+
 export const view = (o: Partial<View> = {}): View => ({
+  tree: treeOf(o),
   rev: 1,
   practice: false,
   sample: false,

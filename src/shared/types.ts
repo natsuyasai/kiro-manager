@@ -105,6 +105,8 @@ export interface Place {
 export interface Task {
   id: string;
   project: string;
+  /** どの頼みごとの作業か。2.0の記録にはない */
+  job?: string;
   /** まだ許可していない場所ならnull */
   place: string | null;
   look: Look | null;
@@ -154,10 +156,19 @@ export interface Agreement {
 
 export type MainState = 'idle' | 'running' | 'stopped';
 
+/** 利用者の頼みごと1つ。メインは、これを作業に分ける */
+export interface Job {
+  id: string;
+  title: string;
+}
+
 export interface Project {
   id: string;
+  /** 表示名。フォルダ名はdirの最後の部分で、表示名とは別に決められる */
   name: string;
   dir: string;
+  /** 頼みごと。古い順。2.0の記録にはない */
+  jobs?: Job[];
   main: MainState;
   mainWhy: string;
   inbox: string[];
@@ -271,6 +282,11 @@ export interface Turn {
   since: string;
 }
 
+/** 横の一覧に出す作業。開いていないプロジェクトの分も届く */
+export type TreeTask = Pick<Task, 'id' | 'project' | 'title' | 'state' | 'checking' | 'job'> & {
+  place: string;
+};
+
 export type TaskView = Task & { act: ActorView | null; asking: boolean };
 export type ProjectView = Omit<Project, 'inbox'> & { waiting: number; live: number };
 
@@ -287,6 +303,7 @@ export interface View {
   asks: Ask[];
   places: Place[];
   tasks: TaskView[];
+  tree: TreeTask[];
   main: ActorView | null;
   msgs: Message[];
   perms: Permission[];
@@ -328,8 +345,11 @@ export interface Ops {
   resumeMain: ByProject;
   stopMain: ByProject;
   keepGoing: ByProject;
-  newProject: { name: string };
+  newProject: { name: string; folder: string };
+  /** 表示名だけを変える */
   renameProject: { id: string; name: string };
+  /** フォルダの名前だけを変える */
+  moveProject: { id: string; folder: string };
   hideProject: ById;
   look: { project: string; dir: string };
   addPlace: PlaceInput & { project: string; dir: string };

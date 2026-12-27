@@ -1,7 +1,9 @@
 // どの画面でも使う、小さな部品。
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
+import { ChevronRight, Folder, TriangleAlert } from 'lucide-react';
 import type { TaskState, TaskView } from '../shared/types.ts';
+import { StateIcon } from './icons.tsx';
 import { needsUser, STATE_LABEL } from '../shared/states.ts';
 
 type Tone = 'primary' | 'plain' | 'danger' | 'quiet';
@@ -44,15 +46,72 @@ export function Button({
 }
 
 export type ChipTone = 'you' | 'run' | 'ok' | 'ng' | 'end';
-const MARK: Record<ChipTone, string> = { you: '●', run: '◐', ok: '✓', ng: '■', end: '－' };
+const MARK = { you: 'you', run: 'run', ok: 'done', ng: 'ng', end: 'end' } as const;
 
 /** 色だけに頼らず、印と文字でも伝える */
 export function StatusChip({ tone, children }: { tone: ChipTone; children: ReactNode }): ReactNode {
   return (
     <span className={`chip ${tone}`}>
-      <span aria-hidden="true">{MARK[tone]}</span>
+      <StateIcon mark={MARK[tone]} />
       {children}
     </span>
+  );
+}
+
+/** 長い場所は、区切りの後ろで折り返す */
+export function PathText({ children }: { children: string }): ReactNode {
+  const parts = children.split(/(?<=[\\/])/);
+  return (
+    <span className={children.length > 30 ? 'path' : 'path short'}>
+      {parts.map((p, i) => (
+        <Fragment key={i}>
+          {p}
+          <wbr />
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+const PATH = /((?:[A-Za-z]:[\\/]|\/)[^\s「」『』、。]+)/;
+/** 文の中の場所だけを、読みやすい形にする */
+export function Prose({ children }: { children: string }): ReactNode {
+  return children.split(PATH).map((part, i) =>
+    // splitの決まりで、1つおきに場所が来る
+    i % 2 === 1 ? <PathText key={i}>{part}</PathText> : part,
+  );
+}
+
+/** 作業の場所 */
+export function PlaceTag({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <span className="tag">
+      <Folder size={16} aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+/** 開け閉めする欄。印は、どこでも同じものを使う */
+export function Fold({
+  title,
+  children,
+  open = false,
+  className = '',
+}: {
+  title: ReactNode;
+  children: ReactNode;
+  open?: boolean;
+  className?: string;
+}): ReactNode {
+  return (
+    <details open={open} className={`fold ${className}`}>
+      <summary>
+        <ChevronRight className="twist" size={16} aria-hidden="true" />
+        <span>{title}</span>
+      </summary>
+      <div className="fold-body">{children}</div>
+    </details>
   );
 }
 
@@ -107,7 +166,7 @@ export function Alert({ children }: { children: ReactNode }): ReactNode {
 export function Care({ children }: { children: ReactNode }): ReactNode {
   return (
     <p className="care">
-      <span aria-hidden="true">⚠</span>
+      <TriangleAlert size={16} aria-hidden="true" />
       <span>{children}</span>
     </p>
   );
@@ -268,10 +327,15 @@ export function Card({
   return (
     <section className="card" aria-labelledby={id}>
       <p className="card-top">
-        {chip ?? <StatusChip tone="you">あなたの番</StatusChip>}
+        {chip ?? (
+          <span className="yours">
+            <StateIcon mark="you" />
+            あなたの番
+          </span>
+        )}
         {since === undefined ? null : (
           <span className="mut">
-            <Elapsed since={since} /> 待っています
+            <Elapsed since={since} />
           </span>
         )}
       </p>

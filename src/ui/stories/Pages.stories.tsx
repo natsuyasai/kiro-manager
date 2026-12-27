@@ -64,19 +64,35 @@ export const プロジェクトを作る: Story = {
   render: () => <Home view={view({ projects: two })} onOpen={onOpen} />,
   decorators: [withClient({ answers: { newProject: () => ({ id: 'j3' }) } })],
   play: async ({ canvas }) => {
-    const name = canvas.getByLabelText('名前');
+    const name = canvas.getByLabelText('表示名');
+    const folder = canvas.getByLabelText('フォルダ名');
     const make = canvas.getByRole('button', { name: '作って開く' });
     await expect(make).toBeDisabled();
-    await userEvent.type(name, 'a/b');
-    await expect(name).toHaveAccessibleDescription(/「\/」は、フォルダの名前に使えません/);
-    await expect(make).toBeDisabled();
+    // 表示名には使えても、フォルダに使えない文字は、案の中で置き換わる
+    await userEvent.type(name, 'A社: 注文/在庫');
+    await expect(folder).toHaveValue('A社- 注文-在庫');
+    await expect(make).toBeEnabled();
     await userEvent.clear(name);
     await userEvent.type(name, 'ecサイト');
     await expect(name).toHaveAccessibleDescription(/同じ名前/);
     await userEvent.clear(name);
     await userEvent.type(name, '在庫');
+    await expect(folder).toHaveValue('在庫');
+    await userEvent.clear(folder);
+    await expect(make).toBeDisabled();
+    await userEvent.type(folder, 'a/b');
+    await expect(folder).toHaveAccessibleDescription(/「\/」は、フォルダの名前に使えません/);
+    await expect(make).toBeDisabled();
+    await userEvent.clear(folder);
+    await userEvent.type(folder, 'zaiko');
+    // 自分で決めたフォルダ名は、表示名を直しても変わらない
+    await userEvent.type(name, 'の管理');
+    await expect(folder).toHaveValue('zaiko');
     await userEvent.click(make);
-    await expect(calls).toHaveBeenCalledExactlyOnceWith('newProject', { name: '在庫' });
+    await expect(calls).toHaveBeenCalledExactlyOnceWith('newProject', {
+      name: '在庫の管理',
+      folder: 'zaiko',
+    });
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith('j3', null));
   },
 };
@@ -204,14 +220,20 @@ export const 名前を変えて一覧から外す: Story = {
     <ProjectSettings view={view({ projects: two })} project={project()} onGone={onGone} />
   ),
   play: async ({ canvas }) => {
-    const name = canvas.getByRole('textbox', { name: 'プロジェクトの名前' });
-    await userEvent.clear(name);
-    await userEvent.type(name, 'CON');
-    await expect(name).toHaveAccessibleDescription(/特別に使う名前/);
+    const name = canvas.getByRole('textbox', { name: '表示名' });
+    const folder = canvas.getByRole('textbox', { name: 'フォルダ名' });
     await userEvent.clear(name);
     await userEvent.type(name, '店のサイト');
-    await userEvent.click(canvas.getByRole('button', { name: '名前を変える' }));
+    await userEvent.click(canvas.getByRole('button', { name: '表示名を変える' }));
     await expect(calls).toHaveBeenLastCalledWith('renameProject', { id: 'j1', name: '店のサイト' });
+    await expect(folder).toHaveValue('ECサイト');
+    await userEvent.clear(folder);
+    await userEvent.type(folder, 'CON');
+    await expect(folder).toHaveAccessibleDescription(/特別に使う名前/);
+    await userEvent.clear(folder);
+    await userEvent.type(folder, 'shop');
+    await userEvent.click(canvas.getByRole('button', { name: 'フォルダ名を変える' }));
+    await expect(calls).toHaveBeenLastCalledWith('moveProject', { id: 'j1', folder: 'shop' });
     await userEvent.click(canvas.getByRole('button', { name: '一覧から外す' }));
     const dialog = within(await canvas.findByRole('dialog'));
     await expect(dialog.getByText(/フォルダも記録も消しません/)).toBeVisible();
