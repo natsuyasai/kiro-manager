@@ -23,6 +23,7 @@ export function recent(all: readonly Message[], max = MAX_TALK): Pick<View, 'msg
 export class Overview {
   readonly #core: Core;
   readonly #parts: Parts;
+  readonly #risky = new Map<string, boolean>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -45,6 +46,21 @@ export class Overview {
       quiet: quiet ? Math.round((Date.now() - s.last) / 1000) : 0,
       flow: a.flow,
     };
+  }
+
+  /** フォルダの上のどこかに、このアプリを展開したフォルダがあるか。画面に渡すたびに調べ直さない */
+  #isRisky(dir: string): boolean {
+    const known = this.#risky.get(dir);
+    if (known !== undefined) return known;
+    const up = path.dirname(dir);
+    const risky = up !== dir && (this.#core.options.isUnpacked(up) || this.#isRisky(up));
+    this.#risky.set(dir, risky);
+    return risky;
+  }
+
+  riskyDir(): string | null {
+    const projects = this.#core.store.all('project', (p) => !p.hidden).map((p) => p.dir);
+    return [this.#parts.settings.root, ...projects].find((d) => this.#isRisky(d)) ?? null;
   }
 
   /** すべてのプロジェクトから、利用者の番のものを待っている順に集める */
@@ -100,7 +116,7 @@ export class Overview {
       examples: this.#core.options.examples,
       version: this.#core.options.kiro.version,
       settings: this.#core.settings(),
-      rootAtRisk: this.#core.options.isUnpacked(path.dirname(this.#parts.settings.root)),
+      riskyDir: this.riskyDir(),
       projects,
       turns: this.#turns(),
       asks: asks.filter((a) => a.project === project),

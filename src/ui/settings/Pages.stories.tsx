@@ -115,6 +115,7 @@ export const ワークスペースを追加: Story = {
         look: ({ dir }) =>
           dir === 'C:\\' ? refuse('ドライブの直下は使えません。', 'dir') : look(),
         addPlace: () => ({ id: 'l3' }),
+        nearby: () => ({ items: [] }),
       },
     }),
   ],
@@ -134,7 +135,10 @@ export const ワークスペースを追加: Story = {
       'addPlace',
       expect.objectContaining({ dir: 'C:\\work\\frontend', name: 'frontend', test: 'npm test' }),
     );
-    await waitFor(() => expect(canvas.queryByLabelText(/フォルダのパス/)).toBeNull());
+    // 続けて次のフォルダを追加できるよう、窓は開いたまま欄を空に戻す
+    await waitFor(() => expect(canvas.getByLabelText(/フォルダのパス/)).toHaveValue(''));
+    await userEvent.click(canvas.getByRole('button', { name: '完了' }));
+    await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
   },
 };
 
@@ -353,9 +357,10 @@ export const 初めて使う時の案内: Story = {
 };
 
 export const 展開したフォルダの中にある時の注意: Story = {
-  render: () => <Home view={view({ rootAtRisk: true })} {...home} />,
+  render: () => <Home view={view({ riskyDir: 'C:\\tools\\kiro-manager\\projects' })} {...home} />,
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/削除すると、プロジェクトも失われます/)).toBeVisible();
+    const care = canvas.getByText(/削除すると、プロジェクトも失われます/);
+    await expect(care).toHaveTextContent('C:\\tools\\kiro-manager\\projects');
     await expect(canvas.getByText(/^ありません。作業が確認を待つと/)).toBeVisible();
   },
 };

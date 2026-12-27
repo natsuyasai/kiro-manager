@@ -4,8 +4,12 @@ import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import {
+  plainPath,
+  projectRefusal,
+  realAhead,
   realDir,
   refusal,
+  rootRefusal,
   suggestCommands,
   systemDirs,
   within,
@@ -19,7 +23,10 @@ const G: Grounds = {
   system: ['C:\\Windows', 'C:\\Program Files'],
   own: ['C:\\Users\\me\\AppData\\Local\\kiro-manager', 'C:\\Users\\me\\kw'],
   root: 'D:\\tool\\projects',
-  project: 'D:\\tool\\projects\\EC',
+  projects: [
+    { name: 'EC', dir: 'D:\\tool\\projects\\EC' },
+    { name: '店', dir: 'E:\\work\\shop' },
+  ],
 };
 const at = (...p: string[]): string => win.join(...p);
 
@@ -39,11 +46,14 @@ describe('使わせない場所（Windowsの書き方）', () => {
     },
   );
   prop.prop([fileName, relPath])(
-    'ほかのプロジェクトのフォルダは使えない。自分の中は使える',
+    '既定のフォルダとプロジェクトの、中は使える。それを含むフォルダは使えない',
     (name, rel) => {
-      fc.pre(name.toLowerCase() !== 'ec');
-      expect(refusal(at(G.root, name, rel), G, win)).toContain('プロジェクトの保存先');
-      expect(refusal(at(G.project, rel), G, win)).toBeNull();
+      expect(refusal(at(G.root, name, rel), G, win)).toBeNull();
+      for (const { dir } of G.projects) {
+        expect(refusal(at(dir, rel), G, win)).toBeNull();
+        expect(refusal(dir, G, win)).toBeNull();
+        expect(refusal(win.dirname(dir), G, win)).not.toBeNull();
+      }
     },
   );
   test.each([
@@ -52,8 +62,9 @@ describe('使わせない場所（Windowsの書き方）', () => {
     ['C:\\Users\\me', 'ユーザーフォルダ全体'],
     ['C:\\Users', 'ユーザーフォルダ全体'],
     ['C:\\Users\\me\\AppData\\Local', 'このアプリ'],
-    ['D:\\tool\\projects', 'プロジェクトの保存先'],
-    ['D:\\tool', 'プロジェクトの保存先'],
+    ['D:\\tool\\projects', '既定のフォルダ'],
+    ['D:\\tool', '既定のフォルダ'],
+    ['E:\\WORK', 'プロジェクト「店」のフォルダを含んで'],
     ['\\\\server\\share\\x', 'ネットワーク'],
     ['//server/share', 'ネットワーク'],
     ['work\\a', 'から始まるパス'],
@@ -95,6 +106,50 @@ const suggest = (files: Record<string, string>): { prepare: string; test: string
   fs.rmSync(dir, { recursive: true });
   return r;
 };
+
+describe('プロジェクトのフォルダと、既定のフォルダ（Windowsの書き方）', () => {
+  prop.prop([relPath])('プロジェクトどうしは、上にも下にも重ねられない', (rel) => {
+    for (const { dir, name } of G.projects) {
+      for (const d of [dir, dir.toUpperCase(), at(dir, rel)])
+        expect(projectRefusal(d, G, win)).toContain(`プロジェクト「${name}」`);
+      expect(projectRefusal(win.dirname(dir), G, win)).not.toBeNull();
+      expect(rootRefusal(at(dir, rel), G, win)).toContain(`プロジェクト「${name}」`);
+    }
+  });
+  prop.prop([relPath])('ふつうのフォルダは、名前の初めが同じでも使える', (rel) => {
+    for (const d of [at('C:\\work', rel), 'E:\\work\\shop2', at(G.root, 'x')]) {
+      expect(projectRefusal(d, G, win)).toBeNull();
+      expect(rootRefusal(d, G, win)).toBeNull();
+    }
+  });
+  prop.prop([relPath])(
+    'ワークスペースに使えない理由のうち、広すぎる所と設定の中は、プロジェクトでも断る',
+    (rel) => {
+      const bad = ['C:\\', G.home, at(G.system[0] ?? '', rel), at(G.own[0] ?? '', rel), G.root];
+      for (const d of [...bad, '\\\\server\\x', 'work', at('C:\\a', '.git', rel)])
+        expect(projectRefusal(d, G, win)).not.toBeNull();
+    },
+  );
+  test('既定のフォルダには、ドライブ全体とユーザーフォルダも使える', () => {
+    expect(rootRefusal('D:\\', G, win)).toBeNull();
+    expect(rootRefusal(G.home, G, win)).toBeNull();
+    for (const d of ['C:\\Windows\\a', G.own[0] ?? '', '\\\\server\\x', '', 'C:\\a\\.kiro'])
+      expect(rootRefusal(d, G, win), d).not.toBeNull();
+  });
+});
+
+test('まだないフォルダは、上のほうのリンクをたどった場所で考える', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kma-')));
+  fs.mkdirSync(path.join(dir, 'a'));
+  fs.symlinkSync(path.join(dir, 'a'), path.join(dir, 'link'));
+  expect(realAhead(path.join(dir, 'link', 'x', 'y'))).toBe(path.join(dir, 'a', 'x', 'y'));
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('エクスプローラーでコピーしたパスの「"」を外す', () => {
+  expect(plainPath(' "C:\\work\\a b" ')).toBe('C:\\work\\a b');
+  expect(plainPath('C:\\work')).toBe('C:\\work');
+});
 
 describe('コマンドの案', () => {
   const pkg = '{"scripts":{"test":"vitest"}}';

@@ -238,6 +238,8 @@ interface FieldProps {
   onEnter?: () => void;
   /** 設定にかかわらず、この欄で使う送信のキー */
   sendMode?: SendKey;
+  /** 1行の欄の右に並べるボタン */
+  beside?: ReactNode;
 }
 
 /** 誤りは欄のすぐ下に出し、直すまで消さない */
@@ -252,6 +254,7 @@ export function Field({
   onSend,
   onEnter,
   sendMode,
+  beside,
 }: FieldProps): ReactNode {
   const id = useId();
   const chosen = useContext(SendKeyContext);
@@ -293,8 +296,13 @@ export function Field({
       <label htmlFor={id}>{label}</label>
       {rows > 1 ? (
         <textarea rows={rows} onKeyDown={onKeyDown} {...shared} />
-      ) : (
+      ) : beside === undefined ? (
         <input type="text" onKeyDown={onLineKey} {...shared} />
+      ) : (
+        <div className="beside">
+          <input type="text" onKeyDown={onLineKey} {...shared} />
+          {beside}
+        </div>
       )}
       {help === undefined ? null : (
         <p className="hint" id={`${id}-hint`}>
@@ -428,6 +436,8 @@ interface FormProps {
   more?: ReactNode;
   /** 1行の欄のEnterでは決定しない */
   quietEnter?: boolean;
+  /** 閉じるボタンの名前 */
+  leave?: string;
   onSubmit: () => void;
   onClose: () => void;
 }
@@ -442,6 +452,7 @@ export function FormDialog({
   dirty,
   more,
   quietEnter = false,
+  leave = 'キャンセル',
   onSubmit,
   onClose,
 }: FormProps): ReactNode {
@@ -481,7 +492,7 @@ export function FormDialog({
             </Button>
             {more}
             <span className="far" />
-            <Button onClick={close}>キャンセル</Button>
+            <Button onClick={close}>{leave}</Button>
           </div>
         )}
       </form>

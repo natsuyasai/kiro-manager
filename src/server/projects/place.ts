@@ -16,10 +16,16 @@ export interface Grounds {
   system: readonly string[];
   /** このアプリの記録と、作業用コピーの保存先 */
   own: readonly string[];
-  /** プロジェクトの保存先 */
+  /** 既定のフォルダ */
   root: string;
-  /** 今のプロジェクトのフォルダ */
-  project: string;
+  /** 今あるプロジェクト。ワークスペースを調べる時は、使うプロジェクト自身も入る */
+  projects: readonly Neighbor[];
+}
+
+/** 重なりを調べる相手のプロジェクト */
+export interface Neighbor {
+  name: string;
+  dir: string;
 }
 
 /** whereがtopと同じか、その中にある */
@@ -31,30 +37,94 @@ export function within(top: string, where: string, p: Flavor = path): boolean {
 
 const SECRET = new Set(['.git', '.ssh', '.aws', '.gnupg', '.kiro']);
 
-/** 使えない理由。使えるならnull。dirはリンクをたどった後の場所 */
-export function refusal(dir: string, g: Grounds, p: Flavor = path): string | null {
+/** 書き方だけで分かる、使えない理由。ネットワークの先に触る前に確かめる */
+export function badPath(dir: string, p: Flavor = path): string | null {
+  if (dir === '') return 'フォルダのパスを入力してください。';
   if (/^[\\/]{2}/.test(dir))
     return 'ネットワーク上のフォルダは使えません。このPCの中のフォルダを指定してください。';
-  if (!p.isAbsolute(dir)) return 'C:\\ から始まるパスを入力してください。';
+  return p.isAbsolute(dir) ? null : 'C:\\ から始まるパスを入力してください。';
+}
+
+const isSystem = (at: string, g: Grounds, p: Flavor): boolean =>
+  g.system.some((s) => within(s, at, p));
+const SYSTEM = 'Windowsやプログラムのフォルダは使えません。別のフォルダを指定してください。';
+const OWN = 'このアプリが記録や作業用コピーに使うフォルダです。別のフォルダを指定してください。';
+const ROOT =
+  '既定のフォルダと同じか、それを含むフォルダは使えません。別のフォルダを指定してください。';
+
+const secretIn = (at: string): string | null => {
+  const secret = at.split(/[\\/]/).find((part) => SECRET.has(part.toLowerCase()));
+  return secret === undefined
+    ? null
+    : `${secret} の中は使えません。別のフォルダを指定してください。`;
+};
+
+/** ワークスペースにもプロジェクトにも使えない理由 */
+function commonRefusal(dir: string, g: Grounds, p: Flavor): string | null {
+  const bad = badPath(dir, p);
+  if (bad !== null) return bad;
   const at = p.resolve(dir);
   if (at === p.parse(at).root)
     return 'ドライブ全体は使えません。その中のフォルダを指定してください。';
-  if (g.system.some((s) => within(s, at, p))) {
-    return 'Windowsやプログラムのフォルダは使えません。別のフォルダを指定してください。';
-  }
+  if (isSystem(at, g, p)) return SYSTEM;
   if (within(at, g.home, p)) {
     return 'ユーザーフォルダ全体は使えません。その中のフォルダを指定してください。';
   }
-  const secret = at.split(/[\\/]/).find((part) => SECRET.has(part.toLowerCase()));
-  if (secret !== undefined) return `${secret} の中は使えません。別のフォルダを指定してください。`;
-  if (g.own.some((o) => within(o, at, p) || within(at, o, p))) {
-    return 'このアプリが記録や作業用コピーに使うフォルダです。別のフォルダを指定してください。';
-  }
-  if (within(g.project, at, p)) return null;
-  if (within(g.root, at, p) || within(at, g.root, p)) {
-    return 'プロジェクトの保存先と重なっています。別のフォルダを指定してください。';
+  const secret = secretIn(at);
+  if (secret !== null) return secret;
+  return g.own.some((o) => within(o, at, p) || within(at, o, p)) ? OWN : null;
+}
+
+/** ワークスペースに使えない理由。使えるならnull。dirはリンクをたどった後の場所 */
+export function refusal(dir: string, g: Grounds, p: Flavor = path): string | null {
+  const no = commonRefusal(dir, g, p);
+  if (no !== null) return no;
+  if (within(dir, g.root, p)) return ROOT;
+  // 中にプロジェクトのフォルダがあると、そのプロジェクトの分まで変えたり、バックアップしたりする
+  const held = g.projects.find((x) => within(dir, x.dir, p) && !within(x.dir, dir, p));
+  return held === undefined
+    ? null
+    : `プロジェクト「${held.name}」のフォルダを含んでいるため、使えません。別のフォルダを指定してください。`;
+}
+
+/** プロジェクトのフォルダに使えない理由。g.projectsは、一覧にあるほかのプロジェクト */
+export function projectRefusal(dir: string, g: Grounds, p: Flavor = path): string | null {
+  return (
+    commonRefusal(dir, g, p) ??
+    (within(dir, g.root, p) ? ROOT : null) ??
+    overlap(dir, g.projects, p)
+  );
+}
+
+/** ほかのプロジェクトのフォルダと重なっている理由 */
+export function overlap(
+  dir: string,
+  projects: readonly Neighbor[],
+  p: Flavor = path,
+): string | null {
+  for (const x of projects) {
+    const [inner, outer] = [within(x.dir, dir, p), within(dir, x.dir, p)];
+    if (inner && outer)
+      return `プロジェクト「${x.name}」が使っているフォルダです。別のフォルダを指定してください。`;
+    if (inner || outer)
+      return `プロジェクト「${x.name}」のフォルダ${inner ? 'の中です' : 'を含んでいます'}。別のフォルダを指定してください。`;
   }
   return null;
+}
+
+/** 既定のフォルダにできない理由。ドライブ全体やユーザーフォルダでもよい。中に、新しいフォルダを作るだけなので */
+export function rootRefusal(dir: string, g: Grounds, p: Flavor = path): string | null {
+  const bad = badPath(dir, p);
+  if (bad !== null) return bad;
+  const at = p.resolve(dir);
+  if (isSystem(at, g, p)) return SYSTEM;
+  const secret = secretIn(at);
+  if (secret !== null) return secret;
+  if (g.own.some((o) => within(o, at, p))) return OWN;
+  const around = g.projects.find((x) => within(x.dir, at, p));
+  return around === undefined
+    ? null
+    : `プロジェクト「${around.name}」のフォルダの中です。別のフォルダを指定してください。`;
 }
 
 export function systemDirs(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -75,6 +145,17 @@ export function realDir(dir: string): string | null {
     return null;
   }
 }
+
+/** まだないフォルダも含めて、上のほうのリンクをたどった場所 */
+export function realAhead(dir: string): string {
+  const real = realDir(dir);
+  if (real !== null) return real;
+  const up = path.dirname(dir);
+  return up === dir ? dir : path.join(realAhead(up), path.basename(dir));
+}
+
+/** エクスプローラーの「パスのコピー」は、前後に「"」を付ける */
+export const plainPath = (typed: string): string => typed.trim().replace(/^"(.*)"$/, '$1');
 
 interface Commands {
   prepare: string;
@@ -132,12 +213,25 @@ export async function lookGit(dir: string): Promise<{ git: GitPlace | null; why:
   return { git: { top: real, sub, base: branch === '' ? 'main' : branch }, why: '' };
 }
 
-async function notesOf(asked: string, dir: string, git: GitPlace | null): Promise<string[]> {
+/** フォルダの置かれ方についての注意 */
+export function pathNotes(asked: string, dir: string): string[] {
   const notes: string[] = [];
-  const has = (...f: string[]): boolean => fs.existsSync(path.join(dir, ...f));
   if (foldPath(path.resolve(asked)) !== foldPath(dir))
     notes.push(`リンク先、または正式なパスは ${dir} です。`);
   if (/onedrive/i.test(dir)) notes.push('OneDriveの中です。同期と重なると遅くなることがあります。');
+  return notes;
+}
+
+/** Kiroが起動した時に読み込むもの */
+export function kiroNotes(dir: string): string[] {
+  const has = (...f: string[]): boolean => fs.existsSync(path.join(dir, ...f));
+  if (!has('.kiro')) return ['.kiro はありません。'];
+  const hooks = '.kiro にhooksがあります。設定でhooksがオンの間は、Kiroが確認なしで実行します。';
+  return ['.kiro があります。Kiroが読み込みます。', ...(has('.kiro', 'hooks') ? [hooks] : [])];
+}
+
+async function notesOf(asked: string, dir: string, git: GitPlace | null): Promise<string[]> {
+  const notes = pathNotes(asked, dir);
   if (git !== null) {
     if (git.sub !== '') {
       notes.push(
@@ -151,20 +245,30 @@ async function notesOf(asked: string, dir: string, git: GitPlace | null): Promis
       notes.push('サブモジュールの中身は、作業用コピーに入りません。');
     }
   }
-  notes.push(has('.kiro') ? '.kiro があります。Kiroが読み込みます。' : '.kiro はありません。');
-  if (has('.kiro', 'hooks')) {
-    notes.push('.kiro にhooksがあります。設定でhooksがオンの間は、Kiroが確認なしで実行します。');
+  if (git !== null && fs.existsSync(path.join(dir, '.kiro'))) {
+    const args = [
+      '--literal-pathspecs',
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '--ignored',
+      '--',
+      '.kiro',
+    ];
+    if (splitZero((await tryGit(dir, args)).out.toString()).length > 0)
+      notes.push(
+        '.kiro に、コミットしていないものがあります。作業用コピーには入らないため、Kiroは読み込みません。使う時は、先にコミットしてください。',
+      );
   }
-  return notes;
+  return [...notes, ...kiroNotes(dir)];
 }
 
 /** 場所を調べる。断る時は理由の文を返す */
 export async function look(asked: string, g: Grounds): Promise<Look | string> {
-  const plain = asked.trim();
-  if (plain === '') return 'フォルダのパスを入力してください。';
+  const plain = plainPath(asked);
   // ネットワークの場所は、触る前に断る
-  if (/^[\\/]{2}/.test(plain)) return refusal(plain, g) ?? '';
-  if (!path.isAbsolute(plain)) return refusal(plain, g) ?? '';
+  const bad = badPath(plain);
+  if (bad !== null) return bad;
   const dir = realDir(plain);
   if (dir === null) return 'フォルダが見つかりません。パスを確認してください。';
   const no = refusal(dir, g);

@@ -142,7 +142,7 @@ function pagesDir(): string {
 const isUnpacked = (dir: string): boolean =>
   fs.existsSync(path.join(dir, 'start.cmd')) && fs.existsSync(path.join(dir, 'dist'));
 
-/** プロジェクトの保存先の初めの値。起動した場所の中か、そこが向かなければ利用者のフォルダの中 */
+/** 既定のフォルダの初めの値。起動した場所の中か、そこが向かなければ利用者のフォルダの中 */
 function firstRoot(): string {
   const here = process.cwd();
   const unfit = isUnpacked(here) || systemDirs().some((d) => within(d, here));
@@ -221,7 +221,7 @@ async function main(): Promise<void> {
   Kiroセッション管理${kind}
 
   画面: ${url}
-  プロジェクトの保存先: ${manager.root}
+  既定のフォルダ: ${manager.root}
 
   このウィンドウを閉じると、Kiroも停止します。終了する時は、画面の「アプリを終了」か Ctrl+C を使ってください。
   URLには今回だけ使える鍵が入っています。ほかの人に渡さないでください。
@@ -232,8 +232,9 @@ async function main(): Promise<void> {
   戻らない時は、start.cmd --port 番号 で、いつものアドレスを変えられます。
 `);
   }
-  if (isUnpacked(path.dirname(manager.root))) {
-    say(`  注意: プロジェクトが、このアプリを展開したフォルダの中にあります。
+  const risky = manager.riskyDir();
+  if (risky !== null) {
+    say(`  注意: プロジェクトが、このアプリを展開したフォルダの中（${risky}）にあります。
   そのフォルダを消すと、プロジェクトも消えます。移し方は、READMEの「新しい版に入れ替える」にあります。
 `);
   }

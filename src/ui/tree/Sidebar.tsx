@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import type { ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { NewSessionDialog, RenameDialog } from './Dialogs.tsx';
-import { Alert, Button, ConfirmDialog, Field, IconButton } from '../common/parts.tsx';
+import { Alert, Button, ConfirmDialog, Field, IconButton, PathText } from '../common/parts.tsx';
 import type { Selected } from '../common/select.ts';
 import { Tree } from './Tree.tsx';
 import type { RowAction } from './Tree.tsx';
@@ -24,6 +24,7 @@ interface Props {
   onSettings: (project: string) => void;
   onNewRequest: () => void;
   onNewProject: () => void;
+  onAddPlace: (project: string) => void;
 }
 
 /** 一覧から外す前に、消えないものを伝える */
@@ -49,7 +50,10 @@ export function HideDialog({
       onYes={() => void hide()}
     >
       <p>
-        フォルダと記録は削除しません。同じフォルダ名でプロジェクトを作成すると、続きから使えます。
+        フォルダと記録は削除しません。新しいプロジェクトを作成する時に、同じフォルダを使うと、続きから使えます。
+      </p>
+      <p>
+        <PathText>{project.dir}</PathText>
       </p>
       <Alert>{action.error}</Alert>
     </ConfirmDialog>
@@ -67,6 +71,7 @@ export function Sidebar({
   onSettings,
   onNewRequest,
   onNewProject,
+  onAddPlace,
 }: Props): ReactNode {
   const [find, setFind] = useState('');
   const [asked, setAsked] = useState<{ id: string; action: RowAction } | null>(null);
@@ -77,6 +82,10 @@ export function Sidebar({
   const act = (id: string, action: RowAction): void => {
     if (action === 'settings') {
       onSettings(id);
+      return;
+    }
+    if (action === 'place') {
+      onAddPlace(id);
       return;
     }
     if (action === 'session' && id !== project?.id) onOpen(id, null);

@@ -22,6 +22,7 @@ import { Pane } from './detail/Pane.tsx';
 import { ProjectSettings } from './settings/Places.tsx';
 import { MAIN, openNow } from './common/select.ts';
 import type { Selected } from './common/select.ts';
+import { AddPlacesDialog } from './settings/AddPlaces.tsx';
 import { SettingsPage } from './settings/SettingsPage.tsx';
 import { Sidebar } from './tree/Sidebar.tsx';
 
@@ -99,6 +100,7 @@ function ProjectPage({
   onJump,
   composing,
   onComposed,
+  onAddPlace,
   refresh,
 }: {
   view: View;
@@ -115,6 +117,7 @@ function ProjectPage({
   /** 「新しい依頼」を押した直後。入力欄へ移ったら、onComposedで戻す */
   composing: boolean;
   onComposed: () => void;
+  onAddPlace: () => void;
   refresh: () => void;
 }): ReactNode {
   const open = useCallback(
@@ -136,6 +139,7 @@ function ProjectPage({
         onPane={() => onPaned(!paned)}
         onOpen={open}
         onAnswered={refresh}
+        onAddPlace={onAddPlace}
       />
       {paned ? (
         <Pane
@@ -232,6 +236,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [drag, setDrag] = useState<number | null>(null);
   const [jump, setJump] = useState<Jump>({ to: null, focus: false, count: 0 });
   const [adding, setAdding] = useState(false);
+  /** ワークスペースを追加する窓を開いているプロジェクト */
+  const [placing, setPlacing] = useState<string | null>(null);
   /** 狭い画面で、左の欄を開いている */
   const [listed, setListed] = useState(false);
   const [quitting, setQuitting] = useState(false);
@@ -386,6 +392,10 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                 }}
                 onNewRequest={request}
                 onNewProject={() => setAdding(true)}
+                onAddPlace={(id) => {
+                  if (id !== project?.id) open(id, null);
+                  setPlacing(id);
+                }}
               />
               {!ready ? (
                 <main className="talk">
@@ -407,6 +417,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                   onJump={jumpTo}
                   composing={composing}
                   onComposed={composed}
+                  onAddPlace={() => setPlacing(project.id)}
                   refresh={refresh}
                 />
               ) : (
@@ -441,8 +452,12 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               onMade={(id) => {
                 setAdding(false);
                 open(id, null);
+                setPlacing(id);
               }}
             />
+          ) : null}
+          {view !== null && project !== undefined && ready && placing === project.id ? (
+            <AddPlacesDialog view={view} project={project} onClose={() => setPlacing(null)} />
           ) : null}
           {quitting ? (
             <ConfirmDialog

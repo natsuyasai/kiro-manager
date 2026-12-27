@@ -10,14 +10,35 @@ import {
   labelProblem,
 } from '../../shared/names.ts';
 import { isLive } from '../../shared/states.ts';
-import type { Ops, Place, Project } from '../../shared/types.ts';
+import type { Ops, Place, Project, ProjectLook } from '../../shared/types.ts';
 import * as Git from '../changes/git.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, found, messageOf, must } from '../common/errors.ts';
 import { mainId, now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
-import { realDir, within } from './place.ts';
+import {
+  badPath,
+  kiroNotes,
+  lookGit,
+  overlap,
+  pathNotes,
+  plainPath,
+  projectRefusal,
+  realAhead,
+  realDir,
+  within,
+} from './place.ts';
 import { realOr } from './places.ts';
+
+/** フォルダが、それを置いていたフォルダごとなくなっている。ドライブがつながっていないだけの時は含めない */
+function wasMoved(dir: string): boolean {
+  if (fs.existsSync(dir) || !fs.existsSync(path.parse(dir).root)) return false;
+  try {
+    return fs.readdirSync(path.dirname(dir)).length === 0;
+  } catch {
+    return true;
+  }
+}
 
 export class Projects {
   readonly #core: Core;
@@ -38,16 +59,25 @@ export class Projects {
     if (old !== undefined && !taken) this.#core.setProject(old, { name: FIRST_PROJECT.name });
   }
 
-  /** 利用者が動かしたプロジェクトのフォルダを、今の保存先から見つけて記録を直す。フォルダには触らない */
+  /**
+   * 利用者が、既定のフォルダごと動かしたプロジェクトを、今の既定のフォルダから見つけて記録を直す。フォルダには触らない。
+   * 同じ名前なだけの別のフォルダを使わないよう、元の既定のフォルダが残っている時、ドライブがつながっていない時、
+   * 利用者が指定したフォルダの時は、探さない
+   */
   async findMoved(): Promise<void> {
-    const old = this.#core.settings();
-    // 保存先ごと動かされていて、初めの値の場所にフォルダがあれば、そちらを使う
-    if (!fs.existsSync(old.root) && fs.existsSync(this.#core.options.root))
-      this.#parts.settings.setRoot(this.#core.options.root);
-    const { root } = this.#core.settings();
     const all = this.#core.store.all('project');
-    for (const p of all) {
-      if (fs.existsSync(p.dir)) continue;
+    const gone = all.filter((p) => p.free !== true && wasMoved(p.dir));
+    const old = this.#core.settings();
+    const first = this.#core.options.root;
+    // 既定のフォルダごと動かされていて、初めの値の場所にプロジェクトがあれば、そちらを使う
+    const beside = gone.some(
+      (p) =>
+        foldName(path.dirname(p.dir)) === foldName(old.root) &&
+        realDir(path.join(first, folderOf(p.dir))) !== null,
+    );
+    if (!fs.existsSync(old.root) && beside) this.#parts.settings.setRoot(first);
+    const { root } = this.#core.settings();
+    for (const p of gone) {
       const dir = realDir(path.join(root, folderOf(p.dir)));
       if (dir === null || path.dirname(dir) !== realDir(root)) continue;
       if (all.some((x) => foldName(x.dir) === foldName(dir))) continue;
@@ -113,8 +143,13 @@ export class Projects {
     if (problem !== null) throw new Bad(problem, 'folder');
   }
 
-  /** ルートのすぐ下のフォルダを用意する。すでにあれば、中身に触らずそのまま使う */
-  makeProject(name: string, folder: string): Project {
+  /** 初めて起動した時のプロジェクト */
+  makeFirst(name: string, folder: string): void {
+    this.#open(name, this.#folderIn(folder), false);
+  }
+
+  /** 既定のフォルダのすぐ下のフォルダを用意する。すでにあれば、中身に触らずそのまま使う */
+  #folderIn(folder: string): string {
     const { root } = this.#core.settings();
     fs.mkdirSync(path.join(root, folder), { recursive: true });
     const dir = found(
@@ -126,7 +161,70 @@ export class Projects {
       'その名前のフォルダは、ほかのフォルダへのリンクです。別の名前にしてください。',
       'folder',
     );
-    const [old] = this.#core.store.all('project', (p) => foldName(p.dir) === foldName(dir));
+    return dir;
+  }
+
+  /**
+   * プロジェクトに使うよう指定されたフォルダ。リンクをたどった場所と、まだないかを返す。何も作らない。
+   * 書き間違えたパスで何段も作らないよう、作るのは1段だけにする
+   */
+  #targetOf(asked: string): { dir: string; isNew: boolean } {
+    const plain = plainPath(asked);
+    const bad = badPath(plain);
+    if (bad !== null) throw new Bad(bad, 'dir');
+    const at = path.resolve(plain);
+    const real = realDir(at);
+    if (real === null) {
+      const name = folderProblem(path.basename(at), []);
+      if (name !== null && path.dirname(at) !== at) throw new Bad(name, 'dir');
+      must(
+        !fs.existsSync(at),
+        'このパスにはファイルがあります。フォルダを指定してください。',
+        'dir',
+      );
+      const up = realDir(path.dirname(at));
+      must(
+        up !== null,
+        '1つ上のフォルダが見つかりません。パスを確認するか、先に作成してください。',
+        'dir',
+      );
+      const dir = path.join(up, path.basename(at));
+      this.#mustBeFree(dir);
+      return { dir, isNew: true };
+    }
+    this.#mustBeFree(real);
+    return { dir: real, isNew: false };
+  }
+
+  #mustBeFree(dir: string): void {
+    const why = projectRefusal(dir, this.#parts.places.grounds(this.#others()));
+    if (why !== null) throw new Bad(why, 'dir');
+  }
+
+  /** 作成する前に、そのフォルダで何が起きるかを伝える */
+  async lookProject({ dir: asked }: Ops['lookProject']): Promise<ProjectLook> {
+    const { dir, isNew } = this.#targetOf(asked);
+    const at = pathNotes(plainPath(asked), dir);
+    if (isNew) return { dir, isNew, notes: ['このフォルダを新しく作成します。', ...at] };
+    const old = this.#recorded(dir);
+    const first =
+      old === undefined
+        ? '今あるフォルダを、中身を変えずに使います。'
+        : `一覧から外したプロジェクト「${old.name}」のフォルダです。会話と記録を、続きから使えます。`;
+    const { git } = await lookGit(dir);
+    const straight =
+      'Gitのリポジトリです。メインセッションは、作業用コピーではなく、このフォルダで直接開始します。';
+    const kiro = fs.existsSync(path.join(dir, '.kiro')) ? kiroNotes(dir) : [];
+    return { dir, isNew, notes: [first, ...at, ...(git === null ? [] : [straight]), ...kiro] };
+  }
+
+  #recorded(dir: string): Project | undefined {
+    return this.#core.store.all('project', (p) => foldName(p.dir) === foldName(dir))[0];
+  }
+
+  /** そのフォルダのプロジェクトを始める。前に使っていたフォルダなら、その記録の続きにする */
+  #open(name: string, dir: string, free: boolean): Project {
+    const old = this.#recorded(dir);
     if (old !== undefined) {
       this.#core.setProject(old, { hidden: false, name });
       return old;
@@ -143,18 +241,40 @@ export class Projects {
       finish: null,
       started: false,
       hidden: false,
+      ...(free ? { free } : {}),
       at: now(),
     });
     this.#core.touch();
     return project;
   }
 
-  newProject({ name, folder }: Ops['newProject']): { id: string } {
+  newProject({ name, folder, dir }: Ops['newProject']): { id: string } {
     this.#checkLabel(name);
-    this.#checkFolder(this.#core.settings().root, folder);
-    const made = this.makeProject(name, folder);
+    const made =
+      dir === undefined
+        ? this.#open(name, this.#inRoot(folder), false)
+        : this.#open(name, this.#given(dir), true);
     this.#core.setProject(made, { named: true });
     return { id: made.id };
+  }
+
+  #inRoot(folder: string): string {
+    const { root } = this.#core.settings();
+    this.#checkFolder(root, folder);
+    const why = overlap(path.join(realAhead(root), folder), this.#others());
+    if (why !== null) throw new Bad(why, 'folder');
+    return this.#folderIn(folder);
+  }
+
+  #given(asked: string): string {
+    const { dir, isNew } = this.#targetOf(asked);
+    if (!isNew) return dir;
+    try {
+      fs.mkdirSync(dir);
+    } catch (e) {
+      throw new Bad(`フォルダを作成できません（${messageOf(e)}）。`, 'dir');
+    }
+    return dir;
   }
 
   #mustRest(p: Project, what: string): void {
@@ -172,11 +292,22 @@ export class Projects {
     const p = this.#core.projectOf(id);
     this.#checkFolder(path.dirname(p.dir), folder, id);
     this.#mustRest(p, 'フォルダ名を変更して');
+    // 指定したフォルダの中は、ほかのプロジェクトもワークスペースに使える
+    const guests = this.#core.store.all('task', (t) => {
+      const place = this.#core.store.get('place', t.place ?? '');
+      return t.project !== id && place !== undefined && within(p.dir, place.dir);
+    });
+    must(
+      !guests.some((t) => isLive(t.state) || t.checking),
+      'ほかのプロジェクトに、このフォルダの中で実行中の作業があります。停止してから、フォルダ名を変更してください。',
+    );
     const dir = path.join(path.dirname(p.dir), folder);
     const same = foldName(dir) === foldName(p.dir);
     must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');
     await Promise.all(
-      this.#core.tasksOf(id).map(async (t) => await this.#parts.actors.stopActor(t.id)),
+      [...this.#core.tasksOf(id), ...guests].map(
+        async (t) => await this.#parts.actors.stopActor(t.id),
+      ),
     );
     await this.#parts.actors.stopActor(mainId(id));
     try {
@@ -190,7 +321,7 @@ export class Projects {
     await this.#relocate(p, dir);
   }
 
-  /** 一覧から外すだけ。フォルダも記録も残り、同じフォルダ名で作ると戻る */
+  /** 一覧から外すだけ。フォルダも記録も残り、同じフォルダで作ると戻る */
   async hideProject({ id }: Ops['hideProject']): Promise<void> {
     const p = this.#core.projectOf(id);
     this.#mustRest(p, '一覧から外して');

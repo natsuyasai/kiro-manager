@@ -1,10 +1,24 @@
 // 左のツリーから開く、入力の窓。新しいプロジェクト、新しいセッション、表示名の変更。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { folderOf, folderProblem, labelProblem, suggestFolder } from '../../shared/names.ts';
-import type { Look, NewSession, PlaceInput, ProjectView, View } from '../../shared/types.ts';
+import {
+  folderOf,
+  foldersIn,
+  folderProblem,
+  labelProblem,
+  suggestFolder,
+} from '../../shared/names.ts';
+import type {
+  Look,
+  NewSession,
+  PlaceInput,
+  ProjectLook,
+  ProjectView,
+  View,
+} from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Care, Field, FormDialog } from '../common/parts.tsx';
+import { FolderField, FolderPicker } from '../common/FolderField.tsx';
+import { Alert, Button, Care, Field, FormDialog, PathText } from '../common/parts.tsx';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
 
 export function NewProjectDialog({
@@ -20,29 +34,58 @@ export function NewProjectDialog({
   const [name, setName] = useState('');
   /** 自分で書いたフォルダ名。nullの間は、表示名に合わせて案を作り続ける */
   const [written, setWritten] = useState<string | null>(null);
+  /** 既定のフォルダの中ではなく、フォルダを指定する */
+  const [free, setFree] = useState(false);
+  const [dir, setDir] = useState('');
+  const [look, setLook] = useState<ProjectLook | null>(null);
+  const [moving, setMoving] = useState(false);
+  const search = useAction();
+  const saving = useAction();
+  const { max, hooks, wtRoot, root, sendKey } = view.settings;
   const names = view.projects.map((p) => p.name);
-  const folders = view.projects.map((p) => folderOf(p.dir));
+  const folders = foldersIn(
+    root,
+    view.projects.map((p) => p.dir),
+  );
   const folder = written ?? (name.trim() === '' ? '' : suggestFolder(name, folders));
   // 書いている途中の空欄は、まだ誤りとして出さない
   const problem = name === '' ? null : labelProblem(name.trim(), names);
   const badFolder =
     folder === '' && written === null ? null : folderProblem(folder.trim(), folders);
   const make = async (): Promise<void> => {
-    const r = await action.run('newProject', { name: name.trim(), folder: folder.trim() });
+    const where = free ? { folder: '', dir } : { folder: folder.trim() };
+    const r = await action.run('newProject', { name: name.trim(), ...where });
     if (r !== null) onMade(r.id);
   };
+  const type = (at: string): void => {
+    setDir(at);
+    setLook(null);
+  };
+  const check = async (at: string): Promise<void> => {
+    type(at);
+    const found = await search.run('lookProject', { dir: at });
+    setLook(found);
+    if (found !== null) setName((now) => (now === '' ? folderOf(found.dir) : now));
+  };
+  const moveRoot = async (to: string): Promise<void> => {
+    const next = { max, hooks, wtRoot, root: to, sendKey };
+    if ((await saving.run('setSettings', next)) !== null) setMoving(false);
+  };
+  /** 指定したフォルダを、まだ調べていない */
+  const checking = free && look === null;
+  const named = name !== '' && problem === null;
   return (
     <FormDialog
       title="新しいプロジェクト"
-      action="プロジェクトを作成"
-      ready={name !== '' && problem === null && badFolder === null}
-      busy={action.busy}
-      dirty={name !== '' || written !== null}
-      onSubmit={() => void make()}
+      action={checking ? 'フォルダを確認' : 'プロジェクトを作成'}
+      ready={checking ? dir.trim() !== '' : named && (free || badFolder === null)}
+      busy={action.busy || search.busy || saving.busy}
+      dirty={name !== '' || written !== null || dir !== ''}
+      onSubmit={() => void (checking ? check(dir) : make())}
       onClose={onClose}
     >
       <p className="mut">
-        プロジェクトごとに、メインセッション、依頼、使用を許可したワークスペースが分かれます。
+        プロジェクトごとに、メインセッション、依頼、使用を許可したワークスペースが分かれます。作業するフォルダ（フロントやバックなど）は、作成した後に追加します。
       </p>
       <Field
         label="表示名"
@@ -51,14 +94,71 @@ export function NewProjectDialog({
         hint="画面に表示する名前です。後から変更できます。"
         error={problem ?? action.errorOf('name')}
       />
-      <Field
-        label="フォルダ名"
-        value={folder}
-        onChange={setWritten}
-        hint={`${view.settings.root} の中に、この名前のフォルダを作成します。すでにあれば、中身を変えずに使います。`}
-        error={badFolder ?? action.errorOf('folder')}
-      />
-      <Alert>{action.general(['name', 'folder'])}</Alert>
+      <fieldset className="choices">
+        <legend>メインセッションが動くフォルダ</legend>
+        <label>
+          <input type="radio" name="where" checked={!free} onChange={() => setFree(false)} />
+          <span>既定のフォルダの中に作成</span>
+        </label>
+        <label>
+          <input type="radio" name="where" checked={free} onChange={() => setFree(true)} />
+          <span>フォルダを指定</span>
+        </label>
+      </fieldset>
+      {free ? (
+        <div className="box">
+          <FolderField
+            label="フォルダのパス（例: C:\work\shop）"
+            value={dir}
+            onChange={type}
+            onPick={(at) => void check(at)}
+            hint="このフォルダが、そのままプロジェクトのフォルダになります。まだなければ、新しく作成します。"
+            error={search.error ?? action.errorOf('dir')}
+          />
+          {look === null ? null : (
+            <ul className="notes">
+              {look.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <div className="box">
+          <div className="with-button">
+            <p>
+              <span className="mut">既定のフォルダ: </span>
+              <PathText>{root}</PathText>
+            </p>
+            <Button small onClick={() => setMoving(!moving)}>
+              既定のフォルダを変更
+            </Button>
+          </div>
+          {moving ? (
+            <>
+              <FolderPicker
+                start={root}
+                action="既定のフォルダにする"
+                busy={saving.busy}
+                onPick={(to) => void moveRoot(to)}
+                onClose={() => setMoving(false)}
+              />
+              <p className="hint">
+                次に作成するプロジェクトから使います。今あるプロジェクトは移動しません。
+              </p>
+              <Alert>{saving.error}</Alert>
+            </>
+          ) : null}
+          <Field
+            label="フォルダ名"
+            value={folder}
+            onChange={setWritten}
+            hint="既定のフォルダの中に、この名前で作成します。すでにあれば、中身を変えずに使います。"
+            error={badFolder ?? action.errorOf('folder')}
+          />
+        </div>
+      )}
+      <Alert>{action.general(['name', free ? 'dir' : 'folder'])}</Alert>
     </FormDialog>
   );
 }
@@ -137,8 +237,13 @@ export function NewSessionDialog({
   const place = view.places.find((p) => p.id === picked) ?? null;
   const where = place ?? look;
   const isNew = place === null;
-  const check = async (): Promise<void> => {
-    const r = await search.run('look', { project: project.id, dir });
+  const type = (at: string): void => {
+    setDir(at);
+    setLook(null);
+  };
+  const check = async (at: string): Promise<void> => {
+    type(at);
+    const r = await search.run('look', { project: project.id, dir: at });
     setLook(r);
     setInput(r === null ? null : inputOf(r));
   };
@@ -193,21 +298,20 @@ export function NewSessionDialog({
       </fieldset>
       {isNew ? (
         <div className="box">
-          <Field
+          <FolderField
             label="フォルダのパス（例: C:\work\api）"
             value={dir}
-            onChange={(v) => {
-              setDir(v);
-              setLook(null);
-            }}
+            start={project.dir}
+            onChange={type}
+            onPick={(at) => void check(at)}
             onEnter={() => {
-              if (!search.busy && dir.trim() !== '') void check();
+              if (!search.busy && dir.trim() !== '') void check(dir);
             }}
             error={search.error ?? undefined}
           />
           {look === null || input === null ? (
             <div className="actions">
-              <Button disabled={search.busy || dir.trim() === ''} onClick={() => void check()}>
+              <Button disabled={search.busy || dir.trim() === ''} onClick={() => void check(dir)}>
                 フォルダを確認
               </Button>
             </div>

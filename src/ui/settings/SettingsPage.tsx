@@ -4,7 +4,8 @@ import { KEY_HINT } from '../../shared/keys.ts';
 import type { SendKey, View } from '../../shared/types.ts';
 import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Checkbox, Field, megabytes } from '../common/parts.tsx';
+import { FolderField } from '../common/FolderField.tsx';
+import { Alert, Button, Checkbox, megabytes } from '../common/parts.tsx';
 
 const RULES: readonly [string, string][] = [
   ['MCP', '使いません。有効なMCPサーバーの登録があれば、Kiroを起動しません。'],
@@ -36,6 +37,13 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
   const [wtRoot, setWtRoot] = useState(s.wtRoot);
   const [sendKey, setSendKey] = useState(s.sendKey);
   const [saved, setSaved] = useState(false);
+  // 一覧から選んだ時は、フォームの変更としては届かない
+  const change =
+    (set: (dir: string) => void) =>
+    (dir: string): void => {
+      set(dir);
+      setSaved(false);
+    };
   const save = async (): Promise<void> => {
     setSaved((await action.run('setSettings', { max, hooks, wtRoot, root, sendKey })) !== null);
   };
@@ -74,17 +82,19 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
             </label>
           ))}
         </fieldset>
-        <Field
-          label="プロジェクトの保存先"
+        <FolderField
+          label="既定のフォルダ"
+          pickLabel="既定のフォルダを参照"
           value={root}
-          onChange={setRoot}
-          hint="次に作成するプロジェクトから使います。今あるプロジェクトは移動しません。"
+          onChange={change(setRoot)}
+          hint="フォルダを指定しない新しいプロジェクトを、この中に作成します。今あるプロジェクトは移動しません。"
           error={action.errorOf('root')}
         />
-        <Field
+        <FolderField
           label="作業用コピーの保存先"
+          pickLabel="作業用コピーの保存先を参照"
           value={wtRoot}
-          onChange={setWtRoot}
+          onChange={change(setWtRoot)}
           hint="Windowsではパスが長いと失敗することがあるため、短いパスをお勧めします。"
           error={action.errorOf('wtRoot')}
         />

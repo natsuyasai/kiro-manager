@@ -43,7 +43,7 @@ function Guide({
         <li>
           <h2>依頼を入力する</h2>
           <p>
-            してほしいことと、使うフォルダのパスを書いて送信します。メインセッションが、作業に分けて提案します。
+            してほしいことと、使うフォルダの名前かパスを書いて送信します。メインセッションが、作業に分けて提案します。
           </p>
           <div className="actions">
             <Button tone="primary" disabled={project === undefined} onClick={onRequest}>
@@ -79,9 +79,9 @@ export function Home({
     view.turns.length === 0 && view.tree.length === 0 && view.projects.every((p) => !p.started);
   return (
     <div className="page">
-      {view.rootAtRisk ? (
+      {view.riskyDir !== null ? (
         <Care>
-          プロジェクトが、このアプリを展開したフォルダの中（{view.settings.root}
+          プロジェクトが、このアプリを展開したフォルダの中（{view.riskyDir}
           ）にあります。そのフォルダを削除すると、プロジェクトも失われます。新しい版に入れ替える時は、READMEの「新しい版に入れ替える」の手順で移動してください。
         </Care>
       ) : null}

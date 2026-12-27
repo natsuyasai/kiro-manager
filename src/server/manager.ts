@@ -16,6 +16,8 @@ import { Actors } from './kiro/actors.ts';
 import type { Doer } from './ops.ts';
 import { Overview } from './overview.ts';
 import type { Parts } from './parts.ts';
+import { browse } from './projects/browse.ts';
+import { homeDir } from './projects/place.ts';
 import { Places } from './projects/places.ts';
 import { Projects } from './projects/projects.ts';
 import { SettingsKeeper } from './projects/settings.ts';
@@ -58,6 +60,9 @@ const doerOf = (p: Parts): Doer => ({
   stopMain: async (a) => await p.main.stopMain(a),
   keepGoing: (a) => p.main.keepGoing(a),
   newProject: (a) => p.projects.newProject(a),
+  lookProject: async (a) => await p.projects.lookProject(a),
+  nearby: (a) => p.places.nearby(a),
+  browse: async (a) => await browse(a.dir, homeDir()),
   renameProject: (a) => p.projects.renameProject(a),
   moveProject: async (a) => await p.projects.moveProject(a),
   hideProject: async (a) => await p.projects.hideProject(a),
@@ -105,6 +110,10 @@ export class Manager {
   setRoot(root: string): void {
     this.#parts.settings.setRoot(root);
   }
+  /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト */
+  riskyDir(): string | null {
+    return this.#parts.overview.riskyDir();
+  }
   /** temporaryは、今回だけのアドレスで開いているか */
   view(project: string, temporary = false): View {
     return this.#parts.overview.view(project, temporary);
@@ -127,12 +136,12 @@ export class Manager {
       }
     }
     this.#stopAll(INTERRUPTED);
-    // 初めの保存先を記録する。次に別の場所から起動しても、同じ所を使う
+    // 初めの既定のフォルダを記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#core.store.get('kv', 'settings') === undefined)
       this.#core.store.put('kv', this.#core.settings());
     await this.#parts.projects.findMoved();
     if (this.#core.store.all('project').length === 0)
-      this.#parts.projects.makeProject(FIRST_PROJECT.name, FIRST_PROJECT.folder);
+      this.#parts.projects.makeFirst(FIRST_PROJECT.name, FIRST_PROJECT.folder);
     this.#parts.projects.renameOldFirst();
   }
 

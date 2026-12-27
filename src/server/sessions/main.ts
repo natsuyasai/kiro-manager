@@ -12,7 +12,6 @@ import { managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
 import { mainHandover, mainIntro } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
-import { look } from '../projects/place.ts';
 
 /** 使えない場所を続けて頼まれた時に、メインセッションへすぐ返す回数 */
 const MAX_REFUSALS = 2;
@@ -204,7 +203,12 @@ export class MainSession {
       id,
       p.dir,
       async (tool) =>
-        await this.#parts.permits.decide(who, { root: p.dir, edits: 'ask' }, p.dir, tool),
+        await this.#parts.permits.decide(
+          who,
+          { root: p.dir, edits: 'ask', noBackup: true },
+          p.dir,
+          tool,
+        ),
     );
     const head = p.started
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
@@ -236,7 +240,7 @@ export class MainSession {
     let place = places.find((x) => x.name === a.place);
     let seen: Look | null = null;
     if (place === undefined) {
-      const r = await look(a.place, this.#parts.places.grounds(p));
+      const r = await this.#parts.places.lookAt(p, a.place);
       if (typeof r === 'string') {
         const n = (this.#refusals.get(p.id) ?? 0) + 1;
         this.#refusals.set(p.id, n);

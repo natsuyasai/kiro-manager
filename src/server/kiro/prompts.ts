@@ -34,7 +34,7 @@ export function mainIntro(
 
 プロジェクト: ${project.name}
 
-これまでに使ったワークスペース（作業をするフォルダ）:
+使えるワークスペース（作業をするフォルダ。利用者が名前だけを書いた時は、この中から選びます）:
 ${orNone(list, NO_PLACE)}
 
 進め方:

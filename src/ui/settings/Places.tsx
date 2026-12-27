@@ -1,11 +1,10 @@
 // プロジェクトの設定。場所、名前、片付け、許可の記録。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { folderOf, folderProblem, labelProblem } from '../../shared/names.ts';
+import { foldersBeside, folderOf, folderProblem, labelProblem } from '../../shared/names.ts';
 import type {
   Area,
   CleanupPreview,
-  Look,
   Place,
   PlaceInput,
   ProjectView,
@@ -26,68 +25,8 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import { HideDialog } from '../tree/Sidebar.tsx';
-import { inputOf, PlaceFields, WhatChanges } from './PlaceFields.tsx';
-
-/** 前もって場所を足す。調べた結果を見てから決める */
-function AddPlace({ project, onClose }: { project: string; onClose: () => void }): ReactNode {
-  const action = useAction();
-  const [dir, setDir] = useState('');
-  const [look, setLook] = useState<Look | null>(null);
-  const [input, setInput] = useState<PlaceInput | null>(null);
-  const check = async (): Promise<void> => {
-    const r = await action.run('look', { project, dir });
-    setLook(r);
-    setInput(r === null ? null : inputOf(r));
-  };
-  const add = async (): Promise<void> => {
-    if (look === null || input === null) return;
-    if ((await action.run('addPlace', { project, dir: look.dir, ...input })) !== null) onClose();
-  };
-  return (
-    <form
-      className="box stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void (look === null ? check() : add());
-      }}
-    >
-      <h3>ワークスペースを追加</h3>
-      <Field
-        label="フォルダのパス（例: C:\work\api）"
-        value={dir}
-        onChange={(v) => {
-          setDir(v);
-          setLook(null);
-        }}
-        error={action.errorOf('dir')}
-      />
-      {look === null || input === null ? null : (
-        <>
-          <dl>
-            <dt>フォルダ</dt>
-            <dd>
-              <code>{look.dir}</code>
-            </dd>
-          </dl>
-          <WhatChanges mode={look.git === null ? 'plain' : 'worktree'} place={look} />
-          <ul className="notes">
-            {look.notes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-          <PlaceFields place={look} value={input} onChange={setInput} action={action} />
-        </>
-      )}
-      <Alert>{action.general(['dir', 'name', 'base'])}</Alert>
-      <div className="actions">
-        <Button type="submit" tone="primary" disabled={action.busy || dir.trim() === ''}>
-          {look === null ? 'フォルダを確認' : 'このフォルダの使用を許可して追加'}
-        </Button>
-        <Button onClick={onClose}>キャンセル</Button>
-      </div>
-    </form>
-  );
-}
+import { AddPlacesDialog } from './AddPlaces.tsx';
+import { inputOf, PlaceFields } from './PlaceFields.tsx';
 
 function PlaceRow({ place, onSession }: { place: Place; onSession: () => void }): ReactNode {
   const action = useAction();
@@ -319,14 +258,17 @@ function ProjectName({
       <Rename
         key={`folder ${folder}`}
         label="フォルダ名"
-        hint={`現在のパス: ${project.dir}。このプロジェクトのメインセッションと作業を停止してから変更してください。`}
+        hint={`現在のパス: ${project.dir}。PCにあるフォルダの名前が変わります。このプロジェクトのメインセッションと作業を停止してから変更してください。`}
         now={folder}
         action="フォルダ名を変更"
         field="folder"
         problemOf={(v) =>
           folderProblem(
             v,
-            others.map((p) => folderOf(p.dir)),
+            foldersBeside(
+              project.dir,
+              others.map((p) => p.dir),
+            ),
           )
         }
         onSave={async (a, name) => {
@@ -372,7 +314,7 @@ export function ProjectSettings({
       <section className="stack" aria-label="ワークスペース">
         <h2>ワークスペース</h2>
         <p className="mut">
-          作業を実行するフォルダです。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
+          メインセッションが動くフォルダとは別の、作業を実行するフォルダです。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
         </p>
         {view.places.length === 0 ? <p>まだありません。</p> : null}
         <ul className="plain">
@@ -380,13 +322,12 @@ export function ProjectSettings({
             <PlaceRow key={p.id} place={p} onSession={() => setSession(p.id)} />
           ))}
         </ul>
+        <div className="actions">
+          <Button onClick={() => setAdding(true)}>ワークスペースを追加</Button>
+        </div>
         {adding ? (
-          <AddPlace project={project.id} onClose={() => setAdding(false)} />
-        ) : (
-          <div className="actions">
-            <Button onClick={() => setAdding(true)}>ワークスペースを追加</Button>
-          </div>
-        )}
+          <AddPlacesDialog view={view} project={project} onClose={() => setAdding(false)} />
+        ) : null}
       </section>
       {areas.length === 0 ? null : (
         <section className="stack" aria-label="不要なデータの削除">

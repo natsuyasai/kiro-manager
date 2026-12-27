@@ -2,24 +2,30 @@
 import path from 'node:path';
 import { foldName } from '../../shared/names.ts';
 import { isOpen } from '../../shared/states.ts';
-import type { Look, Ops, Place, PlaceInput, Project } from '../../shared/types.ts';
+import type { FolderItem, Look, Ops, Place, PlaceInput, Project } from '../../shared/types.ts';
 import * as Git from '../changes/git.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
-import { homeDir, look, realDir, systemDirs } from './place.ts';
+import { worksIn } from './browse.ts';
+import { homeDir, look, realDir, refusal, systemDirs, within } from './place.ts';
 import type { Grounds } from './place.ts';
+
+const MAX_NEAR = 8;
 
 export const realOr = (d: string): string => realDir(d) ?? d;
 
 export class Places {
   readonly #core: Core;
+  readonly #parts: Parts;
 
   constructor(parts: Parts) {
     this.#core = parts.core;
+    this.#parts = parts;
   }
 
-  grounds(p: Project): Grounds {
+  /** 重なりを調べる相手のほかは、どのプロジェクトでも同じ */
+  grounds(projects: readonly Project[]): Grounds {
     const { root, wtRoot } = this.#core.settings();
     return {
       home: realOr(homeDir()),
@@ -29,14 +35,39 @@ export class Places {
         .map((d) => path.join(realOr(this.#core.options.data), d))
         .concat(realOr(wtRoot)),
       root: realOr(root),
-      project: p.dir,
+      projects: projects.map(({ name, dir }) => ({ name, dir })),
     };
   }
 
   async look({ project, dir }: Ops['look']): Promise<Look> {
-    const r = await look(dir, this.grounds(this.#core.projectOf(project)));
+    const r = await this.lookAt(this.#core.projectOf(project), dir);
     if (typeof r === 'string') throw new Bad(r, 'dir');
     return r;
+  }
+
+  /** ワークスペースに使えるかを調べる。断る時は理由の文を返す */
+  async lookAt(p: Project, dir: string): Promise<Look | string> {
+    const all = this.#core.store.all('project', (x) => !x.hidden || x.id === p.id);
+    const r = await look(dir, this.grounds(all));
+    if (typeof r === 'string') return r;
+    const around = all.find((x) => x.id !== p.id && within(x.dir, r.dir));
+    if (around === undefined) return r;
+    const note = `プロジェクト「${around.name}」のフォルダの中です。そのプロジェクトのメインセッションも、このフォルダを読めます。`;
+    return { ...r, notes: [note, ...r.notes] };
+  }
+
+  /** ワークスペースの候補。使えない所と、もう追加したものは出さない */
+  nearby({ project }: Ops['nearby']): { items: FolderItem[] } {
+    const p = this.#core.projectOf(project);
+    const all = this.#core.store.all('project', (x) => !x.hidden || x.id === p.id);
+    const g = this.grounds(all);
+    const used = new Set(
+      [...this.#core.placesOf(project), ...all].map((x) => foldName(realOr(x.dir))),
+    );
+    const items = [...worksIn(p.dir), ...worksIn(path.dirname(p.dir))].filter(
+      ({ dir }) => !used.has(foldName(realOr(dir))) && refusal(realOr(dir), g) === null,
+    );
+    return { items: items.slice(0, MAX_NEAR) };
   }
 
   /** 画面から届いた場所の設定を確かめる */
@@ -89,7 +120,15 @@ export class Places {
   }
 
   async addPlace({ project, dir, ...input }: Ops['addPlace']): Promise<{ id: string }> {
-    return { id: (await this.allowPlace(project, dir, input)).id };
+    const place = await this.allowPlace(project, dir, input);
+    const shown = `ワークスペース「${place.name}」を追加しました。`;
+    // まだ始まっていなければ、初めに渡す文に入る
+    if (this.#core.projectOf(project).started) {
+      const about = place.about === '' ? '' : `説明: ${place.about}`;
+      const text = `利用者がワークスペースを追加しました。名前: ${place.name}、フォルダ: ${place.dir}。${about}\n次の依頼から使えます。今は、作業を提案しなくてかまいません。`;
+      this.#parts.main.inform(project, text, shown, true);
+    } else this.#core.log(project, 'manager', 'main', shown);
+    return { id: place.id };
   }
 
   async savePlace({ id, ...input }: Ops['savePlace']): Promise<void> {

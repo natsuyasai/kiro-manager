@@ -200,7 +200,7 @@ export const view = (o: Partial<View> = {}): View => ({
     pane: 420,
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
-  rootAtRisk: false,
+  riskyDir: null,
   projects: [project()],
   turns: [],
   asks: [],

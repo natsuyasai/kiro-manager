@@ -14,13 +14,16 @@ import {
   ago,
   DIFF,
   FakeClient,
+  look,
   place,
   plainPlace,
   project,
+  refuse,
   task,
   turn,
   view,
 } from '../../support/fixtures.tsx';
+import type { FakeOptions } from '../../support/fixtures.tsx';
 import { FakeBrowser, FakeShell } from '../../support/browser.ts';
 
 export const now = (): string => new Date().toISOString();
@@ -45,7 +48,8 @@ class Acting extends FakeClient {
   /** 本物と同じように、開いているプロジェクトの分だけを渡す */
   override async view(id: string, rev?: number, signal?: AbortSignal): Promise<View> {
     const v = await super.view(id, rev, signal);
-    return { ...v, tasks: v.tasks.filter((t) => id === '' || t.project === id) };
+    const mine = (x: { project: string }): boolean => id === '' || x.project === id;
+    return { ...v, tasks: v.tasks.filter(mine), msgs: v.msgs.filter(mine) };
   }
 
   override async diff(): Promise<string> {
@@ -123,6 +127,17 @@ class Acting extends FakeClient {
     else if (op === 'setTheme') this.#settings(args);
     else if (op === 'setPane') this.#settings({ pane: args.width });
     else if (op === 'setSettings') this.#settings(args);
+    else if (op === 'newProject') {
+      const { name, dir = `C:\\Users\\me\\kiro-projects\\${args.folder}` } = args;
+      const made = project({ id: 'j9', name, dir, jobs: [], started: false });
+      this.change((v) => ({ ...v, projects: [...v.projects, made] }));
+    } else if (op === 'addPlace') {
+      const { project: of, dir, name } = args;
+      this.change((v) => ({
+        ...v,
+        places: [...v.places, place({ id: `l${v.places.length + 1}`, project: of, dir, name })],
+      }));
+    }
   }
 
   #permit({ id, yes }: Ops['permit']): void {
@@ -164,12 +179,49 @@ export function addAsk(client: FakeClient, a: Ask): void {
   client.change((v) => ({ ...v, asks: [...v.asks, a], turns: [...v.turns, card] }));
 }
 
+/** PCにあることにするフォルダ */
+const TREE: Record<string, string[]> = {
+  '': ['C:\\Users\\me', 'C:\\'],
+  'C:\\': ['C:\\Users', 'C:\\work'],
+  'C:\\Users\\me\\kiro-projects': [],
+  'C:\\work': ['C:\\work\\api'],
+  'C:\\work\\api': [],
+  'C:\\Users\\me\\kiro-projects\\ec-site': [],
+};
+const FOLDERS: NonNullable<FakeOptions['answers']> = {
+  browse: ({ dir }) => {
+    const items = TREE[dir];
+    if (items === undefined) return refuse('フォルダが見つかりません。', 'dir');
+    const nameOf = (d: string): string => (dir === '' ? d : (d.split('\\').at(-1) ?? ''));
+    return {
+      dir,
+      up: dir === '' ? null : dir === 'C:\\' ? '' : 'C:\\',
+      items: items.map((d) => ({ name: nameOf(d), dir: d })),
+      more: 0,
+    };
+  },
+  nearby: () => ({
+    items: ['frontend', 'backend'].map((name) => ({ name, dir: `C:\\work\\${name}` })),
+  }),
+  look: ({ dir }) =>
+    look({
+      dir,
+      name: dir.split('\\').at(-1) ?? '',
+      notes: ['.kiro があります。Kiroが読み込みます。'],
+    }),
+  lookProject: ({ dir }) =>
+    dir.startsWith('C:\\Windows')
+      ? refuse('Windowsやプログラムのフォルダは使えません。', 'dir')
+      : { dir, isNew: false, notes: ['今あるフォルダを、中身を変えずに使います。'] },
+};
+
 export class ScreenWorld {
   readonly browser = new FakeBrowser();
   readonly window = this.browser.window();
   readonly notifier = this.window.notifier();
   readonly shell = new FakeShell();
   readonly client = new Acting({
+    answers: FOLDERS,
     view: view({
       projects: [project({ autoTold: 'git' }), project({ id: 'j2', name: '調べもの', jobs: [] })],
       running: 0,

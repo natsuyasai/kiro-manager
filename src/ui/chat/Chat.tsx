@@ -211,18 +211,35 @@ function TurnCard({
 /** 最初の依頼を送るまでの案内 */
 function Start({
   examples,
+  places,
   onPick,
+  onAddPlace,
 }: {
   examples: readonly string[];
+  /** 追加してあるワークスペースの名前 */
+  places: readonly string[];
   onPick: (text: string) => void;
+  onAddPlace: () => void;
 }): ReactNode {
   return (
     <section className="stack calm">
       <h2>依頼を入力してください</h2>
       <ol className="steps">
         <li>
+          <h3>作業するフォルダを追加する</h3>
+          <p>
+            フロントとバックのように、別々のフォルダをいくつでも使えます。追加しておくと、依頼に名前を書くだけで使えます。
+          </p>
+          {places.length === 0 ? null : <p>追加済み: {places.join('、')}</p>}
+          <div className="actions">
+            <Button onClick={onAddPlace}>ワークスペースを追加</Button>
+          </div>
+        </li>
+        <li>
           <h3>依頼を送信する</h3>
-          <p>してほしいことと、使うフォルダのパスを、下の入力欄に書いて送信します。</p>
+          <p>
+            してほしいことと、使うワークスペースの名前を、下の入力欄に書いて送信します。追加していないフォルダは、パスを書けば、開始する前に確認して使えます。
+          </p>
           {examples.length === 0 ? null : (
             <div className="examples">
               <p className="mut">選ぶと、入力欄に入ります。</p>
@@ -279,6 +296,7 @@ interface Props {
   onOpen?: Open;
   /** 答えた後に、すぐ新しい内容を取りに行く */
   onAnswered?: () => void;
+  onAddPlace?: () => void;
 }
 
 const nothing = (): void => undefined;
@@ -294,6 +312,7 @@ export function Chat({
   onPane = nothing,
   onOpen = nothing,
   onAnswered = nothing,
+  onAddPlace = nothing,
 }: Props): ReactNode {
   const action = useAction();
   const form = useRef<HTMLFormElement>(null);
@@ -424,6 +443,8 @@ export function Chat({
           {guiding ? (
             <Start
               examples={view.examples}
+              places={view.places.filter((p) => p.project === project.id).map((p) => p.name)}
+              onAddPlace={onAddPlace}
               onPick={(example) => {
                 setText(example);
                 toInput();

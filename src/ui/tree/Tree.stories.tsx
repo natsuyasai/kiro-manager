@@ -189,13 +189,14 @@ export const 行のボタンとメニュー: Story = {
     const items = canvas.getAllByRole('menuitem');
     await expect(items.map((i) => i.textContent)).toEqual([
       '新しいセッションを追加',
+      'ワークスペースを追加',
       '表示名を変更',
       'プロジェクト設定を開く',
       '一覧から外す',
     ]);
     await expect(items[0]).toHaveFocus();
     await userEvent.keyboard('{ArrowUp}');
-    await expect(items[3]).toHaveFocus();
+    await expect(items[4]).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     await expect(canvas.queryByRole('menu')).toBeNull();
     await userEvent.click(open);

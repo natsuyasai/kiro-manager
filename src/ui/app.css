@@ -1372,6 +1372,50 @@ legend {
   padding: 3px 0;
 }
 
+.beside {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.beside input {
+  flex: 1;
+}
+.picker {
+  background: var(--zone);
+}
+.folders {
+  max-height: 240px;
+  overflow: auto;
+  padding: 0;
+}
+.folders .item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  text-align: start;
+}
+.folders .item > svg {
+  flex: none;
+}
+.map {
+  gap: 4px;
+  background: var(--zone);
+}
+.map svg {
+  flex: none;
+}
+.branches {
+  gap: 0;
+  margin-inline-start: 7px;
+  padding: 0;
+  border-inline-start: 2px solid var(--soft);
+}
+.branches > li {
+  padding: 4px 0 4px 16px;
+}
+
 dialog {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);

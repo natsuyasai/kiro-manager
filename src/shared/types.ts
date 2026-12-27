@@ -89,6 +89,30 @@ export interface Look {
   test: string;
 }
 
+/** プロジェクトに使う前に調べた、フォルダの様子 */
+export interface ProjectLook {
+  dir: string;
+  /** まだなく、作成する時に作るフォルダ */
+  isNew: boolean;
+  notes: string[];
+}
+
+export interface FolderItem {
+  name: string;
+  dir: string;
+}
+
+/** フォルダを選ぶ時の、1つのフォルダの中 */
+export interface Folders {
+  /** 空なら、初めの一覧（ユーザーフォルダとドライブ） */
+  dir: string;
+  /** 1つ上。初めの一覧に戻る時は空。それより上がなければnull */
+  up: string | null;
+  items: FolderItem[];
+  /** 多すぎて出していない数 */
+  more: number;
+}
+
 export interface Place {
   id: string;
   project: string;
@@ -187,6 +211,8 @@ export interface Project {
   hidden: boolean;
   /** 表示名を利用者が決めた */
   named?: boolean;
+  /** 既定のフォルダの中ではなく、利用者が指定したフォルダを使う。2.4までの記録にはない */
+  free?: boolean;
   /** 自動承認の説明を見せた時の種類。plain: Gitのないワークスペースの注意も見せた。2.1までの記録にはない */
   autoTold?: 'git' | 'plain';
   at: string;
@@ -256,7 +282,7 @@ export interface Settings {
   hooks: boolean;
   /** worktreeの保存先 */
   wtRoot: string;
-  /** プロジェクトのフォルダの保存先 */
+  /** 既定のフォルダ。場所を指定しないプロジェクトは、この中に作る */
   root: string;
   sendKey: SendKey;
   theme: Theme;
@@ -340,8 +366,8 @@ export interface View {
   examples: string[];
   version: string;
   settings: Settings;
-  /** プロジェクトの保存先が、このアプリを展開したフォルダの中にある */
-  rootAtRisk: boolean;
+  /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト。なければnull */
+  riskyDir: string | null;
   projects: ProjectView[];
   turns: Turn[];
   asks: Ask[];
@@ -406,7 +432,14 @@ export interface Ops {
   resumeMain: ByProject;
   stopMain: ByProject;
   keepGoing: ByProject;
-  newProject: { name: string; folder: string };
+  /** dirがあれば、そのフォルダを使う。なければ、既定のフォルダの中にfolderという名前で作る */
+  newProject: { name: string; folder: string; dir?: string };
+  /** プロジェクトに使えるフォルダかを調べる。何も作らない */
+  lookProject: { dir: string };
+  /** プロジェクトの中か隣にある、リポジトリか.kiroのあるフォルダ。ワークスペースの候補に出す */
+  nearby: ByProject;
+  /** フォルダの中にあるフォルダの一覧。dirが空なら、初めの一覧 */
+  browse: { dir: string };
   /** 表示名だけを変える */
   renameProject: { id: string; name: string };
   /** フォルダの名前だけを変える */
@@ -454,6 +487,9 @@ export interface UndoResult {
 /** 結果を返す操作だけを書く。ほかは空の結果 */
 export interface OpResults {
   newProject: { id: string };
+  lookProject: ProjectLook;
+  browse: Folders;
+  nearby: { items: FolderItem[] };
   look: Look;
   addPlace: { id: string };
   newSession: { id: string };

@@ -97,7 +97,7 @@ export class Permits {
   ): Promise<boolean> {
     // 求めが届いたその時のスイッチだけを見る。すでに画面で待っているものは、オンにしても通さない
     const auto = this.autoOn.has(who.project)
-      ? { auto: { cwd, lossy: keep?.mode === 'edits' } }
+      ? { auto: { cwd, lossy: keep?.mode === 'edits' || scope.noBackup === true } }
       : {};
     const v = judge(tool, { ...scope, cwd, ...auto });
     const { at } = settingOf(tool, scope.root, cwd);

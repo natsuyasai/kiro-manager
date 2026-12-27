@@ -11,7 +11,7 @@ import { MAIN } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 
 /** プロジェクトの行のボタンとメニューからできること */
-export type RowAction = 'session' | 'rename' | 'settings' | 'hide';
+export type RowAction = 'session' | 'place' | 'rename' | 'settings' | 'hide';
 
 interface Props {
   view: View;
@@ -28,6 +28,7 @@ interface Props {
 
 const MENU: readonly [RowAction, string][] = [
   ['session', '新しいセッションを追加'],
+  ['place', 'ワークスペースを追加'],
   ['rename', '表示名を変更'],
   ['settings', 'プロジェクト設定を開く'],
   ['hide', '一覧から外す'],

@@ -567,6 +567,41 @@ export const screenSteps: Steps<ScreenWorld> = {
   '会話の中の「{}」を押す': async (_w, name) => {
     await userEvent.click(await within(log()).findByRole('button', { name }));
   },
+  '近くのフォルダの「{}」を選ぶ': async (w, name) => {
+    const near = within(await w.canvas.findByRole('region', { name: '近くのフォルダ' }, SLOW));
+    await userEvent.click(await near.findByRole('button', { name }));
+  },
+  '追加したワークスペースに「{}」と「{}」が並んでいる': async (w, one, two) =>
+    await waitFor(() => {
+      const list = within(w.canvas.getByRole('list', { name: '作業するフォルダ' }));
+      const names = list.getAllByRole('listitem').map((li) => li.querySelector('b')?.textContent);
+      void expect(names).toEqual([one, two]);
+    }, SLOW),
+  '「{}」と「{}」の2つの追加が、アプリに伝わる': async (_w, one, two) =>
+    await waitFor(() =>
+      expect(sent('addPlace')).toEqual([
+        expect.objectContaining({ project: 'j9', dir: one }),
+        expect.objectContaining({ project: 'j9', dir: two }),
+      ]),
+    ),
+  'フォルダ「{}」の追加が、アプリに伝わる': async (_w, dir) =>
+    await waitFor(() =>
+      expect(sent('addPlace')).toEqual([expect.objectContaining({ project: 'j1', dir })]),
+    ),
+  'フォルダの追加は、まだアプリに伝わっていない': async () =>
+    await expect(sent('addPlace')).toEqual([]),
+  'フォルダ「{}」での「{}」というセッションの追加が、アプリに伝わる': async (_w, dir, goal) =>
+    await waitFor(() =>
+      expect(sent('newSession')).toEqual([
+        expect.objectContaining({ place: null, goal, folder: expect.objectContaining({ dir }) }),
+      ]),
+    ),
+  '一覧の「{}」を開く': async (w, name) => {
+    const list = within(await w.canvas.findByRole('region', { name: 'フォルダの一覧' }));
+    await userEvent.click(await list.findByRole('button', { name }, SLOW));
+  },
+  '「{}」が選ばれている': async (w, name) =>
+    await expect(await w.canvas.findByRole('radio', { name })).toBeChecked(),
   'メニューの「{}」を選ぶ': async (w, name) => {
     await userEvent.click(await w.canvas.findByRole('menuitem', { name }));
   },
@@ -859,6 +894,18 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() =>
       expect(sent('newSession')).toEqual([
         expect.objectContaining({ project: 'j1', place: 'l1', kind: 'work', goal, later: false }),
+      ]),
+    ),
+  '既定のフォルダの中の「{}」に作ることが、アプリに伝わる': async (_w, name) =>
+    await waitFor(() => expect(sent('newProject')).toEqual([{ name, folder: name }])),
+  'フォルダ「{}」に作ることが、アプリに伝わる': async (_w, dir) =>
+    await waitFor(() =>
+      expect(sent('newProject')).toEqual([expect.objectContaining({ name: '店', dir })]),
+    ),
+  '既定のフォルダ「{}」が、アプリに伝わる': async (_w, root) =>
+    await waitFor(() =>
+      expect(sent('setSettings')).toEqual([
+        { max: 2, hooks: true, wtRoot: 'C:\\Users\\me\\kw', root, sendKey: 'enter' },
       ]),
     ),
   '新しい表示名「{}」が、アプリに伝わる': async (_w, name) =>

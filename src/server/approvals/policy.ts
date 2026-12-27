@@ -21,6 +21,8 @@ export interface Scope {
   reads?: readonly string[];
   /** 何も指定しない時に、コマンドが始まる場所。なければroot */
   cwd?: string;
+  /** 変更前のバックアップがない。自動承認で、上書きするコマンドを通さない */
+  noBackup?: boolean;
   /** 自動承認がオンの時だけ。cwdはコマンドが始まる場所 */
   auto?: { cwd: string; lossy?: boolean };
 }

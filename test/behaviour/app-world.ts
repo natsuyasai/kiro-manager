@@ -118,7 +118,7 @@ export class AppWorld {
     await this.tool();
   }
 
-  /** 名前を付けたフォルダと、その親を保存先にして、記録の残る形で起動する */
+  /** 名前を付けたフォルダと、その隣を既定のフォルダにして、記録の残る形で起動する */
   useOwn(name: string): void {
     const home = path.join(TMP, randomBytes(4).toString('hex'));
     this.own = path.join(home, name);
@@ -128,6 +128,11 @@ export class AppWorld {
       home,
       args: ['--kiro', fakeKiro(home), '--root', path.join(home, 'projects')],
     };
+  }
+
+  /** 自分のフォルダで使っている時の場所。「/」で始まる時は、そのまま使う */
+  at(name: string): string {
+    return name.startsWith('/') ? name : path.join(this.options.home ?? '', name);
   }
 
   /** サンプルのフォルダ */

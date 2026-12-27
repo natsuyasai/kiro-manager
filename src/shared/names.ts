@@ -79,6 +79,14 @@ export function suggestFolder(name: string, others: readonly string[]): string {
 /** フォルダの場所から、フォルダ名だけを取り出す */
 export const folderOf = (dir: string): string => dir.split(/[\\/]/).at(-1) ?? '';
 
+const parentOf = (dir: string): string => dir.replace(/[\\/][^\\/]*$/, '');
+/** rootのすぐ下にあるフォルダの名前 */
+export const foldersIn = (root: string, dirs: readonly string[]): string[] =>
+  dirs.filter((d) => foldName(parentOf(d)) === foldName(root.replace(/[\\/]+$/, ''))).map(folderOf);
+/** 同じ親の下に並ぶフォルダの名前 */
+export const foldersBeside = (dir: string, dirs: readonly string[]): string[] =>
+  foldersIn(parentOf(dir), dirs);
+
 const MAX_JOB = 40;
 /** 文の中の、フォルダの場所の初めから最後の区切りまで */
 const PARENTS =

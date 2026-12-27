@@ -3,27 +3,51 @@ import path from 'node:path';
 import { paneWidth } from '../../shared/states.ts';
 import type { Ops } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { must } from '../common/errors.ts';
+import { Bad, must } from '../common/errors.ts';
+import { foldPath } from '../common/proc.ts';
 import type { Parts } from '../parts.ts';
-import { within } from './place.ts';
+import { badPath, overlap, plainPath, realAhead, rootRefusal, within } from './place.ts';
+
+const isNew = (a: string, b: string): boolean => foldPath(a) !== foldPath(b);
 
 export class SettingsKeeper {
   readonly #core: Core;
+  readonly #parts: Parts;
 
   constructor(parts: Parts) {
     this.#core = parts.core;
+    this.#parts = parts;
   }
 
   get root(): string {
     return this.#core.settings().root;
   }
 
-  /** 起動の時に指定された、プロジェクトの保存先 */
+  /** 起動の時に指定された、既定のフォルダ */
   setRoot(root: string): void {
-    this.setSettings({ ...this.#core.settings(), root });
+    this.#save({ ...this.#core.settings(), root });
   }
 
-  setSettings({ max, hooks, wtRoot, root, sendKey }: Ops['setSettings']): void {
+  /** 前と違う場所だけを確かめる。前の版で決めた場所は、そのまま使い続けられる */
+  setSettings({ wtRoot, root, ...rest }: Ops['setSettings']): void {
+    const old = this.#core.settings();
+    const next = { ...rest, wtRoot: plainPath(wtRoot), root: plainPath(root) };
+    const projects = this.#core.store.all('project');
+    if (isNew(next.root, old.root)) {
+      const why =
+        badPath(next.root) ??
+        rootRefusal(realAhead(path.resolve(next.root)), this.#parts.places.grounds(projects));
+      if (why !== null) throw new Bad(why, 'root');
+    }
+    if (isNew(next.wtRoot, old.wtRoot) && badPath(next.wtRoot) === null) {
+      const at = realAhead(path.resolve(next.wtRoot));
+      const why = overlap(at, projects);
+      if (why !== null) throw new Bad(why, 'wtRoot');
+    }
+    this.#save(next);
+  }
+
+  #save({ max, hooks, wtRoot, root, sendKey }: Ops['setSettings']): void {
     must(
       Number.isInteger(max) && max >= 1 && max <= 4,
       '同時に実行する作業の数は、1から4までです。',
@@ -35,8 +59,8 @@ export class SettingsKeeper {
     const paths = { wtRoot: path.resolve(wtRoot), root: path.resolve(root) };
     must(
       !within(paths.root, paths.wtRoot) && !within(paths.wtRoot, paths.root),
-      'プロジェクトの保存先と作業用コピーの保存先は、別のフォルダにしてください。',
-      'wtRoot',
+      '既定のフォルダと作業用コピーの保存先は、別のフォルダにしてください。',
+      foldPath(paths.wtRoot) === foldPath(this.#core.settings().wtRoot) ? 'root' : 'wtRoot',
     );
     this.#core.store.put('kv', { ...this.#core.settings(), max, hooks, sendKey, ...paths });
     this.#core.touch();
