@@ -1,0 +1,75 @@
+// 詳細の、ワークスペースを選んだ時の中身。
+import type { ReactNode } from 'react';
+import type { PlaceView, TaskView } from '../../shared/types.ts';
+import { Button, Care, PathText } from '../common/parts.tsx';
+import { gitText } from '../common/Structure.tsx';
+import { SessionList } from './SessionList.tsx';
+
+const command = (text: string): ReactNode => (text === '' ? 'なし' : <code>{text}</code>);
+
+export function PlacePane({
+  place,
+  tasks,
+  onOpen,
+  onSession,
+  onSettings,
+}: {
+  place: PlaceView;
+  tasks: readonly TaskView[];
+  onOpen: (task: string) => void;
+  onSession: () => void;
+  onSettings: () => void;
+}): ReactNode {
+  return (
+    <>
+      <section className="stack" aria-label="ワークスペースの内容">
+        <p>
+          作業をするフォルダです。
+          {place.git === null
+            ? 'Gitがないため、バックアップを作成してから、このフォルダを直接変更します。'
+            : '作業ごとに、作業用コピーを作成して変更します。元のフォルダは変わりません。'}
+        </p>
+        {place.disk.found ? null : (
+          <Care>フォルダが見つかりません。移動した時は、元に戻すか、追加し直してください。</Care>
+        )}
+        <dl>
+          <dt>フォルダ</dt>
+          <dd>
+            <PathText>{place.dir}</PathText>
+          </dd>
+          <dt>Git</dt>
+          <dd>{gitText(place)}</dd>
+          <dt>.kiro</dt>
+          <dd>{place.disk.kiro ? 'あり。このワークスペースの作業で使います' : 'なし'}</dd>
+          <dt>起動する所</dt>
+          <dd>
+            {place.git === null
+              ? 'このフォルダ'
+              : '変更する作業は、作業用コピーの中の同じ位置。調査だけの作業は、このフォルダ'}
+          </dd>
+          {place.about === '' ? null : (
+            <>
+              <dt>説明</dt>
+              <dd>{place.about}</dd>
+            </>
+          )}
+          <dt>テストコマンド</dt>
+          <dd>{command(place.test)}</dd>
+        </dl>
+        <div className="actions">
+          <Button label={`${place.name}で新しいセッションを追加`} onClick={onSession}>
+            新しいセッションを追加
+          </Button>
+          <Button label={`${place.name}の設定を開く`} onClick={onSettings}>
+            設定を開く
+          </Button>
+        </div>
+      </section>
+      <section className="stack" aria-label="このワークスペースの作業">
+        <h3>作業</h3>
+        {tasks.length === 0 ? <p className="mut">まだありません。</p> : null}
+        <SessionList tasks={tasks} onOpen={onOpen} />
+      </section>
+    </>
+  );
+}

@@ -2,9 +2,9 @@ import { meta, scenario } from './scenario.tsx';
 
 export default { ...meta, title: 'ふるまい/詳細' };
 
-export const 何も選んでいなければ_プロジェクトの概要が出る = scenario(
+export const 何も選んでいなければ_プロジェクトの構成が出る = scenario(
   '詳細',
-  '何も選んでいなければ、プロジェクトの概要が出る',
+  '何も選んでいなければ、プロジェクトの構成が出る',
 );
 export const 左のツリーから_セッションの詳細を開く = scenario(
   '詳細',

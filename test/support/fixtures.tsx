@@ -10,7 +10,7 @@ import type {
   Op,
   OpResult,
   Ops,
-  Place,
+  PlaceView,
   ProjectView,
   TaskView,
   TreeTask,
@@ -24,7 +24,7 @@ import { placeName } from '../../src/ui/common/select.ts';
 
 export const ago = (seconds: number): string => new Date(Date.now() - seconds * 1000).toISOString();
 
-export const place = (o: Partial<Place> = {}): Place => ({
+export const place = (o: Partial<PlaceView> = {}): PlaceView => ({
   id: 'l1',
   project: 'j1',
   name: 'backend',
@@ -35,10 +35,11 @@ export const place = (o: Partial<Place> = {}): Place => ({
   prepare: 'npm ci',
   test: 'npm test',
   notes: [],
+  disk: { found: true, kiro: true },
   ...o,
 });
 
-export const plainPlace = (o: Partial<Place> = {}): Place =>
+export const plainPlace = (o: Partial<PlaceView> = {}): PlaceView =>
   place({
     id: 'l2',
     name: '打ち合わせメモ',
@@ -48,6 +49,7 @@ export const plainPlace = (o: Partial<Place> = {}): Place =>
     about: '',
     prepare: '',
     test: '',
+    disk: { found: true, kiro: false },
     ...o,
   });
 
@@ -161,6 +163,7 @@ export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   waiting: 0,
   live: 0,
   auto: false,
+  disk: { found: true, kiro: false },
   ...o,
 });
 
@@ -179,10 +182,16 @@ export const turn = (o: Partial<Turn> = {}): Turn => ({
 const treeOf = (o: Partial<View>): TreeTask[] =>
   (o.tasks ?? [])
     .filter((t) => t.state !== 'dropped')
-    .map((t) => ({ ...t, job: t.job ?? 'k1', place: placeName(t, o.places ?? [place()]) }));
+    .map((t) => ({
+      ...t,
+      job: t.job ?? 'k1',
+      place: placeName(t, o.places ?? [place()]),
+      placeId: t.place,
+    }));
 
 export const view = (o: Partial<View> = {}): View => ({
   tree: treeOf(o),
+  treePlaces: o.places ?? [place(), plainPlace()],
   rev: 1,
   closing: false,
   temporary: false,

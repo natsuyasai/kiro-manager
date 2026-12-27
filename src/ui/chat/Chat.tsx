@@ -19,8 +19,10 @@ import { StateIcon } from '../common/icons.tsx';
 import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { ResultCard } from './ResultCard.tsx';
-import { MAIN, placeName, turnsOf } from '../common/select.ts';
+import { MAIN, placeName, settingUp, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
+import { Structure } from '../common/Structure.tsx';
+import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
 
 /** 書きかけの枠は見せない */
@@ -208,62 +210,57 @@ function TurnCard({
   );
 }
 
-/** 最初の依頼を送るまでの案内 */
+/** 最初の依頼を送るまで。構成の図と、次にすること */
 function Start({
-  examples,
-  places,
+  view,
+  project,
   onPick,
   onAddPlace,
 }: {
-  examples: readonly string[];
-  /** 追加してあるワークスペースの名前 */
-  places: readonly string[];
+  view: View;
+  project: ProjectView;
   onPick: (text: string) => void;
   onAddPlace: () => void;
 }): ReactNode {
+  const places = view.places.filter((p) => p.project === project.id);
   return (
-    <section className="stack calm">
-      <h2>依頼を入力してください</h2>
-      <ol className="steps">
-        <li>
-          <h3>作業するフォルダを追加する</h3>
-          <p>
-            フロントとバックのように、別々のフォルダをいくつでも使えます。追加しておくと、依頼に名前を書くだけで使えます。
-          </p>
-          {places.length === 0 ? null : <p>追加済み: {places.join('、')}</p>}
-          <div className="actions">
-            <Button onClick={onAddPlace}>ワークスペースを追加</Button>
-          </div>
-        </li>
-        <li>
-          <h3>依頼を送信する</h3>
-          <p>
-            してほしいことと、使うワークスペースの名前を、下の入力欄に書いて送信します。追加していないフォルダは、パスを書けば、開始する前に確認して使えます。
-          </p>
-          {examples.length === 0 ? null : (
-            <div className="examples">
-              <p className="mut">選ぶと、入力欄に入ります。</p>
-              {examples.map((e) => (
-                <Button key={e} onClick={() => onPick(e)}>
-                  {e}
-                </Button>
-              ))}
+    <section className="guide" aria-label="始め方">
+      <div className="stack">
+        <h2>依頼を始めるまでの手順</h2>
+        <Setup
+          project={project.name}
+          places={places.map((p) => p.name)}
+          add={
+            <div className="actions">
+              <Button tone={places.length === 0 ? 'primary' : 'plain'} onClick={onAddPlace}>
+                ワークスペースを追加
+              </Button>
             </div>
-          )}
-        </li>
-        <li>
-          <h3>作業を確認して開始する</h3>
-          <p>
-            メインセッションが提案した作業が、この会話に表示されます。開始するまで何も変更しません。
-          </p>
-        </li>
-        <li>
-          <h3>許可と結果を確認する</h3>
-          <p>
-            コマンドの許可、質問、変更の結果にも、この会話の中で答えます。差分とKiroとのやり取りは、右の「詳細」で確認できます。
-          </p>
-        </li>
-      </ol>
+          }
+          ask={
+            view.examples.length === 0 ? null : (
+              <div className="examples">
+                <p className="mut">選ぶと、入力欄に入ります。</p>
+                {view.examples.map((e) => (
+                  <Button key={e} onClick={() => onPick(e)}>
+                    {e}
+                  </Button>
+                ))}
+              </div>
+            )
+          }
+        />
+      </div>
+      <div className="stack">
+        <h2>今の構成</h2>
+        <Structure
+          dir={project.dir}
+          disk={project.disk}
+          main={project.main}
+          places={places}
+          tasks={view.tasks}
+        />
+      </div>
     </section>
   );
 }
@@ -297,6 +294,8 @@ interface Props {
   /** 答えた後に、すぐ新しい内容を取りに行く */
   onAnswered?: () => void;
   onAddPlace?: () => void;
+  /** 構成の図を、詳細に出す */
+  onStructure?: () => void;
 }
 
 const nothing = (): void => undefined;
@@ -313,6 +312,7 @@ export function Chat({
   onOpen = nothing,
   onAnswered = nothing,
   onAddPlace = nothing,
+  onStructure = nothing,
 }: Props): ReactNode {
   const action = useAction();
   const form = useRef<HTMLFormElement>(null);
@@ -344,9 +344,8 @@ export function Chat({
   const items = timeline(view.msgs, turns);
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutBlock(view.main?.live ?? '') : '';
-  const begun = view.msgs.some((m) => m.who === 'user' && m.to === 'main');
   /** 始め方の案内を出している。案内は上から読む */
-  const guiding = !begun && turns.length === 0;
+  const guiding = settingUp(view, project);
   const shape = items.map((i) => i.id).join(' ');
   useLayoutEffect(() => {
     const box = log.current;
@@ -409,17 +408,30 @@ export function Chat({
     await action.run('stopMain', { project: project.id });
   };
   const job = currentJob(project, view.tasks);
+  const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
   const fresh = mode === FRESH && job !== null;
   return (
     <main className="talk" aria-label="メインセッション">
       <header className="talk-top">
         <h1>メインセッション</h1>
         <span className="mut one-line">{project.name}</span>
+        {guiding ? null : (
+          <button
+            type="button"
+            className="link one-line spaces"
+            title={`構成の図を表示: ${spaces.join('、')}`}
+            onClick={onStructure}
+          >
+            ワークスペース: {spaces.length === 0 ? 'なし' : spaces.join('、')}
+          </button>
+        )}
         <span className="far" />
-        <button type="button" className="tab" aria-expanded={paned} onClick={onPane}>
-          <PanelRight size={16} aria-hidden="true" />
-          詳細
-        </button>
+        {guiding && !paned ? null : (
+          <button type="button" className="tab" aria-expanded={paned} onClick={onPane}>
+            <PanelRight size={16} aria-hidden="true" />
+            詳細
+          </button>
+        )}
       </header>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 人が送った時だけ、追いかけるのをやめる */}
       <div
@@ -442,8 +454,8 @@ export function Chat({
         <div className="talk-body">
           {guiding ? (
             <Start
-              examples={view.examples}
-              places={view.places.filter((p) => p.project === project.id).map((p) => p.name)}
+              view={view}
+              project={project}
               onAddPlace={onAddPlace}
               onPick={(example) => {
                 setText(example);

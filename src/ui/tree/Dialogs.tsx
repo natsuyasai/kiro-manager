@@ -19,7 +19,11 @@ import type {
 import { useAction } from '../common/client.ts';
 import { FolderField, FolderPicker } from '../common/FolderField.tsx';
 import { Alert, Button, Care, Field, FormDialog, PathText } from '../common/parts.tsx';
+import { Structure } from '../common/Structure.tsx';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
+
+const inside = (root: string, folder: string): string =>
+  `${root.replace(/[\\/]+$/, '')}${root.includes('\\') ? '\\' : '/'}${folder}`;
 
 export function NewProjectDialog({
   view,
@@ -74,6 +78,8 @@ export function NewProjectDialog({
   /** 指定したフォルダを、まだ調べていない */
   const checking = free && look === null;
   const named = name !== '' && problem === null;
+  /** 作成すると使うフォルダ。図で見せる */
+  const target = free ? (look?.dir ?? '') : folder === '' ? '' : inside(root, folder);
   return (
     <FormDialog
       title="新しいプロジェクト"
@@ -85,7 +91,7 @@ export function NewProjectDialog({
       onClose={onClose}
     >
       <p className="mut">
-        プロジェクトごとに、メインセッション、依頼、使用を許可したワークスペースが分かれます。作業するフォルダ（フロントやバックなど）は、作成した後に追加します。
+        メインセッションが動くフォルダを決めます。フロントやバックなど、作業をするフォルダ（ワークスペース）は、次の画面で追加します。
       </p>
       <Field
         label="表示名"
@@ -95,7 +101,7 @@ export function NewProjectDialog({
         error={problem ?? action.errorOf('name')}
       />
       <fieldset className="choices">
-        <legend>メインセッションが動くフォルダ</legend>
+        <legend>プロジェクトのフォルダ（メインセッションが動きます）</legend>
         <label>
           <input type="radio" name="where" checked={!free} onChange={() => setFree(false)} />
           <span>既定のフォルダの中に作成</span>
@@ -157,6 +163,9 @@ export function NewProjectDialog({
             error={badFolder ?? action.errorOf('folder')}
           />
         </div>
+      )}
+      {target === '' ? null : (
+        <Structure dir={target} places={[]} empty="プロジェクトを作成した後に追加します。" />
       )}
       <Alert>{action.general(['name', free ? 'dir' : 'folder'])}</Alert>
     </FormDialog>

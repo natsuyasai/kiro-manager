@@ -245,19 +245,20 @@ async function notesOf(asked: string, dir: string, git: GitPlace | null): Promis
       notes.push('サブモジュールの中身は、作業用コピーに入りません。');
     }
   }
+  // Gitに入れていないファイルは、作業用コピーを作る時に写す（addWorktree）。残るのは、入れてあるファイルの変更だけ
   if (git !== null && fs.existsSync(path.join(dir, '.kiro'))) {
     const args = [
       '--literal-pathspecs',
       'status',
       '--porcelain=v1',
       '-z',
-      '--ignored',
+      '--untracked-files=no',
       '--',
       '.kiro',
     ];
     if (splitZero((await tryGit(dir, args)).out.toString()).length > 0)
       notes.push(
-        '.kiro に、コミットしていないものがあります。作業用コピーには入らないため、Kiroは読み込みません。使う時は、先にコミットしてください。',
+        '.kiro のファイルに、コミットしていない変更があります。作業用コピーでは、コミット済みの内容を使います。変更を使う時は、先にコミットしてください。',
       );
   }
   return [...notes, ...kiroNotes(dir)];

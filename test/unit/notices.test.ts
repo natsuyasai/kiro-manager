@@ -27,6 +27,7 @@ const work = (id: string, state: TaskState, since = '1'): TreeTask => ({
   checking: false,
   since,
   place: 'backend',
+  placeId: 'l1',
 });
 const projects = [{ id: 'j1', name: '店' } as ProjectView];
 const seen = (turns: Turn[], tree: TreeTask[]): Parameters<typeof newNotices>[1] => ({

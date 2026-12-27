@@ -222,22 +222,14 @@ function Rename({
   );
 }
 
-function ProjectName({
-  view,
-  project,
-  onGone,
-}: {
-  view: View;
-  project: ProjectView;
-  onGone: () => void;
-}): ReactNode {
-  const [hiding, setHiding] = useState(false);
+function ProjectName({ view, project }: { view: View; project: ProjectView }): ReactNode {
   const { id } = project;
   const others = view.projects.filter((p) => p.id !== id);
   const folder = folderOf(project.dir);
   return (
     <section className="stack" aria-label="プロジェクトの名前">
       <h2>プロジェクトの名前とフォルダ</h2>
+      <p className="mut">メインセッションは、プロジェクトのフォルダで動きます。</p>
       <Rename
         key={`name ${project.name}`}
         label="表示名"
@@ -275,7 +267,20 @@ function ProjectName({
           await a.run('moveProject', { id, folder: name });
         }}
       />
-      <div className="actions end">
+    </section>
+  );
+}
+
+/** 使わなくなった時に外す */
+function Leave({ project, onGone }: { project: ProjectView; onGone: () => void }): ReactNode {
+  const [hiding, setHiding] = useState(false);
+  return (
+    <section className="stack" aria-label="一覧から外す">
+      <h2>一覧から外す</h2>
+      <p className="mut">
+        使わなくなったプロジェクトを、画面から外します。最後の1つも外せます。フォルダと記録は残ります。
+      </p>
+      <div className="actions">
         <Button tone="danger" onClick={() => setHiding(true)}>
           プロジェクトを一覧から外す
         </Button>
@@ -311,10 +316,11 @@ export function ProjectSettings({
   return (
     <div className="page">
       <h1>プロジェクト設定: {project.name}</h1>
+      <ProjectName view={view} project={project} />
       <section className="stack" aria-label="ワークスペース">
         <h2>ワークスペース</h2>
         <p className="mut">
-          メインセッションが動くフォルダとは別の、作業を実行するフォルダです。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
+          作業をするフォルダです。メインセッションが動く、プロジェクトのフォルダとは別に追加します。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
         </p>
         {view.places.length === 0 ? <p>まだありません。</p> : null}
         <ul className="plain">
@@ -340,7 +346,6 @@ export function ProjectSettings({
           </ul>
         </section>
       )}
-      <ProjectName view={view} project={project} onGone={onGone} />
       <section className="stack" aria-label="許可の履歴">
         <h2>許可の履歴</h2>
         {view.perms.some((p) => p.by === '自動承認') ? (
@@ -369,6 +374,7 @@ export function ProjectSettings({
           </ul>
         )}
       </section>
+      <Leave project={project} onGone={onGone} />
       {session === null ? null : (
         <NewSessionDialog
           view={view}

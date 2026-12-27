@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
-import { isLive, isOpen, KIND_LABEL, needsUser, PANE, paneWidth } from '../../shared/states.ts';
+import { isLive, isOpen, KIND_LABEL, PANE, paneWidth } from '../../shared/states.ts';
 import type {
   ActorView,
   Area,
@@ -41,6 +41,9 @@ import {
   TaskChip,
 } from '../common/parts.tsx';
 import { Changes } from './Changes.tsx';
+import { PlacePane } from './PlacePane.tsx';
+import { SessionList } from './SessionList.tsx';
+import { Structure } from '../common/Structure.tsx';
 import { MAIN, placeName, turnOf, visible } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 
@@ -383,57 +386,56 @@ function TaskPane({
   );
 }
 
-const rank = (t: TaskView): number =>
-  t.asking || needsUser(t) ? 0 : isLive(t.state) || t.checking ? 1 : 2;
+/** 依頼ごとに作業をまとめる。新しい依頼を上にする */
+function byRequest(
+  project: ProjectView,
+  tasks: readonly TaskView[],
+): { id: string; title: string; tasks: TaskView[] }[] {
+  const jobs = project.jobs ?? [];
+  const asked = jobs.filter((j) => j.direct !== true).toReversed();
+  const direct = new Set(jobs.filter((j) => j.direct === true).map((j) => j.id));
+  const known = new Set(jobs.map((j) => j.id));
+  return [
+    ...asked.map(({ id, title }) => ({ id, title, tasks: tasks.filter((t) => t.job === id) })),
+    {
+      id: 'direct',
+      title: '直接追加したセッション',
+      tasks: tasks.filter((t) => direct.has(t.job ?? '')),
+    },
+    {
+      id: 'earlier',
+      title: '以前の作業',
+      tasks: tasks.filter((t) => !known.has(t.job ?? '')),
+    },
+  ].filter((g) => g.tasks.length > 0);
+}
 
-/** 何も選んでいない時。プロジェクトのセッションと状態 */
+/** 何も選んでいない時。プロジェクトの構成の図と、依頼ごとの作業 */
 function Overview({
   view,
   project,
   onOpen,
+  onAddPlace,
 }: {
   view: View;
   project: ProjectView;
-  onOpen: (task: string) => void;
+  onOpen: (picked: Selected) => void;
+  onAddPlace: () => void;
 }): ReactNode {
-  const tasks = view.tasks
-    .filter(visible)
-    .toReversed()
-    .toSorted((a, b) => rank(a) - rank(b));
+  const groups = byRequest(project, view.tasks.filter(visible));
   const { agreement } = project;
   return (
     <>
-      <section className="stack" aria-label="セッション">
-        <h3>セッション</h3>
-        <ul className="plain">
-          <li className="row">
-            <b>メインセッション</b>
-            {project.main === 'running' ? (
-              <StatusChip tone="run">応答中</StatusChip>
-            ) : project.main === 'stopped' ? (
-              <StatusChip tone="ng">停止中</StatusChip>
-            ) : (
-              <StatusChip tone="end">待機中</StatusChip>
-            )}
-          </li>
-          {tasks.map((t) => (
-            <li key={t.id}>
-              <button type="button" className="item wide" onClick={() => onOpen(t.id)}>
-                <span className="one-line">{t.title}</span>
-                <span className="row">
-                  <TaskChip task={t} />
-                  <span className="mut">{placeName(t, view.places)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {tasks.length === 0 ? (
-          <p className="mut">
-            作業用のセッションは、まだありません。依頼を送信すると、ここに並びます。
-          </p>
-        ) : null}
-      </section>
+      <Structure
+        dir={project.dir}
+        disk={project.disk}
+        main={project.main}
+        places={view.places}
+        tasks={view.tasks}
+        empty="まだありません。追加するか、依頼に書いたフォルダを許可すると、ここに出ます。"
+        onPick={onOpen}
+        onAdd={onAddPlace}
+      />
       {agreement === null ? null : (
         <section className="stack" aria-label="共通仕様">
           <h3>共通仕様</h3>
@@ -442,22 +444,21 @@ function Overview({
           </p>
         </section>
       )}
-      <section className="stack" aria-label="ワークスペース">
-        <h3>ワークスペース</h3>
-        {view.places.length === 0 ? (
-          <p className="mut">まだありません。依頼に書いたフォルダを許可すると、追加されます。</p>
-        ) : (
-          <ul className="plain">
-            {view.places.map((p) => (
-              <li key={p.id} className="place">
-                <PlaceTag>{p.name}</PlaceTag>{' '}
-                <span className="mut">
-                  <PathText>{p.dir}</PathText>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className="stack" aria-label="依頼と作業">
+        <h3>依頼と作業</h3>
+        {groups.map((g) => (
+          <section key={g.id} className="stack request" aria-label={g.title}>
+            <h4>{g.title}</h4>
+            <SessionList
+              tasks={g.tasks}
+              placeOf={(t) => placeName(t, view.places)}
+              onOpen={onOpen}
+            />
+          </section>
+        ))}
+        {groups.length === 0 ? (
+          <p className="mut">まだありません。依頼を送信すると、作業がここに並びます。</p>
+        ) : null}
       </section>
     </>
   );
@@ -519,6 +520,10 @@ interface Props {
   /** 会話の中の、この作業のカードを見せる */
   onShow: (now: Selected) => void;
   onClose: () => void;
+  onAddPlace: () => void;
+  /** ワークスペースで、セッションを直接追加する */
+  onSession: (place: string) => void;
+  onSettings: () => void;
 }
 
 export function Pane({
@@ -531,8 +536,13 @@ export function Pane({
   onPick,
   onShow,
   onClose,
+  onAddPlace,
+  onSession,
+  onSettings,
 }: Props): ReactNode {
   const task = view.tasks.find((t) => t.id === now);
+  const place = view.places.find((p) => p.id === now);
+  const title = task?.title ?? place?.name;
   const job = project.jobs?.find((j) => j.id === task?.job);
   return (
     <aside className="pane" aria-label="詳細">
@@ -540,24 +550,32 @@ export function Pane({
       <div className="pane-scroll" key={now}>
         <header className="pane-top">
           <div>
-            {task === undefined ? null : (
+            {title === undefined ? null : (
               <p className="trail">
                 <button type="button" className="link" onClick={() => onPick(MAIN)}>
                   {project.name}
                 </button>
-                {job === undefined || job.title === task.title ? null : (
+                {job === undefined || job.title === title ? null : (
                   <span className="one-line">{job.title}</span>
                 )}
               </p>
             )}
-            <h2>{task === undefined ? `${project.name}の概要` : task.title}</h2>
+            <h2>{title ?? `${project.name}の構成`}</h2>
           </div>
           <IconButton label="詳細を閉じる" onClick={onClose}>
             <X size={16} aria-hidden="true" />
           </IconButton>
         </header>
-        {task === undefined ? (
-          <Overview view={view} project={project} onOpen={onPick} />
+        {place !== undefined ? (
+          <PlacePane
+            place={place}
+            tasks={view.tasks.filter((t) => t.place === place.id && visible(t))}
+            onOpen={onPick}
+            onSession={() => onSession(place.id)}
+            onSettings={onSettings}
+          />
+        ) : task === undefined ? (
+          <Overview view={view} project={project} onOpen={onPick} onAddPlace={onAddPlace} />
         ) : (
           <TaskPane
             key={task.id}

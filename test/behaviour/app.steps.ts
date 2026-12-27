@@ -538,9 +538,16 @@ export const appSteps: Steps<AppWorld> = {
     expect(w.before).not.toBe('');
     expect(w.ids.get(name)).toBe(w.before);
   },
-  'プロジェクト「{}」は、「{}」という理由で外せない': async (w, name, why) => {
-    const id = await projectId(w, name);
-    await expect((await w.tool()).do('hideProject', { id })).rejects.toThrow(why);
+  'プロジェクトを作らずに、自分のフォルダ「{}」でアプリを使っている': async (w, name) => {
+    w.useOwn(name);
+    w.bare = true;
+    await w.tool();
+  },
+  プロジェクトの一覧は空になる: async (w) => {
+    expect((await w.view()).projects).toEqual([]);
+  },
+  '既定のフォルダは、まだ作られていない': async (w) => {
+    expect(fs.existsSync((await w.view()).settings.root)).toBe(false);
   },
 
   // プロジェクトのフォルダ
@@ -666,6 +673,11 @@ export const appSteps: Steps<AppWorld> = {
     const { notes } = await x.do('look', { project: x.project, dir: w.at(folder) });
     expect(notes.join('\n')).toContain(note);
   },
+  '「{}」をワークスペースにする前に、「{}」という注意は出ない': async (w, folder, note) => {
+    const x = await w.tool();
+    const { notes } = await x.do('look', { project: x.project, dir: w.at(folder) });
+    expect(notes.join('\n')).not.toContain(note);
+  },
   '「{}」の一覧には、フォルダ「{}」だけが並ぶ': async (w, folder, names) => {
     const { items, more } = await (await w.tool()).do('browse', { dir: w.at(folder) });
     expect(items.map((i) => i.name)).toEqual(list(names));
@@ -777,9 +789,12 @@ export const appSteps: Steps<AppWorld> = {
     expect(t.place).toBe(await placeId(w, name));
     await x.until((v) => waiting(v) === 0, '受け取り');
   },
-  '「{}」の.kiroに、Gitの対象外にしたファイルがある': (w, folder) => {
-    fs.appendFileSync(path.join(w.at(folder), '.git/info/exclude'), 'new.md\n');
-    fs.writeFileSync(path.join(w.at(folder), '.kiro/steering/new.md'), '# 新しい決まり\n');
+  '「{}」の.kiroに、Gitの対象外にしたファイル「{}」がある': (w, folder, file) => {
+    fs.appendFileSync(path.join(w.at(folder), '.git/info/exclude'), `${file}\n`);
+    fs.writeFileSync(path.join(w.at(folder), '.kiro/steering', file), '# 新しい決まり\n');
+  },
+  '「{}」の「{}」を、コミットせずに書き換える': (w, folder, file) => {
+    fs.appendFileSync(path.join(w.at(folder), file), '- 足した決まり\n');
   },
 
   // ワークスペース

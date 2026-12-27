@@ -1,7 +1,8 @@
 // 画面に渡す全体と、確認が必要なものの一覧。
+import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
-import type { ActorView, Message, Turn as Waiting, View } from '../shared/types.ts';
+import type { ActorView, Disk, Message, Turn as Waiting, View } from '../shared/types.ts';
 import { commandOf } from './approvals/policy.ts';
 import type { Core } from './common/core.ts';
 import { asText } from './common/json.ts';
@@ -9,6 +10,7 @@ import { mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
 const MAX_TALK = 300;
+const DISK_MS = 5000;
 
 const inTalk = (m: Message): boolean => m.who === 'main' || m.to === 'main';
 
@@ -24,6 +26,7 @@ export class Overview {
   readonly #core: Core;
   readonly #parts: Parts;
   readonly #risky = new Map<string, boolean>();
+  readonly #disks = new Map<string, { at: number; disk: Disk }>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -46,6 +49,15 @@ export class Overview {
       quiet: quiet ? Math.round((Date.now() - s.last) / 1000) : 0,
       flow: a.flow,
     };
+  }
+
+  /** フォルダが今あるか。画面に渡すたびに読みに行かないよう、少しの間は前の答えを使う */
+  #disk(dir: string): Disk {
+    const old = this.#disks.get(dir);
+    if (old !== undefined && Date.now() - old.at < DISK_MS) return old.disk;
+    const disk = { found: fs.existsSync(dir), kiro: fs.existsSync(path.join(dir, '.kiro')) };
+    this.#disks.set(dir, { at: Date.now(), disk });
+    return disk;
   }
 
   /** フォルダの上のどこかに、このアプリを展開したフォルダがあるか。画面に渡すたびに調べ直さない */
@@ -105,6 +117,7 @@ export class Overview {
         ...p,
         waiting: inbox.length,
         live: this.#core.tasksOf(p.id).filter((t) => isLive(t.state)).length,
+        disk: this.#disk(p.dir),
         auto: this.#parts.permits.autoOn.has(p.id),
       }));
     return {
@@ -120,7 +133,7 @@ export class Overview {
       projects,
       turns: this.#turns(),
       asks: asks.filter((a) => a.project === project),
-      places: this.#core.placesOf(project),
+      places: this.#core.placesOf(project).map((p) => ({ ...p, disk: this.#disk(p.dir) })),
       tasks: this.#core.tasksOf(project).map((t) => ({
         ...t,
         act: this.#actorView(t.id),
@@ -130,7 +143,7 @@ export class Overview {
         this.#core
           .tasksOf(p.id)
           .filter((t) => t.state !== 'dropped')
-          .map(({ id, project: of, title, state, checking, since, job, ...t }) => ({
+          .map(({ id, project: of, title, state, checking, since, job, place, look }) => ({
             id,
             project: of,
             title,
@@ -138,8 +151,14 @@ export class Overview {
             checking,
             since,
             ...(job === undefined ? {} : { job }),
-            place: this.#core.store.get('place', t.place ?? '')?.name ?? t.look?.name ?? '',
+            place: this.#core.store.get('place', place ?? '')?.name ?? look?.name ?? '',
+            placeId: place,
           })),
+      ),
+      treePlaces: projects.flatMap((p) =>
+        this.#core
+          .placesOf(p.id)
+          .map(({ id, project: of, name, dir }) => ({ id, project: of, name, dir })),
       ),
       main: this.#actorView(mainId(project)),
       ...recent(this.#core.store.all('msg', (m) => m.project === project)),

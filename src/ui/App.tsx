@@ -14,13 +14,13 @@ import { DraftContext } from './common/drafts.ts';
 import type { Client } from './common/client.ts';
 import { Chat } from './chat/Chat.tsx';
 import type { Jump } from './chat/Chat.tsx';
-import { NewProjectDialog } from './tree/Dialogs.tsx';
+import { NewProjectDialog, NewSessionDialog } from './tree/Dialogs.tsx';
 import { Home } from './home/Home.tsx';
 import type { OpenProject } from './home/Home.tsx';
 import { Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
 import { Pane } from './detail/Pane.tsx';
 import { ProjectSettings } from './settings/Places.tsx';
-import { MAIN, openNow } from './common/select.ts';
+import { MAIN, openNow, settingUp } from './common/select.ts';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
 import { SettingsPage } from './settings/SettingsPage.tsx';
@@ -101,6 +101,8 @@ function ProjectPage({
   composing,
   onComposed,
   onAddPlace,
+  onSession,
+  onSettings,
   refresh,
 }: {
   view: View;
@@ -118,6 +120,8 @@ function ProjectPage({
   composing: boolean;
   onComposed: () => void;
   onAddPlace: () => void;
+  onSession: (place: string) => void;
+  onSettings: () => void;
   refresh: () => void;
 }): ReactNode {
   const open = useCallback(
@@ -140,6 +144,10 @@ function ProjectPage({
         onOpen={open}
         onAnswered={refresh}
         onAddPlace={onAddPlace}
+        onStructure={() => {
+          onPick(MAIN);
+          onPaned(true);
+        }}
       />
       {paned ? (
         <Pane
@@ -156,6 +164,9 @@ function ProjectPage({
             onJump(to);
           }}
           onClose={() => onPaned(false)}
+          onAddPlace={onAddPlace}
+          onSession={onSession}
+          onSettings={onSettings}
         />
       ) : null}
     </>
@@ -224,7 +235,7 @@ function Over(): ReactNode {
 
 export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const client = useContext(ClientContext);
-  const [page, setPage] = useState<Page>(start);
+  const [wanted, setPage] = useState<Page>(start);
   const [chosen, setProject] = useState('');
   const [picked, setPicked] = useState<Selected | null>(null);
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -238,14 +249,19 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [adding, setAdding] = useState(false);
   /** ワークスペースを追加する窓を開いているプロジェクト */
   const [placing, setPlacing] = useState<string | null>(null);
+  /** セッションを直接追加する窓を開いているプロジェクトと、選んでおくワークスペース */
+  const [starting, setStarting] = useState<{ project: string; place: string | null } | null>(null);
   /** 狭い画面で、左の欄を開いている */
   const [listed, setListed] = useState(false);
   const [quitting, setQuitting] = useState(false);
   const [over, setOver] = useState(false);
   const { view, lost, refresh } = useView(client, chosen);
   const project = view?.projects.find((p) => p.id === chosen) ?? view?.projects[0];
-  // 何も選んでいない時も、初めのプロジェクトの中身を受け取る
-  if (project !== undefined && project.id !== chosen) setProject(project.id);
+  // 何も選んでいない時も、初めのプロジェクトの中身を受け取る。外したものは、選んだままにしない
+  if (view !== null && (project?.id ?? '') !== chosen) setProject(project?.id ?? '');
+  // プロジェクトが1つもない時は、プロジェクトのページを開けない
+  const page =
+    project === undefined && (wanted === 'work' || wanted === 'project-settings') ? 'home' : wanted;
   useTheme(view?.settings.theme);
   useTurnKey();
   const width = drag ?? view?.settings.pane ?? PANE.first;
@@ -288,6 +304,13 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     view !== null &&
     (view.projects.length === 0 || view.tasks.every((t) => t.project === project?.id));
   const now = view === null ? MAIN : openNow(view, picked);
+  // 手順が終わるまでは、図を中央に出す。同じ図を、横にもう1つ並べない
+  const side =
+    paned && (view === null || project === undefined || now !== MAIN || !settingUp(view, project));
+  /** ほかのプロジェクトのワークスペースは、開いてから届く */
+  const enter = (id: string): void => {
+    if (id !== project?.id || page !== 'work') open(id, null, false);
+  };
   const tab = (name: Page, text: ReactNode, title?: string): ReactNode => (
     <button
       type="button"
@@ -375,13 +398,12 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
           ) : (
             <div
               style={paneStyle(width)}
-              className={`columns${page === 'work' && ready && paned ? ' paned' : ''}${listed ? ' listed' : ''}`}
+              className={`columns${page === 'work' && ready && side ? ' paned' : ''}${listed ? ' listed' : ''}`}
             >
               <Sidebar
                 view={view}
-                ready={ready}
                 project={project}
-                now={page === 'work' ? (paned ? now : MAIN) : null}
+                now={page === 'work' ? (side ? now : MAIN) : null}
                 toggled={toggled}
                 onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
                 onOpen={(id, pick) => open(id, pick, false)}
@@ -393,8 +415,17 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                 onNewRequest={request}
                 onNewProject={() => setAdding(true)}
                 onAddPlace={(id) => {
-                  if (id !== project?.id) open(id, null);
+                  enter(id);
                   setPlacing(id);
+                }}
+                onNewSession={(id, place) => {
+                  enter(id);
+                  setStarting({ project: id, place: place ?? null });
+                }}
+                onGone={(id) => {
+                  if (id !== project?.id) return;
+                  setPicked(null);
+                  setPage('home');
                 }}
               />
               {!ready ? (
@@ -411,13 +442,15 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                   width={width}
                   onWidth={setDrag}
                   onKeep={keepWidth}
-                  paned={paned}
+                  paned={side}
                   onPaned={setPaned}
                   jump={jump}
                   onJump={jumpTo}
                   composing={composing}
                   onComposed={composed}
                   onAddPlace={() => setPlacing(project.id)}
+                  onSession={(place) => setStarting({ project: project.id, place })}
+                  onSettings={() => setPage('project-settings')}
                   refresh={refresh}
                 />
               ) : (
@@ -439,6 +472,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                       onOpen={open}
                       onRequest={request}
                       onNewProject={() => setAdding(true)}
+                      onAddPlace={setPlacing}
                     />
                   )}
                 </main>
@@ -458,6 +492,18 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
           ) : null}
           {view !== null && project !== undefined && ready && placing === project.id ? (
             <AddPlacesDialog view={view} project={project} onClose={() => setPlacing(null)} />
+          ) : null}
+          {view !== null && project !== undefined && ready && starting?.project === project.id ? (
+            <NewSessionDialog
+              view={view}
+              project={project}
+              place={starting.place}
+              onClose={() => setStarting(null)}
+              onMade={(task) => {
+                setStarting(null);
+                open(project.id, task);
+              }}
+            />
           ) : null}
           {quitting ? (
             <ConfirmDialog

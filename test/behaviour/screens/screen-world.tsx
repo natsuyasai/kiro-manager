@@ -49,7 +49,12 @@ class Acting extends FakeClient {
   override async view(id: string, rev?: number, signal?: AbortSignal): Promise<View> {
     const v = await super.view(id, rev, signal);
     const mine = (x: { project: string }): boolean => id === '' || x.project === id;
-    return { ...v, tasks: v.tasks.filter(mine), msgs: v.msgs.filter(mine) };
+    return {
+      ...v,
+      tasks: v.tasks.filter(mine),
+      msgs: v.msgs.filter(mine),
+      places: v.places.filter(mine),
+    };
   }
 
   override async diff(): Promise<string> {
@@ -133,10 +138,16 @@ class Acting extends FakeClient {
       this.change((v) => ({ ...v, projects: [...v.projects, made] }));
     } else if (op === 'addPlace') {
       const { project: of, dir, name } = args;
-      this.change((v) => ({
-        ...v,
-        places: [...v.places, place({ id: `l${v.places.length + 1}`, project: of, dir, name })],
-      }));
+      this.change((v) => {
+        const made = place({ id: `l${v.places.length + 1}`, project: of, dir, name });
+        return {
+          ...v,
+          places: [...v.places, made],
+          treePlaces: [...v.treePlaces, made],
+        };
+      });
+    } else if (op === 'hideProject') {
+      this.change((v) => ({ ...v, projects: v.projects.filter((p) => p.id !== args.id) }));
     }
   }
 
@@ -168,7 +179,15 @@ export function addTask(client: FakeClient, o: Partial<TaskView>, waits = false)
   client.change((v) => ({
     ...v,
     tasks: [...v.tasks.filter((x) => x.id !== t.id), t],
-    tree: [...v.tree.filter((x) => x.id !== t.id), { ...t, job: t.job ?? 'k1', place: 'backend' }],
+    tree: [
+      ...v.tree.filter((x) => x.id !== t.id),
+      {
+        ...t,
+        job: t.job ?? 'k1',
+        place: t.look?.name ?? (t.place === 'l2' ? '打ち合わせメモ' : 'backend'),
+        placeId: t.place,
+      },
+    ],
     turns: waits ? [...v.turns, card] : v.turns,
   }));
 }

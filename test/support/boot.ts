@@ -19,6 +19,7 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
+import { FIRST_PROJECT } from '../../src/shared/names.ts';
 import { VERSION } from '../../src/shared/version.ts';
 
 export const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -102,6 +103,13 @@ export class Tool {
   async view(): Promise<View> {
     const r = await this.fetch(`/api/state?project=${this.project}`);
     return (await r.json()) as View;
+  }
+
+  /** 1つもなければ、初めのプロジェクトを作る */
+  async makeFirst(): Promise<void> {
+    if ((await this.view()).projects.length > 0) return;
+    const { name, folder } = FIRST_PROJECT;
+    await this.do('newProject', { name, folder });
   }
 
   /** 条件に合うまで待つ。合ったら、条件が返した値を返す */

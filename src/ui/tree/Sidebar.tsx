@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { NewSessionDialog, RenameDialog } from './Dialogs.tsx';
+import { RenameDialog } from './Dialogs.tsx';
 import { Alert, Button, ConfirmDialog, Field, IconButton, PathText } from '../common/parts.tsx';
 import type { Selected } from '../common/select.ts';
 import { Tree } from './Tree.tsx';
@@ -12,8 +12,6 @@ import type { RowAction } from './Tree.tsx';
 
 interface Props {
   view: View;
-  /** 選んだプロジェクトの中身が届いている */
-  ready: boolean;
   /** 新しい依頼を送る先 */
   project: ProjectView | undefined;
   /** 開いているもの。プロジェクトのページを開いていなければnull */
@@ -25,6 +23,9 @@ interface Props {
   onNewRequest: () => void;
   onNewProject: () => void;
   onAddPlace: (project: string) => void;
+  onNewSession: (project: string, place?: string) => void;
+  /** 一覧から外した後 */
+  onGone: (project: string) => void;
 }
 
 /** 一覧から外す前に、消えないものを伝える */
@@ -62,7 +63,6 @@ export function HideDialog({
 
 export function Sidebar({
   view,
-  ready,
   project,
   now,
   toggled,
@@ -72,14 +72,14 @@ export function Sidebar({
   onNewRequest,
   onNewProject,
   onAddPlace,
+  onNewSession,
+  onGone,
 }: Props): ReactNode {
   const [find, setFind] = useState('');
   const [asked, setAsked] = useState<{ id: string; action: RowAction } | null>(null);
   const close = (): void => setAsked(null);
   const target = view.projects.find((p) => p.id === asked?.id);
-  // ほかのプロジェクトのワークスペースは、開いてから届く
-  const loaded = target !== undefined && target.id === project?.id && ready;
-  const act = (id: string, action: RowAction): void => {
+  const act = (id: string, action: RowAction, place?: string): void => {
     if (action === 'settings') {
       onSettings(id);
       return;
@@ -88,7 +88,10 @@ export function Sidebar({
       onAddPlace(id);
       return;
     }
-    if (action === 'session' && id !== project?.id) onOpen(id, null);
+    if (action === 'session') {
+      onNewSession(id, place);
+      return;
+    }
     setAsked({ id, action });
   };
   return (
@@ -118,19 +121,16 @@ export function Sidebar({
       />
       {target === undefined ? null : asked?.action === 'rename' ? (
         <RenameDialog view={view} project={target} onClose={close} />
-      ) : asked?.action === 'hide' ? (
-        <HideDialog project={target} onDone={close} onClose={close} />
-      ) : loaded ? (
-        <NewSessionDialog
-          view={view}
+      ) : (
+        <HideDialog
           project={target}
-          onClose={close}
-          onMade={(task) => {
+          onDone={() => {
             close();
-            onOpen(target.id, task);
+            onGone(target.id);
           }}
+          onClose={close}
         />
-      ) : null}
+      )}
     </div>
   );
 }

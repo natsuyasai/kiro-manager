@@ -140,7 +140,8 @@ export class Manager {
     if (this.#core.store.get('kv', 'settings') === undefined)
       this.#core.store.put('kv', this.#core.settings());
     await this.#parts.projects.findMoved();
-    if (this.#core.store.all('project').length === 0)
+    // 本番では、フォルダを利用者が選んで作る。全部外した後に、勝手に作り直すこともしない
+    if (this.#core.options.sample && this.#core.store.all('project').length === 0)
       this.#parts.projects.makeFirst(FIRST_PROJECT.name, FIRST_PROJECT.folder);
     this.#parts.projects.renameOldFirst();
   }

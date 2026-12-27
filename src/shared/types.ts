@@ -338,18 +338,34 @@ export interface Turn {
   since: string;
 }
 
+/** 今のフォルダの様子。記録ではなく、画面に渡す時に調べる */
+export interface Disk {
+  /** フォルダがある */
+  found: boolean;
+  /** .kiroがある */
+  kiro: boolean;
+}
+
+/** ツリーとホームに出すワークスペース。開いていないプロジェクトの分も届く */
+export type TreePlace = Pick<Place, 'id' | 'project' | 'name' | 'dir'>;
+
 /** 横の一覧に出す作業。開いていないプロジェクトの分も届く */
 export type TreeTask = Pick<
   Task,
   'id' | 'project' | 'title' | 'state' | 'checking' | 'job' | 'since'
 > & {
   place: string;
+  /** まだ許可していないフォルダならnull */
+  placeId: string | null;
 };
 
+export type PlaceView = Place & { disk: Disk };
 export type TaskView = Task & { act: ActorView | null; asking: boolean };
 export type ProjectView = Omit<Project, 'inbox'> & {
   waiting: number;
   live: number;
+  /** プロジェクトのフォルダの様子 */
+  disk: Disk;
   /** 自動承認がオン。記録には残さず、起動するたびにオフから始める */
   auto: boolean;
 };
@@ -371,9 +387,10 @@ export interface View {
   projects: ProjectView[];
   turns: Turn[];
   asks: Ask[];
-  places: Place[];
+  places: PlaceView[];
   tasks: TaskView[];
   tree: TreeTask[];
+  treePlaces: TreePlace[];
   main: ActorView | null;
   msgs: Message[];
   /** 長いため渡していない、古い会話の数 */

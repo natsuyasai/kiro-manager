@@ -486,7 +486,7 @@ export function FormDialog({
             </div>
           </div>
         ) : (
-          <div className="actions">
+          <div className="actions dialog-end">
             <Button type="submit" tone="primary" disabled={busy || !ready}>
               {action}
             </Button>

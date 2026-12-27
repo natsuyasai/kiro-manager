@@ -143,7 +143,7 @@ export class Projects {
     if (problem !== null) throw new Bad(problem, 'folder');
   }
 
-  /** 初めて起動した時のプロジェクト */
+  /** 練習とサンプルで、すぐに試せるように用意するプロジェクト */
   makeFirst(name: string, folder: string): void {
     this.#open(name, this.#folderIn(folder), false);
   }
@@ -325,7 +325,6 @@ export class Projects {
   async hideProject({ id }: Ops['hideProject']): Promise<void> {
     const p = this.#core.projectOf(id);
     this.#mustRest(p, '一覧から外して');
-    must(this.#others(id).length > 0, '最後の1つのプロジェクトは、一覧から外せません。');
     for (const t of this.#core.tasksOf(id)) void this.#parts.actors.stopActor(t.id);
     await this.#parts.actors.stopActor(mainId(id));
     this.#parts.permits.autoOn.delete(id);

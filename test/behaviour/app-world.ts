@@ -36,6 +36,8 @@ export class AppWorld {
   changed: string[] = [];
   /** 自分のフォルダで使っている時の、フォルダの場所 */
   own = '';
+  /** 初めのプロジェクトを作らずに始める */
+  bare = false;
   /** 初めに起動した時のアドレスと鍵 */
   first: { url: string; key: string } | null = null;
   /** 断られた時の、番号と文 */
@@ -55,6 +57,8 @@ export class AppWorld {
     if (this.#tool !== null) return this.#tool;
     const x = await launch(this.options);
     this.#tool = x;
+    // どのシナリオにも要る初めのプロジェクトは、利用者が作ったことにする
+    if (this.first === null && !this.bare) await x.makeFirst();
     this.first ??= { url: x.url, key: x.key };
     x.project = (await x.view()).projects[0]?.id ?? '';
     for (const name of ['backend', 'frontend']) {
