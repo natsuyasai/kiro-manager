@@ -91,7 +91,7 @@ export function StartCard({ task, place, auto = false, onDone }: Props): ReactNo
           </dl>
         )}
         {where === null ? null : (
-          <section className={isNew ? 'box' : undefined} aria-label="ワークスペース">
+          <div className={isNew ? 'box' : undefined}>
             {isNew ? <h3>このプロジェクトで初めて使うフォルダです</h3> : null}
             <dl>
               <dt>ワークスペース</dt>
@@ -136,7 +136,7 @@ export function StartCard({ task, place, auto = false, onDone }: Props): ReactNo
                 </Fold>
               </>
             )}
-          </section>
+          </div>
         )}
         <Alert>{action.general(['title', 'goal', 'done', 'name', 'base'])}</Alert>
         <div className="actions">

@@ -5,6 +5,7 @@
     "src/shared/keys.ts",
     "src/shared/names.ts",
     "src/shared/states.ts",
+    "src/shared/timeline.ts",
     "src/shared/tree.ts",
     "src/server/approvals/auto.ts",
     "src/server/kiro/blocks.ts",

@@ -237,10 +237,18 @@ function Start(): ReactNode {
 }
 
 const NEAR = 60;
+/** カードの上下に空ける幅 */
+const GAP = 12;
 const seen = (box: HTMLElement, el: HTMLElement): boolean => {
   const a = box.getBoundingClientRect();
   const b = el.getBoundingClientRect();
   return b.top < a.bottom - 20 && b.bottom > a.top + 20;
+};
+
+/** カードの下の端まで見えるように、足りない分だけ下へ動かす */
+const showWhole = (box: HTMLElement, card: HTMLElement): void => {
+  const bottom = card.offsetTop + card.offsetHeight + GAP - box.clientHeight;
+  box.scrollTop = Math.max(box.scrollTop, Math.min(bottom, card.offsetTop - GAP));
 };
 
 interface Props {
@@ -301,12 +309,17 @@ export function Chat({
     const known = shown.current;
     shown.current = new Set(cards.map((c) => c.id));
     // 前から出ているカードが見えていれば、その場に留まる。押す直前に動かさない
-    if (cards.some((c) => known.has(c.id) && seen(box, c))) return;
+    const staying = cards.find((c) => known.has(c.id) && seen(box, c));
+    if (staying !== undefined) {
+      // ボタンがまだ見えていなければ、押せる所まで出す。見出しより上は隠さない
+      if (!staying.contains(document.activeElement)) showWhole(box, staying);
+      return;
+    }
     box.scrollTop = box.scrollHeight;
     // 残りのカードがあれば、いちばん古いものから見せる
     const [oldest] = cards;
     if (oldest !== undefined && box.scrollHeight > box.clientHeight) {
-      box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - 12);
+      box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - GAP);
     }
   }, [shape, live, project.main]);
   const show = useCallback((to: Selected | null, focus: boolean): void => {
@@ -314,7 +327,7 @@ export function Chat({
     const cards = [...(box?.querySelectorAll<HTMLElement>('.turn') ?? [])];
     const card = to === null ? cards[0] : cards.find((c) => c.dataset['of'] === to);
     if (box === null || card === undefined) return;
-    box.scrollTop = card.offsetTop - 12;
+    box.scrollTop = card.offsetTop - GAP;
     if (focus) card.querySelector<HTMLElement>('[data-turn]')?.focus({ preventScroll: true });
   }, []);
   const asked = jump?.count ?? 0;

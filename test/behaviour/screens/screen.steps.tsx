@@ -339,6 +339,17 @@ export const screenSteps: Steps<ScreenWorld> = {
     three(w);
     await waitFor(() => expect(cards()).toHaveLength(3));
   },
+  '会話が長く、3つの確認が待っていて、許可の下の、2つ目のカードが途中まで見えている': async (w) => {
+    w.client.change((v) => ({ ...v, msgs: talk(60) }));
+    addTask(w.client, { title: '1つ目の作業', asking: true });
+    addAsk(w.client, ask({ command: 'npm test', title: 'npm test', at: ago(40) }));
+    for (const n of [2, 3]) {
+      const o = { id: `t${n}`, title: `${n}つ目の作業`, since: ago(40 - n * 5) };
+      addTask(w.client, proposal({ ...o, place: null, look: look() }), true);
+    }
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    log().scrollTop = cardOf('2つ目の作業').offsetTop - log().clientHeight + 60;
+  },
   '自動承認の説明を読んだ後に、Gitのないワークスペースが増えた': (w) =>
     w.client.change((v) => ({
       ...v,
@@ -369,6 +380,9 @@ export const screenSteps: Steps<ScreenWorld> = {
     const again = button(w, name);
     await expect(again).toBeDisabled();
     await userEvent.click(again, { pointerEventsCheck: 0 });
+  },
+  '作業「{}」のカードで、「{}」を押す': async (_w, title, name) => {
+    await userEvent.click(within(cardOf(title)).getByRole('button', { name }));
   },
   '会話の中の「{}」を押す': async (_w, name) => {
     await userEvent.click(await within(log()).findByRole('button', { name }));
@@ -504,6 +518,15 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(cards()).toHaveLength(0);
     }, SLOW);
   },
+  '「{}」という1行が、作業「{}」のカードより上にある': async (_w, text, title) =>
+    await waitFor(() => {
+      const line = [...document.querySelectorAll('.chosen')].find((e) =>
+        e.textContent.includes(text),
+      );
+      if (line === undefined) throw new Error('記録がありません');
+      const above = line.compareDocumentPosition(cardOf(title));
+      void expect(above & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }, SLOW),
   'コマンド「{}」のカードが、会話に出る': async (_w, command) =>
     await waitFor(() => void expect(shows(cardOf(command), command)).toBe(true), SLOW),
   'コマンド「{}」のカードが、会話に残っている': async (_w, command) =>
@@ -518,6 +541,13 @@ export const screenSteps: Steps<ScreenWorld> = {
     await onCard(() => cards()[0] ?? cardOf('カード')),
   '作業「{}」のカードが見えていて、そこにキーボードの位置がある': async (_w, title) =>
     await onCard(() => cardOf(title)),
+  '作業「{}」のカードの「{}」が、見える所にある': async (_w, title, name) =>
+    await waitFor(() => {
+      const b = within(cardOf(title)).getByRole('button', { name }).getBoundingClientRect();
+      const box = log().getBoundingClientRect();
+      void expect(b.top).toBeGreaterThan(box.top);
+      void expect(b.bottom).toBeLessThanOrEqual(box.bottom);
+    }, SLOW),
   '作業「{}」のカードが見えている': async (_w, title) => await onCard(() => cardOf(title), false),
   'キーボードの位置は、ツリーのまま': async () =>
     await expect(document.activeElement?.closest('[role="tree"]')).not.toBeNull(),

@@ -324,6 +324,12 @@ const WHY: readonly [string, string][] = [
 
 /** 通すものに似ているが、1か所だけ違う */
 const NEAR = [
+  'cat HTTPS://example.invalid/a',
+  'cat src/./../../a',
+  'cat src//..//..//a',
+  'cat a,../../b',
+  'cat .GIT/config',
+  'git commit --amend=x -m a',
   'git add -f src',
   'git add --force src',
   'git mv -f a b',
