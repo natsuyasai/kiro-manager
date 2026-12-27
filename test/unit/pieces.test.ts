@@ -1,0 +1,217 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test as prop, fc } from '@fast-check/vitest';
+import { describe, expect, test } from 'vitest';
+import { chooseOption, failureOf } from '../../src/server/acp.ts';
+import { Bad, Fail, found, must, reasonOf } from '../../src/server/errors.ts';
+import { parseNumstat } from '../../src/server/git.ts';
+import { dig } from '../../src/server/json.ts';
+import { countMcp, runningMcp } from '../../src/server/mcp.ts';
+import { descendants, parsePs, parseWinProcs, same } from '../../src/server/proc.ts';
+import type { Proc } from '../../src/server/proc.ts';
+import { Store } from '../../src/server/store.ts';
+import { cut, decodeOutput, LineReader } from '../../src/server/text.ts';
+import { text, words } from './arbitraries.ts';
+
+describe('文字', () => {
+  prop.prop([
+    fc.array(text.map((s) => s.replaceAll('\n', ' ').trim()).filter((s) => s !== '')),
+    fc.array(fc.integer({ min: 1, max: 9 }), { minLength: 1 }),
+  ])('どこで切れて届いても、同じ行に戻る', (lines, sizes) => {
+    const all = Buffer.from(lines.map((l) => `${l}\n`).join(''));
+    const reader = new LineReader();
+    const got: string[] = [];
+    for (let at = 0, i = 0; at < all.length; i++) {
+      const size = sizes[i % sizes.length] ?? 1;
+      got.push(...reader.push(all.subarray(at, at + size)));
+      at += size;
+    }
+    expect(got).toEqual(lines);
+  });
+  test('空の行は飛ばし、終わっていない行は待つ', () => {
+    const reader = new LineReader();
+    expect(reader.push(Buffer.from('\r\n  a \r\n\nb'))).toEqual(['a']);
+    expect(reader.push(Buffer.from('c\n'))).toEqual(['bc']);
+  });
+  prop.prop([words])('UTF-8の出力は、そのまま読む', (s) => {
+    expect(decodeOutput(Buffer.from(s))).toBe(s);
+  });
+  test('Shift_JISの出力と、色の指定', () => {
+    expect(decodeOutput(Buffer.from([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]))).toBe('テスト');
+    expect(decodeOutput(Buffer.from('\u001B[31m赤\u001B[0m'))).toBe('赤');
+  });
+  test('長い文を切ったら、そう書く', () => {
+    expect(cut('あいう', 3)).toBe('あいう');
+    expect(cut('あいう', 2)).toBe('あい\n（長いため1文字を省略）');
+  });
+});
+
+const p = (pid: number, ppid: number, start = String(pid)): Proc => ({
+  pid,
+  ppid,
+  start,
+  name: 'x',
+});
+
+describe('プロセスの一覧', () => {
+  test('子孫だけを、親を先に並べる', () => {
+    const all = [p(4, 3), p(3, 2), p(2, 1), p(9, 1), p(5, 2)];
+    expect(descendants(all, 2, false).map((x) => x.pid)).toEqual([3, 5, 4]);
+    expect(descendants(all, 7, false)).toEqual([]);
+  });
+  test('親より古い子は、番号の使い回しとみなす', () => {
+    const all = [p(2, 1, '100'), p(3, 2, '99'), p(4, 2, '100'), p(5, 2, '101')];
+    expect(descendants(all, 2, true).map((x) => x.pid)).toEqual([4, 5]);
+  });
+  prop.prop([fc.array(fc.tuple(fc.nat(9), fc.nat(9)), { maxLength: 12 }), fc.nat(9)])(
+    '輪になっていても終わり、自分は入らない',
+    (pairs, root) => {
+      const all = [...new Map(pairs.map(([a, b]) => [a, p(a, b)])).values()];
+      const got = descendants(all, root, false);
+      expect(got.some((x) => x.pid === root)).toBe(false);
+      expect(new Set(got).size).toBe(got.length);
+    },
+  );
+  test('番号、開始時刻、名前がそろえば同じもの', () => {
+    expect(same(p(1, 0), p(1, 5))).toBe(true);
+    expect(same(p(1, 0), p(1, 0, 'x'))).toBe(false);
+    expect(same(p(1, 0), p(2, 0, '1'))).toBe(false);
+    expect(same(p(1, 0), { ...p(1, 0), name: 'y' })).toBe(false);
+  });
+  test('Windowsの一覧。1件だけだと配列にならない', () => {
+    const one = '{"i":10,"p":1,"n":"kiro-cli.exe","s":"133800000000000001"}';
+    const proc = { pid: 10, ppid: 1, start: '133800000000000001', name: 'kiro-cli.exe' };
+    expect(parseWinProcs(one)).toEqual([proc]);
+    expect(parseWinProcs(`[${one},{"i":null}]`)).toEqual([proc]);
+    expect(parseWinProcs('')).toEqual([]);
+  });
+  test('psの一覧。終わりかけのものは除く', () => {
+    const at = 'Sun Dec 27 08:00:00 2026';
+    const list = `  1     0 Ss   ${at} init\n 12     1 Z    ${at} dead\n 13     1 S    ${at} my app\n\n`;
+    expect(parsePs(list)).toEqual([
+      { pid: 1, ppid: 0, start: at, name: 'init' },
+      { pid: 13, ppid: 1, start: at, name: 'my app' },
+    ]);
+  });
+});
+
+describe('MCP', () => {
+  test.each([
+    ['', 0],
+    ['\uFEFF{}', 0],
+    ['{"mcpServers":{"a":{},"b":{"disabled":true}}}', 1],
+    ['// メモ\n{', -1],
+    ['[]', -1],
+    [' \n', 0],
+    ['{"mcpServers":{"a":{"disabled":false},"b":{}}}', 2],
+  ])('%j の有効な登録は %i', (body, n) => {
+    expect(countMcp(body)).toBe(n);
+  });
+  test('動いているサーバーを見つける', () => {
+    expect(runningMcp('_kiro/mcp/server_initialized', { serverName: 'a' })).toEqual(['a']);
+    expect(runningMcp('_kiro/mcp/server_initialized', {})).toEqual(['名前なし']);
+    const servers = [
+      { name: 'a', status: 'connected' },
+      { serverName: 'b', state: 'Running' },
+      { status: 'ready' },
+      { name: 'c', status: 'disabled' },
+      { name: 'd', status: 'not running' },
+      { name: 'e' },
+    ];
+    expect(runningMcp('_kiro/mcp/status', { servers })).toEqual(['a', 'b', '2']);
+    expect(
+      runningMcp('_kiro/commands/available', { mcpServers: { x: 'starting', y: 'off', z: 3 } }),
+    ).toEqual(['x']);
+    expect(runningMcp('_kiro/mcp/status', { status: { servers } })).toEqual(['a', 'b', '2']);
+    expect(runningMcp('_kiro/mcp/status', {})).toEqual([]);
+    expect(runningMcp('session/update', { servers })).toEqual([]);
+    expect(runningMcp('_kiro/MCP/status', { servers: { a: 'ready' } })).toEqual(['a']);
+  });
+});
+
+describe('Kiroとのやり取り', () => {
+  const options = [
+    { optionId: 'always', kind: 'allow_always' },
+    { optionId: 'yes', kind: 'allow_once' },
+    { optionId: 'no', kind: 'reject_once' },
+  ];
+  test('「今回だけ」だけを選ぶ', () => {
+    expect(chooseOption(options, true)).toEqual({ outcome: 'selected', optionId: 'yes' });
+    expect(chooseOption(options, false)).toEqual({ outcome: 'selected', optionId: 'no' });
+    expect(chooseOption(options.slice(0, 1), true)).toEqual({ outcome: 'cancelled' });
+    const never = [{ optionId: 'n', kind: 'reject_always' }];
+    expect(chooseOption(never, false)).toEqual({ outcome: 'selected', optionId: 'n' });
+    expect(chooseOption(never, true)).toEqual({ outcome: 'cancelled' });
+    expect(chooseOption(undefined, false)).toEqual({ outcome: 'cancelled' });
+  });
+  prop.prop([fc.array(fc.record({ optionId: fc.string(), kind: fc.string() })), fc.boolean()])(
+    '許可していないのに、許可の選択肢を選ぶことはない',
+    (extra, yes) => {
+      const all = [...extra, ...options];
+      const picked = dig(chooseOption(all, yes), 'optionId');
+      const kinds = all.filter((o) => o.optionId === picked).map((o) => o.kind);
+      expect(kinds.some((k) => (yes ? k === 'allow_once' : k.startsWith('reject')))).toBe(true);
+    },
+  );
+  test.each([
+    ['Credit limit reached', '利用の上限に達した'],
+    ['Please log in', 'Kiroのサインインが必要'],
+    ['Blocked by administrator', '管理者の規則で止められた'],
+    ['なにか', 'Kiroがエラーを返した'],
+  ])('エラー %s は「%s」', (message, kind) => {
+    expect(failureOf({ message }).kind).toBe(kind);
+    expect(failureOf({ message: 'x', data: { why: message } }).kind).toBe(kind);
+  });
+});
+
+describe('誤りの文', () => {
+  test('画面に出す理由', () => {
+    expect(reasonOf(new Fail('止まった'))).toBe('止まった');
+    expect(reasonOf(new Fail('止まった', 'code=1'))).toBe('止まった（code=1）');
+    expect(reasonOf(new Bad('できません。'))).toBe('できません。');
+    expect(reasonOf(new Error('x'))).toBe('この道具の中で失敗しました（x）');
+    const frame = 'この道具の中で失敗しました（）'.length;
+    expect(reasonOf(new Error('あ'.repeat(400)))).toHaveLength(300 + frame);
+    expect([new Fail('a').name, new Bad('a').name]).toEqual(['Fail', 'Bad']);
+    expect(reasonOf('x')).toBe('この道具の中で失敗しました（x）');
+  });
+  test('条件と、あるはずの値', () => {
+    expect(() => must(false, 'だめ', 'name')).toThrow(expect.objectContaining({ field: 'name' }));
+    expect(() => must(true, 'だめ')).not.toThrow();
+    expect(() => found(null, 'ない')).toThrow('ない');
+    expect(() => found(undefined, 'ない')).toThrow(Bad);
+    expect(found(0, 'ない')).toBe(0);
+  });
+});
+
+test('Gitの変更の数。タブの入った名前と、文字でないファイル', () => {
+  const list = parseNumstat('1\t2\ta.txt\0-\t-\t画像.png\0\x33\t0\ta\tb\0');
+  expect(list.map(({ file, add, del }) => [file, add, del])).toEqual([
+    ['a.txt', 1, 2],
+    ['画像.png', null, null],
+    ['a\tb', 3, 0],
+  ]);
+});
+
+describe('台帳', () => {
+  test('閉じて開き直しても残り、番号は使い直さない', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kml-')), 'a', 'l.sqlite');
+    const s = new Store(file);
+    const settings = { id: 'settings', max: 3, hooks: true, wtRoot: 'w', root: 'r' } as const;
+    s.put('kv', settings);
+    s.put('proc', { id: 'p', pid: 1, ppid: 0, start: '1', name: '日本' });
+    s.put('proc', { id: 'q', pid: 2, ppid: 0, start: '1', name: 'q' });
+    s.del('proc', 'q');
+    expect([s.next('task'), s.next('task'), s.next('area')]).toEqual([1, 2, 1]);
+    s.close();
+    const t = new Store(file);
+    expect(t.get('kv', 'settings')).toEqual(settings);
+    expect(t.all('proc').map((p) => p.name)).toEqual(['日本']);
+    expect(t.all('proc', (p) => p.pid === 9)).toEqual([]);
+    expect(t.next('task')).toBe(3);
+    // 2つ目は開けない
+    expect(() => new Store(file)).toThrow(/locked/);
+    t.close();
+  });
+});

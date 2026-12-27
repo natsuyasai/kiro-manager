@@ -1,0 +1,101 @@
+// 画面から届いた操作の引数を、型どおりかどうか確かめてから管理役に渡す。
+import type { Op, OpResults, Ops, PlaceInput } from '../shared/types.ts';
+import { Bad } from './errors.ts';
+import { asJson } from './json.ts';
+import type { Json } from './json.ts';
+import type { Manager } from './manager.ts';
+
+const wrong = (field: string): Bad => new Bad(`届いた内容の形が違います（${field}）。`);
+
+function text(a: Json, field: string): string {
+  const v = a[field];
+  if (typeof v !== 'string') throw wrong(field);
+  return v;
+}
+function yes(a: Json, field: string): boolean {
+  const v = a[field];
+  if (typeof v !== 'boolean') throw wrong(field);
+  return v;
+}
+function whole(a: Json, field: string): number {
+  const v = a[field];
+  if (typeof v !== 'number' || !Number.isInteger(v)) throw wrong(field);
+  return v;
+}
+function texts(a: Json, field: string): string[] {
+  const v = a[field];
+  if (!Array.isArray(v) || !v.every((x): x is string => typeof x === 'string')) throw wrong(field);
+  return v;
+}
+const place = (a: Json): PlaceInput => ({
+  name: text(a, 'name'),
+  base: text(a, 'base'),
+  about: text(a, 'about'),
+  prepare: text(a, 'prepare'),
+  test: text(a, 'test'),
+});
+const byId = (a: Json): { id: string } => ({ id: text(a, 'id') });
+const byProject = (a: Json): { project: string } => ({ project: text(a, 'project') });
+const words = (a: Json): { id: string; text: string } => ({ ...byId(a), text: text(a, 'text') });
+const files = (a: Json): { id: string; files: string[] } => ({
+  ...byId(a),
+  files: texts(a, 'files'),
+});
+
+type Doable = Exclude<Op, 'quit'>;
+
+const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
+  permit: (a) => ({ ...byId(a), yes: yes(a, 'yes'), remember: yes(a, 'remember') }),
+  say: (a) => ({ ...byProject(a), text: text(a, 'text') }),
+  resumeMain: byProject,
+  stopMain: byProject,
+  keepGoing: byProject,
+  newProject: (a) => ({ name: text(a, 'name') }),
+  renameProject: (a) => ({ ...byId(a), name: text(a, 'name') }),
+  hideProject: byId,
+  look: (a) => ({ ...byProject(a), dir: text(a, 'dir') }),
+  addPlace: (a) => ({ ...byProject(a), dir: text(a, 'dir'), ...place(a) }),
+  savePlace: (a) => ({ ...byId(a), ...place(a) }),
+  removePlace: byId,
+  setSettings: (a) => ({
+    max: whole(a, 'max'),
+    hooks: yes(a, 'hooks'),
+    wtRoot: text(a, 'wtRoot'),
+    root: text(a, 'root'),
+  }),
+  approveStart: (a) => ({
+    ...byId(a),
+    title: text(a, 'title'),
+    goal: text(a, 'goal'),
+    done: text(a, 'done'),
+    place: a['place'] === null ? null : place(asJson(a['place'])),
+  }),
+  dropTask: byId,
+  answer: words,
+  sendProposal: words,
+  dropProposal: byId,
+  resume: byId,
+  stop: byId,
+  asDone: byId,
+  recheck: byId,
+  approveAgreement: byId,
+  accept: byId,
+  merged: byId,
+  undo: (a) => ({ ...files(a), force: yes(a, 'force') }),
+  redo: files,
+  cleanup: (a) => ({ ...byId(a), sure: yes(a, 'sure') }),
+};
+
+type Result = OpResults[keyof OpResults] | null | void;
+type Doer = { [K in Doable]: (a: Ops[K]) => Result | Promise<Result> };
+
+export const isDoable = (op: string): op is Doable => Object.hasOwn(READ, op);
+
+/** 引数を読んでから、同じ名前の操作を呼ぶ */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- 読み方と操作の型がそろうことを、Kでつないで確かめる
+async function run<K extends Doable>(m: Doer, op: K, a: Json): Promise<unknown> {
+  return (await m[op](READ[op](a))) ?? {};
+}
+
+export const doOp = async (m: Manager, op: Doable, a: Json): Promise<unknown> =>
+  await run(m, op, a);

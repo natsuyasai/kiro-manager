@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+// Kiroセッション管理  [--practice | --sample] [--root 場所] [--kiro 場所] [--port 番号] [--no-open]
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { messageOf } from './errors.ts';
+import { Manager } from './manager.ts';
+import type { Kiro } from './manager.ts';
+import { WIN } from './proc.ts';
+import { makeSamples, sampleTexts } from './samples.ts';
+import { serve } from './server.ts';
+import { Store } from './store.ts';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const flag = (name: string): boolean => args.includes(name);
+const option = (name: string): string | undefined => {
+  const i = args.indexOf(name);
+  return i === -1 ? undefined : args[i + 1];
+};
+const say = (text: string): void => {
+  process.stdout.write(`${text}\n`);
+};
+function stop(text: string): never {
+  say(`\n${text}\n`);
+  process.exit(1);
+}
+
+const PRACTICE_MARK = '.practice';
+
+function findKiro(practice: boolean): Kiro {
+  if (practice) {
+    // まとめた後はJavaScript、作っている間はTypeScriptのまま動かす
+    const built = path.join(HERE, 'practice-agent.js');
+    const file = fs.existsSync(built) ? built : path.join(HERE, '..', 'practice', 'agent.ts');
+    return { cmd: process.execPath, pre: [file], version: '練習用の模擬の相手' };
+  }
+  const given = option('--kiro');
+  const candidates: string[] = [];
+  if (given === undefined) {
+    const where = spawnSync(WIN ? 'where.exe' : 'which', ['kiro-cli'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    candidates.push(...where.stdout.split(/\r?\n/).filter((l) => l !== ''));
+    const local = process.env['LOCALAPPDATA'];
+    if (WIN && local !== undefined) candidates.push(path.join(local, 'Kiro-Cli', 'kiro-cli.exe'));
+  } else candidates.push(given);
+  const cmd = candidates.find((c) => fs.existsSync(c) && (!WIN || /\.exe$/i.test(c)));
+  if (cmd === undefined) {
+    return stop(
+      'kiro-cli.exeが見つかりません。 --kiro "kiro-cli.exeの場所" を付けて起動してください。',
+    );
+  }
+  const v = spawnSync(cmd, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
+  const version = /\d+\.\d+\.\d+/.exec(`${v.stdout}${v.stderr}`)?.[0] ?? '不明';
+  return { cmd, pre: [], version };
+}
+
+/** 日本語の名前や読み取り専用のファイルでも消せるよう、1つずつ消す。リンクの先はたどらない */
+function wipe(p: string): void {
+  const st = fs.lstatSync(p);
+  if (st.isDirectory() && !st.isSymbolicLink()) {
+    // 印は最後に消す。途中で止まっても、次に消してよいと分かる
+    const names = fs.readdirSync(p).toSorted((a) => (a === PRACTICE_MARK ? 1 : -1));
+    for (const name of names) wipe(path.join(p, name));
+    fs.rmdirSync(p);
+    return;
+  }
+  if (WIN) fs.chmodSync(p, 0o666);
+  fs.unlinkSync(p);
+}
+
+/** 練習は毎回まっさらから始める。消すのは、自分が印を付けた練習用フォルダだけ */
+function resetPractice(data: string): void {
+  if (!fs.existsSync(data)) return;
+  if (!fs.existsSync(path.join(data, PRACTICE_MARK))) {
+    stop(`練習用のフォルダに見覚えのないものがあります: ${data}`);
+  }
+  try {
+    wipe(data);
+  } catch {
+    stop('練習がすでに動いているようです。先に開いた方を使ってください。');
+  }
+}
+
+function openStore(data: string): Store {
+  try {
+    return new Store(path.join(data, 'ledger.sqlite'));
+  } catch (e) {
+    const why = messageOf(e);
+    return stop(
+      /locked|busy/i.test(why)
+        ? 'すでに動いています。先に開いた方の画面を使ってください。'
+        : `記録のファイルを開けません: ${why}`,
+    );
+  }
+}
+
+function openBrowser(url: string): void {
+  const system = path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32');
+  const p = WIN
+    ? spawn(path.join(system, 'rundll32.exe'), ['url.dll,FileProtocolHandler', url], {
+        stdio: 'ignore',
+        detached: true,
+      })
+    : spawn('xdg-open', [url], { stdio: 'ignore', detached: true });
+  // 開けなくても、URLは黒い画面に出ている
+  p.on('error', () => undefined);
+  p.unref();
+}
+
+function checkTools(): void {
+  const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) {
+    stop(`Node.js 22.13以上が必要です（今は${process.versions.node}）。`);
+  }
+  if (spawnSync('git', ['--version'], { windowsHide: true }).status !== 0) {
+    stop('Gitが見つかりません。Gitのないフォルダでも、差分を出すためにGitを使います。');
+  }
+}
+
+function pagesDir(): string {
+  const given = process.env['KM_PAGES'];
+  if (given !== undefined) return given;
+  const beside = path.join(HERE, 'pages');
+  const built = path.join(HERE, '..', '..', 'dist', 'pages');
+  const pages = fs.existsSync(beside) ? beside : built;
+  if (!fs.existsSync(pages)) stop('画面がまだ作られていません。npm run build を実行してください。');
+  return pages;
+}
+
+async function main(): Promise<void> {
+  checkTools();
+  const pages = pagesDir();
+  const practice = flag('--practice');
+  const sample = practice || flag('--sample');
+  const local = WIN
+    ? (process.env['LOCALAPPDATA'] ?? path.join(os.homedir(), 'AppData', 'Local'))
+    : path.join(os.homedir(), '.local', 'share');
+  // 前の版の記録とは形が違うので、別のフォルダに新しく作る
+  const home = process.env['KM_HOME'] ?? path.join(local, 'kiro-manager', 'v2');
+  const data = path.join(home, practice ? 'practice' : sample ? 'sample' : 'data');
+  const kiro = findKiro(practice);
+  if (practice) resetPractice(data);
+  fs.mkdirSync(data, { recursive: true });
+  if (practice) fs.writeFileSync(path.join(data, PRACTICE_MARK), '');
+  const store = openStore(data);
+  const examples = sample ? sampleTexts(makeSamples(path.join(data, 'places'))) : [];
+  const given = option('--root');
+  const manager = new Manager({
+    store,
+    data,
+    kiro,
+    practice,
+    sample,
+    examples,
+    wtRoot: sample ? path.join(data, 'kw') : path.join(os.homedir(), 'kw'),
+    root: path.resolve(sample ? path.join(data, 'projects') : (given ?? 'projects')),
+  });
+  if (given !== undefined && !sample) manager.setRoot(path.resolve(given));
+  await manager.recover();
+
+  let going = false;
+  const quit = async (): Promise<void> => {
+    if (going) return;
+    going = true;
+    say('\nKiroを止めて終わります…');
+    await manager.close();
+    store.close();
+    process.exit(0);
+  };
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', ...(WIN ? ['SIGBREAK'] : [])]) {
+    process.on(s, () => void quit());
+  }
+  const { url } = await serve(manager, {
+    pages,
+    port: Number(option('--port') ?? 0),
+    onQuit: () => void quit(),
+  });
+  const kind = practice
+    ? '（練習。Kiroもクレジットも使いません）'
+    : sample
+      ? '（見本の場所で、本物のKiroを使います）'
+      : '';
+  say(`
+  Kiroセッション管理${kind}
+
+  画面: ${url}
+  プロジェクトの置き場所: ${manager.root}
+
+  この黒い画面を閉じると、Kiroも止まります。終わる時は Ctrl+C か、画面の「終了」を押してください。
+  URLには今回だけの鍵が入っています。ほかの人に渡さないでください。
+`);
+  if (!flag('--no-open')) openBrowser(url);
+}
+
+try {
+  await main();
+} catch (e) {
+  stop(`始められませんでした: ${messageOf(e)}`);
+}

@@ -1,0 +1,295 @@
+// 見本の値と、管理役の代わりをするClient。
+import type { Decorator } from '@storybook/react-vite';
+import type { ReactElement } from 'react';
+import { fn } from 'storybook/test';
+import type {
+  Area,
+  Ask,
+  Check,
+  Look,
+  Op,
+  OpResult,
+  Ops,
+  Place,
+  ProjectView,
+  TaskView,
+  Turn,
+  View,
+} from '../../shared/types.ts';
+import { ClientContext, Refused } from '../client.ts';
+import type { Client } from '../client.ts';
+
+export const ago = (seconds: number): string => new Date(Date.now() - seconds * 1000).toISOString();
+
+export const place = (o: Partial<Place> = {}): Place => ({
+  id: 'l1',
+  project: 'j1',
+  name: 'backend',
+  dir: 'C:\\work\\backend',
+  git: { top: 'C:\\work\\backend', sub: '', base: 'main' },
+  size: null,
+  about: '注文のAPI',
+  prepare: 'npm ci',
+  test: 'npm test',
+  notes: [],
+  ...o,
+});
+
+export const plainPlace = (o: Partial<Place> = {}): Place =>
+  place({
+    id: 'l2',
+    name: '打ち合わせメモ',
+    dir: 'D:\\資料\\打ち合わせメモ',
+    git: null,
+    size: { files: 42, bytes: 3_400_000, tooLarge: false, big: [] },
+    about: '',
+    prepare: '',
+    test: '',
+    ...o,
+  });
+
+export const look = (o: Partial<Look> = {}): Look => ({
+  dir: 'C:\\work\\frontend',
+  name: 'frontend',
+  git: { top: 'C:\\work\\frontend', sub: '', base: 'main' },
+  size: null,
+  notes: [
+    'コミットしていない変更が3件あります。写しには入りません。',
+    '.kiroがあります。Kiroが読みます。',
+  ],
+  prepare: 'npm ci',
+  test: 'npm test',
+  ...o,
+});
+
+export const check = (o: Partial<Check> = {}): Check => ({
+  test: { ok: true, out: 'テスト合格\n', cmd: 'npm test', ms: 900 },
+  files: [{ file: 'src/orders.js', add: 1, del: 1, origin: 'kiro', undone: false }],
+  log: [{ hash: 'a1b2c3d', subject: '配送日を返す' }],
+  head: 'a1b2c3d4e5f6',
+  dirty: [],
+  notes: [],
+  at: ago(5),
+  ...o,
+});
+
+export const task = (o: Partial<TaskView> = {}): TaskView => ({
+  id: 't1',
+  project: 'j1',
+  place: 'l1',
+  look: null,
+  kind: 'work',
+  title: '注文APIに配送日を足す',
+  goal: 'toJsonでdeliveryDateを返す。値がなければnullにする。',
+  done: 'テストが通ること',
+  state: 'running',
+  why: '',
+  remember: [],
+  agreed: null,
+  proposal: null,
+  report: null,
+  result: '',
+  check: null,
+  checking: false,
+  prep: null,
+  warn: '',
+  begun: true,
+  merged: '',
+  halt: null,
+  after: null,
+  area: 'f1',
+  since: ago(80),
+  at: ago(80),
+  act: null,
+  asking: false,
+  ...o,
+});
+
+export const area = (o: Partial<Area> = {}): Area => ({
+  id: 'f1',
+  project: 'j1',
+  place: 'l1',
+  mode: 'worktree',
+  dir: 'C:\\Users\\me\\kw\\f1-a3f2c1',
+  cwd: 'C:\\Users\\me\\kw\\f1-a3f2c1',
+  branch: 'kiro/f1-a3f2c1',
+  base: '0f0f0f',
+  copied: [],
+  prepared: true,
+  bytes: 0,
+  gone: false,
+  ...o,
+});
+
+export const plainArea = (o: Partial<Area> = {}): Area => {
+  const dir = plainPlace().dir;
+  return area({ place: 'l2', mode: 'plain', dir, cwd: dir, branch: '', bytes: 3_400_000, ...o });
+};
+
+export const ask = (o: Partial<Ask> = {}): Ask => ({
+  id: 'a1',
+  actor: 't1',
+  project: 'j1',
+  label: 'backend',
+  title: 'git add -A',
+  command: 'git add -A',
+  files: [],
+  care: [],
+  canRemember: true,
+  detail: '{}',
+  at: ago(12),
+  ...o,
+});
+
+export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
+  id: 'j1',
+  name: 'ECサイト',
+  dir: 'C:\\tools\\kiro-manager\\projects\\ECサイト',
+  main: 'idle',
+  mainWhy: '',
+  agreement: null,
+  question: null,
+  finish: null,
+  started: true,
+  hidden: false,
+  at: ago(900),
+  waiting: 0,
+  live: 0,
+  ...o,
+});
+
+export const turn = (o: Partial<Turn> = {}): Turn => ({
+  id: 't1',
+  project: 'j1',
+  projectName: 'ECサイト',
+  task: 't1',
+  label: '確認待ち',
+  title: 'backend: 注文APIに配送日を足す',
+  since: ago(80),
+  ...o,
+});
+
+export const view = (o: Partial<View> = {}): View => ({
+  rev: 1,
+  practice: false,
+  sample: false,
+  examples: [],
+  version: '3.0.0',
+  settings: {
+    id: 'settings',
+    max: 2,
+    hooks: true,
+    wtRoot: 'C:\\Users\\me\\kw',
+    root: 'C:\\tools\\kiro-manager\\projects',
+  },
+  projects: [project()],
+  turns: [],
+  asks: [],
+  places: [place(), plainPlace()],
+  tasks: [],
+  main: null,
+  msgs: [
+    {
+      id: 'm1',
+      project: 'j1',
+      who: 'user',
+      to: 'main',
+      text: '注文に配送日を足して。APIと画面の両方に必要です。',
+      bad: '',
+      at: ago(600),
+    },
+    {
+      id: 'm2',
+      project: 'j1',
+      who: 'main',
+      to: 'user',
+      text: 'まず、両方が合わせるAPI契約を決めます。',
+      bad: '',
+      at: ago(580),
+    },
+  ],
+  perms: [],
+  areas: [area()],
+  running: 1,
+  kept: 3_400_000,
+  ...o,
+});
+
+export const DIFF = `@@ -1,5 +1,5 @@
+ // 注文の一覧を返す
+ export function toJson(o) {
+-  return { id: o.id, name: o.name };
++  return { id: o.id, name: o.name, deliveryDate: o.deliveryDate ?? null };
+ }
+`;
+
+/** 操作の名前と引数を記録する。テストはこれを見て、何を頼んだかを確かめる */
+export const calls = fn<(op: Op, args: unknown) => void>().mockName('管理役への頼み');
+
+type Answers = { [K in Op]?: (args: Ops[K]) => OpResult<K> };
+
+export interface FakeOptions {
+  /** 操作ごとの返事。書かなければ空の結果を返す */
+  answers?: Answers;
+  diff?: string;
+  view?: View;
+}
+
+export const refuse = (error: string, field?: string): never => {
+  throw new Refused(error, 409, field);
+};
+
+/** 頼まれたことを覚え、決めたとおりに答える。viewを変えると、待っている画面に届く */
+export class FakeClient implements Client {
+  #view: View;
+  readonly #o: FakeOptions;
+  #waiting: (() => void)[] = [];
+  /** つながらない時の真似 */
+  lost = false;
+
+  constructor(o: FakeOptions = {}) {
+    this.#o = o;
+    this.#view = o.view ?? view();
+  }
+
+  change(next: (now: View) => View): void {
+    this.#view = { ...next(this.#view), rev: this.#view.rev + 1 };
+    for (const wake of this.#waiting.splice(0)) wake();
+  }
+
+  async view(_project: string, rev?: number, signal?: AbortSignal): Promise<View> {
+    if (rev === this.#view.rev) {
+      await new Promise<void>((resolve) => {
+        this.#waiting.push(resolve);
+        signal?.addEventListener('abort', () => resolve());
+      });
+    }
+    if (this.lost) throw new TypeError('Failed to fetch');
+    return this.#view;
+  }
+
+  async diff(): Promise<string> {
+    return await Promise.resolve(this.#o.diff ?? DIFF);
+  }
+
+  async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
+    calls(op, args);
+    const answer: Answers[K] | undefined = this.#o.answers?.[op];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 返事を書かなかった操作は、空の結果でよいもの
+    const result = answer === undefined ? ({} as OpResult<K>) : answer(args);
+    return await Promise.resolve(result);
+  }
+}
+
+export const withClient = (o: FakeOptions = {}): Decorator => {
+  const client = new FakeClient(o);
+  return function WithClient(Story): ReactElement {
+    return (
+      <ClientContext value={client}>
+        <div className="stage">
+          <Story />
+        </div>
+      </ClientContext>
+    );
+  };
+};

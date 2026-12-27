@@ -1,0 +1,86 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "node",
+    "react",
+    "jsx-a11y",
+    "vitest"
+  ],
+  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "env": { "es2024": true, "node": true, "browser": true },
+  "ignorePatterns": ["dist", "coverage", "storybook-static", "checks", "docs", ".mutator"],
+  "rules": {
+    "eqeqeq": "error",
+    "no-console": "error",
+    "no-debugger": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "no-self-compare": "error",
+    "no-fallthrough": "error",
+    "no-implicit-coercion": "error",
+    "no-param-reassign": "error",
+    "no-promise-executor-return": "error",
+    "no-control-regex": "error",
+    "array-callback-return": "error",
+    "import/no-cycle": "error",
+    "node/no-new-require": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/require-await": "error",
+    "typescript/return-await": ["error", "always"],
+    "typescript/strict-boolean-expressions": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/consistent-type-imports": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/no-danger": "error",
+    "react/button-has-type": "error",
+
+    // 自動の変換（react-jsx）を使うので、Reactの読み込みは要らない
+    "react/react-in-jsx-scope": "off",
+    // 書き足りない依存は react/exhaustive-deps が見つける。やり直すきっかけとして足した依存は許す
+    "react/exhaustive-effect-dependencies": "off",
+    // CSSの読み込みは、名前を付けない書き方が決まりの形
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    // 許可やコマンドは、順に1つずつ済ませる必要がある
+    "no-await-in-loop": "off",
+    // 値を返し忘れた分かれ道は、型の検査（noImplicitReturns と switch の網羅）が見つける
+    "consistent-return": "off",
+    "typescript/consistent-return": "off",
+    // 名前の重なりは、短い範囲の中だけで使う。型の検査が取り違えを見つける
+    "no-shadow": "off"
+  },
+  "overrides": [
+    {
+      "files": ["test/**"],
+      "rules": {
+        // 性質のテスト（prop.prop）も、テストとして数える
+        "vitest/no-standalone-expect": [
+          "error",
+          { "additionalTestBlockFunctions": ["prop.prop", "prop"] }
+        ],
+        // 模擬の相手から届くJSONを、テストで見たい形として読む
+        "typescript/no-unsafe-type-assertion": "off",
+        "typescript/no-unsafe-assignment": "off"
+      }
+    }
+  ]
+}

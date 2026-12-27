@@ -1,13 +1,51 @@
 {
   "name": "kiro-manager",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "engines": { "node": ">=22.13" },
+  "description": "1つのメインから、いろいろな場所のKiro CLIをまとめて動かす、Windows向けの画面つきツール（非公式）",
+  "type": "module",
   "scripts": {
-    "start": "node app.mjs",
-    "practice": "node app.mjs --practice",
-    "test": "node test/run.mjs",
-    "test:checks": "cd checks/1-basic && node test.mjs && cd ../2-followup && node test.mjs",
-    "test:ui": "node test/ui.mjs light && node test/ui.mjs dark"
+    "start": "node --disable-warning=ExperimentalWarning dist/app.js",
+    "practice": "npm run start -- --practice",
+    "build": "vite build && vite build -c vite.server.config.ts && node tools/finish-build.ts",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
+    "types": "tsc -p .",
+    "test": "vitest run --project unit --project e2e",
+    "test:screens": "vitest run --project screens-light --project screens-dark",
+    "check": "npm run format:check && npm run lint && npm run types && npm run build && vitest run",
+    "mutate": "mutator",
+    "storybook": "storybook dev -p 6006",
+    "test:checks": "cd checks/1-basic && node test.mjs && cd ../2-followup && node test.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@fast-check/vitest": "0.6.2",
+    "@mizchi/mutator": "0.5.15",
+    "@storybook/addon-a11y": "11.1.0",
+    "@storybook/addon-vitest": "11.1.0",
+    "@storybook/react-vite": "11.1.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "fast-check": "5.0.1",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "playwright": "1.66.1",
+    "storybook": "11.1.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

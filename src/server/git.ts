@@ -1,0 +1,191 @@
+// Gitの操作。プッシュ、本線への統合、ブランチの削除はどこにも書かない。
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Area, ChangedFile, Commit, CopiedFile, GitPlace } from '../shared/types.ts';
+import { run, WIN } from './proc.ts';
+import type { RunResult } from './proc.ts';
+
+const NO_HOOK = ['-c', `core.hooksPath=${WIN ? 'NUL' : '/dev/null'}`];
+const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
+const MAX_TEXT = 200_000;
+const MAX_COPY = 1_000_000;
+/** 管理役が取り決めの写しを置くフォルダ */
+export const OWN_DIR = '.kiro-manager';
+
+type Place = Pick<Area, 'dir' | 'base' | 'copied'>;
+
+/** 失敗しても投げず、結果をそのまま返す */
+export async function tryGit(cwd: string, args: string[]): Promise<RunResult> {
+  const always = ['-c', 'core.quotePath=false', ...(WIN ? ['-c', 'core.longpaths=true'] : [])];
+  return await run('git', [...always, ...args], {
+    cwd,
+    ms: 120_000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+  });
+}
+
+export async function git(cwd: string, args: string[]): Promise<string> {
+  const r = await tryGit(cwd, args);
+  if (r.code !== 0) {
+    const name = args.find((a, i) => !a.startsWith('-') && args[i - 1] !== '-c') ?? '';
+    const why = r.err.toString().trim().slice(0, 400);
+    throw new Error(`Gitの操作に失敗しました（${name}）: ${why}`);
+  }
+  return r.out.toString();
+}
+
+export const splitZero = (text: string): string[] => text.split('\0').filter((x) => x !== '');
+export const hashFile = (file: string): string =>
+  createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+/** 本線のブランチがあるか */
+export async function hasBranch(top: string, base: string): Promise<boolean> {
+  if (base === '' || base.startsWith('-')) return false;
+  const ref = `refs/heads/${base}^{commit}`;
+  return (await tryGit(top, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
+}
+
+export async function addWorktree(
+  repo: GitPlace,
+  dir: string,
+  branch: string,
+): Promise<{ base: string; copied: CopiedFile[] }> {
+  const base = (await git(repo.top, ['rev-parse', `refs/heads/${repo.base}^{commit}`])).trim();
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  await git(repo.top, [...NO_HOOK, 'worktree', 'add', '-b', branch, dir, base]);
+  // Gitに入れていない.kiroのファイルは写らないので写す。MCPの設定は写さない
+  const copied: CopiedFile[] = [];
+  const kiros = ['.kiro', ...(repo.sub === '' ? [] : [`${repo.sub}/.kiro`])];
+  const others = ['--literal-pathspecs', 'ls-files', '-o', '-z', '--', ...kiros];
+  for (const rel of splitZero(await git(repo.top, others))) {
+    const from = path.join(repo.top, rel);
+    const to = path.join(dir, rel);
+    if (/mcp\.json$/i.test(rel) || fs.existsSync(to)) continue;
+    const st = fs.lstatSync(from);
+    if (!st.isFile() || st.size > MAX_COPY) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    copied.push({ rel, hash: hashFile(to) });
+  }
+  return { base, copied };
+}
+
+/** 管理役が写したまま、変わっていないファイル */
+function isUntouchedCopy(wt: Place, rel: string): boolean {
+  const c = wt.copied.find((x) => x.rel === rel);
+  try {
+    return c !== undefined && hashFile(path.join(wt.dir, rel)) === c.hash;
+  } catch {
+    return false;
+  }
+}
+
+interface StatusLine {
+  code: string;
+  file: string;
+}
+
+export async function status(wt: Place): Promise<StatusLine[]> {
+  const args = ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'];
+  return splitZero(await git(wt.dir, args))
+    .map((x) => ({ code: x.slice(0, 2), file: x.slice(3) }))
+    .filter((x) => !(x.code === '??' && isUntouchedCopy(wt, x.file)));
+}
+
+/** 写しの中の変更は、すべてこの作業のもの */
+const madeByKiro = (file: string, add: number | null, del: number | null): ChangedFile => ({
+  file,
+  add,
+  del,
+  origin: 'kiro',
+  undone: false,
+});
+
+const lineCount = (s: string | undefined): number | null =>
+  s === undefined || s === '-' ? null : Number(s);
+
+/** 「足した行・消した行・ファイル名」の一覧。文字のファイルでなければ行数はnull */
+export function parseNumstat(text: string): ChangedFile[] {
+  return splitZero(text).map((line) => {
+    const [add, del, ...file] = line.split('\t');
+    return madeByKiro(file.join('\t'), lineCount(add), lineCount(del));
+  });
+}
+
+function countLines(file: string): number | null {
+  try {
+    const b = fs.readFileSync(file);
+    if (b.includes(0)) return null;
+    const lines = b.toString().split('\n').length;
+    return b.at(-1) === 10 ? lines - 1 : lines;
+  } catch {
+    return null;
+  }
+}
+
+export interface Summary {
+  files: ChangedFile[];
+  dirty: string[];
+  log: Commit[];
+  head: string;
+}
+
+export async function summary(wt: Place): Promise<Summary> {
+  const files = parseNumstat(await git(wt.dir, [...DIFF, '--numstat', '-z', wt.base]));
+  const lines = await status(wt);
+  for (const { code, file } of lines) {
+    if (code === '??') files.push(madeByKiro(file, countLines(path.join(wt.dir, file)), 0));
+  }
+  const args = ['log', '--format=%h%x09%s', '-n', '30', `${wt.base}..HEAD`];
+  const log = (await git(wt.dir, args))
+    .split('\n')
+    .filter((l) => l !== '')
+    .map((l) => {
+      const [hash = '', ...subject] = l.split('\t');
+      return { hash, subject: subject.join('\t') };
+    });
+  const head = (await git(wt.dir, ['rev-parse', 'HEAD'])).trim();
+  return { files, dirty: lines.map((l) => l.file), log, head };
+}
+
+export async function patch(wt: Place, file: string): Promise<string> {
+  const fresh = (await status(wt)).some((l) => l.code === '??' && l.file === file);
+  if (fresh) {
+    const b = fs.readFileSync(path.join(wt.dir, file));
+    if (b.includes(0)) return '文字のファイルではないため表示しません。';
+    const lines = b.toString().slice(0, MAX_TEXT).split('\n');
+    return lines.map((l) => `+${l}`).join('\n');
+  }
+  const text = await git(wt.dir, ['--literal-pathspecs', ...DIFF, wt.base, '--', file]);
+  return text === '' ? 'このファイルに変更はありません。' : text.slice(0, MAX_TEXT);
+}
+
+export interface Removable {
+  gone: boolean;
+  dirty: string[];
+  ignored: string[];
+}
+
+/** 消す前に、消えるものを全部挙げる。未コミットの変更が1つでもあれば消さない */
+export async function removable(wt: Place): Promise<Removable> {
+  if (!fs.existsSync(wt.dir)) return { gone: true, dirty: [], ignored: [] };
+  const args = ['ls-files', '-o', '-i', '--exclude-standard', '--directory', '-z'];
+  const ignored = splitZero(await git(wt.dir, args)).filter(
+    (f) => !f.startsWith(OWN_DIR) && !isUntouchedCopy(wt, f),
+  );
+  return { gone: false, dirty: (await status(wt)).map((s) => s.file), ignored };
+}
+
+export async function removeWorktree(repo: GitPlace, wt: Place): Promise<void> {
+  const r = await removable(wt);
+  if (r.gone) return;
+  if (r.dirty.length > 0) throw new Error('コミットしていない変更があるため、消しません。');
+  for (const { rel } of wt.copied) {
+    if (!isUntouchedCopy(wt, rel)) continue;
+    const tracked = await git(wt.dir, ['ls-files', '--', rel]);
+    if (tracked.trim() === '') fs.unlinkSync(path.join(wt.dir, rel));
+  }
+  // --forceは使わない。ブランチは残る
+  await git(repo.top, ['worktree', 'remove', wt.dir]);
+}

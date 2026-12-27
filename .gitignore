@@ -23,7 +23,14 @@ sample/
 kw/
 test-results/
 
+# 利用者のプロジェクト。この道具のフォルダの中に作られるので、決してコミットしない
+/projects/
+
 # 配る形、道具、OS
+dist/
+coverage/
+storybook-static/
+.mutator/
 *.zip
 node_modules/
 __pycache__/

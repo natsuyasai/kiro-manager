@@ -1,0 +1,17 @@
+{
+  "include": [
+    "src/shared/commands.ts",
+    "src/shared/diff.ts",
+    "src/shared/names.ts",
+    "src/shared/states.ts",
+    "src/server/blocks.ts",
+    "src/server/errors.ts",
+    "src/server/json.ts",
+    "src/server/keep.ts",
+    "src/server/mcp.ts",
+    "src/server/policy.ts",
+    "src/server/text.ts"
+  ],
+  "runner": "vitest",
+  "vitestConfig": "vitest.mutator.config.ts"
+}

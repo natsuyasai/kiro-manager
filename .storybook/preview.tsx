@@ -1,0 +1,36 @@
+import type { Decorator, Preview } from '@storybook/react-vite';
+import { useEffect } from 'react';
+import { dig } from '../src/server/json.ts';
+import '../src/ui/app.css';
+
+// テストでは、同じ見本を明るい画面と暗い画面の両方で動かす
+const theme = dig(import.meta.env, 'VITE_KM_THEME') ?? 'light';
+
+const WithTheme: Decorator = (Story, context) => {
+  const now = String(context.globals['theme']);
+  useEffect(() => {
+    document.documentElement.dataset['theme'] = now;
+  }, [now]);
+  return <Story />;
+};
+
+const preview: Preview = {
+  parameters: {
+    layout: 'fullscreen',
+    a11y: {
+      test: 'error',
+      // 部品だけの見本には、画面全体の見出しや区画がない
+      config: { rules: [{ id: 'region', enabled: false }] },
+    },
+  },
+  initialGlobals: { theme },
+  globalTypes: {
+    theme: {
+      description: '明るい画面と暗い画面',
+      toolbar: { icon: 'circlehollow', items: ['light', 'dark'], dynamicTitle: true },
+    },
+  },
+  decorators: [WithTheme],
+};
+
+export default preview;
