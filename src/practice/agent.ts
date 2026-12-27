@@ -1,5 +1,5 @@
 // 練習用の「模擬の相手」。Kiroではありません。ネットワークもAIも使わず、サンプルの依頼の筋書きだけを演じます。
-// KM_BAD で、わざと失敗させられます（試験用）。
+// KM_BAD で、わざと失敗させられます（試験用）。KM_RUN のコマンドは、作業の初めに実行しようとします（試験用）。
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -374,6 +374,11 @@ async function playWork(t: Talk, q: string): Promise<void> {
   }
   if (bad('push') && !(await shell(t, 'git push origin HEAD'))) {
     await refused('プッシュを断られました。');
+    return;
+  }
+  const extra = process.env['KM_RUN'] ?? '';
+  if (extra !== '' && !(await shell(t, extra))) {
+    await refused('コマンドを断られました。');
     return;
   }
   if (bad('researchwrite') && !(await put(t, 'メモ.txt', 'x'))) {

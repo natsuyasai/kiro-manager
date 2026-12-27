@@ -96,7 +96,9 @@ export const appSteps: Steps<AppWorld> = {
     await w.tool();
   },
   'Kiroが、{}': (w, act) => {
-    if (act === 'ゆっくり動く') w.options = { env: { KM_SLOW: '400' } };
+    const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
+    if (run !== undefined) w.options = { env: { KM_RUN: run } };
+    else if (act === 'ゆっくり動く') w.options = { env: { KM_SLOW: '400' } };
     else {
       const bad = ACTS[act];
       if (bad === undefined) throw new Error(`模擬のKiroにできないことです: ${act}`);

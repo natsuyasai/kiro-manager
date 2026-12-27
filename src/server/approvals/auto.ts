@@ -1,9 +1,12 @@
 // 自動承認の判断。知っているコマンドを、ワークスペースの中だけに使う時に限って通す。
 // 中身を閉じ込める仕組みではない。通したテストやスクリプトが中で何をするかまでは見ていない。
+import fs from 'node:fs';
 import path from 'node:path';
 import { inside } from './inside.ts';
 import { realDir } from '../projects/place.ts';
+import { dig, parseJson } from '../common/json.ts';
 import { foldPath, WIN } from '../common/proc.ts';
+import { knownOptions, mayBe } from './options.ts';
 import { parseCommand } from './shell.ts';
 import type { Command, Word } from './shell.ts';
 
@@ -25,6 +28,7 @@ const UNKNOWN = 'このアプリが内容を判断できないコマンドです
 const DELETES = 'ファイルやフォルダを削除するコマンドです';
 const NETWORK = '外部との通信か、パッケージの追加をするコマンドです';
 const HISTORY = 'Gitの履歴か、コミットしていない変更が失われることがあるコマンドです';
+const OPTION = '確認していないオプションが付いていて、別のプログラムが動くことがあります';
 const INLINE = 'コマンドの中に書かれたプログラムを実行します';
 const CHANGES = '調査だけの作業ですが、ファイルを変更することがあるコマンドです';
 const RISKY = '公開、削除、導入などをしそうな名前のスクリプトです';
@@ -41,7 +45,7 @@ const MAKES =
   set(`mkdir md new-item ni touch cp copy copy-item cpi mv move move-item mi ren rename-item rni
   set-content add-content ac out-file tee tee-object`);
 const TOOLS = set(
-  `tsc eslint prettier vitest jest mocha oxlint oxfmt biome pytest ruff mypy black rspec phpunit ctest`,
+  `tsc eslint prettier vitest jest mocha oxlint oxfmt pytest mypy black rspec phpunit ctest`,
 );
 const DELETERS = set('rm del erase rmdir rd remove-item ri unlink shred rimraf clear-content clc');
 const FETCHERS =
@@ -53,6 +57,8 @@ const SUBS: Record<string, ReadonlySet<string>> = {
   dotnet: set('build test run format --version'),
   cargo: set('build test check run fmt clippy --version'),
   go: set('build test vet fmt run version'),
+  biome: set('check lint format ci --version'),
+  ruff: set('check format --version'),
 };
 /** 引数がすべて、決まった目標であるもの */
 const GOALS: Record<string, ReadonlySet<string>> = {
@@ -73,7 +79,20 @@ const SCRIPT_RUNNERS: Record<string, ReadonlySet<string>> = {
   pwsh: set('-noprofile -noninteractive -nologo -file'),
 };
 const PACKAGERS = set('npm pnpm yarn bun');
-const PACKAGE_FLAGS = set('--silent -s --if-present --workspaces -r --recursive');
+const PACKAGE_FLAGS = set('--silent -s --if-present --workspaces');
+/** 名前の付いたスクリプトがない時に、同じ名前のプログラムを探して動かすもの */
+const FALLS_BACK = set('yarn bun');
+/** ほかの人が作ったプログラムが入るフォルダ。名前を知っているものだけを通す */
+const BORROWED = /(^|[\\/])(node_modules|\.?venv|env|vendor|\.tox)[\\/]/i;
+const GIT_HIDES = [
+  '--output',
+  '--ext-diff',
+  '--textconv',
+  '--open-files-in-pager',
+  '--no-index',
+  '--filters',
+];
+const READ_HIDES = ['--output', '--pre', '--hostname-bin', '--compress-program'];
 
 const GIT_READS = set(
   'status diff log show blame ls-files rev-parse grep describe shortlog merge-base cat-file ls-tree',
@@ -81,6 +100,7 @@ const GIT_READS = set(
 const GIT_LOSES = set(
   'reset clean checkout switch restore stash rebase merge cherry-pick revert am apply rm gc prune reflog filter-branch update-ref worktree tag',
 );
+const GIT_ADDS = set('-A --all -u --update -v --verbose -n --dry-run -N --intent-to-add -k --');
 const GIT_NETWORK = set('fetch pull clone remote submodule ls-remote send-email');
 const BRANCH_LIST = set('-a -r -v -vv --all --list --show-current --remotes --verbose');
 
@@ -88,6 +108,16 @@ const DANGER_NAME =
   /(^|[^a-z])(deploy|publish|release|push|clean|clear|reset|drop|delete|del|destroy|remove|rm|purge|install|uninstall|migrate|migration|prune|upload|send|seed)([^a-z]|$)/i;
 
 const plainName = (word: string): string => word.toLowerCase().replace(/\.(exe|cmd)$/, '');
+/** 場所を付けて書いたプログラムの名前。ラッパーは元の道具として扱う */
+const baseName = (word: string): string => {
+  const name = (word.split(/[\\/]/).at(-1) ?? '').toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
+  return name === 'gradlew' ? 'gradle' : name === 'mvnw' ? 'mvn' : name;
+};
+const TABLES = [SUBS, GOALS, SCRIPT_RUNNERS];
+const isKnown = (name: string): boolean =>
+  name === 'git' ||
+  [TALKS, READS, MAKES, TOOLS, DELETERS, FETCHERS, PACKAGERS].some((s) => s.has(name)) ||
+  TABLES.some((t) => Object.hasOwn(t, name));
 const isOption = (w: Word): boolean => w.text.startsWith('-');
 
 /** .gitと.kiroの中。Windowsは終わりの点と空白を無視する */
@@ -170,15 +200,17 @@ class Judge {
     const name = sub?.text ?? '';
     const has = (re: RegExp): boolean => rest.some((w) => re.test(w.text));
     if (GIT_READS.has(name)) {
-      if (has(/^(--output|--ext-diff|--textconv|-O|--open-files-in-pager|--no-index)/))
-        return UNKNOWN;
+      if (rest.some((w) => mayBe(w.text, GIT_HIDES)) || has(/^-O/)) return UNKNOWN;
+      if (name === 'grep' && has(/^-[a-z]*O/i)) return UNKNOWN;
       return this.args(rest);
     }
     if (name === 'branch') {
       return rest.every((w) => BRANCH_LIST.has(w.text)) ? null : HISTORY;
     }
     if (this.#g.reading) return CHANGES;
-    if (name === 'add' || name === 'mv') return has(/^(-f|--force)/) ? UNKNOWN : this.args(rest);
+    if (name === 'add' || name === 'mv') {
+      return rest.filter(isOption).every((w) => GIT_ADDS.has(w.text)) ? this.args(rest) : UNKNOWN;
+    }
     if (name === 'commit') return this.#commit(rest);
     if (GIT_LOSES.has(name)) return HISTORY;
     return GIT_NETWORK.has(name) ? NETWORK : UNKNOWN;
@@ -201,26 +233,60 @@ class Judge {
   #script(text: string): Reason {
     const why = this.#place(text);
     if (why !== null) return why;
+    if (BORROWED.test(text)) return UNKNOWN;
     return DANGER_NAME.test(text.split(/[\\/]/).at(-1) ?? '') ? RISKY : null;
   }
 
-  #packager(args: readonly Word[]): Reason {
+  /** 一覧にあるオプションだけを付けて、道具を使う */
+  #tool(name: string, args: readonly Word[]): Reason {
+    return knownOptions(name, args) ? this.args(args) : OPTION;
+  }
+
+  /** package.jsonに、その名前のスクリプトがあるか */
+  #named(script: string): boolean {
+    return this.#at.every((dir) => {
+      try {
+        const file = parseJson(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+        return typeof dig(file, 'scripts', script) === 'string';
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  #packager(name: string, args: readonly Word[]): Reason {
     const cut = args.findIndex((w) => w.text === '--');
-    const own = (cut === -1 ? args : args.slice(0, cut)).filter((w) => !PACKAGE_FLAGS.has(w.text));
+    const flag = (w: Word): boolean =>
+      PACKAGE_FLAGS.has(w.text) || (name === 'pnpm' && /^(-r|--recursive)$/.test(w.text));
+    const own = (cut === -1 ? args : args.slice(0, cut)).filter((w) => !flag(w));
     const passed = cut === -1 ? [] : args.slice(cut + 1);
     const [sub, script, ...more] = own;
-    if (sub?.text === '--version' || sub?.text === '-v') return null;
-    if (sub?.text === 'test' || sub?.text === 't') return this.args([...own.slice(1), ...passed]);
-    if (sub?.text !== 'run') return NETWORK;
-    if (script === undefined || !/^[\w][\w:.-]*$/.test(script.text)) return UNKNOWN;
-    return DANGER_NAME.test(script.text) ? RISKY : this.args([...more, ...passed]);
+    if (sub === undefined) return NETWORK;
+    if (sub.text === '--version' || sub.text === '-v') return null;
+    if (isOption(sub)) return OPTION;
+    const testing = sub.text === 'test' || sub.text === 't';
+    if (!testing && sub.text !== 'run') return NETWORK;
+    const rest = testing ? own.slice(1) : more;
+    // npmは、「--」より前のオプションを、どこにあっても自分の設定として読む
+    if (name === 'npm' && own.some(isOption)) return OPTION;
+    if (!testing) {
+      if (script === undefined || !/^[\w][\w:.-]*$/.test(script.text)) return UNKNOWN;
+      if (DANGER_NAME.test(script.text)) return RISKY;
+      if (FALLS_BACK.has(name) && !this.#named(script.text)) {
+        const found = script.text.toLowerCase();
+        return isKnown(found) ? this.#known(found, [...rest, ...passed]) : UNKNOWN;
+      }
+    }
+    return this.#tool('script', [...rest, ...passed]);
   }
 
   #runner(name: string, args: readonly Word[]): Reason {
     const flags = SCRIPT_RUNNERS[name] ?? set('');
     if (name.startsWith('py') && args[0]?.text === '-m') {
       const module = args[1]?.text ?? '';
-      return module === 'pytest' || module === 'unittest' ? this.args(args.slice(2)) : INLINE;
+      return module === 'pytest' || module === 'unittest'
+        ? this.#tool(module, args.slice(2))
+        : INLINE;
     }
     const first = args.findIndex((w) => !isOption(w));
     const before = first === -1 ? args : args.slice(0, first);
@@ -235,13 +301,13 @@ class Judge {
     const text = args.map((w) => w.text.toLowerCase());
     if (TALKS.has(name)) return null;
     if (READS.has(name)) {
-      const writes = text.some((a) =>
-        /^(-o|\/o|--output|--pre|--hostname-bin|--compress-program)/.test(a),
-      );
+      const writes = text.some((a) => /^[-/]o/.test(a) || mayBe(a, READ_HIDES));
       const sorting = ['sort', 'rg', 'diff', 'tree'].includes(name);
       if (writes && sorting) return UNKNOWN;
       // 「-uo ファイル」のように、まとめて書いた時
       if (name === 'sort' && text.some((a) => /^-[a-z]*o/.test(a))) return UNKNOWN;
+      // 「-R」は、下のフォルダに一覧のファイルを書く
+      if (name === 'tree' && text.some((a) => /^-[a-z]*r/.test(a))) return UNKNOWN;
       if (name === 'uniq' && args.length > 1) return UNKNOWN;
       return this.args(args, { slash: true });
     }
@@ -254,21 +320,31 @@ class Judge {
       if (making && text.some((a) => /^-f|link|junction/.test(a))) return UNKNOWN;
       return this.args(args, { globs: false });
     }
-    if (TOOLS.has(name)) return this.args(args);
-    if (PACKAGERS.has(name)) return this.#packager(args);
+    if (TOOLS.has(name)) {
+      return text[0] === 'init' ? UNKNOWN : this.#tool(name, args);
+    }
+    if (PACKAGERS.has(name)) return this.#packager(name, args);
     if (Object.hasOwn(SCRIPT_RUNNERS, name)) return this.#runner(name, args);
     const subs = Object.hasOwn(SUBS, name) ? SUBS[name] : undefined;
     if (subs !== undefined) {
-      return subs.has(args[0]?.text ?? '') ? this.args(args.slice(1)) : UNKNOWN;
+      return subs.has(args[0]?.text ?? '') ? this.#sub(name, args) : UNKNOWN;
     }
     const goals = Object.hasOwn(GOALS, name) ? GOALS[name] : undefined;
     if (goals !== undefined) {
-      const all = args.every((w) =>
-        isOption(w) ? !/^-(f|C|p|I|-)/.test(w.text) : goals.has(w.text),
-      );
-      return all ? this.args(args.filter(isOption)) : UNKNOWN;
+      const all = args.every((w) => isOption(w) || goals.has(w.text));
+      return all ? this.#tool(name, args.filter(isOption)) : UNKNOWN;
     }
     return UNKNOWN;
+  }
+
+  #sub(name: string, args: readonly Word[]): Reason {
+    const rest = args.slice(1);
+    if (args[0]?.text !== 'run') return this.#tool(name, rest);
+    // 自分のプログラムに渡す引数は、場所だけを見る
+    const at = rest.findIndex((w) => (name === 'go' ? !isOption(w) : w.text === '--'));
+    if (name === 'go' && !/^\.|\.go$/.test(rest[at]?.text ?? '')) return UNKNOWN;
+    const cut = at === -1 ? rest.length : at;
+    return this.#tool(name, rest.slice(0, cut)) ?? this.args(rest.slice(cut));
   }
 
   command(c: Command, next: Command | undefined): Reason {
@@ -288,6 +364,10 @@ class Judge {
     // shでは「r\m」が「rm」になる。「\」は、「.\」か「node_modules\」で始まる時だけ使える
     if (program.text.includes('\\') && !/^(\.|node_modules)[\\/]/.test(program.text))
       return UNKNOWN;
+    const base = baseName(program.text);
+    if (isKnown(base)) {
+      return this.#place(program.text) ?? this.#known(base, args) ?? this.args(args);
+    }
     return this.#script(program.text) ?? this.args(args);
   }
 }

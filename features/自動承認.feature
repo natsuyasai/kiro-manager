@@ -34,6 +34,25 @@
     ならば しばらく待っても、同じ許可が表示されている
 
   @アプリ
+  シナリオアウトライン: 知っているコマンドでも、何が動くか分からない書き方なら確認する（<コマンド>）
+    前提 Kiroが、コマンド「<コマンド>」を実行しようとする
+    もし 自動承認をオンにする
+    かつ フォルダ「backend」に、セッション「配送日を返す」を直接追加する
+    ならば 許可「<コマンド>」が表示される
+    かつ 許可の注意に「<理由>」とある
+
+    例:
+      | コマンド                                 | 理由                 |
+      | npm run build --script-shell=evil        | 確認していないオプション |
+      | npm run build --script-shell evil        | 確認していないオプション |
+      | npm test --node-options=--require=./a.js | 確認していないオプション |
+      | go test -exec evil ./...                 | 確認していないオプション |
+      | cargo test --config build.rustc=evil     | 確認していないオプション |
+      | pytest --basetemp=src                    | 確認していないオプション |
+      | eslint --format ./a.js src               | 確認していないオプション |
+      | node_modules/.bin/rimraf src             | 削除                 |
+
+  @アプリ
   シナリオ: プッシュは、オンでも拒否する
     前提 Kiroが、プッシュしようとする
     もし 自動承認をオンにする

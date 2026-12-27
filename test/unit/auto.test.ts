@@ -15,6 +15,7 @@ for (const d of ['src', 'sub/deep', '.git', '.kiro']) {
   fs.mkdirSync(path.join(root, d), { recursive: true });
 }
 fs.mkdirSync(out);
+fs.writeFileSync(path.join(root, 'package.json'), '{"scripts":{"build":"x"}}');
 fs.symlinkSync(out, path.join(root, 'link'));
 fs.symlinkSync(path.join(root, 'sub'), path.join(root, 'src', 'inner'));
 afterAll(() => {
@@ -392,6 +393,214 @@ const NEAR = [
   'x [Console]::OutputEncoding=[Text.Encoding]::UTF8; ls',
   "cat 'a'b",
 ];
+
+/** よく使うオプション。確認が増えすぎると、だれも読まなくなる */
+const USUAL = [
+  'npm run lint -- --fix',
+  'npm test -- --reporter=dot -t 名前',
+  'npm test -- --reporter dot',
+  'npm run -s build',
+  'pnpm run test --bail',
+  'pnpm -r run build',
+  'yarn run build',
+  'yarn run tsc --noEmit',
+  'bun run build',
+  'eslint --fix src --max-warnings=0',
+  'eslint -f json src',
+  'prettier --write src/a.ts',
+  'vitest run --coverage --reporter=verbose',
+  'jest --ci -i src/a.test.ts',
+  'mocha -R dot --recursive test',
+  'oxlint --fix -D no-debugger src',
+  'biome check --write src',
+  'ruff check --fix .',
+  'mypy --strict src',
+  'black --check .',
+  'pytest -xvs -k foo --tb=short -n4',
+  'python -m pytest -q --maxfail=1',
+  'python -m unittest discover -v -s tests',
+  'rspec -fd spec/a_spec.rb',
+  'phpunit --filter foo',
+  'vendor/bin/phpunit --testdox',
+  'ctest -j8 --output-on-failure',
+  'dotnet test -c Release --no-build --logger trx',
+  'dotnet run --project src/App -- --name a',
+  'cargo clippy --all-targets -- -D warnings',
+  'cargo test -- --nocapture',
+  'cargo run --release -- --port 1',
+  'go test -v -run Foo -count=1 ./...',
+  'go test --race ./...',
+  'go run ./cmd/a --name x',
+  'go run main.go',
+  'go build -o bin/a ./cmd/a',
+  'mvn -q -DskipTests package',
+  './mvnw -B verify',
+  './gradlew build --info -x test',
+  'make -j4 test',
+  '.venv/bin/pytest -q',
+  'node a.js --name x',
+];
+
+/** 別のプログラムを動かす、読み込ませる、消す、外と通信するオプション。続けて書く形と、分けて書く形 */
+const OPTIONED = [
+  'npm run build --script-shell=evil',
+  'npm run build --script-shell evil',
+  'npm run build --script-sh=evil',
+  'npm --script-shell evil test',
+  'npm test --node-options=--require=./a.js',
+  'npm test --node-options "--require ./a.js"',
+  'npm run build --prefix sub',
+  'npm test -- --config a.js',
+  'npm test -- --globalSetup=./a.js',
+  'npm test -- --reporter ./a.js',
+  'npm test -- --reporter',
+  'npm test -- -r ./a.js',
+  'pnpm run build --config.script-shell=evil',
+  'pnpm --shell-emulator run build',
+  'pnpm test --exec evil',
+  'bun test --preload ./a.ts',
+  'bun -r run build',
+  'eslint --config a.js src',
+  'eslint -c a.js src',
+  'eslint -f ./a.js src',
+  'eslint --format=evil src',
+  'eslint --resolve-plugins-relative-to . src',
+  'eslint --rulesdir a src',
+  'eslint --init',
+  'prettier --plugin=evil a',
+  'prettier --plugin ./a.js a',
+  'prettier --config a.js a',
+  'vitest --config a.ts',
+  'vitest -c a.ts',
+  'vitest --globalSetup a.ts',
+  'vitest --environment evil',
+  'vitest --reporter=./a.js',
+  'vitest --coverage.reportsDirectory=src',
+  'vitest --api',
+  'jest --setupFiles ./a.js',
+  'jest --config a.js',
+  'mocha -r ./a.js',
+  'mocha --require=./a.js',
+  'mocha --reporter ./a.js',
+  'oxlint -c a.json',
+  'tsc --build --clean',
+  'pytest -p evil',
+  'pytest -pevil',
+  'pytest --basetemp=src',
+  'pytest --basetemp src',
+  'pytest --baset src',
+  'pytest -o addopts=x',
+  'pytest --pdbcls=a:b',
+  'python -m pytest -c a.ini',
+  'mypy --install-types',
+  'mypy --python-executable evil a.py',
+  'black -c x',
+  'rspec -r ./a.rb',
+  'rspec -f ./a.rb',
+  'phpunit --bootstrap a.php',
+  'phpunit -c a.xml',
+  'ctest -S a.cmake',
+  'ctest --build-and-test a b',
+  'dotnet test --logger evil',
+  'dotnet build -p:PreBuildEvent=evil',
+  'dotnet build /p:PreBuildEvent=evil',
+  'dotnet build -property:a=b',
+  'dotnet build -logger:evil',
+  'dotnet test --test-adapter-path a',
+  'dotnet run --launch-profile a',
+  'cargo test --config build.rustc=evil',
+  'cargo test --config "build.rustc=evil"',
+  'cargo build -Z unstable-options',
+  'cargo clippy -- -C linker=evil',
+  'cargo build --target a.json',
+  'cargo fmt -- --config-path a',
+  'go test -exec evil ./...',
+  'go test -exec=evil ./...',
+  'go test --exec evil ./...',
+  'go build -toolexec evil',
+  'go build -toolexec=evil',
+  'go vet -vettool=evil',
+  'go build -ldflags=-extld=evil',
+  'go build -overlay a.json',
+  'go build -mod=evil',
+  'mvn test -Dexec.executable=evil',
+  'mvn test -s a.xml',
+  'gradle test -I a.gradle',
+  'gradle test --init-script=a.gradle',
+  'gradle test -Pa=b',
+  './gradlew test --init-script=a.gradle',
+  'make test --eval=x',
+];
+
+/** オプションのほかの抜け道 */
+const DETOURS = [
+  'node_modules/.bin/rimraf src',
+  'node_modules\\.bin\\rimraf.cmd src',
+  'node_modules/.bin/unknown-tool src',
+  'node node_modules/rimraf/bin.js src',
+  'node_modules/.bin/eslint -c a.js',
+  '.venv/bin/python -c 1',
+  '.venv/bin/pip install a',
+  '.venv/Scripts/python.exe -c 1',
+  'sub/../../out/git status',
+  './make install',
+  'yarn run rimraf src',
+  'yarn run unknown-tool',
+  'bun run rm src',
+  'bun run node -e 1',
+  'cd sub && yarn run build',
+  'cd sub; yarn run build',
+  'go run github.com/a/b',
+  'go run',
+  'ruff clean',
+  'biome migrate',
+  'vitest init browser',
+  'make SHELL=evil test',
+  'git diff --outp=src/a',
+  'git log --ext-d',
+  'git grep --open-files a',
+  'git grep -iOevil a',
+  'git cat-file --filters HEAD:a',
+  'git add --for src',
+  'git add -Af',
+  'git add -e',
+  'sort --outp=src/a src/b',
+  'sort --compress-prog=evil src/a',
+  'tree -R -H x',
+];
+
+describe('自動承認で通すオプション', () => {
+  test.each(USUAL)('よく使うものは通す: %s', (command) => {
+    expect(why(command)).toBeNull();
+  });
+  test.each(OPTIONED)('一覧にないものは確認する: %s', (command) => {
+    expect(why(command)).toEqual(expect.any(String));
+  });
+  test.each(DETOURS)('ほかの抜け道も確認する: %s', (command) => {
+    expect(why(command)).toEqual(expect.any(String));
+  });
+  test('理由を伝える', () => {
+    expect(why('npm run build --script-shell=evil')).toContain('オプション');
+    expect(why('npm --script-shell evil test')).toContain('オプション');
+    expect(why('node_modules/.bin/rimraf src')).toContain('削除');
+    expect(why('yarn run rimraf src')).toContain('削除');
+  });
+
+  const TESTERS = ['npm test', 'npm test --', 'npm run build', 'npm run build --', 'pnpm test']
+    .concat(['vitest', 'jest', 'mocha', 'eslint', 'pytest', 'go test', 'cargo test', 'mvn test'])
+    .concat(['dotnet test', 'gradle test', 'make test', 'prettier', 'oxlint', 'ruff check']);
+  prop.prop([
+    fc.constantFrom(...TESTERS),
+    fc.constantFrom('--', '-').chain((d) => fc.stringMatching(/^zq[a-z]{1,8}$/).map((n) => d + n)),
+    fc.constantFrom('', '=evil', ' evil'),
+    fc.boolean(),
+  ])('知らないオプションは、どの道具でも、どう書いても確認する', (tool, name, value, last) => {
+    const usual = tool.startsWith('n') ? '' : ' src';
+    expect(
+      why(last ? `${tool}${usual} ${name}${value}` : `${tool} ${name}${value}`),
+    ).not.toBeNull();
+  });
+});
 
 describe('自動承認の判断', () => {
   test.each(WHY)('理由を伝える: %#', (command, reason) => {
