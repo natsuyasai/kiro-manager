@@ -603,6 +603,7 @@ select {
 .meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 16px;
   color: var(--mut);
 }
@@ -895,7 +896,7 @@ legend {
 .messages ol {
   gap: 12px;
 }
-.messages .plain > li {
+.messages ol.plain > li {
   display: grid;
 }
 .messages .older {
@@ -907,6 +908,9 @@ legend {
   gap: 8px;
   justify-items: start;
   margin-top: 4px;
+}
+.examples .button {
+  font-weight: 400;
 }
 .messages time {
   font: var(--small);
@@ -1103,7 +1107,7 @@ legend {
   margin-inline-start: 15%;
   justify-self: end;
 }
-.messages .plain > .event {
+.messages ol.plain > .event {
   display: flex;
   gap: 8px;
   color: var(--mut);
@@ -1193,6 +1197,17 @@ legend {
   .talk-foot {
     padding-inline: 12px;
   }
+  .bar {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .bar .tab,
+  .bar .button {
+    padding-inline: 8px;
+  }
+  .brand {
+    display: none;
+  }
 }
 /* 低い窓や、文字を大きくした画面。会話に高さを譲る */
 @media (max-height: 700px) {
@@ -1215,6 +1230,7 @@ legend {
   .bar {
     flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: thin;
     gap: 4px;
     padding-block: 2px;
     min-height: 40px;
