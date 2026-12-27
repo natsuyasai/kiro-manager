@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { expect, fireEvent, userEvent, waitFor } from 'storybook/test';
 import type { Message } from '../../shared/types.ts';
-import { Conversation } from '../Conversation.tsx';
+import { Chat } from '../Chat.tsx';
 import { Button } from '../parts.tsx';
 import { ago, project, view, withClient } from './fixtures.tsx';
 
@@ -28,7 +28,7 @@ function Growing(): ReactNode {
   };
   return (
     <div style={{ height: 480, display: 'flex' }}>
-      <Conversation view={view({ msgs: says(1, count) })} project={project()} />
+      <Chat view={view({ msgs: says(1, count) })} project={project()} />
       <Button onClick={add}>返事を増やす</Button>
     </div>
   );
@@ -96,21 +96,19 @@ const twice = {
 
 /** 返答が終わった後に、途中の文がまだ残っていても、同じ文を2回見せない */
 export const 終わった返答は1回だけ: Story = {
-  render: () => <Conversation view={view(twice)} project={project()} />,
+  render: () => <Chat view={view(twice)} project={project()} />,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText(reply)).toHaveLength(1);
     // 1行の出来事はそのまま出す。2行以上なら、残りだけをたたむ
     await expect(canvas.getAllByText(event)).toHaveLength(1);
-    await userEvent.click(canvas.getByText('2件あります。'));
+    await userEvent.click(canvas.getByText('続きを表示'));
     await expect(canvas.getByText(/1件目/)).toBeVisible();
     await expect(canvas.getAllByText(/2件あります/)).toHaveLength(1);
   },
 };
 
 export const 考えている間は途中の文を見せる: Story = {
-  render: () => (
-    <Conversation view={view({ ...twice, msgs: [] })} project={project({ main: 'running' })} />
-  ),
+  render: () => <Chat view={view({ ...twice, msgs: [] })} project={project({ main: 'running' })} />,
   play: async ({ canvas }) => {
     await expect(canvas.getByText(reply)).toBeVisible();
   },

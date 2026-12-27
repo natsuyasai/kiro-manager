@@ -1,0 +1,36 @@
+import { meta, scenario } from './scenario.tsx';
+
+export default { ...meta, title: 'ふるまい/メッセージの送信' };
+
+export const Enterで送信し_ShiftとEnterで改行する = scenario(
+  'メッセージの送信',
+  'Enterで送信し、Shift＋Enterで改行する',
+);
+export const CtrlとEnterで送信する設定では_Enterは改行になる = scenario(
+  'メッセージの送信',
+  'Ctrl＋Enterで送信する設定では、Enterは改行になる',
+);
+export const 日本語の変換を確定するEnterでは送信しない = scenario(
+  'メッセージの送信',
+  '日本語の変換を確定するEnterでは送信しない',
+);
+export const CtrlとEnterの設定でも_変換の確定では送信しない = scenario(
+  'メッセージの送信',
+  'Ctrl＋Enterの設定でも、変換の確定では送信しない',
+);
+export const 何も入力していなければ_送信できない = scenario(
+  'メッセージの送信',
+  '何も入力していなければ、送信できない',
+);
+export const 新しい依頼か_進行中の依頼への指示かが_送信する前に分かる = scenario(
+  'メッセージの送信',
+  '新しい依頼か、進行中の依頼への指示かが、送信する前に分かる',
+);
+export const 新しい依頼は_どのページからでも書き始められる = scenario(
+  'メッセージの送信',
+  '新しい依頼は、どのページからでも書き始められる',
+);
+export const 送信キーを_アプリ設定で変える = scenario(
+  'メッセージの送信',
+  '送信キーを、アプリ設定で変える',
+);

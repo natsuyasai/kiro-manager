@@ -1,9 +1,9 @@
 // 終わったと報告した作業の、変更とテストの結果。差分のすぐ下で決められるようにする。
 import { useState } from 'react';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 import type { Area, ChangedFile, Check, Place, Task, UndoResult } from '../shared/types.ts';
 import { useAction } from './client.ts';
-import { FileDiff } from './DiffView.tsx';
+import { Counts, FileDiff } from './DiffView.tsx';
 import {
   Alert,
   Button,
@@ -155,12 +155,54 @@ export function Changes({ task, area }: { task: Task; area: Area | null }): Reac
   );
 }
 
+const SHOWN = 6;
+
+/** 会話のカードに出す要約。差分は長いので、詳細に任せる */
+export function Brief({ task, onOpen }: { task: Task; onOpen: () => void }): ReactNode {
+  const { check } = task;
+  if (check === null) return null;
+  const { files } = check;
+  return (
+    <div className="stack">
+      <TestResult check={check} />
+      {check.notes.map((n) => (
+        <Care key={n}>{n}</Care>
+      ))}
+      <div className="box stack">
+        <div className="with-button">
+          <p>
+            変更 {files.length}ファイル
+            {check.log.length === 0 ? '' : `、コミット ${check.log.length}件`}
+          </p>
+          <Button small onClick={onOpen}>
+            差分を詳細で確認
+          </Button>
+        </div>
+        {files.length === 0 ? null : (
+          <ul className="plain brief">
+            {files.slice(0, SHOWN).map((f) => (
+              <li key={f.file}>
+                <span className="name">{f.file}</span>
+                <Counts file={f} />
+              </li>
+            ))}
+            {files.length > SHOWN ? (
+              <li className="mut">ほか {files.length - SHOWN}ファイル</li>
+            ) : null}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   task: Task;
   place: Place | null;
   area: Area | null;
   onDone: () => void;
-  headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /** 差分とやり取りを、詳細パネルに出す */
+  onOpen: () => void;
 }
 
 type Way = 'agree' | 'ready' | 'plain' | 'check';
@@ -170,7 +212,7 @@ const wayOf = (task: Task, area: Area | null): Way => {
   return area?.mode === 'plain' ? 'plain' : 'check';
 };
 
-export function ResultCard({ task, place, area, onDone, headingRef }: Props): ReactNode {
+export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactNode {
   const action = useAction();
   const [back, setBack] = useState(false);
   const [words, setWords] = useState('');
@@ -209,9 +251,9 @@ export function ResultCard({ task, place, area, onDone, headingRef }: Props): Re
     }
   };
   return (
-    <Card title={TITLE[way]} since={task.since} headingRef={headingRef}>
+    <Card title={TITLE[way]} since={task.since}>
       <p className="lines">{task.report?.summary}</p>
-      <Changes task={task} area={area} />
+      <Brief task={task} onOpen={onOpen} />
       {way === 'ready' && area !== null ? (
         <div className="box stack">
           <p>

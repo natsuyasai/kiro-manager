@@ -15,6 +15,8 @@ import {
   OLD_FIRST_NAME,
 } from '../shared/names.ts';
 import {
+  PANE,
+  paneWidth,
   currentJob,
   isLive,
   isOpen,
@@ -207,9 +209,15 @@ export class Manager {
     });
   }
 
-  #log(project: string, who: string, to: string, text: string, bad = ''): void {
+  #log(
+    project: string,
+    who: string,
+    to: string,
+    text: string,
+    { bad = '', ...about }: { bad?: string; task?: string; asked?: string } = {},
+  ): void {
     const id = `m${String(this.#store.next('msg')).padStart(7, '0')}`;
-    this.#store.put('msg', { id, project, who, to, text, bad, at: now() });
+    this.#store.put('msg', { id, project, who, to, text, bad, ...about, at: now() });
     this.#touch();
   }
 
@@ -227,6 +235,7 @@ export class Manager {
       root: this.#o.root,
       sendKey: 'enter',
       theme: 'system',
+      pane: PANE.first,
       ...this.#store.get('kv', 'settings'),
     };
   }
@@ -264,7 +273,9 @@ export class Manager {
     this.#touch();
   }
   #setProject(p: Project, change: Partial<Project>): void {
-    Object.assign(p, change);
+    const waits =
+      change.main === 'stopped' || typeof change.finish === 'string' || Boolean(change.question);
+    Object.assign(p, change, waits ? { mainAt: now() } : {});
     this.#store.put('project', p);
     this.#touch();
   }
@@ -605,6 +616,15 @@ export class Manager {
       this.#setTask(t, { remember: [...new Set([...t.remember, command])] });
     }
     if (yes) a.onYes();
+    const t = this.#store.get('task', actor);
+    const what = `${command === null ? '操作' : 'コマンド'}を${yes ? '許可' : '拒否'}しました${yes && remember && canRemember ? '（次から確認しない）' : ''}`;
+    this.#log(
+      a.view.project,
+      'manager',
+      'main',
+      `${t === undefined ? 'メインセッション' : `作業「${t.title}」`}の${what}: ${command ?? a.view.title}`,
+      { asked: a.view.at, ...(t === undefined ? {} : { task: t.id }) },
+    );
     a.answer(yes, 'あなた');
   }
 
@@ -641,16 +661,41 @@ export class Manager {
    * 出来事はためておき、メインセッションの手が空いた時にまとめて渡す。
    * Kiroには番号の入ったtextを、画面には利用者が見て分かるshownを残す
    */
-  #tell(project: string, text: string, shown: string, hold = false): void {
+  #tell(
+    project: string,
+    text: string,
+    shown: string,
+    hold = false,
+    about: { task?: string; asked?: string } = {},
+  ): void {
     const p = this.#project(project);
     this.#setProject(p, { inbox: [...p.inbox, text] });
-    this.#log(project, 'manager', 'main', shown);
+    this.#log(project, 'manager', 'main', shown, about);
     if (!hold) this.#wake(project);
   }
 
   /** 作業の出来事を伝える。利用者が直接始めた作業では、メインセッションを起こさず、次に動く時にまとめて渡す */
-  #report(t: Task, text: string, shown: string, hold = false): void {
-    this.#tell(t.project, text, shown, hold || t.direct === true);
+  #report(
+    t: Task,
+    text: string,
+    shown: string,
+    { hold = false, asked }: { hold?: boolean; asked?: string } = {},
+  ): void {
+    this.#tell(t.project, text, shown, hold || t.direct === true, {
+      task: t.id,
+      ...(asked === undefined ? {} : { asked }),
+    });
+  }
+
+  /** 利用者がカードで選んだことを、会話に1行で残す。Kiroには伝えない */
+  #chose(t: Task, asked: string, what: string): void {
+    this.#log(t.project, 'manager', 'main', `作業「${t.title}」${what}`, { task: t.id, asked });
+  }
+
+  /** 出来事を会話に残した後で、利用者を待ち始める。カードが、その出来事の下に並ぶ */
+  #waits(t: Task): void {
+    t.since = now();
+    this.#setTask(t, {});
   }
 
   /**
@@ -716,7 +761,7 @@ export class Manager {
       } else {
         const bad =
           'メインセッションの返信を正しく読み取れませんでした。受け取った全文を表示しています。続ける時は、もう一度依頼を送信してください。';
-        this.#log(id, 'main', 'user', raw, bad);
+        this.#log(id, 'main', 'user', raw, { bad });
       }
       this.#setProject(p, { main: 'idle' });
       // 後で伝えればよいものだけが残っている時は、起こさない。起こすと、同じ失敗を繰り返して止まらなくなる
@@ -857,8 +902,10 @@ export class Manager {
       `利用者が、あなたを通さずに、作業 ${t.id}（${place.name}「${title}」）を用意しました。すること: ${goal}\n同じ作業を重ねて提案しないでください。`,
       `セッション「${title}」を${o.later ? '開始待ちにしました' : '開始しました'}。`,
       true,
+      { task: t.id },
     );
-    if (!o.later) this.#start(t, place.id);
+    if (o.later) this.#waits(t);
+    else this.#start(t, place.id);
     return { id: t.id };
   }
 
@@ -866,6 +913,9 @@ export class Manager {
     const p = this.#project(project);
     must(p.main === 'stopped', 'メインセッションは停止していません。');
     const ask = '会話を引き継ぎました。今の状況を短くまとめ、次に要ることがあれば頼んでください。';
+    this.#log(project, 'manager', 'main', 'メインセッションを再開しました。', {
+      asked: p.mainAt ?? now(),
+    });
     this.#setProject(p, { main: 'idle', mainWhy: '', inbox: p.inbox.length > 0 ? p.inbox : [ask] });
     this.#wake(project);
   }
@@ -875,7 +925,12 @@ export class Manager {
   }
 
   keepGoing({ project }: Ops['keepGoing']): void {
-    this.#setProject(this.#project(project), { finish: null });
+    const p = this.#project(project);
+    if (p.finish === null) return;
+    this.#log(project, 'manager', 'main', `依頼の完了を確認済みにしました: ${p.finish}`, {
+      asked: p.mainAt ?? now(),
+    });
+    this.#setProject(p, { finish: null });
   }
 
   // ── プロジェクト ──
@@ -1116,6 +1171,12 @@ export class Manager {
     this.#touch();
   }
 
+  setPane({ width }: Ops['setPane']): void {
+    must(Number.isFinite(width), '詳細パネルの幅が正しくありません。');
+    this.#store.put('kv', { ...this.#settings(), pane: paneWidth(width) });
+    this.#touch();
+  }
+
   // ── 作業 ──
   /** 始める前に、作業のフォルダを用意する。Gitなら写しを作り、なければ変更前の内容を保管する */
   async #ensureArea(t: Task): Promise<Area> {
@@ -1195,7 +1256,9 @@ export class Manager {
     }
     // 場所を調べる間に、同じ案が2回押されたかもしれない
     must(this.#task(id).state === 'proposed', 'この作業は、もう開始しています。');
+    const { since } = t;
     this.#start(t, where, { title: title.trim(), goal: goal.trim(), done: done.trim() });
+    this.#chose(t, since, 'の開始を許可しました。');
   }
 
   #start(t: Task, where: string, change: Partial<Task> = {}): void {
@@ -1231,9 +1294,17 @@ export class Manager {
       t.state === 'proposed'
         ? '開始せずに中止しました'
         : '中止しました。変更は作業フォルダに残っています';
+    const { since } = t;
     this.#setTask(t, { state: 'dropped', proposal: null, checking: false });
     void this.#stopActor(id);
-    this.#report(t, `利用者が作業 ${id}「${t.title}」を${what}。`, `作業「${t.title}」を${what}。`);
+    this.#report(
+      t,
+      `利用者が作業 ${id}「${t.title}」を${what}。`,
+      `作業「${t.title}」を${what}。`,
+      {
+        asked: since,
+      },
+    );
   }
 
   #slot(): void {
@@ -1309,11 +1380,14 @@ export class Manager {
     );
   }
 
-  #begin(t: Task, text: string, change: Partial<Task> = {}): void {
+  #begin(t: Task, order: string, change: Partial<Task> = {}): void {
     this.#slot();
     this.#mustBeAlone(t);
+    // 止まる前に受け取って、まだ渡していない指示も渡す
+    const text = [...(t.queued ?? []), order].filter((x) => x !== '').join('\n\n');
     this.#setTask(t, {
       ...change,
+      queued: [],
       state: 'preparing',
       why: '',
       proposal: null,
@@ -1369,13 +1443,23 @@ export class Manager {
       const w = await this.#ensureArea(t);
       await this.#prepare(t, w);
       if (t.halt !== null) throw new Fail(t.halt);
-      const { actor, text } = await this.#taskActor(t, w, order);
+      const { actor, ...first } = await this.#taskActor(t, w, order);
+      let { text } = first;
       // Kiroを起動する間に止められた
       const { halt } = this.#task(t.id);
       if (halt !== null) throw new Fail(halt);
       this.#log(t.project, 'manager', t.id, text);
       this.#setTask(t, { state: 'running', begun: true });
-      const { read, raw, open } = await this.#turn(actor, text, reportRule, readReport);
+      let done = await this.#turn(actor, text, reportRule, readReport);
+      // 応答の間に利用者が書いた指示があれば、報告として扱う前に渡す
+      while ((t.queued ?? []).length > 0) {
+        this.#log(t.project, t.id, 'manager', done.raw);
+        text = `利用者からの追加の指示です。これまでの内容に加えて進め、もう一度報告してください。\n${(t.queued ?? []).join('\n\n')}`;
+        this.#setTask(t, { queued: [] });
+        this.#log(t.project, 'manager', t.id, text);
+        done = await this.#turn(actor, text, reportRule, readReport);
+      }
+      const { read, raw, open } = done;
       actor.seen = actor.session?.text.length ?? 0;
       actor.onLate = (late) => {
         const waiting = t.state === 'check' || t.state === 'ready' || t.state === 'unread';
@@ -1394,7 +1478,10 @@ export class Manager {
       this.#setTask(t, { state: 'stopped', why });
       if (this.#closing) return;
       const text = `作業 ${t.id} が停止しました。理由: ${why}。再開は利用者が行います。`;
-      this.#report(t, text, `作業「${t.title}」が停止しました。理由: ${why}`, halt !== null);
+      this.#report(t, text, `作業「${t.title}」が停止しました。理由: ${why}`, {
+        hold: halt !== null,
+      });
+      this.#waits(t);
     }
   }
 
@@ -1423,6 +1510,7 @@ export class Manager {
     if (report.status === 'blocked') {
       const said = `続行できないと報告しました: ${report.summary}`;
       this.#report(t, `作業 ${t.id} は${said}`, `作業「${t.title}」が、${said}`);
+      this.#waits(t);
       return;
     }
     const choices = report.options.length > 0 ? `\n選択肢: ${report.options.join(' / ')}` : '';
@@ -1432,6 +1520,7 @@ export class Manager {
       `${from}からの質問: ${report.question}${choices}\n状況: ${report.summary}`,
       `作業「${t.title}」からの質問: ${report.question}`,
     );
+    this.#waits(t);
   }
 
   /** 「完了」と書かれても完了にはしない。差分とテストをこのアプリが自分で調べる */
@@ -1466,6 +1555,7 @@ export class Manager {
         checkMessage(t, place.name, check),
         `作業「${t.title}」の変更とテストを検査しました: ${checkLine(check)}`,
       );
+      this.#waits(t);
     } catch (e) {
       const note = `変更の検査中にエラーが起きました。「もう一度検査」で、やり直せます: ${messageOf(e).slice(0, 300)}`;
       this.#setTask(t, { checking: false, check: noCheck(note) });
@@ -1557,15 +1647,37 @@ export class Manager {
     must(text.trim() !== '', '内容を入力してください。', 'text');
     must(!isLive(t.state) && !t.checking, 'この作業は実行中です。終わってから送信してください。');
     must(isOpen(t.state), 'この作業は、もう完了しています。');
-    this.#begin(t, text.trim());
+    const said = text.trim();
+    const { since } = t;
+    this.#begin(t, said);
     if (own) {
-      const said = text.trim();
       this.#report(
         t,
         `利用者が作業 ${t.id} に直接伝えました: ${said}`,
         `作業「${t.title}」に送信しました: ${said}`,
+        { asked: since },
       );
+    } else this.#chose(t, since, `に送信しました: ${said}`);
+  }
+
+  tell({ id, text }: Ops['tell']): void {
+    const t = this.#task(id);
+    if (!isLive(t.state)) {
+      must(!t.checking, '変更とテストを検査しています。検査が終わってから送信してください。');
+      must(t.state !== 'proposed', 'まだ開始していません。開始してから送信してください。');
+      this.#send(t, text, true);
+      return;
     }
+    const said = text.trim();
+    must(said !== '', '内容を入力してください。', 'text');
+    must(t.halt === null, 'この作業は停止しています。停止した後に送信してください。');
+    this.#setTask(t, { queued: [...(t.queued ?? []), said] });
+    this.#report(
+      t,
+      `利用者が作業 ${t.id} に直接伝えました: ${said}`,
+      `作業「${t.title}」に送信しました: ${said}`,
+      { hold: true },
+    );
   }
 
   answer({ id, text }: Ops['answer']): void {
@@ -1585,7 +1697,9 @@ export class Manager {
   resume({ id }: Ops['resume']): void {
     const t = this.#task(id);
     must(t.state === 'stopped', 'この作業は停止していません。');
+    const { since } = t;
     this.#begin(t, '続きから進めてください。');
+    this.#chose(t, since, 'を再開しました。');
   }
 
   async stop({ id }: Ops['stop']): Promise<void> {
@@ -1612,6 +1726,7 @@ export class Manager {
     must(t.state === 'unread' && !t.checking, '報告を読み取れなかった作業だけで使える操作です。');
     const summary = '利用者が返信を読み、作業が終わったと判断しました';
     const report = { status: 'done', summary, question: '', options: [] } as const;
+    const { since } = t;
     this.#setTask(t, { report: { ...report, options: [] }, why: '' });
     if (t.kind === 'research') {
       const [last] = this.#messages((m) => m.project === t.project && m.who === t.id, 1);
@@ -1620,10 +1735,12 @@ export class Manager {
         t,
         `調査 ${id} は、${summary}。\n${cut(t.result, MAX_RESULT)}`,
         `調査「${t.title}」を完了にしました。`,
+        { asked: since },
       );
       return;
     }
     this.#setTask(t, { state: 'check' });
+    this.#chose(t, since, 'は終わっていると判断しました。変更とテストを検査します。');
     void this.#check(t, this.#area(t), 0);
   }
 
@@ -1665,12 +1782,14 @@ export class Manager {
     };
     await this.#copyAgreement(w, this.#agreementDir(agreement.id), files, s.head);
     this.#setProject(this.#project(t.project), { agreement });
+    const { since } = t;
     this.#setTask(t, { state: 'done' });
     void this.#stopActor(id);
     this.#report(
       t,
       `利用者が共通仕様を承認しました。${place.name} の ${agreement.version}、ファイル: ${files.join('、')}。内容の要約: ${t.report?.summary ?? ''}\n残りの作業を頼んでください。`,
       `「${t.title}」を共通仕様として承認しました。ファイル: ${files.join('、')}`,
+      { asked: since },
     );
   }
 
@@ -1705,8 +1824,14 @@ export class Manager {
       t.state === 'check' && !t.checking,
       'この作業は、今は承認できません。画面の表示が変わるまで待ってください。',
     );
-    if (this.#area(t).mode === 'worktree') this.#setTask(t, { state: 'ready' });
-    else this.#complete(t, '');
+    if (this.#area(t).mode !== 'worktree') {
+      this.#complete(t, '');
+      return;
+    }
+    const { since } = t;
+    this.#setTask(t, { state: 'ready' });
+    this.#chose(t, since, 'の変更を承認しました。');
+    this.#waits(t);
   }
 
   async merged({ id }: Ops['merged']): Promise<void> {
@@ -1724,12 +1849,14 @@ export class Manager {
   }
 
   #complete(t: Task, merged: string): void {
+    const { since } = t;
     this.#setTask(t, { state: 'done', merged });
     void this.#stopActor(t.id);
     this.#report(
       t,
       `作業 ${t.id} の結果を、利用者が確認して完了にしました。`,
       `作業「${t.title}」を完了にしました。`,
+      { asked: since },
     );
   }
 
@@ -1753,12 +1880,9 @@ export class Manager {
     if (t.check !== null) this.#setTask(t, { check: { ...t.check, files: keep.list() } });
     if (r.done.length > 0) {
       const done = `${what}: ${r.done.join('、')}`;
-      this.#report(
-        t,
-        `利用者が作業 ${t.id} の変更を${done}`,
-        `作業「${t.title}」の変更を${done}`,
-        true,
-      );
+      this.#report(t, `利用者が作業 ${t.id} の変更を${done}`, `作業「${t.title}」の変更を${done}`, {
+        hold: true,
+      });
     }
     return r;
   }
@@ -1839,7 +1963,8 @@ export class Manager {
       ): void => {
         out.push({ id, project: p.id, projectName: p.name, task, label, title, since });
       };
-      const at = this.#messages((m) => m.project === p.id && m.who === 'main', 1)[0]?.at ?? p.at;
+      const said = this.#messages((m) => m.project === p.id && m.who === 'main', 1)[0]?.at;
+      const at = p.mainAt ?? said ?? p.at;
       if (p.main === 'stopped')
         add(`${p.id}-main`, null, 'メインセッションが停止中', p.mainWhy, at);
       if (p.question !== null)

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { ResultCard } from '../ResultCard.tsx';
+import { Changes, ResultCard } from '../ResultCard.tsx';
 import {
   area,
   calls,
@@ -41,22 +41,58 @@ const plain = { task: plainTask, place: plainPlace(), area: plainArea() };
 const meta = {
   title: 'カード/結果',
   component: ResultCard,
-  args: { task: ready, place: place(), area: area(), onDone: fn() },
+  args: { task: ready, place: place(), area: area(), onDone: fn(), onOpen: fn() },
   decorators: [withClient()],
 } satisfies Meta<typeof ResultCard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** 右の詳細に出る、変更の一覧と差分 */
+const changes: Pick<Story, 'render'> = {
+  render: ({ task: t, area: a }) => <Changes task={t} area={a} />,
+};
+
 export const マージ待ち: Story = {
   play: async ({ canvas, args }) => {
-    // 差分は初めから見え、行番号と印でも分かる
-    const diff = await canvas.findByRole('region', { name: 'src/orders.jsの差分' });
-    await expect(within(diff).getByText('追加した行')).toBeInTheDocument();
+    // 差分は長いので、会話には出さない
+    await expect(canvas.getByText('src/orders.js')).toBeVisible();
+    await expect(canvas.queryByRole('region', { name: /差分/ })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: '差分を詳細で確認' }));
+    await expect(args.onOpen).toHaveBeenCalled();
     await expect(canvas.getByText('テスト合格', { selector: '.chip' })).toBeVisible();
     await expect(canvas.getByText('kiro/f1-a3f2c1')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'マージ済みとして完了にする' }));
     await expect(calls).toHaveBeenCalledWith('merged', { id: 't1' });
     await waitFor(() => expect(args.onDone).toHaveBeenCalled());
+  },
+};
+
+export const 差分: Story = {
+  ...changes,
+  play: async ({ canvas }) => {
+    // 初めから見え、行番号と印でも分かる
+    const diff = await canvas.findByRole('region', { name: 'src/orders.jsの差分' });
+    await expect(within(diff).getByText('追加した行')).toBeInTheDocument();
+  },
+};
+
+export const ファイルが多い時は件数だけにする: Story = {
+  args: {
+    task: {
+      ...ready,
+      check: check({
+        files: Array.from({ length: 9 }, (_, i) => ({
+          file: `src/${i + 1}.js`,
+          add: 1,
+          del: 0,
+          origin: 'kiro' as const,
+          undone: false,
+        })),
+      }),
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('ほか 3ファイル')).toBeVisible();
   },
 };
 
@@ -109,6 +145,7 @@ export const 見ていた後に変わった: Story = {
 };
 
 export const Gitなしの変更を元に戻す: Story = {
+  ...changes,
   args: plain,
   decorators: [
     withClient({
@@ -155,6 +192,7 @@ export const Gitなしの変更を承認する: Story = {
 };
 
 export const 戻した後にもう一度入れる: Story = {
+  ...changes,
   args: {
     ...plain,
     task: {
@@ -181,6 +219,7 @@ export const 戻した後にもう一度入れる: Story = {
 };
 
 export const 文字ではないファイル: Story = {
+  ...changes,
   args: {
     task: {
       ...ready,

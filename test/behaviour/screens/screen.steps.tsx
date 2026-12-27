@@ -1,0 +1,675 @@
+// @画面 のシナリオの手順。人が見るものと押すものだけを使って動かし、確かめる。
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
+import type { TaskView } from '../../../src/shared/types.ts';
+import { HOLD_MS } from '../../../src/ui/PermitCard.tsx';
+import {
+  ago,
+  ask,
+  calls,
+  check,
+  look,
+  project,
+  task,
+  turn,
+  view,
+} from '../../../src/ui/stories/fixtures.tsx';
+import type { Steps } from '../steps.ts';
+import { addAsk, addTask, now, said } from './screen-world.tsx';
+import type { ScreenWorld } from './screen-world.tsx';
+
+const COMPOSER = 'メインセッションに依頼や指示を入力';
+const SLOW = { timeout: 4000 };
+const done = {
+  status: 'done',
+  summary: '配送日を足しました。',
+  question: '',
+  options: [],
+} as const;
+
+const seen = (e: Element): boolean => {
+  const r = e.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && e.checkVisibility({ visibilityProperty: true });
+};
+
+/** その文が、見える形で出ている */
+const shows = (root: Element, text: string): boolean =>
+  [...root.querySelectorAll('*')].some(
+    (e) =>
+      e.textContent.includes(text) &&
+      ![...e.children].some((c) => c.textContent.includes(text)) &&
+      seen(e),
+  );
+
+const isShown = async (root: () => Element, text: string): Promise<void> =>
+  await waitFor(() => {
+    if (!shows(root(), text)) throw new Error(`「${text}」が出ていません`);
+  }, SLOW);
+
+const one = (selector: string): HTMLElement => {
+  const e = document.querySelector<HTMLElement>(selector);
+  if (e === null) throw new Error(`${selector} がありません`);
+  return e;
+};
+const log = (): HTMLElement => one('.messages');
+const pane = (): HTMLElement => one('.pane');
+const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.turn')];
+const cardOf = (text: string): HTMLElement => {
+  const card = cards().find((c) => c.textContent.includes(text));
+  if (card === undefined) throw new Error(`「${text}」のカードがありません`);
+  return card;
+};
+const button = (w: ScreenWorld, name: string): HTMLElement =>
+  w.canvas.getByRole('button', { name });
+const composer = (w: ScreenWorld): HTMLElement => w.canvas.getByLabelText(COMPOSER);
+const press = async (w: ScreenWorld, name: string): Promise<void> => {
+  await userEvent.click(await w.canvas.findByRole('button', { name }, SLOW));
+};
+const pressable = async (w: ScreenWorld, name: string): Promise<HTMLElement> => {
+  const b = await w.canvas.findByRole('button', { name }, SLOW);
+  await waitFor(() => expect(b).toBeEnabled(), SLOW);
+  return b;
+};
+const sent = (op: string): unknown[] =>
+  calls.mock.calls.filter(([o]) => o === op).map(([, args]) => args);
+const writes = (): string[] =>
+  calls.mock.calls.map(([op]) => op).filter((op) => op !== 'setPane' && op !== 'setTheme');
+const idOf = (title: string): string => {
+  const id = cards().find((c) => c.textContent.includes(title))?.dataset['of'];
+  return id ?? 't1';
+};
+
+/** カードの見出しが、会話の見える範囲にあり、キーボードの位置もそこにある */
+const onCard = async (card: () => HTMLElement, focused = true): Promise<void> =>
+  await waitFor(() => {
+    const heading = card().querySelector('[data-turn]');
+    if (heading === null) throw new Error('見出しがありません');
+    const [box, at] = [log().getBoundingClientRect(), heading.getBoundingClientRect()];
+    void expect(at.top).toBeGreaterThanOrEqual(box.top - 1);
+    void expect(at.bottom).toBeLessThanOrEqual(box.bottom + 1);
+    if (focused) void expect(heading).toHaveFocus();
+  }, SLOW);
+
+const open = async (w: ScreenWorld, name: string): Promise<void> => {
+  const list = within(await w.canvas.findByRole('region', { name: 'プロジェクト' }));
+  await userEvent.click(list.getByRole('button', { name: new RegExp(`^${name}`) }));
+  await w.canvas.findByRole('main', { name: 'メインセッション' });
+};
+
+const proposal = (o: Partial<TaskView> = {}): Partial<TaskView> => ({
+  state: 'proposed',
+  area: null,
+  begun: false,
+  since: ago(20),
+  ...o,
+});
+
+const talk = (count: number, from = 1000): ReturnType<typeof said>[] =>
+  Array.from({ length: count }, (_, i) =>
+    said({
+      id: `long${i}`,
+      text: `${i + 1}つ目の返事です。\n${'長い文です。'.repeat(20)}`,
+      at: ago(from - i * 10),
+    }),
+  );
+
+const composing = async (w: ScreenWorld, text: string, more: KeyboardEventInit): Promise<void> => {
+  const box = composer(w);
+  await userEvent.type(box, text);
+  const enter = async (init: KeyboardEventInit): Promise<void> => {
+    const base = { key: 'Enter', bubbles: true, cancelable: true, ...more };
+    await fireEvent(box, new KeyboardEvent('keydown', { ...base, ...init }));
+  };
+  await fireEvent.compositionStart(box);
+  await enter({ isComposing: true, keyCode: 229 });
+  await fireEvent.compositionEnd(box, { data: text });
+  // 確定の後に、変換に使ったEnterが届くブラウザーがある
+  await enter({ isComposing: false, keyCode: 229 });
+};
+
+/** 長いツリー、会話、差分 */
+const longView = (w: ScreenWorld): void => {
+  const files = ['a.js', 'b.js', 'c.js'].map((file) => ({
+    file,
+    add: 1,
+    del: 1,
+    origin: 'kiro' as const,
+    undone: false,
+  }));
+  const jobs = Array.from({ length: 40 }, (_, i) => ({ id: `k${i + 1}`, title: `${i + 1}つ目` }));
+  const work = jobs.map((j, i) =>
+    task({
+      id: `t${i + 1}`,
+      job: j.id,
+      title: `${j.title}の作業`,
+      state: 'check',
+      report: { ...done, options: [] },
+      check: check({ files }),
+    }),
+  );
+  const lines = Array.from({ length: 80 }, (_, i) => `${i % 2 === 0 ? '-' : '+'}行 ${i}`);
+  w.client.text = `@@ -1,40 +1,40 @@\n${lines.join('\n')}\n`;
+  w.client.change((v) => ({
+    ...view({ msgs: talk(40), tasks: work, projects: [project({ jobs }), ...v.projects.slice(1)] }),
+    turns: [turn({ id: 't1', since: ago(20) })],
+  }));
+};
+
+const pages = { light: 'rgb(255, 255, 255)', dark: 'rgb(23, 25, 30)' };
+
+const three = (w: ScreenWorld): void => {
+  w.client.change((v) => ({ ...v, msgs: talk(60) }));
+  for (const [i, name] of ['1つ目', '2つ目', '3つ目'].entries()) {
+    const o = { id: `t${i + 1}`, title: `${name}の作業`, since: ago(850 - i * 200) };
+    addTask(w.client, { ...proposal(o), state: 'stopped', why: '途中で終了しました' }, true);
+  }
+};
+
+export const screenSteps: Steps<ScreenWorld> = {
+  // 開く
+  'プロジェクト「{}」を開いている': async (w, name) => await open(w, name),
+  '自動承認がオンのプロジェクト「{}」を開いている': async (w, name) => {
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.name === name ? { ...p, auto: true } : p)),
+    }));
+    await open(w, name);
+  },
+  '送信キーを「Ctrl＋Enter」にして、プロジェクト「{}」を開いている': async (w, name) => {
+    w.client.change((v) => ({ ...v, settings: { ...v.settings, sendKey: 'ctrl-enter' } }));
+    await open(w, name);
+  },
+  まだ何も依頼していないアプリを開いている: (w) => {
+    w.client.change((v) => ({
+      ...v,
+      msgs: [],
+      projects: [project({ name: 'マイプロジェクト', started: false, jobs: [] })],
+    }));
+  },
+  '練習モードのアプリで、プロジェクト「{}」を開いている': async (w, name) => {
+    w.client.change((v) => ({
+      ...v,
+      practice: true,
+      msgs: [],
+      examples: ['注文に配送日を足してください。', 'メモをまとめてください。'],
+    }));
+    await open(w, name);
+  },
+  '「ECサイト」と「調べもの」に、確認が必要なものが1つずつある': (w) => {
+    addTask(w.client, { ...proposal({ title: '一覧を直す' }), state: 'stopped' }, true);
+    const finish = turn({
+      id: 'j2-finish',
+      project: 'j2',
+      projectName: '調べもの',
+      task: null,
+      label: '依頼の完了',
+      title: '調べ終わりました。',
+    });
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j2' ? { ...p, finish: '調べ終わりました。' } : p)),
+      turns: [...v.turns, finish],
+    }));
+  },
+  'ツリーも会話も詳細も長いプロジェクト「{}」を開いている': async (w, name) => {
+    longView(w);
+    await open(w, name);
+    if (window.innerWidth < 1100) return;
+    await userEvent.click(await w.canvas.findByRole('treeitem', { name: /^1つ目の作業/ }));
+    const right = within(pane());
+    await right.findByRole('heading', { name: '1つ目の作業' });
+    for (const d of pane().querySelectorAll('details')) d.open = true;
+    await waitFor(() => expect(right.getAllByRole('table')).toHaveLength(3), SLOW);
+  },
+
+  // 前提になる作業と確認
+  '作業「{}」で、コマンド「{}」の許可が待っている': (w, title, command) => {
+    addTask(w.client, { title, asking: true });
+    addAsk(w.client, ask({ command, title: command, at: ago(12) }));
+  },
+  'コマンド「{}」の許可が待っている': async (w, command) => {
+    addTask(w.client, { asking: true });
+    addAsk(w.client, ask({ command, title: command, at: ago(12) }));
+    await waitFor(() => cardOf(command));
+  },
+  'コマンド「{}」の許可が届く': async (w, command) => {
+    addTask(w.client, { asking: true });
+    addAsk(w.client, ask({ command, title: command, at: now() }));
+    await waitFor(() => cardOf(command));
+  },
+  '答えると、すぐに次のコマンド「{}」の許可が届く': (w, command) => {
+    w.client.next = ask({ id: 'a2', command, title: command, at: now() });
+  },
+  '作業「{}」の開始の提案が待っている': (w, title) => addTask(w.client, proposal({ title }), true),
+  '初めて使うフォルダでの、作業「{}」の開始の提案が待っている': (w, title) =>
+    addTask(w.client, proposal({ title, place: null, look: look() }), true),
+  '作業「{}」が、「{}」と質問している': (w, title, question) => {
+    const report = { ...done, status: 'question' as const, question };
+    const options = ['2026-12-27', '12月27日'];
+    addTask(w.client, { title, state: 'question', report: { ...report, options } }, true);
+  },
+  '作業「{}」の結果が、注意点「{}」付きで待っている': (w, title, note) =>
+    addTask(
+      w.client,
+      {
+        title,
+        state: 'check',
+        report: { ...done, options: [] },
+        check: check({ notes: [note] }),
+      },
+      true,
+    ),
+  '作業「{}」の共通仕様が、承認を待っている': (w, title) =>
+    addTask(
+      w.client,
+      {
+        title,
+        kind: 'agree',
+        state: 'agree',
+        report: { ...done, options: [] },
+        check: check(),
+      },
+      true,
+    ),
+  '作業「{}」が、「{}」という理由で停止している': (w, title, why) =>
+    addTask(w.client, { title, state: 'stopped', why }, true),
+  '作業「{}」が実行中': (w, title) =>
+    addTask(w.client, {
+      title,
+      act: {
+        live: '',
+        tools: [{ id: 'c1', title: 'node test.mjs', status: 'in_progress' }],
+        quiet: 0,
+        flow: false,
+      },
+    }),
+  '作業「{}」が実行中で、Kiroの返事「{}」と、許可したコマンド「{}」がある': (
+    w,
+    title,
+    text,
+    what,
+  ) => {
+    addTask(w.client, { title });
+    const perm = { id: 'p1', project: 'j1', actor: 't1', what, files: [], yes: true, by: 'あなた' };
+    w.client.change((v) => ({
+      ...v,
+      msgs: [...v.msgs, said({ who: 't1', to: 'manager', text })],
+      perms: [{ ...perm, at: now() }],
+    }));
+  },
+  '調査「{}」が、「{}」という結果で完了している': (w, title, result) =>
+    addTask(w.client, { title, kind: 'research', state: 'done', area: null, result }),
+  '会話に、作業「{}」が終わったという知らせがある': (w, title) => {
+    addTask(w.client, { title, state: 'done' });
+    const text = `作業「${title}」の変更とテストを検査しました。`;
+    const m = said({ who: 'manager', to: 'main', text, task: 't1' });
+    w.client.change((v) => ({ ...v, msgs: [...v.msgs, m] }));
+  },
+  'メインセッションが、「{}」と質問している': (w, text) => {
+    const card = turn({ id: 'j1-question', task: null, title: text, since: ago(30) });
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, question: { text, options: ['API', '画面'] } } : p,
+      ),
+      turns: [card],
+    }));
+  },
+  'メインセッションが、依頼が完了したと報告している': (w) => {
+    const card = turn({ id: 'j1-finish', task: null, title: '終わりました。', since: ago(30) });
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, finish: '終わりました。' } : p)),
+      turns: [card],
+    }));
+  },
+  'メインセッションが、依頼「{}」を進め始める': (w, title) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, main: 'running', jobs: [{ id: 'k1', title }] } : p,
+      ),
+    })),
+  '作業「{}」が実行中で、3分以上Kiroから応答がない': (w, title) =>
+    addTask(w.client, { title, act: { live: '', tools: [], quiet: 200, flow: false } }),
+  会話が長い: async (w) => {
+    w.client.change((v) => ({ ...v, msgs: talk(60) }));
+    await waitFor(() => expect(log().scrollHeight).toBeGreaterThan(log().clientHeight + 300));
+  },
+  '会話が長く、3つの確認が、別々の時に起きて待っている': async (w) => {
+    three(w);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+  },
+  '自動承認の説明を読んだ後に、Gitのないワークスペースが増えた': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => ({ ...p, autoTold: 'git' as const })),
+    })),
+
+  // 押す、選ぶ、入力する
+  '「{}」を押す': async (w, name) => await press(w, name),
+  '「{}」のスイッチを押す': async (w, name) => {
+    await userEvent.click(w.canvas.getByRole('switch', { name: new RegExp(`^${name}`) }));
+  },
+  '「{}」を選ぶ': async (w, name) => {
+    await userEvent.click(await w.canvas.findByRole('radio', { name }));
+  },
+  '「{}」に「{}」と入力する': async (w, label, text) => {
+    await userEvent.type(await w.canvas.findByLabelText(label), text);
+  },
+  '「{}」に「{}」と入力し、Enterを押す': async (w, label, text) => {
+    await userEvent.type(await w.canvas.findByLabelText(label), `${text}{Enter}`);
+  },
+  '押せるようになってから「{}」を押す': async (w, name) => {
+    await userEvent.click(await pressable(w, name));
+  },
+  許可のボタンが押せるようになるまで待つ: async (w) => {
+    await pressable(w, '今回だけ許可');
+  },
+  'すぐに、もう一度「{}」を押す': async (w, name) => {
+    const again = button(w, name);
+    await expect(again).toBeDisabled();
+    await userEvent.click(again, { pointerEventsCheck: 0 });
+  },
+  '会話の中の「{}」を押す': async (_w, name) => {
+    await userEvent.click(await within(log()).findByRole('button', { name }));
+  },
+  'メニューの「{}」を選ぶ': async (w, name) => {
+    await userEvent.click(await w.canvas.findByRole('menuitem', { name }));
+  },
+  '窓の「{}」を押す': async (w, name) => {
+    const dialog = within(await w.canvas.findByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name }));
+  },
+  '左のツリーで「{}」を選ぶ': async (w, title) => {
+    await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
+  },
+  '左のツリーで、終わった依頼を開いて「{}」を選ぶ': async (w, title) => {
+    await expect(w.canvas.queryByRole('treeitem', { name: new RegExp(`^${title}`) })).toBeNull();
+    await userEvent.click(await w.canvas.findByRole('treeitem', { name: /^注文に配送日を足して/ }));
+    await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
+  },
+  '依頼の例「{}」を選ぶ': async (w, text) => await press(w, text),
+  'ホームで、「{}」の確認を選ぶ': async (w, name) => {
+    const list = within(w.canvas.getByRole('region', { name: '確認が必要なもの' }));
+    await userEvent.click(list.getByRole('button', { name: new RegExp(name) }));
+  },
+  '詳細の「{}」を開く': async (_w, title) => {
+    await userEvent.click(within(pane()).getByText(title));
+  },
+  '入力欄に「{}」と入力する': async (w, text) => await userEvent.type(composer(w), text),
+  '入力欄に「{}」と入力し、変換を確定するEnterを押す': async (w, text) =>
+    await composing(w, text, {}),
+  '入力欄に「{}」と入力し、変換を確定するCtrl＋Enterを押す': async (w, text) =>
+    await composing(w, text, { ctrlKey: true }),
+  Enterを押す: async (w) => {
+    composer(w).focus();
+    await userEvent.keyboard('{Enter}');
+  },
+  'Ctrl＋Enterを押す': async () => await userEvent.keyboard('{Control>}{Enter}{/Control}'),
+  'Shift＋Enterを押し、「{}」と入力する': async (_w, text) =>
+    await userEvent.keyboard(`{Shift>}{Enter}{/Shift}${text}`),
+  'Enterを押し、「{}」と入力する': async (_w, text) => await userEvent.keyboard(`{Enter}${text}`),
+  'Enterを押し、続けてCtrl＋Enterも押す': async () =>
+    await userEvent.keyboard('{Enter}{Enter}{Control>}{Enter}{/Control}'),
+  F6を押す: async () => await userEvent.keyboard('{F6}'),
+  'Tabで「{}」まで進み、Enterを押す': async (w, name) => {
+    const target = button(w, name);
+    for (let i = 0; i < 8 && document.activeElement !== target; i++) await userEvent.tab();
+    await expect(target).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+  },
+  Escを押す: (w) => {
+    // 本物のEscが起こすのと同じ知らせ
+    w.canvas.getByRole('dialog').dispatchEvent(new Event('cancel', { cancelable: true }));
+  },
+  会話を上まで戻して読む: async (w) => {
+    await fireEvent.wheel(log(), { deltaY: -500 });
+    log().scrollTop = 0;
+    await waitFor(() => expect(log().scrollTop).toBe(0));
+    // 送った知らせが画面に届くのを待つ
+    await new Promise((next) => {
+      requestAnimationFrame(() => requestAnimationFrame(next));
+    });
+    w.before = log().scrollTop;
+  },
+  '詳細の左端を、左へ60だけ引く': async (w) => {
+    const edge = w.canvas.getByRole('separator', { name: '詳細の幅' });
+    w.before = pane().getBoundingClientRect().width;
+    const x = edge.getBoundingClientRect().left;
+    // 作った知らせには本物のポインターがないので、つかんだことにする
+    edge.setPointerCapture = () => undefined;
+    edge.hasPointerCapture = () => true;
+    await fireEvent.pointerDown(edge, { clientX: x });
+    await fireEvent.pointerMove(edge, { clientX: x - 30 });
+    await fireEvent.pointerMove(edge, { clientX: x - 60 });
+    await fireEvent.pointerUp(edge, { clientX: x - 60 });
+  },
+  '詳細の左端を選び、右の矢印キーを押す': async (w) => {
+    w.before = pane().getBoundingClientRect().width;
+    w.canvas.getByRole('separator', { name: '詳細の幅' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+  },
+  アプリとの接続が切れる: (w) => {
+    w.client.lost = true;
+    w.client.change((v) => v);
+  },
+  'アプリが戻り、「{}」を押す': async (w, name) => {
+    w.client.lost = false;
+    await press(w, name);
+  },
+  'テーマを、今と違うほうに変える': async (w) => {
+    const dark = getComputedStyle(document.body).backgroundColor === pages.dark;
+    w.before = dark ? 1 : 0;
+    const box = w.canvas.getByRole('combobox', { name: 'テーマ' });
+    await userEvent.selectOptions(box, dark ? 'ライト' : 'ダーク');
+  },
+
+  // 出ているもの
+  '「{}」と表示される': async (_w, text) => await isShown(() => document.body, text),
+  '「{}」は表示されない': async (_w, text) =>
+    await waitFor(() => expect(shows(document.body, text)).toBe(false), SLOW),
+  '「{}」という窓が開く': async (w, name) => {
+    await expect(await w.canvas.findByRole('dialog', { name })).toBeVisible();
+  },
+  窓は閉じている: async (w) =>
+    await waitFor(() => expect(w.canvas.queryByRole('dialog')).toBeNull()),
+  '「{}」という見出しのページが開く': async (w, name) => {
+    await expect(await w.canvas.findByRole('heading', { level: 1, name })).toBeVisible();
+  },
+  '「{}」に、キーボードの位置がある': async (w, name) =>
+    await waitFor(() => {
+      const target = w.canvas.queryByRole('button', { name }) ?? w.canvas.getByLabelText(name);
+      void expect(target).toHaveFocus();
+    }),
+  '「{}」は押せない': async (w, name) => await expect(button(w, name)).toBeDisabled(),
+  '「{}」のスイッチが{}になる': async (w, name, on) =>
+    await waitFor(() => {
+      const box = w.canvas.getByRole('switch', { name: new RegExp(`^${name}`) });
+      void expect(box.getAttribute('aria-checked')).toBe(String(on === 'オン'));
+    }),
+  'カードに、作業名「{}」、ワークスペース「{}」、実行するフォルダが書いてある': async (
+    _w,
+    title,
+    name,
+  ) => {
+    await waitFor(() => cardOf(title));
+    const card = cardOf(title);
+    for (const text of [title, name, '実行するフォルダ', String.raw`C:\Users\me\kw\f1-a3f2c1`])
+      await expect(shows(card, text), text).toBe(true);
+  },
+  'カードは、「{}」という1行になる': async (_w, text) => {
+    await waitFor(() => {
+      const line = [...document.querySelectorAll('.chosen')].at(-1);
+      void expect(line?.textContent).toContain(text);
+      void expect(cards()).toHaveLength(0);
+    }, SLOW);
+  },
+  'コマンド「{}」のカードが、会話に出る': async (_w, command) =>
+    await waitFor(() => void expect(shows(cardOf(command), command)).toBe(true), SLOW),
+  'コマンド「{}」のカードが、会話に残っている': async (_w, command) =>
+    await expect(shows(cardOf(command), command)).toBe(true),
+  'カードは、起きた順に上から並んでいる': async () => {
+    const names = cards().map((c) => /\dつ目/.exec(c.textContent)?.[0]);
+    await expect(names).toEqual(['1つ目', '2つ目', '3つ目']);
+    // カードの間には、その間にあった会話が入る
+    await expect(cards()[0]?.nextElementSibling?.classList.contains('said')).toBe(true);
+  },
+  'いちばん古いカードが見えていて、そこにキーボードの位置がある': async () =>
+    await onCard(() => cards()[0] ?? cardOf('カード')),
+  '作業「{}」のカードが見えていて、そこにキーボードの位置がある': async (_w, title) =>
+    await onCard(() => cardOf(title)),
+  '作業「{}」のカードが見えている': async (_w, title) => await onCard(() => cardOf(title), false),
+  'キーボードの位置は、ツリーのまま': async () =>
+    await expect(document.activeElement?.closest('[role="tree"]')).not.toBeNull(),
+  '準備コマンド「{}」とテストコマンド「{}」が、開かなくても見える': async (_w, prepare, test) => {
+    const card = cardOf('初めて使うフォルダ');
+    await expect(shows(card, prepare)).toBe(true);
+    await expect(shows(card, test)).toBe(true);
+  },
+  '変わったファイル「{}」が、カードに出ている': async (_w, file) =>
+    await expect(shows(cardOf(file), file)).toBe(true),
+  '会話に、自分の文として「{}」が残る': async (_w, text) =>
+    await waitFor(() => {
+      void expect([...document.querySelectorAll('.me')].at(-1)?.textContent).toContain(text);
+      void expect(cards()).toHaveLength(0);
+    }),
+  '会話は、読んでいた所のまま': async (w) => await expect(log().scrollTop).toBe(w.before),
+  '入力欄に「{}」が残り、キーボードの位置も入力欄のまま': async (w, text) => {
+    await expect(composer(w)).toHaveValue(text);
+    await expect(composer(w)).toHaveFocus();
+  },
+  '入力欄に「{}」と入っている': async (w, text) =>
+    await waitFor(() => expect(composer(w)).toHaveValue(text)),
+  入力欄は空になる: async (w) => await waitFor(() => expect(composer(w)).toHaveValue('')),
+  '入力欄に、キーボードの位置がある': async (w) =>
+    await waitFor(() => expect(composer(w)).toHaveFocus()),
+  '詳細に、「{}」と出ている': async (_w, text) => await isShown(pane, text),
+  '詳細に、変更の前後の行が出ている': async () => {
+    await isShown(pane, 'name: o.name };');
+    await isShown(pane, 'deliveryDate: o.deliveryDate ?? null };');
+  },
+  詳細は出ていない: async () =>
+    await waitFor(() => expect(document.querySelector('.pane')).toBeNull()),
+  '詳細が、画面の幅いっぱいに出る': async () =>
+    await waitFor(() =>
+      expect(pane().getBoundingClientRect().width).toBeGreaterThan(window.innerWidth - 2),
+    ),
+  '詳細の幅が、60広がる': async (w) =>
+    await waitFor(() => {
+      const wider = pane().getBoundingClientRect().width - w.before;
+      void expect(Math.abs(wider - 60)).toBeLessThan(8);
+    }),
+  '詳細の幅が、少し狭くなる': async (w) =>
+    await waitFor(() => expect(pane().getBoundingClientRect().width).toBeLessThan(w.before - 10)),
+  '会話も、中央に出たままになっている': async (w) => {
+    const main = w.canvas.getByRole('main', { name: 'メインセッション' });
+    await expect(main).toBeVisible();
+    const box = composer(w).getBoundingClientRect();
+    await expect(main.contains(document.elementFromPoint(box.x + 5, box.y + 5))).toBe(true);
+  },
+  'プロジェクト「{}」の会話が開き、そのカードが出ている': async (w, name) => {
+    await expect(await w.canvas.findByRole('main', { name: 'メインセッション' })).toBeVisible();
+    await expect(shows(one('.talk-top'), name)).toBe(true);
+    await waitFor(() => cardOf('依頼が完了したと報告しました'));
+  },
+  ツリーは出ていない: async () => await expect(seen(one('[role="tree"]'))).toBe(false),
+
+  // アプリに伝わったこと
+  まだ何も操作していない: async () => await expect(calls).not.toHaveBeenCalled(),
+  まだ送信していない: async () => await expect(sent('say')).toEqual([]),
+  'メインセッションには、何も送信していない': async () => await expect(sent('say')).toEqual([]),
+  '「{}」を許可したことが、アプリに伝わる': async () =>
+    await expect(sent('permit')).toEqual([{ id: 'a1', yes: true, remember: false }]),
+  'コマンド「{}」は、まだ許可していない': async () => {
+    await new Promise((next) => {
+      setTimeout(next, HOLD_MS / 4);
+    });
+    await expect(sent('permit')).toEqual([{ id: 'a1', yes: true, remember: false }]);
+  },
+  'メッセージ「{}」だけが送信される': async (_w, text) => {
+    await waitFor(() => expect(sent('say')).toEqual([{ project: 'j1', text }]));
+    await expect(writes()).toEqual(['say']);
+  },
+  '「{}」と「{}」の2行が、1つのメッセージとして送信される': async (_w, first, second) =>
+    await waitFor(() =>
+      expect(sent('say')).toEqual([{ project: 'j1', text: `${first}\n${second}` }]),
+    ),
+  '作業「{}」に「{}」が送信される': async (_w, _title, text) =>
+    await waitFor(() => expect(sent('tell')).toEqual([{ id: 't1', text }])),
+  '作業「{}」の停止が、アプリに伝わる': async (_w, title) =>
+    await waitFor(() => expect(sent('stop')).toEqual([{ id: idOf(title) }])),
+  '作業「{}」の中止が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('dropTask')).toEqual([{ id: 't1' }])),
+  '送信キー「Ctrl＋Enter」が、アプリに記録される': async () =>
+    await waitFor(() =>
+      expect(sent('setSettings')).toEqual([expect.objectContaining({ sendKey: 'ctrl-enter' })]),
+    ),
+  '変えた後の幅が、アプリに記録される': async () =>
+    await waitFor(() => {
+      const { width } = pane().getBoundingClientRect();
+      const [last] = sent('setPane').slice(-1);
+      void expect(last).toEqual({ width: expect.closeTo(width, -1) });
+    }),
+  '表示名「{}」のプロジェクトの作成が、アプリに伝わる': async (_w, name) =>
+    await waitFor(() =>
+      expect(sent('newProject')).toEqual([{ name, folder: expect.stringMatching(/./) }]),
+    ),
+  '「{}」での「{}」というセッションの追加が、アプリに伝わる': async (_w, _place, goal) =>
+    await waitFor(() =>
+      expect(sent('newSession')).toEqual([
+        expect.objectContaining({ project: 'j1', place: 'l1', kind: 'work', goal, later: false }),
+      ]),
+    ),
+  '新しい表示名「{}」が、アプリに伝わる': async (_w, name) =>
+    await waitFor(() => expect(sent('renameProject')).toEqual([{ id: 'j1', name }])),
+  '選んだテーマが、アプリに記録される': async (w) => {
+    const theme = w.before === 1 ? 'light' : 'dark';
+    await expect(sent('setTheme')).toEqual([{ theme }]);
+    // 次の見本のために、元のテーマへ戻す
+    document.documentElement.dataset['theme'] = w.before === 1 ? 'dark' : 'light';
+  },
+  '画面の背景が、選んだテーマの色になる': async (w) =>
+    await waitFor(() =>
+      expect(getComputedStyle(document.body).backgroundColor).toBe(
+        w.before === 1 ? pages.light : pages.dark,
+      ),
+    ),
+
+  // 画面の大きさ
+  '画面の全体は、スクロールしない': async () => {
+    const page = document.documentElement;
+    await expect(page.scrollHeight).toBe(page.clientHeight);
+    await expect(one('.app').getBoundingClientRect().height).toBe(window.innerHeight);
+  },
+  画面は横にはみ出していない: async () => {
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+  },
+  'ツリー、会話、詳細は、それぞれ終わりまでスクロールできる': async () => {
+    for (const name of ['.list', '.messages', '.pane-scroll']) {
+      const box = one(name);
+      await expect(box.scrollHeight, name).toBeGreaterThan(box.clientHeight);
+      box.scrollTop = box.scrollHeight;
+      await waitFor(() => expect(box.scrollTop).toBeGreaterThan(0));
+      // 終わりの余白は、最後の中身の下の分だけにする
+      const [last] = [...box.children].slice(-1);
+      const gap = box.getBoundingClientRect().bottom - (last?.getBoundingClientRect().bottom ?? 0);
+      await expect(gap, name).toBeLessThan(40);
+    }
+    await expect(document.documentElement.scrollTop).toBe(0);
+  },
+  '入力欄と「送信」は、いつも見えている': async (w) => {
+    for (const e of [
+      composer(w),
+      within(one('.talk-foot')).getByRole('button', { name: '送信' }),
+    ]) {
+      const r = e.getBoundingClientRect();
+      await expect(r.top).toBeGreaterThan(0);
+      await expect(r.bottom).toBeLessThanOrEqual(window.innerHeight);
+    }
+  },
+  'ボタンは、指で押せる大きさになっている': async (w) => {
+    for (const b of w.canvas.getAllByRole('button'))
+      await expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(28);
+  },
+};

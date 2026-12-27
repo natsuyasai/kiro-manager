@@ -67,6 +67,11 @@ export function stateAfterCheck(
   return check.test?.ok === true && check.notes.length === 0 ? 'ready' : 'check';
 }
 
+/** 詳細パネルの幅。狭すぎず、会話を隠さない範囲 */
+export const PANE = { min: 320, max: 900, first: 420, step: 40 } as const;
+export const paneWidth = (width: number): number =>
+  Math.min(PANE.max, Math.max(PANE.min, Math.round(width)));
+
 /** メインセッションに送った、いちばん新しい依頼 */
 export const lastJob = (p: Pick<Project, 'jobs'>): Job | undefined =>
   p.jobs?.findLast((j) => j.direct !== true);

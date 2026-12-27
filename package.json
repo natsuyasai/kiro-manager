@@ -25,6 +25,8 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@cucumber/gherkin": "43.1.2",
+    "@cucumber/messages": "35.0.0",
     "@fast-check/vitest": "0.6.2",
     "@mizchi/mutator": "0.5.15",
     "@storybook/addon-a11y": "11.1.0",

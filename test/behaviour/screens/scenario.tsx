@@ -1,0 +1,47 @@
+// features/ の @画面 のシナリオを、Storybookの見本にする。見本を開くと、手順が上から順に動く。
+import type { ReactElement } from 'react';
+import { within } from 'storybook/test';
+import { scenarios } from 'virtual:features';
+import { App } from '../../../src/ui/App.tsx';
+import { ClientContext } from '../../../src/ui/client.ts';
+import { play } from '../steps.ts';
+import { ScreenWorld } from './screen-world.tsx';
+import { screenSteps } from './screen.steps.tsx';
+
+const VIEWPORTS: Record<string, string> = {
+  '@狭い画面': 'mobile1',
+  '@低い窓': 'low',
+  '@高い窓': 'tall',
+};
+
+let world = new ScreenWorld();
+
+export const meta = {
+  render: (): ReactElement => (
+    <ClientContext value={world.client}>
+      <App />
+    </ClientContext>
+  ),
+  beforeEach: (): void => {
+    world = new ScreenWorld();
+  },
+};
+
+export interface ScenarioStory {
+  globals: { viewport?: { value: string; isRotated: boolean } };
+  play: (context: { canvasElement: HTMLElement }) => Promise<void>;
+}
+
+/** 名前の合うシナリオがなければ、ここで失敗する */
+export function scenario(feature: string, name: string): ScenarioStory {
+  const found = scenarios.find((s) => s.feature === feature && s.name === name);
+  if (found === undefined) throw new Error(`シナリオがありません: ${feature}: ${name}`);
+  const size = found.tags.map((t) => VIEWPORTS[t]).find((v) => v !== undefined);
+  return {
+    globals: size === undefined ? {} : { viewport: { value: size, isRotated: false } },
+    play: async ({ canvasElement }) => {
+      world.canvas = within(canvasElement);
+      await play(found, screenSteps, world);
+    },
+  };
+}

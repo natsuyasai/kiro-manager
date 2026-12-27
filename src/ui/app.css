@@ -147,7 +147,8 @@ h2:focus-visible {
 }
 
 .app {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -732,12 +733,22 @@ legend {
 
 /* 3つの区画 */
 .columns {
+  --pane: 420px;
+  position: relative;
   flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+/* 区画ごとにスクロールする。窓全体は動かない */
+.columns > * {
+  position: relative;
+  overflow-y: auto;
+  min-height: 0;
 }
 .list,
-.talk {
+.pane {
   background: var(--zone);
 }
 .list {
@@ -833,20 +844,6 @@ legend {
 .item.wide {
   border-color: var(--soft);
 }
-.stage {
-  padding: 24px;
-}
-.stage-body {
-  max-width: 760px;
-  margin: 0 auto;
-  display: grid;
-  gap: 24px;
-  align-content: start;
-}
-.stage-top {
-  display: grid;
-  gap: 4px;
-}
 .card {
   display: grid;
   gap: 12px;
@@ -865,19 +862,8 @@ legend {
   gap: 8px;
   align-items: center;
 }
-.calm {
-  padding: 24px 0;
-}
-.details .button.danger:not(:hover) {
-  border-color: transparent;
-  background: none;
-}
 .fold .chip {
   vertical-align: bottom;
-}
-.details {
-  border-top: 1px solid var(--soft);
-  padding-top: 12px;
 }
 .tools li {
   display: flex;
@@ -898,19 +884,6 @@ legend {
 .tools code {
   flex: 1;
 }
-.talk {
-  padding: 16px;
-  border-top: 1px solid var(--soft);
-  display: grid;
-  gap: 12px;
-  align-content: start;
-}
-.messages {
-  position: relative;
-  max-height: 50vh;
-  overflow-y: auto;
-  border-radius: var(--round);
-}
 .messages ol {
   gap: 12px;
 }
@@ -920,6 +893,148 @@ legend {
 .messages time {
   font: var(--small);
   color: var(--mut);
+}
+/* 中央の会話。見出しと入力欄は動かず、間だけがスクロールする */
+.columns > .talk {
+  overflow: hidden;
+}
+.talk {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.talk-top,
+.pane-top {
+  display: flex;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 8px 24px;
+  min-height: 48px;
+}
+.talk-top {
+  border-bottom: 1px solid var(--soft);
+}
+.talk-top h1 {
+  font: var(--head);
+  white-space: nowrap;
+}
+.talk-top .tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex: none;
+}
+.talk-top .one-line {
+  min-width: 0;
+}
+.messages {
+  position: relative;
+  overflow-y: auto;
+  min-height: 0;
+}
+.talk-body,
+.talk-foot {
+  width: 100%;
+  max-width: 808px;
+  margin: 0 auto;
+  padding: 16px 24px;
+}
+.talk-foot {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+  position: relative;
+}
+.waiting {
+  color: var(--you);
+  background: var(--you-bg);
+  border-radius: var(--round);
+  padding: 4px 4px 4px 12px;
+}
+.waiting svg {
+  vertical-align: -3px;
+}
+.turn {
+  scroll-margin-top: 12px;
+}
+.messages .turn {
+  gap: 4px;
+}
+.turn > .meta {
+  min-height: 28px;
+}
+/* 答えた直後は、下のカードが上がってくる。続けて押しても、読んでいないカードには届かせない */
+.settling .card {
+  pointer-events: none;
+}
+.brief li {
+  display: flex;
+  gap: 12px;
+}
+.brief .name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+/* 右の詳細 */
+.columns > .pane {
+  overflow: hidden;
+  display: grid;
+}
+.pane-scroll {
+  position: relative;
+  overflow-y: auto;
+  min-height: 0;
+  display: grid;
+  gap: 20px;
+  grid-auto-rows: max-content;
+  align-content: start;
+  padding: 0 20px 24px;
+}
+.pane-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -20px;
+  padding: 12px 12px 8px 20px;
+  min-height: auto;
+  background: var(--zone);
+  align-items: flex-start;
+}
+.pane-top > div {
+  flex: 1;
+  min-width: 0;
+}
+.pane-top h2 {
+  overflow-wrap: anywhere;
+}
+.pane .item {
+  background: var(--raise);
+}
+.exchange li {
+  display: grid;
+  gap: 2px;
+}
+.exchange time {
+  font: var(--small);
+  color: var(--mut);
+}
+.exchange .event {
+  color: var(--mut);
+}
+.resizer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  border-inline-start: 1px solid var(--soft);
+}
+.resizer:hover,
+.resizer:focus-visible {
+  border-inline-start: 3px solid var(--act);
+  outline: none;
 }
 /* 入力欄と送るボタンを、1つの枠にまとめる */
 .composer {
@@ -945,6 +1060,10 @@ legend {
   padding: 0 4px;
   resize: none;
   outline: none;
+  /* 書いた分だけ伸びる */
+  field-sizing: content;
+  min-height: 48px;
+  max-height: 30vh;
 }
 .composer .hint {
   padding: 0 4px;
@@ -954,10 +1073,21 @@ legend {
   background: var(--pick);
   padding: 8px 12px;
   border-radius: var(--round);
-  margin-inline-start: 24px;
+  margin-inline-start: 15%;
+  justify-self: end;
 }
 .messages .event {
+  display: flex;
+  gap: 8px;
   color: var(--mut);
+}
+.messages .event > div {
+  flex: 1;
+  min-width: 0;
+}
+.messages .chosen > svg {
+  flex: none;
+  margin-top: 3px;
 }
 .page {
   max-width: 800px;
@@ -971,9 +1101,6 @@ legend {
   .columns {
     grid-template-columns: 240px minmax(0, 1fr);
   }
-  .talk {
-    grid-column: 1 / -1;
-  }
 }
 @media (max-width: 719px) {
   /* 狭い画面では、左の欄はボタンで開く */
@@ -983,40 +1110,48 @@ legend {
   .columns:not(.listed) > .list {
     display: none;
   }
+}
+@media (max-width: 1099px) {
+  /* 横に並べる広さがない時は、詳細を会話の上に重ねる */
+  .columns > .pane {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+  }
+  .resizer {
+    display: none;
+  }
   /* ページの名前は、1行を使って横に並べる */
   .bar nav {
     flex: 1 0 100%;
     order: 1;
   }
-  .bar nav .far {
-    display: none;
+}
+@media (min-width: 720px) and (max-width: 1099px) {
+  .columns > .pane {
+    inset-inline-start: 240px;
+  }
+}
+@media (max-width: 719px) {
+  /* 左の欄も、会話の上に重ねる */
+  .columns > .list {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+  }
+  .talk-top,
+  .talk-body,
+  .talk-foot {
+    padding-inline: 12px;
   }
 }
 @media (min-width: 1100px) {
-  .app {
-    height: 100vh;
-  }
   .columns {
-    grid-template-columns: 288px minmax(0, 1fr) 344px;
-    min-height: 0;
-  }
-  .columns.two {
     grid-template-columns: 288px minmax(0, 1fr);
   }
-  .columns > * {
-    position: relative;
-    overflow-y: auto;
-    min-height: 0;
-  }
-  .talk {
-    grid-column: auto;
-    border-top: 0;
-    border-inline-start: 1px solid var(--soft);
-    grid-template-rows: auto minmax(0, 1fr);
-    align-content: stretch;
-  }
-  .messages {
-    max-height: none;
+  .columns.paned {
+    /* 広げても、会話を読めなくなるほどは狭くしない */
+    grid-template-columns: 288px minmax(0, 1fr) min(var(--pane), calc(100vw - 288px - 400px));
   }
 }
 

@@ -46,7 +46,7 @@ export function fakeKiro(home: string): string {
   return file;
 }
 
-interface BootOptions {
+export interface BootOptions {
   /** 模擬の相手にさせる失敗 */
   bad?: string;
   env?: Record<string, string>;

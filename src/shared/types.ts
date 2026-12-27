@@ -132,6 +132,8 @@ export interface Task {
   begun: boolean;
   merged: string;
   halt: string | null;
+  /** 実行中に利用者が書いた指示。今の応答が終わったら渡す。2.1までの記録にはない */
+  queued?: string[];
   /** この作業のフォルダを続けて使う */
   after: string | null;
   area: string | null;
@@ -175,6 +177,8 @@ export interface Project {
   jobs?: Job[];
   main: MainState;
   mainWhy: string;
+  /** メインセッションが利用者を待ち始めた時刻。2.1までの記録にはない */
+  mainAt?: string;
   inbox: string[];
   agreement: Agreement | null;
   question: Question | null;
@@ -219,6 +223,10 @@ export interface Message {
   to: string;
   text: string;
   bad: string;
+  /** どの作業の出来事か。2.1までの記録にはない */
+  task?: string;
+  /** 利用者がカードで答えた記録。カードが出た時刻。会話では、カードのあった所に1行で残す */
+  asked?: string;
   at: string;
 }
 
@@ -252,6 +260,8 @@ export interface Settings {
   root: string;
   sendKey: SendKey;
   theme: Theme;
+  /** 右の詳細パネルの幅 */
+  pane: number;
 }
 
 export interface Ask {
@@ -394,13 +404,16 @@ export interface Ops {
   addPlace: PlaceInput & { project: string; dir: string };
   savePlace: PlaceInput & ById;
   removePlace: ById;
-  setSettings: Omit<Settings, 'id' | 'theme'>;
+  setSettings: Omit<Settings, 'id' | 'theme' | 'pane'>;
   setTheme: { theme: Theme };
+  setPane: { width: number };
   setAuto: { project: string; on: boolean };
   newSession: NewSession;
   approveStart: { id: string; title: string; goal: string; done: string; place: PlaceInput | null };
   dropTask: ById;
   answer: { id: string; text: string };
+  /** 作業のセッションへ直接書く。実行中なら、今の応答が終わってから渡す */
+  tell: { id: string; text: string };
   sendProposal: { id: string; text: string };
   dropProposal: ById;
   resume: ById;

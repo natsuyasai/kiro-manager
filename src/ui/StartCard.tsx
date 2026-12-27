@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 import { KIND_LABEL } from '../shared/states.ts';
 import type { AreaMode, Look, Place, PlaceInput, Task } from '../shared/types.ts';
 import { useAction } from './client.ts';
 import type { Action } from './client.ts';
-import { Alert, Button, Card, Care, Field, megabytes } from './parts.tsx';
+import { Alert, Button, Card, Care, Field, Fold, megabytes } from './parts.tsx';
 
 export const inputOf = (p: Look | Place): PlaceInput => ({
   name: p.name,
@@ -115,10 +115,9 @@ interface Props {
   /** 自動承認がオン */
   auto?: boolean;
   onDone: () => void;
-  headingRef?: Ref<HTMLHeadingElement> | undefined;
 }
 
-export function StartCard({ task, place, auto = false, onDone, headingRef }: Props): ReactNode {
+export function StartCard({ task, place, auto = false, onDone }: Props): ReactNode {
   const action = useAction();
   const [title, setTitle] = useState(task.title);
   const [goal, setGoal] = useState(task.goal);
@@ -140,7 +139,7 @@ export function StartCard({ task, place, auto = false, onDone, headingRef }: Pro
   };
   const name = place?.name ?? task.look?.name ?? '';
   return (
-    <Card title={`${name}: ${TITLE[task.kind]}`} since={task.since} headingRef={headingRef}>
+    <Card title={`${name}: ${TITLE[task.kind]}`} since={task.since}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -206,7 +205,28 @@ export function StartCard({ task, place, auto = false, onDone, headingRef }: Pro
               </ul>
             ) : null}
             {input === null ? null : (
-              <PlaceFields place={where} value={input} onChange={setInput} action={action} />
+              <>
+                <dl>
+                  {where.git === null ? null : (
+                    <>
+                      <dt>元にするブランチ</dt>
+                      <dd>
+                        <code>{input.base}</code>
+                      </dd>
+                      <dt>準備コマンド</dt>
+                      <dd>{input.prepare === '' ? 'なし' : <code>{input.prepare}</code>}</dd>
+                    </>
+                  )}
+                  <dt>テストコマンド</dt>
+                  <dd>{input.test === '' ? 'なし' : <code>{input.test}</code>}</dd>
+                </dl>
+                <Fold
+                  open={field === 'name' || field === 'base'}
+                  title="ワークスペースの名前と、実行するコマンドを変更"
+                >
+                  <PlaceFields place={where} value={input} onChange={setInput} action={action} />
+                </Fold>
+              </>
             )}
           </section>
         )}

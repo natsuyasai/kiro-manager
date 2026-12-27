@@ -89,6 +89,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     sendKey: sendKey(a),
   }),
   setTheme: (a) => ({ theme: theme(a) }),
+  setPane: (a) => ({ width: whole(a, 'width') }),
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
   newSession: (a) => ({
     ...byProject(a),
@@ -111,6 +112,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   }),
   dropTask: byId,
   answer: words,
+  tell: words,
   sendProposal: words,
   dropProposal: byId,
   resume: byId,

@@ -1,21 +1,23 @@
 import { LogOut, Menu, Workflow } from 'lucide-react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { PANE } from '../shared/states.ts';
 import type { ProjectView, Theme, View } from '../shared/types.ts';
 import { AutoBand } from './Auto.tsx';
 import { ClientContext, Refused } from './client.ts';
 import type { Client } from './client.ts';
-import { Conversation } from './Conversation.tsx';
+import { Chat } from './Chat.tsx';
+import type { Jump } from './Chat.tsx';
 import { NewProjectDialog } from './Dialogs.tsx';
 import { Home } from './Home.tsx';
 import type { OpenProject } from './Home.tsx';
 import { Button, ConfirmDialog, SendKeyContext } from './parts.tsx';
+import { Pane } from './Pane.tsx';
 import { ProjectSettings } from './Places.tsx';
-import { MAIN, nextTurn, openNow, turnsOf } from './select.ts';
+import { MAIN, openNow } from './select.ts';
 import type { Selected } from './select.ts';
 import { SettingsPage } from './SettingsPage.tsx';
 import { Sidebar } from './Sidebar.tsx';
-import { Stage } from './Stage.tsx';
 
 const RETRY_MS = 2000;
 
@@ -57,13 +59,28 @@ function useView(
   return { view, lost, refresh: useCallback(() => setTurn((n) => n + 1), []) };
 }
 
+/** 詳細の幅を、並べ方の決まり（app.css）に渡す */
+const paneStyle = (width: number): CSSProperties & Record<'--pane', string> => ({
+  '--pane': `${width}px`,
+});
+
 type Page = 'home' | 'work' | 'project-settings' | 'settings';
+
+/** 詳細を会話の横に並べられる広さ */
+const WIDE = '(min-width: 1100px)';
 
 function ProjectPage({
   view,
   project,
   now,
   onPick,
+  width,
+  onWidth,
+  onKeep,
+  paned,
+  onPaned,
+  jump,
+  onJump,
   composing,
   refresh,
 }: {
@@ -71,49 +88,53 @@ function ProjectPage({
   project: ProjectView;
   now: Selected;
   onPick: (picked: Selected | null) => void;
+  width: number;
+  onWidth: (width: number) => void;
+  onKeep: (width: number) => void;
+  paned: boolean;
+  onPaned: (open: boolean) => void;
+  jump: Jump;
+  onJump: (to: Selected | null) => void;
   /** 「新しい依頼」を押した回数。増えたら入力欄へ移る */
   composing: number;
   refresh: () => void;
 }): ReactNode {
-  const heading = useRef<HTMLHeadingElement>(null);
-  const answered = useRef(false);
-  const { id } = project;
-  const turn = turnsOf(view, id).find((t) => (t.task ?? MAIN) === now)?.id ?? '';
-  const shown = `${now} ${turn}`;
-  useEffect(() => {
-    // 答えた後だけ、次の見出しへ移す。ボタンの上には置かない
-    if (!answered.current) return;
-    answered.current = false;
-    heading.current?.focus();
-  }, [shown]);
-  const done = useCallback(() => {
-    answered.current = true;
-    onPick(null);
-    refresh();
-  }, [onPick, refresh]);
-  const next = nextTurn(view, id, now);
+  const open = useCallback(
+    (task: string) => {
+      onPick(task);
+      onPaned(true);
+    },
+    [onPick, onPaned],
+  );
   return (
     <>
-      <main className="stage">
-        <div className="stage-body">
-          <Stage
-            view={view}
-            project={project}
-            now={now}
-            onDone={done}
-            onMain={() => onPick(MAIN)}
-            headingRef={heading}
-          />
-          {next === undefined || turn !== '' ? null : (
-            <div className="actions">
-              <Button onClick={() => onPick(next.task ?? MAIN)}>
-                確認が必要なものを開く: {next.title}
-              </Button>
-            </div>
-          )}
-        </div>
-      </main>
-      <Conversation key={id} view={view} project={project} composing={composing} />
+      <Chat
+        view={view}
+        project={project}
+        composing={composing}
+        jump={jump}
+        paned={paned}
+        onPane={() => onPaned(!paned)}
+        onOpen={open}
+        onAnswered={refresh}
+      />
+      {paned ? (
+        <Pane
+          view={view}
+          project={project}
+          now={now}
+          width={width}
+          onWidth={onWidth}
+          onKeep={onKeep}
+          onPick={onPick}
+          onShow={(to) => {
+            // 狭い画面では、詳細が会話を隠している
+            if (!matchMedia(WIDE).matches) onPaned(false);
+            onJump(to);
+          }}
+          onClose={() => onPaned(false)}
+        />
+      ) : null}
     </>
   );
 }
@@ -162,6 +183,10 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [picked, setPicked] = useState<Selected | null>(null);
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [composing, setComposing] = useState(0);
+  const [paned, setPaned] = useState(() => matchMedia(WIDE).matches);
+  /** つまみで動かしている間の、詳細の幅 */
+  const [drag, setDrag] = useState<number | null>(null);
+  const [jump, setJump] = useState<Jump>({ to: null, focus: false, count: 0 });
   const [adding, setAdding] = useState(false);
   /** 狭い画面で、左の欄を開いている */
   const [listed, setListed] = useState(false);
@@ -173,16 +198,29 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   if (project !== undefined && project.id !== chosen) setProject(project.id);
   useTheme(view?.settings.theme);
   useTurnKey();
-  const open: OpenProject = (id, pick) => {
+  const width = drag ?? view?.settings.pane ?? PANE.first;
+  const keepWidth = (next: number): void => {
+    setDrag(next);
+    void client.do('setPane', { width: next }).catch(() => undefined);
+  };
+  const jumpTo = (to: Selected | null, focus = true): void =>
+    setJump((j) => ({ to, focus, count: j.count + 1 }));
+  /** 確認が必要なものは、会話の中のカードを見せる。横に並べられる時は、詳細も開く */
+  const open: OpenProject = (id, pick, focus = true) => {
     setProject(id);
     setPicked(pick);
     setPage('work');
     setListed(false);
+    const waits =
+      pick !== null && view?.turns.some((t) => t.project === id && (t.task ?? MAIN) === pick);
+    if (waits === true) jumpTo(pick, focus);
+    if (pick !== null && pick !== MAIN && (waits !== true || matchMedia(WIDE).matches))
+      setPaned(true);
   };
   const request = (): void => {
-    setPicked(MAIN);
     setPage('work');
     setListed(false);
+    if (!matchMedia(WIDE).matches) setPaned(false);
     setComposing((n) => n + 1);
   };
   const quit = async (): Promise<void> => {
@@ -201,7 +239,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const ready =
     view !== null &&
     (view.projects.length === 0 || view.tasks.every((t) => t.project === project?.id));
-  const now = view === null || project === undefined ? MAIN : openNow(view, project.id, picked);
+  const now = view === null ? MAIN : openNow(view, picked);
   const tab = (name: Page, text: ReactNode): ReactNode => (
     <button
       type="button"
@@ -293,15 +331,18 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
         {view === null ? (
           <p className="page mut">{lost === null ? '読み込んでいます…' : ''}</p>
         ) : (
-          <div className={`columns${page === 'work' ? '' : ' two'}${listed ? ' listed' : ''}`}>
+          <div
+            style={paneStyle(width)}
+            className={`columns${page === 'work' && ready && paned ? ' paned' : ''}${listed ? ' listed' : ''}`}
+          >
             <Sidebar
               view={view}
               ready={ready}
               project={project}
-              now={page === 'work' ? now : null}
+              now={page === 'work' ? (paned ? now : MAIN) : null}
               toggled={toggled}
               onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
-              onOpen={open}
+              onOpen={(id, pick) => open(id, pick, false)}
               onSettings={(id) => {
                 setProject(id);
                 setListed(false);
@@ -311,7 +352,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               onNewProject={() => setAdding(true)}
             />
             {!ready ? (
-              <main className="stage">
+              <main className="talk">
                 <p className="mut">読み込んでいます…</p>
               </main>
             ) : page === 'work' && project !== undefined ? (
@@ -321,6 +362,13 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                 project={project}
                 now={now}
                 onPick={setPicked}
+                width={width}
+                onWidth={setDrag}
+                onKeep={keepWidth}
+                paned={paned}
+                onPaned={setPaned}
+                jump={jump}
+                onJump={jumpTo}
                 composing={composing}
                 refresh={refresh}
               />

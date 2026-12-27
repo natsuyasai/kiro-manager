@@ -79,7 +79,18 @@
         ],
         // 模擬の相手から届くJSONを、テストで見たい形として読む
         "typescript/no-unsafe-type-assertion": "off",
-        "typescript/no-unsafe-assignment": "off"
+        "typescript/no-unsafe-assignment": "off",
+        // どのシナリオやファイルのことかを、失敗した時の文に添える
+        "vitest/valid-expect": ["error", { "maxArgs": 2 }]
+      }
+    },
+    {
+      // シナリオの手順。確かめるのは手順の中で、テストの名前はシナリオの名前になる
+      "files": ["test/behaviour/app*.ts"],
+      "rules": {
+        "vitest/no-standalone-expect": "off",
+        "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "play"] }],
+        "vitest/valid-title": "off"
       }
     }
   ]

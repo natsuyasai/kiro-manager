@@ -1,6 +1,6 @@
 // どの画面でも使う、小さな部品。
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { ChevronRight, Folder, TriangleAlert } from 'lucide-react';
 import { KEY_HINT, onEnter } from '../shared/keys.ts';
 import type { SendKey, TaskState, TaskView } from '../shared/types.ts';
@@ -460,22 +460,24 @@ export function FormDialog({
 }
 
 /** 確認が必要なもののカード。見出しはF6や、答えた後に選ばれる */
+/** カードの上に書いた作業の名前。同じワークスペースのカードが並んでも、読み上げで区別できるようにする */
+export const CardOwner = createContext<string | undefined>(undefined);
+
 export function Card({
   title,
   since,
   chip,
   children,
-  headingRef,
 }: {
   title: string;
   since?: string;
   chip?: ReactNode;
   children: ReactNode;
-  headingRef?: Ref<HTMLHeadingElement> | undefined;
 }): ReactNode {
   const id = useId();
+  const owner = useContext(CardOwner);
   return (
-    <section className="card" aria-labelledby={id}>
+    <section className="card" aria-labelledby={owner === undefined ? id : `${owner} ${id}`}>
       <p className="card-top">
         {chip ?? (
           <span className="yours">
@@ -490,7 +492,7 @@ export function Card({
           </span>
         )}
       </p>
-      <h2 id={id} ref={headingRef} tabIndex={-1} data-turn>
+      <h2 id={id} tabIndex={-1} data-turn>
         {title}
       </h2>
       {children}

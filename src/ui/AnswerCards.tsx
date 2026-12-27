@@ -1,11 +1,9 @@
 // 作業かメインセッションが、利用者の返事を待っている時のカード。
 import { useId, useState } from 'react';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 import type { ProjectView, Task } from '../shared/types.ts';
 import { useAction } from './client.ts';
 import { Alert, Button, Card, clock, Field, StatusChip } from './parts.tsx';
-
-type Heading = Ref<HTMLHeadingElement> | undefined;
 
 const OWN = '自分で入力';
 
@@ -92,17 +90,10 @@ interface TaskProps {
   /** メインセッションが返事案を考えている */
   thinking?: boolean;
   onDone: () => void;
-  headingRef?: Heading;
 }
 
 /** 質問中、進めない、報告を読めない、メインセッションからの追加の指示 */
-export function ReplyCard({
-  task,
-  place,
-  thinking = false,
-  onDone,
-  headingRef,
-}: TaskProps): ReactNode {
+export function ReplyCard({ task, place, thinking = false, onDone }: TaskProps): ReactNode {
   const action = useAction();
   const { report, proposal } = task;
   const isQuestion = task.state === 'question';
@@ -124,11 +115,11 @@ export function ReplyCard({
     await action.run('dropProposal', { id: task.id });
   };
   return (
-    <Card title={title} since={task.since} headingRef={headingRef}>
+    <Card title={title} since={task.since}>
       {task.state === 'unread' ? (
         <p>
           理由: {task.why}
-          。下の「Kiroとのやり取り（全文）」を読んで、終わっているかどうかを判断してください。
+          。「詳細を開く」でKiroとのやり取りを読んで、終わっているかどうかを判断してください。
         </p>
       ) : (
         <p className="lines">{task.why === '' ? report?.summary : task.why}</p>
@@ -172,7 +163,6 @@ export function StoppedCard({
   place,
   plain,
   onDone,
-  headingRef,
 }: TaskProps & { plain: boolean }): ReactNode {
   const action = useAction();
   const resume = async (): Promise<void> => {
@@ -183,11 +173,7 @@ export function StoppedCard({
   };
   const begun = task.area !== null && task.kind !== 'research';
   return (
-    <Card
-      title={`${place}の作業が停止しています`}
-      chip={<StatusChip tone="ng">停止中</StatusChip>}
-      headingRef={headingRef}
-    >
+    <Card title={`${place}の作業が停止しています`} chip={<StatusChip tone="ng">停止中</StatusChip>}>
       <dl>
         <dt>理由</dt>
         <dd>{task.why}</dd>
@@ -209,7 +195,7 @@ export function StoppedCard({
         </Button>
         {begun && task.check === null ? (
           <Button disabled={action.busy} onClick={() => void look()}>
-            ここまでの変更を表示
+            ここまでの変更を検査
           </Button>
         ) : null}
       </div>
@@ -220,10 +206,9 @@ export function StoppedCard({
 interface MainProps {
   project: ProjectView;
   onDone: () => void;
-  headingRef?: Heading;
 }
 
-export function MainQuestionCard({ project, onDone, headingRef }: MainProps): ReactNode {
+export function MainQuestionCard({ project, onDone }: MainProps): ReactNode {
   const action = useAction();
   const { question } = project;
   if (question === null) return null;
@@ -232,7 +217,7 @@ export function MainQuestionCard({ project, onDone, headingRef }: MainProps): Re
     if ((await action.run('say', { project: project.id, text })) !== null) onDone();
   };
   return (
-    <Card title={question.text} headingRef={headingRef}>
+    <Card title={question.text}>
       <p className="mut">メインセッションからの質問です。</p>
       <Answer
         options={question.options}
@@ -245,17 +230,13 @@ export function MainQuestionCard({ project, onDone, headingRef }: MainProps): Re
   );
 }
 
-export function MainStoppedCard({ project, onDone, headingRef }: MainProps): ReactNode {
+export function MainStoppedCard({ project, onDone }: MainProps): ReactNode {
   const action = useAction();
   const resume = async (): Promise<void> => {
     if ((await action.run('resumeMain', { project: project.id })) !== null) onDone();
   };
   return (
-    <Card
-      title="メインセッションが停止しています"
-      chip={<StatusChip tone="ng">停止中</StatusChip>}
-      headingRef={headingRef}
-    >
+    <Card title="メインセッションが停止しています" chip={<StatusChip tone="ng">停止中</StatusChip>}>
       <p>{project.mainWhy}</p>
       <p className="mut">会話は残っています。再開すると、これまでの記録をKiroに渡して続けます。</p>
       <Alert>{action.error}</Alert>
@@ -268,13 +249,13 @@ export function MainStoppedCard({ project, onDone, headingRef }: MainProps): Rea
   );
 }
 
-export function FinishCard({ project, onDone, headingRef }: MainProps): ReactNode {
+export function FinishCard({ project, onDone }: MainProps): ReactNode {
   const action = useAction();
   const close = async (): Promise<void> => {
     if ((await action.run('keepGoing', { project: project.id })) !== null) onDone();
   };
   return (
-    <Card title="メインセッションが、依頼が完了したと報告しました" headingRef={headingRef}>
+    <Card title="メインセッションが、依頼が完了したと報告しました">
       <p className="lines">{project.finish}</p>
       <p className="mut">次の依頼は、メインセッションの入力欄から送信できます。</p>
       <Alert>{action.error}</Alert>

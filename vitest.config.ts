@@ -26,12 +26,19 @@ const screens = (theme: 'light' | 'dark'): TestProjectConfiguration => ({
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'unit', environment: 'node', include: ['test/unit/**/*.test.ts'] } },
+      {
+        test: {
+          name: 'unit',
+          environment: 'node',
+          include: ['test/unit/**/*.test.ts', 'test/behaviour/links.test.ts'],
+        },
+      },
       {
         test: {
           name: 'e2e',
           environment: 'node',
-          include: ['test/e2e/**/*.test.ts'],
+          include: ['test/e2e/**/*.test.ts', 'test/behaviour/app.test.ts'],
+          maxConcurrency: 8,
           testTimeout: 90_000,
           hookTimeout: 60_000,
         },

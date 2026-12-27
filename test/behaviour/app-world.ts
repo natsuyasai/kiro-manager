@@ -1,0 +1,199 @@
+// 起動したアプリで動かすシナリオの、途中の状態と道具。
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { expect } from 'vitest';
+import { STATE_LABEL } from '../../src/shared/states.ts';
+import type {
+  Ask,
+  NewSession,
+  PlaceInput,
+  TaskState,
+  TaskView,
+  View,
+} from '../../src/shared/types.ts';
+import { fakeKiro, git, launch, PLAIN, TMP } from '../e2e/boot.ts';
+import type { BootOptions, Tool } from '../e2e/boot.ts';
+
+/** 書かれないことや、変わらないことを確かめる時に待つ長さ */
+const A_WHILE = 700;
+
+const stateOf = (label: string): TaskState => {
+  const hit = Object.entries(STATE_LABEL).find(([, l]) => l === label)?.[0];
+  if (hit === undefined) throw new Error(`知らない状態です: ${label}`);
+  return hit as TaskState;
+};
+
+export class AppWorld {
+  options: BootOptions = {};
+  /** 会話の順番など、後で比べるもの */
+  before = '';
+  /** 直前の元に戻す操作で、戻さなかったファイル */
+  changed: string[] = [];
+  /** 自分のフォルダで使っている時の、フォルダの場所 */
+  own = '';
+  /** プロジェクトの番号。表示名で引く */
+  readonly ids = new Map<string, string>();
+  readonly #heads = new Map<string, string>();
+  #tool: Tool | null = null;
+  #auto: { seen: Ask[]; stop: () => void } | null = null;
+  #answer: ((a: Ask) => boolean) | null = null;
+  readonly #seen = new Set<string>();
+
+  /** 起動したアプリ。まだなら、ここまでの前提で起動する */
+  async tool(): Promise<Tool> {
+    if (this.#tool !== null) return this.#tool;
+    const x = await launch(this.options);
+    this.#tool = x;
+    x.project = (await x.view()).projects[0]?.id ?? '';
+    for (const name of ['backend', 'frontend']) {
+      const dir = path.join(x.data, 'places', name);
+      if (fs.existsSync(dir)) this.#heads.set(dir, git(dir, 'rev-parse', 'main'));
+    }
+    if (this.#answer !== null) this.answerAll(this.#answer);
+    return x;
+  }
+
+  async view(): Promise<View> {
+    return await (await this.tool()).view();
+  }
+
+  /** 許可の求めに、決めたとおりに答え続ける */
+  answerAll(yes: (a: Ask) => boolean): void {
+    this.#answer = yes;
+    if (this.#tool === null) return;
+    this.#auto?.stop();
+    this.#auto = this.#tool.auto(yes);
+  }
+
+  async close(): Promise<void> {
+    this.#auto?.stop();
+    this.#auto = null;
+    await this.#tool?.quit();
+  }
+
+  /** 終わるのを待ってから、同じ記録で起動し直す */
+  async restart(change: Partial<BootOptions> = {}): Promise<Tool> {
+    const home = (await this.tool()).home;
+    await this.close();
+    this.#tool = null;
+    this.options = { ...this.options, home, ...change };
+    return await this.tool();
+  }
+
+  /** 練習の記録は起動のたびに消える。急に落ちた後は、サンプルの記録として開き直す */
+  async crash(): Promise<void> {
+    const x = await this.tool();
+    this.#auto?.stop();
+    await x.kill();
+    fs.renameSync(x.data, path.join(x.home, 'sample'));
+    this.#tool = null;
+    this.options = { home: x.home, args: ['--sample', '--kiro', fakeKiro(x.home)] };
+    await this.tool();
+  }
+
+  /** 名前を付けたフォルダと、その親を保存先にして、記録の残る形で起動する */
+  useOwn(name: string): void {
+    const home = path.join(TMP, randomBytes(4).toString('hex'));
+    this.own = path.join(home, name);
+    fs.mkdirSync(this.own, { recursive: true });
+    fs.writeFileSync(path.join(this.own, 'a.txt'), '- 決まったこと\n');
+    this.options = {
+      home,
+      args: ['--kiro', fakeKiro(home), '--root', path.join(home, 'projects')],
+    };
+  }
+
+  /** サンプルのフォルダ */
+  async dir(name: string): Promise<string> {
+    return path.join((await this.tool()).data, 'places', name);
+  }
+
+  /** 同じ名前の作業があれば、新しいほう */
+  async task(title: string): Promise<TaskView> {
+    const x = await this.tool();
+    return await x.until((v) => v.tasks.findLast((t) => t.title === title), `作業「${title}」`);
+  }
+
+  async becomes(title: string, label: string): Promise<TaskView> {
+    const x = await this.tool();
+    const state = stateOf(label);
+    return await x.until(
+      (v) => v.tasks.findLast((t) => t.title === title && t.state === state && !t.checking),
+      `作業「${title}」が「${label}」`,
+      40_000,
+    );
+  }
+
+  /** 提案された作業を、表示されたままの内容で始める */
+  async start(title: string, change: Partial<PlaceInput> = {}): Promise<void> {
+    const t = await this.becomes(title, STATE_LABEL.proposed);
+    const { look } = t;
+    const place =
+      look === null
+        ? null
+        : { ...PLAIN, name: look.name, base: look.git?.base ?? '', test: look.test, ...change };
+    const args = { id: t.id, title: t.title, goal: t.goal, done: t.done, place };
+    await (await this.tool()).do('approveStart', args);
+  }
+
+  async session(change: Partial<NewSession>): Promise<string> {
+    const x = await this.tool();
+    const base = { project: x.project, place: null, folder: null, done: '', later: false } as const;
+    const args = { ...base, kind: 'work', goal: 'メモをまとめる', ...change } as const;
+    return (await x.do('newSession', args)).id;
+  }
+
+  async folder(name: string): Promise<NonNullable<NewSession['folder']>> {
+    const base = name === 'backend' ? 'main' : '';
+    return { ...PLAIN, name, base, dir: await this.dir(name) };
+  }
+
+  async ask(want: (a: Ask) => boolean, what: string): Promise<Ask> {
+    const x = await this.tool();
+    const a = await x.until((v) => v.asks.find(want), what);
+    this.#seen.add(a.id);
+    return a;
+  }
+
+  /** 今出ている許可 */
+  async asked(): Promise<Ask> {
+    return await this.ask(() => true, '許可');
+  }
+
+  /** 前に見た許可が、しばらくたってもそのまま待っている */
+  async sameAsk(): Promise<void> {
+    const a = await this.asked();
+    await sleep(A_WHILE);
+    expect((await this.view()).asks.map((q) => q.id)).toEqual([a.id]);
+  }
+
+  neverAsked(): void {
+    expect([...this.#seen, ...(this.#auto?.seen ?? [])]).toEqual([]);
+  }
+
+  async wait(): Promise<void> {
+    await sleep(A_WHILE);
+  }
+
+  /** どのシナリオでも、会話に内部の番号を出さない */
+  async saysNoNumbers(): Promise<void> {
+    const shown = (await this.view()).msgs.filter((m) => m.who === 'manager' && m.to === 'main');
+    expect(shown.filter((m) => /\bt\d+\b/.test(m.text))).toEqual([]);
+  }
+
+  /** 作業用コピーで、始めてから増えたコミット */
+  async commits(title: string): Promise<string> {
+    const area = await (await this.tool()).area((await this.task(title)).id);
+    return git(area.dir, 'log', '--oneline', `${area.base}..HEAD`);
+  }
+
+  untouched(): void {
+    expect(this.#heads.size).toBe(2);
+    for (const [dir, head] of this.#heads) {
+      expect(git(dir, 'rev-parse', 'main')).toBe(head);
+      expect(git(dir, 'status', '--porcelain')).toBe('');
+    }
+  }
+}

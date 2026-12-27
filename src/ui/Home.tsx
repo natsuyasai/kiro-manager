@@ -4,7 +4,7 @@ import type { ProjectView, View } from '../shared/types.ts';
 import { Button, Care, Elapsed, StatusChip } from './parts.tsx';
 import type { Selected } from './select.ts';
 
-export type OpenProject = (project: string, picked: Selected | null) => void;
+export type OpenProject = (project: string, picked: Selected | null, focus?: boolean) => void;
 
 function State({ project, turns }: { project: ProjectView; turns: number }): ReactNode {
   if (turns > 0) return <StatusChip tone="you">確認が必要 {turns}</StatusChip>;
@@ -54,7 +54,7 @@ function Guide({
         <li>
           <h2>確認して許可する</h2>
           <p>
-            作業の開始、コマンド、変更の結果は、確認が必要になると画面の中央とホームに表示されます。許可するまで進みません。
+            作業の開始、コマンド、変更の結果は、確認が必要になると会話の中とホームに表示されます。許可するまで進みません。
           </p>
         </li>
       </ol>

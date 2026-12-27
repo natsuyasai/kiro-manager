@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { ReactNode, Ref } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { explainCommand } from '../shared/commands.ts';
 import type { Ask } from '../shared/types.ts';
 import { useAction } from './client.ts';
@@ -8,15 +8,17 @@ import { Alert, Button, Card, Care, Checkbox, Fold, PathText } from './parts.tsx
 /** 続けて押した時に、次の求めを読まずに許可しないよう、出てからこの間は押せない */
 export const HOLD_MS = 1000;
 
+/** 会話の中の別のカードに答えた直後。カードの位置がずれるので、少しの間は押せない */
+export const SettlingContext = createContext(false);
+
 interface Props {
   ask: Ask;
   /** この作業を始めた場所 */
   place: string;
   onDone: () => void;
-  headingRef?: Ref<HTMLHeadingElement> | undefined;
 }
 
-export function PermitCard({ ask, place, onDone, headingRef }: Props): ReactNode {
+export function PermitCard({ ask, place, onDone }: Props): ReactNode {
   const action = useAction();
   const [held, setHeld] = useState(true);
   const [remember, setRemember] = useState(false);
@@ -30,9 +32,10 @@ export function PermitCard({ ask, place, onDone, headingRef }: Props): ReactNode
   };
   const explained = ask.command === null ? null : explainCommand(ask.command);
   const what = ask.command === null ? '操作を許可しますか？' : 'コマンドの実行を許可しますか？';
-  const off = held || action.busy;
+  const settling = useContext(SettlingContext);
+  const off = held || settling || action.busy;
   return (
-    <Card title={`${ask.label}: ${what}`} since={ask.at} headingRef={headingRef}>
+    <Card title={`${ask.label}: ${what}`} since={ask.at}>
       {ask.command === null ? <p>{ask.title}</p> : <pre className="command">{ask.command}</pre>}
       {explained === null ? null : <p className="mut">{explained}</p>}
       {ask.care.map((c) => (

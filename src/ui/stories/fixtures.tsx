@@ -194,6 +194,7 @@ export const view = (o: Partial<View> = {}): View => ({
     wtRoot: 'C:\\Users\\me\\kw',
     root: 'C:\\Users\\me\\kiro-projects',
     sendKey: 'enter',
+    pane: 420,
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
   rootAtRisk: false,

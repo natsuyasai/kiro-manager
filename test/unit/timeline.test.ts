@@ -1,0 +1,103 @@
+import * as fc from 'fast-check';
+import { describe, expect, test } from 'vitest';
+import { PANE, paneWidth } from '../../src/shared/states.ts';
+import { nameIn, timeline } from '../../src/shared/timeline.ts';
+import type { Message, Turn } from '../../src/shared/types.ts';
+
+const at = (n: number): string => new Date(1_700_000_000_000 + n * 1000).toISOString();
+const message = (id: string, n: number, o: Partial<Message> = {}): Message => ({
+  id,
+  project: 'j1',
+  who: 'main',
+  to: 'user',
+  text: id,
+  bad: '',
+  at: at(n),
+  ...o,
+});
+const turn = (id: string, n: number): Turn => ({
+  id,
+  project: 'j1',
+  projectName: '',
+  task: id,
+  label: '',
+  title: '',
+  since: at(n),
+});
+const ids = (messages: Message[], turns: Turn[]): string[] =>
+  timeline(messages, turns).map((i) => i.id);
+
+describe('会話に並べる順番', () => {
+  test('起きた順に並べ、同じ時刻なら、出来事の下にカードを置く', () => {
+    expect(ids([message('a', 1), message('b', 5)], [turn('x', 5), turn('y', 3)])).toEqual([
+      'a',
+      'y',
+      'b',
+      'x',
+    ]);
+  });
+
+  test('答えた記録は、答えた時刻ではなく、カードのあった所に置く', () => {
+    const before = [message('a', 1), message('b', 5)];
+    const answered = message('done', 9, { who: 'manager', to: 'main', asked: at(3) });
+    expect(ids(before, [turn('x', 3)])).toEqual(['a', 'x', 'b']);
+    expect(ids([...before, answered], [])).toEqual(['a', 'done', 'b']);
+  });
+
+  test('メインセッションに関わらないやり取りは、会話に出さない', () => {
+    const kiro = message('k', 2, { who: 't1', to: 'manager' });
+    const order = message('o', 1, { who: 'manager', to: 't1' });
+    expect(ids([order, kiro, message('u', 3, { who: 'user', to: 'main' })], [])).toEqual(['u']);
+  });
+
+  test('渡す順が変わらない限り、いつも同じ順で、何も失わない', () => {
+    const times = fc.array(fc.nat(20), { maxLength: 30 });
+    void fc.assert(
+      fc.property(times, times, (a, b) => {
+        const messages = a.map((n, i) => message(`m${i}`, n));
+        const turns = b.map((n, i) => turn(`t${i}`, n));
+        const items = timeline(messages, turns);
+        expect(items).toEqual(timeline(messages, turns));
+        expect(items.map((i) => i.id).toSorted()).toEqual(
+          [...messages, ...turns].map((x) => x.id).toSorted(),
+        );
+        const seen = items.map((i) => (i.kind === 'message' ? i.message.at : i.turn.since));
+        expect(seen).toEqual(seen.toSorted());
+      }),
+    );
+  });
+});
+
+describe('出来事の文の中の、作業の名前', () => {
+  test('いちばん外の「」を取り出す', () => {
+    expect(nameIn('作業「A」を再開しました。')).toEqual({
+      before: '作業「',
+      name: 'A',
+      after: '」を再開しました。',
+    });
+    expect(nameIn('作業「「注文」を直す」を再開')?.name).toBe('「注文」を直す');
+    for (const text of ['名前なし', '作業「閉じていない', '」逆「'])
+      expect(nameIn(text)).toBeNull();
+  });
+
+  test('分けた文をつなぐと、元の文に戻る', () => {
+    void fc.assert(
+      fc.property(fc.string({ unit: fc.constantFrom('「', '」', 'a', 'あ') }), (text) => {
+        const parts = nameIn(text);
+        if (parts === null) return;
+        expect(parts.before + parts.name + parts.after).toBe(text);
+        expect(parts.before.endsWith('「') && parts.after.startsWith('」')).toBe(true);
+      }),
+    );
+  });
+});
+
+test('詳細の幅は、いつも決めた範囲の整数になる', () => {
+  expect([0, 500.4, 5000].map(paneWidth)).toEqual([PANE.min, 500, PANE.max]);
+  void fc.assert(
+    fc.property(fc.double({ noNaN: true }), (n) => {
+      const width = paneWidth(n);
+      expect(Number.isInteger(width) && width >= PANE.min && width <= PANE.max).toBe(true);
+    }),
+  );
+});

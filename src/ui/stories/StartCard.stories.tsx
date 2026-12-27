@@ -36,6 +36,7 @@ export const 初めて使うフォルダ: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('heading', { name: /初めて使うフォルダ/ })).toBeVisible();
     await expect(canvas.getByText(/コミットしていない変更が3件/)).toBeVisible();
+    await userEvent.click(canvas.getByText('ワークスペースの名前と、実行するコマンドを変更'));
     const test = canvas.getByLabelText('テストコマンド（任意）');
     await expect(test).toHaveValue('npm test');
     await userEvent.clear(test);

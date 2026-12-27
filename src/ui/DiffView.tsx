@@ -43,7 +43,7 @@ export function DiffLines({ text, file }: { text: string; file: string }): React
   );
 }
 
-const Counts = ({ file }: { file: ChangedFile }): ReactNode =>
+export const Counts = ({ file }: { file: ChangedFile }): ReactNode =>
   file.add === null || file.del === null ? (
     <span className="mut">テキスト以外</span>
   ) : (

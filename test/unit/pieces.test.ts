@@ -206,6 +206,7 @@ describe('台帳', () => {
       root: 'r',
       sendKey: 'enter',
       theme: 'system',
+      pane: 420,
     } as const;
     s.put('kv', settings);
     s.put('proc', { id: 'p', pid: 1, ppid: 0, start: '1', name: '日本' });

@@ -127,7 +127,7 @@ export const 止まった: Story = {
   ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/途中までの変更/)).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'ここまでの変更を表示' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'ここまでの変更を検査' }));
     await expect(calls).toHaveBeenLastCalledWith('recheck', { id: 't1' });
     await userEvent.click(canvas.getByRole('button', { name: '続きから再開' }));
     await expect(calls).toHaveBeenLastCalledWith('resume', { id: 't1' });
@@ -145,7 +145,7 @@ export const 始まる前に止まった: Story = {
   ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText('まだ何も変更していません。')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'ここまでの変更を表示' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'ここまでの変更を検査' })).toBeNull();
   },
 };
 
