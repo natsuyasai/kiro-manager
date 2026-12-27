@@ -36,7 +36,7 @@ function findKiro(practice: boolean): Kiro {
     // まとめた後はJavaScript、作っている間はTypeScriptのまま動かす
     const built = path.join(HERE, 'practice-agent.js');
     const file = fs.existsSync(built) ? built : path.join(HERE, '..', 'practice', 'agent.ts');
-    return { cmd: process.execPath, pre: [file], version: '練習用の模擬の相手' };
+    return { cmd: process.execPath, pre: [file], version: '練習用の模擬Kiro' };
   }
   const given = option('--kiro');
   const candidates: string[] = [];
@@ -52,7 +52,7 @@ function findKiro(practice: boolean): Kiro {
   const cmd = candidates.find((c) => fs.existsSync(c) && (!WIN || /\.exe$/i.test(c)));
   if (cmd === undefined) {
     return stop(
-      'kiro-cli.exeが見つかりません。 --kiro "kiro-cli.exeの場所" を付けて起動してください。',
+      'kiro-cli.exe が見つかりません。start.cmd --kiro "kiro-cli.exeのパス" で起動してください。',
     );
   }
   const v = spawnSync(cmd, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
@@ -78,12 +78,12 @@ function wipe(p: string): void {
 function resetPractice(data: string): void {
   if (!fs.existsSync(data)) return;
   if (!fs.existsSync(path.join(data, PRACTICE_MARK))) {
-    stop(`練習用のフォルダに見覚えのないものがあります: ${data}`);
+    stop(`練習用のフォルダにこのアプリが作っていないものがあります: ${data}`);
   }
   try {
     wipe(data);
   } catch {
-    stop('練習がすでに動いているようです。先に開いた方を使ってください。');
+    stop('練習モードがすでに起動しています。先に開いた画面を使ってください。');
   }
 }
 
@@ -94,8 +94,8 @@ function openStore(data: string): Store {
     const why = messageOf(e);
     return stop(
       /locked|busy/i.test(why)
-        ? 'すでに動いています。先に開いた方の画面を使ってください。'
-        : `記録のファイルを開けません: ${why}`,
+        ? 'このアプリはすでに起動しています。先に開いた画面を使ってください。'
+        : `記録のファイルを開けません。別のプログラムが使っていないか確認してください: ${why}`,
     );
   }
 }
@@ -108,7 +108,7 @@ function openBrowser(url: string): void {
         detached: true,
       })
     : spawn('xdg-open', [url], { stdio: 'ignore', detached: true });
-  // 開けなくても、URLは黒い画面に出ている
+  // 開けなくても、URLはコンソールに出ている
   p.on('error', () => undefined);
   p.unref();
 }
@@ -119,7 +119,9 @@ function checkTools(): void {
     stop(`Node.js 22.13以上が必要です（今は${process.versions.node}）。`);
   }
   if (spawnSync('git', ['--version'], { windowsHide: true }).status !== 0) {
-    stop('Gitが見つかりません。Gitのないフォルダでも、差分を出すためにGitを使います。');
+    stop(
+      'Gitが見つかりません。Gitのないフォルダでも、差分の表示にGitを使います。Git for Windowsをインストールしてください。',
+    );
   }
 }
 
@@ -129,15 +131,15 @@ function pagesDir(): string {
   const beside = path.join(HERE, 'pages');
   const built = path.join(HERE, '..', '..', 'dist', 'pages');
   const pages = fs.existsSync(beside) ? beside : built;
-  if (!fs.existsSync(pages)) stop('画面がまだ作られていません。npm run build を実行してください。');
+  if (!fs.existsSync(pages)) stop('まだビルドしていません。npm run build を実行してください。');
   return pages;
 }
 
-/** この道具を展開したフォルダか。新しい版に入れ替えると、消されることがある */
+/** このアプリを展開したフォルダか。新しい版に入れ替えると、消されることがある */
 const isUnpacked = (dir: string): boolean =>
   fs.existsSync(path.join(dir, 'start.cmd')) && fs.existsSync(path.join(dir, 'dist'));
 
-/** プロジェクトの置き場所の初めの値。起動した場所の中か、そこが向かなければ利用者のフォルダの中 */
+/** プロジェクトの保存先の初めの値。起動した場所の中か、そこが向かなければ利用者のフォルダの中 */
 function firstRoot(): string {
   const here = process.cwd();
   const unfit = isUnpacked(here) || systemDirs().some((d) => within(d, here));
@@ -169,6 +171,7 @@ async function main(): Promise<void> {
     practice,
     sample,
     examples,
+    isUnpacked,
     wtRoot: sample ? path.join(data, 'kw') : path.join(os.homedir(), 'kw'),
     root: path.resolve(sample ? path.join(data, 'projects') : (given ?? firstRoot())),
   });
@@ -179,7 +182,7 @@ async function main(): Promise<void> {
   const quit = async (): Promise<void> => {
     if (going) return;
     going = true;
-    say('\nKiroを止めて終わります…');
+    say('\nKiroを停止して、アプリを終了します…');
     await manager.close();
     store.close();
     process.exit(0);
@@ -193,21 +196,21 @@ async function main(): Promise<void> {
     onQuit: () => void quit(),
   });
   const kind = practice
-    ? '（練習。Kiroもクレジットも使いません）'
+    ? '（練習モード。Kiroもクレジットも使いません）'
     : sample
-      ? '（見本の場所で、本物のKiroを使います）'
+      ? '（サンプルのワークスペースで、本物のKiroを使います）'
       : '';
   say(`
   Kiroセッション管理${kind}
 
   画面: ${url}
-  プロジェクトの置き場所: ${manager.root}
+  プロジェクトの保存先: ${manager.root}
 
-  この黒い画面を閉じると、Kiroも止まります。終わる時は Ctrl+C か、画面の「終了」を押してください。
-  URLには今回だけの鍵が入っています。ほかの人に渡さないでください。
+  このウィンドウを閉じると、Kiroも停止します。終了する時は、画面の「アプリを終了」か Ctrl+C を使ってください。
+  URLには今回だけ使える鍵が入っています。ほかの人に渡さないでください。
 `);
   if (isUnpacked(path.dirname(manager.root))) {
-    say(`  注意: プロジェクトが、この道具を展開したフォルダの中にあります。
+    say(`  注意: プロジェクトが、このアプリを展開したフォルダの中にあります。
   そのフォルダを消すと、プロジェクトも消えます。移し方は、READMEの「新しい版に入れ替える」にあります。
 `);
   }
@@ -217,5 +220,5 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (e) {
-  stop(`始められませんでした: ${messageOf(e)}`);
+  stop(`起動できませんでした: ${messageOf(e)}`);
 }

@@ -18,7 +18,7 @@ describe.concurrent('Gitのないフォルダ', () => {
         ['まとめ.md', 'kiro'],
         ['件数.txt', 'unknown'],
       ]);
-      expect(t.check?.notes.join('')).toContain('編集機能を通っていない');
+      expect(t.check?.notes.join('')).toContain('編集機能以外による変更');
       expect(fs.readdirSync(dir).filter((f) => f.startsWith('.'))).toEqual([]);
       const diff = await (
         await x.fetch(`/api/diff?id=${id}&file=${encodeURIComponent('まとめ.md')}`)
@@ -45,7 +45,7 @@ describe.concurrent('Gitのないフォルダ', () => {
       expect(fs.existsSync(path.join(x.data, 'keep', area.id))).toBe(false);
       expect(fs.existsSync(memo)).toBe(true);
       await expect(x.do('undo', { id, files: ['件数.txt'], force: false })).rejects.toThrow(
-        '片付け',
+        'バックアップを削除',
       );
       auto.stop();
     });
@@ -61,7 +61,7 @@ describe.concurrent('Gitのないフォルダ', () => {
       fs.appendFileSync(memo, '人の追記\n');
       const a = await x.until((v) => v.asks[0], '許可');
       expect(a.command).toBeNull();
-      expect(a.care.join('')).toContain('別の方法で変えられた');
+      expect(a.care.join('')).toContain('Kiroの編集機能以外で変更された');
       await x.do('permit', { id: a.id, yes: true, remember: false });
       const auto = x.auto();
       await x.task(id, 'check');
@@ -82,7 +82,7 @@ describe.concurrent('Gitのないフォルダ', () => {
       const id = await x.start('work');
       const t = await x.task(id, 'check');
       expect(t.check?.files.map((f) => f.file)).toEqual(['10月の打ち合わせ.txt', 'まとめ.md']);
-      expect(t.check?.notes.join('')).toContain('コマンドによる変更は一覧に出ません');
+      expect(t.check?.notes.join('')).toContain('コマンドによる変更は一覧に表示されません');
       auto.stop();
     });
   });

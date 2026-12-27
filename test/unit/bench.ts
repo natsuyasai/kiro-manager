@@ -1,4 +1,4 @@
-// 元の中身の保管を試すための、使い捨てのフォルダ。
+// 変更前の内容の保管を試すための、使い捨てのフォルダ。
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';

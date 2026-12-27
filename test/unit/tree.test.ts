@@ -7,7 +7,7 @@ import type { TaskState, TreeTask } from '../../src/shared/types.ts';
 
 const STATES = Object.keys(STATE_LABEL).filter((s) => s !== 'dropped') as TaskState[];
 
-/** 管理役が送る形に合わせて、作業と待ちの組を作る */
+/** このアプリが送る形に合わせて、作業と待ちの組を作る */
 const input: fc.Arbitrary<TreeInput> = fc
   .record({
     projects: fc.array(
@@ -184,23 +184,21 @@ describe('ツリーの見え方', () => {
       one({ tasks })
         .slice(2, 6)
         .map((r) => r.text),
-    ).toEqual(['開始待ち', '承認待ち', '読めない', '質問中']);
+    ).toEqual(['開始待ち', '承認待ち', '報告なし', '回答待ち']);
   });
   test('読み上げは、閉じた行では件数、開いた行ではその行だけの状態', () => {
     const tasks = [task('a', 'done'), task('b', 'done', { job: 'k0' }), task('c', 'done')];
     const turns = [{ project: 'j1', task: null, label: '質問' }];
     expect(one({ tasks, turns, task: 'c' }).map(spoken)).toEqual([
-      'あなたの番',
+      '要確認',
       '',
       '完了',
       '完了',
       '完了',
-      '考え中',
+      '応答中',
     ]);
     const shut = new Map([['j1', false]]);
-    expect(one({ tasks: [task('a', 'running')], toggled: shut }).map(spoken)[0]).toBe(
-      '動いています',
-    );
+    expect(one({ tasks: [task('a', 'running')], toggled: shut }).map(spoken)[0]).toBe('実行中');
     const deep = new Map([['j1/k1', false]]);
     const busy = [task('a', 'running'), task('b', 'check')];
     expect(one({ tasks: busy, toggled: deep }).map(brief)[1]).toBe('今|run||false');
@@ -218,21 +216,21 @@ describe('ツリーの見え方', () => {
     const rows = one({ ...o, tasks: [...o.tasks, ...other], toggled: new Map([['j1', false]]) });
     expect(currentRow(rows, 'j1', 'a')).toBe('j1');
   });
-  test('新しい頼みごとが上。終わったものは閉じ、分からないものは最後', () => {
+  test('新しい依頼が上。終わったものは閉じ、分からないものは最後', () => {
     const tasks = [task('a', 'done', { job: 'k0' }), task('b', 'running'), task('c', 'done')];
     const { job: _, ...old } = task('古い', 'check');
     expect(one({ tasks: [...tasks, old] }).map(brief)).toEqual([
       '店|none||true',
       '今|none||true',
-      'b|run|作業中|null',
+      'b|run|実行中|null',
       'c|done||null',
       '前|done||false',
-      'これまでの作業|none||true',
+      '以前の作業|none||true',
       '古い|none|確認待ち|null',
-      '別|run|考え中|null',
+      '別|run|応答中|null',
     ]);
   });
-  test('開いている作業を含む頼みごとは、終わっていても開く', () => {
+  test('開いている作業を含む依頼は、終わっていても開く', () => {
     const o = { tasks: [task('a', 'done')], task: 'a' };
     expect(one(o).map(brief)[1]).toBe('今|none||true');
     expect(one({ ...o, project: 'j2' }).map(brief)[0]).toBe('店|none||false');
@@ -249,8 +247,8 @@ describe('ツリーの見え方', () => {
     expect(one({ tasks, toggled: shut }).map(brief)[0]).toBe('店|run||false');
     const [row] = one({ tasks, turns, toggled: shut });
     expect(row).toMatchObject({ mark: 'you', text: '2', count: 2 });
-    expect(row === undefined ? '' : spoken(row)).toBe('あなたの番 2件');
-    expect(one({ tasks, turns }).map(brief)[0]).toBe('店|you|あなたの番|true');
+    expect(row === undefined ? '' : spoken(row)).toBe('2件の確認が必要');
+    expect(one({ tasks, turns }).map(brief)[0]).toBe('店|you|要確認|true');
   });
   test('1つの作業に2つの待ちがあれば、数を添える。調べている間は確認中', () => {
     const wait = { project: 'j1', task: 'a', label: '許可待ち' };
@@ -258,9 +256,9 @@ describe('ツリーの見え方', () => {
     const tasks = [task('a', 'running'), task('b', 'check', { checking: true })];
     expect(one({ tasks, turns }).map(brief).slice(2, 4)).toEqual([
       'a|you|許可待ち 2|null',
-      'b|run|確認中|null',
+      'b|run|検査中|null',
     ]);
-    expect(one({ tasks }).slice(2, 4).map(spoken)).toEqual(['作業中', '確認中']);
+    expect(one({ tasks }).slice(2, 4).map(spoken)).toEqual(['実行中', '検査中']);
   });
   test('閉じた中の作業を開いている時は、見えている上の行を指す', () => {
     const tasks = [task('a', 'running')];

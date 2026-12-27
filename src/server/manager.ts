@@ -1,4 +1,4 @@
-// 管理役。利用者、メイン、作業のあいだの連絡をすべて受け持つ。
+// このアプリ。利用者、メインセッション、作業のあいだの連絡をすべて受け持つ。
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -6,16 +6,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  DEFAULT_PROJECT,
+  FIRST_PROJECT,
   folderOf,
   folderProblem,
   foldName,
   jobTitle,
   labelProblem,
+  OLD_FIRST_NAME,
 } from '../shared/names.ts';
 import {
+  currentJob,
   isLive,
   isOpen,
+  lastJob,
   needsUser,
   STATE_LABEL,
   stateAfterCheck,
@@ -55,7 +58,8 @@ import type { Json } from './json.ts';
 import { countMcp } from './mcp.ts';
 import { homeDir, look, realDir, systemDirs, within } from './place.ts';
 import type { Grounds } from './place.ts';
-import { commandOf, filesOf, inside, isCommand, judge } from './policy.ts';
+import { inside } from './inside.ts';
+import { AUTO, commandOf, filesOf, isCommand, judge } from './policy.ts';
 import type { Scope, Verdict } from './policy.ts';
 import { killTree, procs, same, WIN } from './proc.ts';
 import { agreementNote, mainHandover, mainIntro, taskHandover, taskIntro } from './prompts.ts';
@@ -70,12 +74,12 @@ const MAX_OUTPUT = 4_000_000;
 const MAX_SHOWN = 20_000;
 const MAX_RESULT = 8000;
 const SHORT = 9;
-/** 手が空いていても起動したままにするKiroの数。メインと作業のそれぞれ */
+/** 手が空いていても起動したままにするKiroの数。メインセッションと作業のそれぞれ */
 const WARM = 3;
-/** 使えない場所を続けて頼まれた時に、メインへすぐ返す回数 */
+/** 使えない場所を続けて頼まれた時に、メインセッションへすぐ返す回数 */
 const MAX_REFUSALS = 2;
-const INTERRUPTED = '前回、この道具かPCが途中で終わりました';
-const CLOSED = 'この道具を終えました';
+const INTERRUPTED = '前回、このアプリかPCが作業の途中で終了しました';
+const CLOSED = 'アプリを終了しました';
 
 const now = (): string => new Date().toISOString();
 const random = (): string => randomBytes(3).toString('hex');
@@ -96,12 +100,14 @@ export interface ManagerOptions {
   kiro: Kiro;
   practice: boolean;
   sample: boolean;
-  /** 作業用の写しを置く場所の初めの値 */
+  /** 作業用コピーを置く場所の初めの値 */
   wtRoot: string;
   /** プロジェクトのフォルダを置く場所の初めの値 */
   root: string;
-  /** 見本で最初に送る文の例 */
+  /** サンプルで最初に送る文の例 */
   examples: string[];
+  /** このアプリを展開したフォルダか */
+  isUnpacked: (dir: string) => boolean;
 }
 
 interface Actor {
@@ -162,6 +168,10 @@ export class Manager {
   readonly #waiters = new Set<() => void>();
   readonly #keeps = new Map<string, Keep>();
   readonly #refusals = new Map<string, number>();
+  /** 応答が終わったら、続けて文を渡すプロジェクト */
+  readonly #awake = new Set<string>();
+  /** 自動承認がオンのプロジェクト。起動し直すとオフに戻るよう、記録には残さない */
+  readonly #auto = new Set<string>();
   #touching: NodeJS.Timeout | null = null;
   #rev = 1;
   #closing = false;
@@ -208,19 +218,24 @@ export class Manager {
   }
 
   #settings(): Settings {
-    return (
-      this.#store.get('kv', 'settings') ?? {
-        id: 'settings',
-        max: 2,
-        hooks: true,
-        wtRoot: this.#o.wtRoot,
-        root: this.#o.root,
-      }
-    );
+    // 前の版の記録にない項目は、初めの値で補う
+    return {
+      id: 'settings',
+      max: 2,
+      hooks: true,
+      wtRoot: this.#o.wtRoot,
+      root: this.#o.root,
+      sendKey: 'enter',
+      theme: 'system',
+      ...this.#store.get('kv', 'settings'),
+    };
   }
 
   #place(id: string | null): Place {
-    return found(this.#store.get('place', id ?? ''), '場所の記録が見つかりません。');
+    return found(
+      this.#store.get('place', id ?? ''),
+      'ワークスペースの記録が見つかりません。画面を再読み込みしてください。',
+    );
   }
   #task(id: string): Task {
     return found(this.#store.get('task', id), '作業が見つかりません。');
@@ -229,7 +244,7 @@ export class Manager {
     return found(this.#store.get('project', id), 'プロジェクトが見つかりません。');
   }
   #area(t: Task): Area {
-    return found(this.#store.get('area', t.area ?? ''), 'まだ始まっていない作業です。');
+    return found(this.#store.get('area', t.area ?? ''), 'まだ開始していない作業です。');
   }
   #tasks(project: string): Task[] {
     return this.#store.all('task', (t) => t.project === project);
@@ -257,7 +272,7 @@ export class Manager {
   get root(): string {
     return this.#settings().root;
   }
-  /** 起動の時に指定された、プロジェクトの置き場所 */
+  /** 起動の時に指定された、プロジェクトの保存先 */
   setRoot(root: string): void {
     this.setSettings({ ...this.#settings(), root });
   }
@@ -273,17 +288,28 @@ export class Manager {
       }
     }
     this.#stopAll(INTERRUPTED);
-    // 初めの置き場所を記録する。次に別の場所から起動しても、同じ所を使う
+    // 初めの保存先を記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#store.get('kv', 'settings') === undefined) this.#store.put('kv', this.#settings());
     await this.#findMoved();
     if (this.#store.all('project').length === 0)
-      this.#makeProject(DEFAULT_PROJECT, DEFAULT_PROJECT);
+      this.#makeProject(FIRST_PROJECT.name, FIRST_PROJECT.folder);
+    this.#renameOldFirst();
   }
 
-  /** 利用者が動かしたプロジェクトのフォルダを、今の置き場所から見つけて記録を直す。フォルダには触らない */
+  /** 前の版の初めのプロジェクトを、利用者が名前を決めていない時だけ、分かりやすい表示名にする。フォルダは変えない */
+  #renameOldFirst(): void {
+    const taken = this.#store.all('project', (p) => p.name === FIRST_PROJECT.name).length > 0;
+    const [old] = this.#store.all(
+      'project',
+      (p) => p.name === OLD_FIRST_NAME && folderOf(p.dir) === OLD_FIRST_NAME && p.named !== true,
+    );
+    if (old !== undefined && !taken) this.#setProject(old, { name: FIRST_PROJECT.name });
+  }
+
+  /** 利用者が動かしたプロジェクトのフォルダを、今の保存先から見つけて記録を直す。フォルダには触らない */
   async #findMoved(): Promise<void> {
     const old = this.#settings();
-    // 置き場所ごと動かされていて、初めの値の場所にフォルダがあれば、そちらを使う
+    // 保存先ごと動かされていて、初めの値の場所にフォルダがあれば、そちらを使う
     if (!fs.existsSync(old.root) && fs.existsSync(this.#o.root)) this.setRoot(this.#o.root);
     const { root } = this.#settings();
     const all = this.#store.all('project');
@@ -306,7 +332,7 @@ export class Manager {
     for (const x of this.#store.all('place', (y) => within(from, y.dir))) {
       const place = { ...x, dir: moved(x.dir), git: gitMoved(x.git) };
       this.#store.put('place', place);
-      // 作業用の写しは別の場所に残っているので、元のリポジトリとのつながりだけを直す
+      // 作業用コピーは別の場所に残っているので、元のリポジトリとのつながりだけを直す
       const copies = this.#store.all(
         'area',
         (a) => a.place === x.id && a.mode === 'worktree' && !a.gone && fs.existsSync(a.dir),
@@ -364,8 +390,8 @@ export class Manager {
     await this.#coolDown(id);
     const bad = this.#mcpFiles(cwd);
     if (bad.length > 0) {
-      const where = `起動していません。登録のあるファイル: ${bad.join('、')}`;
-      throw new Fail('有効なMCPサーバーの登録がある', where);
+      const where = `次のファイルの登録を無効にしてから、再開してください: ${bad.join('、')}`;
+      throw new Fail('MCPサーバーが有効になっているため、Kiroを起動しませんでした', where);
     }
     const agents = path.join(cwd, '.kiro', 'agents');
     const before = fingerprint(agents);
@@ -424,7 +450,7 @@ export class Manager {
     }
     if (fingerprint(agents) !== before) {
       actor.note =
-        'Kiroが起動時に.kiro/agentsの形式を書き換えました。コミットに入れないよう確かめてください。';
+        'Kiroが起動した時に .kiro/agents の形式を書き換えました。コミットに含まれていないか確認してください。';
     }
     return actor;
   }
@@ -460,7 +486,7 @@ export class Manager {
     actor.live = '';
     const once = async (question: string): Promise<{ text: string; open: number }> => {
       const r = await session.prompt(question);
-      if (r.cancelled) throw new Fail('中断した');
+      if (r.cancelled) throw new Fail('応答が取り消された');
       return r;
     };
     try {
@@ -508,7 +534,7 @@ export class Manager {
     const view: Ask = {
       id,
       ...who,
-      title: (title === '' ? '内容の説明がない操作' : title).slice(0, 300),
+      title: (title === '' ? 'Kiroから説明のない操作' : title).slice(0, 300),
       command: isCommand(tool) ? commandOf(tool) : null,
       files: filesOf(tool),
       care: v.care,
@@ -518,7 +544,7 @@ export class Manager {
     };
     // 時間切れはない。答えるまで待つ
     return await new Promise((resolve) => {
-      const answer = (yes: boolean, by = 'Kiroが先に終わった'): void => {
+      const answer = (yes: boolean, by = 'Kiroが先に終了'): void => {
         if (!this.#asks.delete(id)) return;
         this.#record(who, view.command ?? view.title, view.files, yes, by);
         resolve(yes);
@@ -528,14 +554,28 @@ export class Manager {
     });
   }
 
-  #record({ actor, project }: Who, what: string, files: string[], yes: boolean, by: string): void {
+  #record(
+    { actor, project, label }: Who,
+    what: string,
+    files: string[],
+    yes: boolean,
+    by: string,
+  ): void {
     const id = `p${random()}${random()}`;
-    this.#store.put('perm', { id, project, actor, what, files, yes, by, at: now() });
+    this.#store.put('perm', { id, project, actor, label, what, files, yes, by, at: now() });
     this.#touch();
   }
 
-  async #decide(who: Who, scope: Scope, tool: Json, keep: Keep | null = null): Promise<boolean> {
-    const v = judge(tool, scope);
+  async #decide(
+    who: Who,
+    scope: Scope,
+    cwd: string,
+    tool: Json,
+    keep: Keep | null = null,
+  ): Promise<boolean> {
+    // 求めが届いたその時のスイッチだけを見る。すでに画面で待っているものは、オンにしても通さない
+    const auto = this.#auto.has(who.project) ? { auto: { cwd } } : {};
+    const v = judge(tool, { ...scope, ...auto });
     const files = keep === null || isCommand(tool) ? [] : placesIn(scope.root, tool);
     const hold = (): void => {
       if (tool['kind'] !== 'read' && tool['kind'] !== 'search')
@@ -550,7 +590,7 @@ export class Manager {
         return await this.#ask(who, tool, { auto: null, care: reasons, canRemember: false }, hold);
       }
     }
-    if (isCommand(tool) || v.auto === 'reject') {
+    if (isCommand(tool) || v.auto === 'reject' || v.note === AUTO) {
       const what = commandOf(tool) ?? asText(tool['title']);
       this.#record(who, what, filesOf(tool), v.auto === 'allow', v.note);
     }
@@ -558,7 +598,7 @@ export class Manager {
   }
 
   permit({ id, yes, remember }: Ops['permit']): void {
-    const a = found(this.#asks.get(id), 'この求めは、もう終わっています。');
+    const a = found(this.#asks.get(id), 'この確認は、もう終わっています。');
     const { command, canRemember, actor } = a.view;
     if (yes && remember && canRemember && command !== null) {
       const t = this.#task(actor);
@@ -568,7 +608,18 @@ export class Manager {
     a.answer(yes, 'あなた');
   }
 
-  // ── メイン ──
+  setAuto({ project, on }: Ops['setAuto']): void {
+    const p = this.#project(project);
+    if (on === this.#auto.has(project)) return;
+    if (on) {
+      this.#auto.add(project);
+      const plain = this.#places(project).some((x) => x.git === null);
+      this.#setProject(p, { autoTold: plain ? 'plain' : (p.autoTold ?? 'git') });
+    } else this.#auto.delete(project);
+    this.#log(project, 'manager', 'main', `自動承認を${on ? 'オン' : 'オフ'}にしました。`);
+  }
+
+  // ── メインセッション ──
   #intro(p: Project): string {
     const places = this.#places(p.id).map((place) => ({ place, docs: listDocs(place.dir) }));
     return mainIntro(p, places, this.#settings().max);
@@ -586,33 +637,42 @@ export class Manager {
     return mainHandover(this.#intro(p), p.agreement, tasks, talk);
   }
 
-  /** 出来事はためておき、メインの手が空いた時にまとめて渡す */
-  #tell(project: string, text: string, hold = false): void {
+  /**
+   * 出来事はためておき、メインセッションの手が空いた時にまとめて渡す。
+   * Kiroには番号の入ったtextを、画面には利用者が見て分かるshownを残す
+   */
+  #tell(project: string, text: string, shown: string, hold = false): void {
     const p = this.#project(project);
     this.#setProject(p, { inbox: [...p.inbox, text] });
-    this.#log(project, 'manager', 'main', text);
-    if (!hold) void this.#pump(project);
+    this.#log(project, 'manager', 'main', shown);
+    if (!hold) this.#wake(project);
+  }
+
+  /** 作業の出来事を伝える。利用者が直接始めた作業では、メインセッションを起こさず、次に動く時にまとめて渡す */
+  #report(t: Task, text: string, shown: string, hold = false): void {
+    this.#tell(t.project, text, shown, hold || t.direct === true);
   }
 
   /**
-   * 利用者の文を受けた後の頼みごと。前の頼みごとの作業が残っている間、メインが考えている間、質問への答えは、
-   * 同じ頼みごとの続きとみなす。まだ作業のない頼みごとは、新しい文で題名を付け直す
+   * 利用者の文を受けた後の依頼。前の依頼の作業が残っている間、メインセッションが考えている間、質問への答えは、
+   * 同じ依頼の続きとみなす。まだ作業のない依頼は、新しい文で題名を付け直す
    */
   #jobsAfter(p: Project, text: string): Job[] {
     const jobs = p.jobs ?? [];
-    const last = jobs.at(-1);
-    const mine = this.#tasks(p.id).filter((t) => t.job !== undefined && t.job === last?.id);
-    const going = mine.some((t) => isOpen(t.state) || t.state === 'proposed');
-    const thinking = p.main === 'running' || p.question !== null;
-    if (last !== undefined && (going || thinking)) return jobs;
+    const tasks = this.#tasks(p.id);
+    if (currentJob(p, tasks) !== null) return jobs;
+    const last = lastJob(p);
+    const mine = tasks.filter((t) => t.job !== undefined && t.job === last?.id);
     const title = jobTitle(text);
-    if (last !== undefined && mine.length === 0) return [...jobs.slice(0, -1), { ...last, title }];
+    if (last !== undefined && mine.length === 0) {
+      return jobs.map((j) => (j === last ? { ...j, title } : j));
+    }
     return [...jobs, { id: `k${this.#store.next('job')}`, title }];
   }
 
   say({ project, text }: Ops['say']): void {
     const p = this.#project(project);
-    must(text.trim() !== '', '文を書いてください。', 'text');
+    must(text.trim() !== '', '内容を入力してください。', 'text');
     this.#refusals.delete(project);
     this.#log(project, 'user', 'main', text.trim());
     this.#setProject(p, {
@@ -623,12 +683,19 @@ export class Manager {
       main: p.main === 'stopped' ? 'idle' : p.main,
       inbox: [...p.inbox, `利用者から:\n${text.trim()}`],
     });
-    void this.#pump(project);
+    this.#wake(project);
+  }
+
+  /** 届いた文をすぐに渡す。応答中なら、終わった後に続けて渡す */
+  #wake(id: string): void {
+    this.#awake.add(id);
+    void this.#pump(id);
   }
 
   async #pump(id: string): Promise<void> {
     const p = this.#project(id);
     if (this.#closing || p.main !== 'idle' || p.inbox.length === 0) return;
+    this.#awake.delete(id);
     const batch = [...p.inbox];
     this.#setProject(p, { main: 'running', mainWhy: '' });
     try {
@@ -647,32 +714,34 @@ export class Manager {
         this.#log(id, 'main', 'user', read.body === '' ? '（本文なし）' : read.body);
         for (const a of read.actions) await this.#act(p, a);
       } else {
-        const bad = 'メインの返答から、頼みごとの枠を読み取れませんでした。原文を表示しています。';
+        const bad =
+          'メインセッションの返信を正しく読み取れませんでした。受け取った全文を表示しています。続ける時は、もう一度依頼を送信してください。';
         this.#log(id, 'main', 'user', raw, bad);
       }
       this.#setProject(p, { main: 'idle' });
-      void this.#pump(id);
+      // 後で伝えればよいものだけが残っている時は、起こさない。起こすと、同じ失敗を繰り返して止まらなくなる
+      if (this.#awake.has(id)) void this.#pump(id);
     } catch (e) {
       await this.#stopActor(mainId(id));
       this.#setProject(p, { main: 'stopped', mainWhy: reasonOf(e) });
     }
   }
 
-  /** メインの会話。なければ始めて、これまでの経過を文に足す */
+  /** メインセッションの会話。なければ始めて、これまでの経過を文に足す */
   async #mainActor(p: Project, text: string): Promise<{ actor: Actor; text: string }> {
     const id = mainId(p.id);
     const old = this.#actors.get(id);
     if (old !== undefined && !old.agent.dead) return { actor: old, text };
     await this.#stopActor(id);
     if (!fs.existsSync(p.dir)) throw new Fail('プロジェクトのフォルダが見つからない', p.dir);
-    const who = { actor: id, project: p.id, label: 'メイン' };
+    const who = { actor: id, project: p.id, label: 'メインセッション' };
     const actor = await this.#startActor(
       id,
       p.dir,
-      async (tool) => await this.#decide(who, { root: p.dir, edits: 'ask' }, tool),
+      async (tool) => await this.#decide(who, { root: p.dir, edits: 'ask' }, p.dir, tool),
     );
     const head = p.started
-      ? `${this.#handover(p)}\n\n続けて、次の知らせに対応してください。`
+      ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);
     this.#setProject(p, { started: true });
     return { actor, text: `${head}\n\n${text}` };
@@ -695,7 +764,7 @@ export class Manager {
     }
   }
 
-  /** メインの頼みを、利用者が確かめる案にする。使えない場所なら、案にせず理由を返す */
+  /** メインセッションの頼みを、利用者が確かめる案にする。使えない場所なら、案にせず理由を返す */
   async #propose(p: Project, a: Action & { type: 'start' }): Promise<void> {
     const places = this.#places(p.id);
     let place = places.find((x) => x.name === a.place);
@@ -705,25 +774,31 @@ export class Manager {
       if (typeof r === 'string') {
         const n = (this.#refusals.get(p.id) ?? 0) + 1;
         this.#refusals.set(p.id, n);
-        const text = `「${a.title}」は始められません。場所 ${a.place}: ${r}`;
-        this.#tell(p.id, text, n > MAX_REFUSALS);
+        const text = `「${a.title}」は開始できません。フォルダ ${a.place}: ${r}`;
+        this.#tell(p.id, text, `作業${text}`, n > MAX_REFUSALS);
         return;
       }
       place = places.find((x) => foldName(x.dir) === foldName(r.dir));
       if (place === undefined) seen = r;
     }
-    const at = now();
-    const job = p.jobs?.at(-1);
-    this.#store.put('task', {
-      id: `t${this.#store.next('task')}`,
-      project: p.id,
-      ...(job === undefined ? {} : { job: job.id }),
+    this.#newTask(p, {
+      ...pick(a, lastJob(p)),
       place: place?.id ?? null,
       look: seen,
-      kind: a.kind,
-      title: a.title,
-      goal: a.goal,
-      done: a.done,
+      after: a.after,
+    });
+  }
+
+  #newTask(
+    p: Project,
+    o: Pick<Task, 'place' | 'look' | 'kind' | 'title' | 'goal' | 'done' | 'after'> &
+      Pick<Partial<Task>, 'job' | 'direct'>,
+  ): Task {
+    const at = now();
+    const task = this.#store.put('task', {
+      id: `t${this.#store.next('task')}`,
+      project: p.id,
+      ...o,
       state: 'proposed',
       why: '',
       remember: [],
@@ -738,20 +813,61 @@ export class Manager {
       begun: false,
       merged: '',
       halt: null,
-      after: a.after,
       area: null,
       since: at,
       at,
     });
     this.#touch();
+    return task;
+  }
+
+  /** 利用者が、メインセッションを通さずに作業を始める。決まりは、メインセッションの提案を許可した時と同じ */
+  async newSession(o: Ops['newSession']): Promise<{ id: string }> {
+    const p = this.#project(o.project);
+    const goal = o.goal.trim();
+    must(goal !== '', '作業の内容を入力してください。', 'goal');
+    let place = o.place === null ? null : this.#place(o.place);
+    must(place === null || place.project === p.id, 'ワークスペースを選び直してください。', 'place');
+    if (!o.later) this.#slot();
+    if (place === null) {
+      const { dir, ...input } = found(o.folder, 'ワークスペースを選んでください。');
+      // 前の送信で追加だけ済んでいれば、それを使う
+      place =
+        this.#places(p.id).find((x) => foldName(x.dir) === foldName(dir)) ??
+        (await this.#allowPlace(p.id, dir, input));
+    }
+    const start = { place: place.id, kind: o.kind };
+    if (!o.later) this.#mustBeAlone({ ...start, id: '' });
+    const title = jobTitle(goal);
+    const job: Job = { id: `k${this.#store.next('job')}`, title, direct: true };
+    this.#setProject(p, { jobs: [...(p.jobs ?? []), job] });
+    const done = o.done.trim() === '' ? '「すること」がすべて終わっていること' : o.done.trim();
+    const t = this.#newTask(p, {
+      ...start,
+      look: null,
+      title,
+      goal,
+      done,
+      after: null,
+      job: job.id,
+      direct: true,
+    });
+    this.#tell(
+      p.id,
+      `利用者が、あなたを通さずに、作業 ${t.id}（${place.name}「${title}」）を用意しました。すること: ${goal}\n同じ作業を重ねて提案しないでください。`,
+      `セッション「${title}」を${o.later ? '開始待ちにしました' : '開始しました'}。`,
+      true,
+    );
+    if (!o.later) this.#start(t, place.id);
+    return { id: t.id };
   }
 
   resumeMain({ project }: Ops['resumeMain']): void {
     const p = this.#project(project);
-    must(p.main === 'stopped', 'メインは止まっていません。');
+    must(p.main === 'stopped', 'メインセッションは停止していません。');
     const ask = '会話を引き継ぎました。今の状況を短くまとめ、次に要ることがあれば頼んでください。';
     this.#setProject(p, { main: 'idle', mainWhy: '', inbox: p.inbox.length > 0 ? p.inbox : [ask] });
-    void this.#pump(project);
+    this.#wake(project);
   }
 
   async stopMain({ project }: Ops['stopMain']): Promise<void> {
@@ -797,7 +913,7 @@ export class Manager {
     );
     must(
       path.dirname(dir) === realDir(root),
-      'その名前のフォルダは、別の場所へのリンクです。ほかの名前にしてください。',
+      'その名前のフォルダは、ほかのフォルダへのリンクです。別の名前にしてください。',
       'folder',
     );
     const [old] = this.#store.all('project', (p) => foldName(p.dir) === foldName(dir));
@@ -826,24 +942,26 @@ export class Manager {
   newProject({ name, folder }: Ops['newProject']): { id: string } {
     this.#checkLabel(name);
     this.#checkFolder(this.#settings().root, folder);
-    return { id: this.#makeProject(name, folder).id };
+    const made = this.#makeProject(name, folder);
+    this.#setProject(made, { named: true });
+    return { id: made.id };
   }
 
   #mustRest(p: Project, what: string): void {
     const busy = this.#tasks(p.id).some((t) => isLive(t.state) || t.checking);
-    must(p.main !== 'running' && !busy, `動いている作業があります。止めてから${what}ください。`);
+    must(p.main !== 'running' && !busy, `実行中の作業があります。停止してから、${what}ください。`);
   }
 
   /** 表示名だけを変える。フォルダにも、動いている作業にも触らない */
   renameProject({ id, name }: Ops['renameProject']): void {
     this.#checkLabel(name, id);
-    this.#setProject(this.#project(id), { name });
+    this.#setProject(this.#project(id), { name, named: true });
   }
 
   async moveProject({ id, folder }: Ops['moveProject']): Promise<void> {
     const p = this.#project(id);
     this.#checkFolder(path.dirname(p.dir), folder, id);
-    this.#mustRest(p, 'フォルダの名前を変えて');
+    this.#mustRest(p, 'フォルダ名を変更して');
     const dir = path.join(path.dirname(p.dir), folder);
     const same = foldName(dir) === foldName(p.dir);
     must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');
@@ -853,7 +971,7 @@ export class Manager {
       fs.renameSync(p.dir, dir);
     } catch (e) {
       throw new Bad(
-        `フォルダの名前を変えられません。ほかのプログラムが使っていないか確かめてください（${messageOf(e)}）。`,
+        `フォルダ名を変更できません。ほかのプログラムがこのフォルダを使っていないか確認してください（${messageOf(e)}）。`,
         'folder',
       );
     }
@@ -863,10 +981,11 @@ export class Manager {
   /** 一覧から外すだけ。フォルダも記録も残り、同じフォルダ名で作ると戻る */
   async hideProject({ id }: Ops['hideProject']): Promise<void> {
     const p = this.#project(id);
-    this.#mustRest(p, '外して');
-    must(this.#others(id).length > 0, '最後の1つは外せません。');
+    this.#mustRest(p, '一覧から外して');
+    must(this.#others(id).length > 0, '最後の1つのプロジェクトは、一覧から外せません。');
     for (const t of this.#tasks(id)) void this.#stopActor(t.id);
     await this.#stopActor(mainId(id));
+    this.#auto.delete(id);
     this.#setProject(p, { hidden: true });
   }
 
@@ -876,7 +995,7 @@ export class Manager {
     return {
       home: realOr(homeDir()),
       system: systemDirs(),
-      // 見本の場所は記録のフォルダの中に作るので、そこだけは使えるようにする
+      // サンプルのワークスペースは記録のフォルダの中に作るので、そこだけは使えるようにする
       own: (this.#o.sample ? ['keep', 'agreements', 'agents'] : ['.'])
         .map((d) => path.join(realOr(this.#o.data), d))
         .concat(realOr(wtRoot)),
@@ -902,13 +1021,13 @@ export class Manager {
     const base = input.base.trim();
     must(
       /^[^\r\n"\\/]{1,60}$/.test(name),
-      '名前は、「/」「\\」「"」を使わずに60文字までで書いてください。',
+      '名前は60文字までです。「/」「\\」「"」は使えません。',
       'name',
     );
     const twin = this.#places(project).some(
       (p) => p.id !== id && foldName(p.name) === foldName(name),
     );
-    must(!twin, '同じ名前の場所があります。', 'name');
+    must(!twin, '同じ名前のワークスペースがあります。別の名前にしてください。', 'name');
     if (git !== null) {
       must(await Git.hasBranch(git.top, base), `ブランチ「${base}」が見つかりません。`, 'base');
     }
@@ -926,7 +1045,7 @@ export class Manager {
     const seen = await this.look({ project, dir });
     const { base, ...rest } = await this.#placeInput(project, input, seen.git);
     const twin = this.#places(project).some((p) => foldName(p.dir) === foldName(seen.dir));
-    must(!twin, 'この場所は、もう使えるようになっています。', 'dir');
+    must(!twin, 'このフォルダは、すでに追加されています。', 'dir');
     const place = this.#store.put('place', {
       id: `l${this.#store.next('place')}`,
       project,
@@ -957,11 +1076,14 @@ export class Manager {
 
   removePlace({ id }: Ops['removePlace']): void {
     const used = this.#store.all('task', (t) => t.place === id && isOpen(t.state));
-    must(used.length === 0, 'この場所の作業が終わっていません。先に終えるか、取り下げてください。');
+    must(
+      used.length === 0,
+      'このワークスペースに、終わっていない作業があります。完了か中止にしてから外してください。',
+    );
     const left = this.#store.all('area', (a) => a.place === id && !a.gone);
     must(
       left.length === 0,
-      'この場所の作業フォルダか保管した中身が残っています。先に片付けてください。',
+      'このワークスペースの作業用コピーかバックアップが残っています。先に「不要なデータの削除」で削除してください。',
     );
     for (const t of this.#store.all('task', (x) => x.place === id && x.state === 'proposed')) {
       this.#setTask(t, { state: 'dropped' });
@@ -970,34 +1092,43 @@ export class Manager {
     this.#touch();
   }
 
-  setSettings({ max, hooks, wtRoot, root }: Ops['setSettings']): void {
-    must(Number.isInteger(max) && max >= 1 && max <= 4, '同時に動かす数は1から4です。', 'max');
-    const full = 'C:\\から始まる場所を書いてください。';
+  setSettings({ max, hooks, wtRoot, root, sendKey }: Ops['setSettings']): void {
+    must(
+      Number.isInteger(max) && max >= 1 && max <= 4,
+      '同時に実行する作業の数は、1から4までです。',
+      'max',
+    );
+    const full = 'C:\\ から始まるパスを入力してください。';
     must(path.isAbsolute(wtRoot), full, 'wtRoot');
     must(path.isAbsolute(root), full, 'root');
     const paths = { wtRoot: path.resolve(wtRoot), root: path.resolve(root) };
     must(
       !within(paths.root, paths.wtRoot) && !within(paths.wtRoot, paths.root),
-      'プロジェクトの置き場所と、作業用の写しの置き場所は、別にしてください。',
+      'プロジェクトの保存先と作業用コピーの保存先は、別のフォルダにしてください。',
       'wtRoot',
     );
-    this.#store.put('kv', { id: 'settings', max, hooks, ...paths });
+    this.#store.put('kv', { ...this.#settings(), max, hooks, sendKey, ...paths });
+    this.#touch();
+  }
+
+  setTheme({ theme }: Ops['setTheme']): void {
+    this.#store.put('kv', { ...this.#settings(), theme });
     this.#touch();
   }
 
   // ── 作業 ──
-  /** 始める前に、作業のフォルダを用意する。Gitなら写しを作り、なければ元の中身を保管する */
+  /** 始める前に、作業のフォルダを用意する。Gitなら写しを作り、なければ変更前の内容を保管する */
   async #ensureArea(t: Task): Promise<Area> {
     const old = this.#store.get('area', t.area ?? '');
     if (old !== undefined && !old.gone) {
       must(
         fs.existsSync(old.cwd),
-        '作業フォルダが見つかりません。手で動かした場合は、元の場所に戻してください。',
+        '作業フォルダが見つかりません。移動した場合は、元のフォルダに戻してください。',
       );
       return old;
     }
     const place = this.#place(t.place);
-    must(realDir(place.dir) !== null, `場所が見つかりません: ${place.dir}`);
+    must(realDir(place.dir) !== null, `ワークスペースのフォルダが見つかりません: ${place.dir}`);
     const id = `f${this.#store.next('area')}`;
     const common = { id, project: t.project, place: place.id, copied: [], bytes: 0, gone: false };
     let area: Area;
@@ -1038,35 +1169,45 @@ export class Manager {
 
   async approveStart({ id, title, goal, done, place }: Ops['approveStart']): Promise<void> {
     const t = this.#task(id);
-    must(t.state === 'proposed', 'この作業は、もう始まっています。');
-    must(title.trim() !== '', '題名を書いてください。', 'title');
-    must(goal.trim() !== '', 'することを書いてください。', 'goal');
-    must(done.trim() !== '', '完了の条件を書いてください。', 'done');
+    must(t.state === 'proposed', 'この作業は、もう開始しています。');
+    must(title.trim() !== '', '作業名を入力してください。', 'title');
+    must(goal.trim() !== '', '作業の内容を入力してください。', 'goal');
+    must(done.trim() !== '', '完了の条件を入力してください。', 'done');
     this.#slot();
     let where = t.place;
     if (where === null) {
-      const seen = found(t.look, '場所の情報がありません。見送って、頼み直してください。');
+      const seen = found(
+        t.look,
+        'フォルダの情報がありません。この作業を中止し、もう一度依頼してください。',
+      );
       // 同じ場所の別の案を先に許可していれば、それを使う
       const known = this.#places(t.project).find((p) => foldName(p.dir) === foldName(seen.dir));
       where =
         known?.id ??
-        (await this.#allowPlace(t.project, seen.dir, found(place, '場所の設定を書いてください。')))
-          .id;
+        (
+          await this.#allowPlace(
+            t.project,
+            seen.dir,
+            found(place, 'ワークスペースの設定を入力してください。'),
+          )
+        ).id;
       this.#setTask(t, { place: where, look: null });
     }
     // 場所を調べる間に、同じ案が2回押されたかもしれない
-    must(this.#task(id).state === 'proposed', 'この作業は、もう始まっています。');
+    must(this.#task(id).state === 'proposed', 'この作業は、もう開始しています。');
+    this.#start(t, where, { title: title.trim(), goal: goal.trim(), done: done.trim() });
+  }
+
+  #start(t: Task, where: string, change: Partial<Task> = {}): void {
     const { agreement } = this.#project(t.project);
     this.#begin(t, '', {
-      title: title.trim(),
-      goal: goal.trim(),
-      done: done.trim(),
+      ...change,
       area: this.#continued(t, where, agreement),
       agreed: t.kind === 'agree' ? null : (agreement?.id ?? null),
     });
   }
 
-  /** 終わった作業の続きなら、そのフォルダを使う。取り決めをした場所では、取り決めの続きにする */
+  /** 終わった作業の続きなら、そのフォルダを使う。共通仕様をした場所では、共通仕様の続きにする */
   #continued(t: Task, place: string, agreement: Agreement | null): string | null {
     if (t.kind !== 'work' || this.#place(place).git === null) return null;
     const from = t.after ?? (agreement?.place === place ? agreement.task : null);
@@ -1084,13 +1225,15 @@ export class Manager {
 
   dropTask({ id }: Ops['dropTask']): void {
     const t = this.#task(id);
-    must(!isLive(t.state) && !t.checking, '先に停止してください。');
-    must(t.state !== 'done', 'この作業は終わっています。');
+    must(!isLive(t.state) && !t.checking, '実行中の作業は中止できません。先に停止してください。');
+    must(t.state !== 'done', 'この作業は、もう完了しています。');
     const what =
-      t.state === 'proposed' ? '見送りました' : '取り下げました。変更は作業フォルダに残っています';
+      t.state === 'proposed'
+        ? '開始せずに中止しました'
+        : '中止しました。変更は作業フォルダに残っています';
     this.#setTask(t, { state: 'dropped', proposal: null, checking: false });
     void this.#stopActor(id);
-    this.#tell(t.project, `利用者が作業 ${id}「${t.title}」を${what}。`);
+    this.#report(t, `利用者が作業 ${id}「${t.title}」を${what}。`, `作業「${t.title}」を${what}。`);
   }
 
   #slot(): void {
@@ -1098,11 +1241,11 @@ export class Manager {
     const live = this.#store.all('task', (t) => isLive(t.state)).length;
     must(
       live < max,
-      `同時に動かせるのは${max}つまでです。ほかの作業が終わってから始めてください。`,
+      `同時に実行できる作業は${max}つまでです。ほかの作業が終わってから開始するか、設定で数を増やしてください。`,
     );
   }
 
-  /** 取り決めの写しを読める所に置き、伝える文を返す */
+  /** 共通仕様の写しを読める所に置き、伝える文を返す */
   #giveAgreement(t: Task, a: Area): string {
     const { agreement } = this.#project(t.project);
     if (agreement === null || t.kind === 'agree') return '';
@@ -1146,7 +1289,7 @@ export class Manager {
   }
 
   /** Gitのない場所では、重なる場所の変更を1つずつにする */
-  #plainRival(t: Task): Task | undefined {
+  #plainRival(t: Pick<Task, 'id' | 'place' | 'kind'>): Task | undefined {
     const place = this.#place(t.place);
     if (t.kind === 'research' || place.git !== null) return undefined;
     return this.#store
@@ -1158,13 +1301,17 @@ export class Manager {
       });
   }
 
-  #begin(t: Task, text: string, change: Partial<Task> = {}): void {
-    this.#slot();
+  #mustBeAlone(t: Pick<Task, 'id' | 'place' | 'kind'>): void {
     const rival = this.#plainRival(t);
     must(
       rival === undefined,
-      `Gitのない場所では、変更する作業は1つずつです。先に ${rival?.id ?? ''}「${rival?.title ?? ''}」の確認を済ませるか、取り下げてください。`,
+      `Gitのないワークスペースでは、ファイルを変更する作業は1つずつです。先に「${rival?.title ?? ''}」を完了か中止にしてください。`,
     );
+  }
+
+  #begin(t: Task, text: string, change: Partial<Task> = {}): void {
+    this.#slot();
+    this.#mustBeAlone(t);
     this.#setTask(t, {
       ...change,
       state: 'preparing',
@@ -1202,6 +1349,7 @@ export class Manager {
         return await this.#decide(
           who,
           { root: w.dir, remember, edits, reads: [agreements] },
+          w.cwd,
           tool,
           keep,
         );
@@ -1232,7 +1380,7 @@ export class Manager {
       actor.onLate = (late) => {
         const waiting = t.state === 'check' || t.state === 'ready' || t.state === 'unread';
         if (!waiting || t.checking) return;
-        this.#log(t.project, t.id, 'manager', `${late.body}\n\n（応答の後に届いた報告）`);
+        this.#log(t.project, t.id, 'manager', `${late.body}\n\n（返信の後に届いた報告）`);
         void this.#received(t, w, late, 0);
       };
       this.#log(t.project, t.id, 'manager', raw);
@@ -1245,14 +1393,14 @@ export class Manager {
       if (t.state === 'dropped') return;
       this.#setTask(t, { state: 'stopped', why });
       if (this.#closing) return;
-      const text = `作業 ${t.id} が止まりました。理由: ${why}。再開は利用者が行います。`;
-      this.#tell(t.project, text, halt !== null);
+      const text = `作業 ${t.id} が停止しました。理由: ${why}。再開は利用者が行います。`;
+      this.#report(t, text, `作業「${t.title}」が停止しました。理由: ${why}`, halt !== null);
     }
   }
 
   async #received(t: Task, w: Area, r: ReadReport | Unread, open: number): Promise<void> {
     if (!r.ok) {
-      this.#setTask(t, { state: 'unread', why: r.why });
+      this.#setTask(t, { state: 'unread', why: `決められた形式の報告がない（${r.why}）` });
       return;
     }
     const { report } = r;
@@ -1266,24 +1414,27 @@ export class Manager {
     if (state === 'done') {
       const result = r.body === '' ? report.summary : r.body;
       this.#setTask(t, { report, why, state, result });
-      const from = `調べる作業 ${t.id}（${this.#placeName(t)}「${t.title}」）が終わりました`;
-      this.#tell(t.project, `${from}: ${report.summary}\n${cut(result, MAX_RESULT)}`);
+      const from = `調査 ${t.id}（${this.#placeName(t)}「${t.title}」）が終わりました`;
+      const body = `${report.summary}\n${cut(result, MAX_RESULT)}`;
+      this.#report(t, `${from}: ${body}`, `調査「${t.title}」が完了しました: ${body}`);
       return;
     }
     this.#setTask(t, { report, why, state });
     if (report.status === 'blocked') {
-      this.#tell(t.project, `作業 ${t.id} は進めないと報告しました: ${report.summary}`);
+      const said = `続行できないと報告しました: ${report.summary}`;
+      this.#report(t, `作業 ${t.id} は${said}`, `作業「${t.title}」が、${said}`);
       return;
     }
     const choices = report.options.length > 0 ? `\n選択肢: ${report.options.join(' / ')}` : '';
     const from = `作業 ${t.id}（${this.#placeName(t)}）`;
-    this.#tell(
-      t.project,
+    this.#report(
+      t,
       `${from}からの質問: ${report.question}${choices}\n状況: ${report.summary}`,
+      `作業「${t.title}」からの質問: ${report.question}`,
     );
   }
 
-  /** 「完了」と書かれても完了にはしない。差分とテストを管理役が自分で調べる */
+  /** 「完了」と書かれても完了にはしない。差分とテストをこのアプリが自分で調べる */
   async #check(t: Task, w: Area, open: number): Promise<void> {
     // 止まっている作業なら、今の変更を見るだけで状態は変えない
     const paused = PAUSED.has(t.state);
@@ -1297,7 +1448,7 @@ export class Manager {
       if (!t.checking) return;
       const notes = this.#checkNotes(t, w, s, open);
       if (t.kind === 'work' && w.mode === 'worktree' && !testing && !paused) {
-        notes.push('テストのコマンドがないため、テストは未実行です。');
+        notes.push('テストコマンドが設定されていないため、テストは実行していません。');
       }
       const check: Check = {
         ...s,
@@ -1310,9 +1461,13 @@ export class Manager {
         return;
       }
       this.#setTask(t, { checking: false, check, state: stateAfterCheck(t.kind, w.mode, check) });
-      this.#tell(t.project, checkMessage(t, place.name, check));
+      this.#report(
+        t,
+        checkMessage(t, place.name, check),
+        `作業「${t.title}」の変更とテストを検査しました: ${checkLine(check)}`,
+      );
     } catch (e) {
-      const note = `確認の途中で失敗しました: ${messageOf(e).slice(0, 300)}`;
+      const note = `変更の検査中にエラーが起きました。「もう一度検査」で、やり直せます: ${messageOf(e).slice(0, 300)}`;
       this.#setTask(t, { checking: false, check: noCheck(note) });
     }
   }
@@ -1332,7 +1487,7 @@ export class Manager {
     open: number,
   ): string[] {
     const notes: string[] = [];
-    if (open > 0) notes.push('終わっていないコマンドがあるかもしれません。');
+    if (open > 0) notes.push('まだ終わっていないコマンドがあるかもしれません。');
     if (s.files.length === 0) notes.push('変更が1つもありません。');
     if (s.dirty.length > 0) notes.push(`コミットしていない変更が${s.dirty.length}件あります。`);
     const keep = this.#keep(w);
@@ -1340,20 +1495,20 @@ export class Manager {
       const unknown = s.files.filter((f) => f.origin === 'unknown' && !f.undone).length;
       if (unknown > 0) {
         notes.push(
-          `${unknown}件は、Kiroの編集機能を通っていない変更です。コマンドか、ほかの人やプログラムによるものです。`,
+          `${unknown}件は、Kiroの編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
         );
       }
       if (keep.lost.length > 0) {
         const names = keep.lost.slice(0, 5).join('、');
-        notes.push(`元の中身を保管できなかったため戻せないファイルがあります: ${names}`);
+        notes.push(`バックアップできなかったため、元に戻せないファイルがあります: ${names}`);
       }
       if (keep.mode === 'edits') {
-        notes.push('大きいフォルダのため、コマンドによる変更は一覧に出ません。');
+        notes.push('大きいフォルダのため、コマンドによる変更は一覧に表示されません。');
       }
     }
     const { agreement } = this.#project(t.project);
     if (agreement !== null && t.kind === 'work' && t.agreed !== agreement.id) {
-      notes.push('古い取り決めで始めた作業です。');
+      notes.push('共通仕様が変わる前に開始した作業です。');
     }
     return notes;
   }
@@ -1386,7 +1541,7 @@ export class Manager {
       const end = (code: number | null): void => {
         clearTimeout(timer);
         if (this.#commands.get(id) === p) this.#commands.delete(id);
-        const head = late ? '（時間がかかりすぎたため止めました）\n' : '';
+        const head = late ? '（制限時間を超えたため停止しました）\n' : '';
         const out = head + decodeOutput(Buffer.concat(chunks)).slice(-MAX_SHOWN);
         resolve({ ok: code === 0, ms: Date.now() - start, out });
       };
@@ -1399,11 +1554,18 @@ export class Manager {
   }
 
   #send(t: Task, text: string, own: boolean): void {
-    must(text.trim() !== '', '文を書いてください。', 'text');
-    must(!isLive(t.state) && !t.checking, '作業が動いています。終わってから送ってください。');
-    must(isOpen(t.state), 'この作業は終わっています。');
+    must(text.trim() !== '', '内容を入力してください。', 'text');
+    must(!isLive(t.state) && !t.checking, 'この作業は実行中です。終わってから送信してください。');
+    must(isOpen(t.state), 'この作業は、もう完了しています。');
     this.#begin(t, text.trim());
-    if (own) this.#tell(t.project, `利用者が作業 ${t.id} に直接伝えました: ${text.trim()}`);
+    if (own) {
+      const said = text.trim();
+      this.#report(
+        t,
+        `利用者が作業 ${t.id} に直接伝えました: ${said}`,
+        `作業「${t.title}」に送信しました: ${said}`,
+      );
+    }
   }
 
   answer({ id, text }: Ops['answer']): void {
@@ -1412,7 +1574,7 @@ export class Manager {
 
   sendProposal({ id, text }: Ops['sendProposal']): void {
     const t = this.#task(id);
-    const proposal = found(t.proposal, 'メインの返事案はもうありません。');
+    const proposal = found(t.proposal, 'メインセッションの返信案は、もうありません。');
     this.#send(t, text, text.trim() !== proposal.trim());
   }
 
@@ -1422,21 +1584,24 @@ export class Manager {
 
   resume({ id }: Ops['resume']): void {
     const t = this.#task(id);
-    must(t.state === 'stopped', 'この作業は止まっていません。');
+    must(t.state === 'stopped', 'この作業は停止していません。');
     this.#begin(t, '続きから進めてください。');
   }
 
   async stop({ id }: Ops['stop']): Promise<void> {
     const t = this.#task(id);
-    must(isLive(t.state) || t.checking, 'この作業は動いていません。');
+    must(isLive(t.state) || t.checking, 'この作業は実行中ではありません。');
     const command = this.#commands.get(id);
     if (command !== undefined) killTree(command.pid);
     if (!isLive(t.state)) {
-      // 確認の途中。結果は使わず、調べ直せるようにする
-      this.#setTask(t, { checking: false, check: noCheck('確認を途中で止めました。') });
+      // 確認の途中。結果は使わず、再確認せるようにする
+      this.#setTask(t, {
+        checking: false,
+        check: noCheck('検査を途中で停止しました。「もう一度検査」で、やり直せます。'),
+      });
       return;
     }
-    this.#setTask(t, { halt: 'あなたが止めました' });
+    this.#setTask(t, { halt: 'あなたが停止しました' });
     const session = this.#actors.get(id)?.session;
     if (session?.turn === true) session.cancel();
     await this.#stopActor(id);
@@ -1444,14 +1609,18 @@ export class Manager {
 
   asDone({ id }: Ops['asDone']): void {
     const t = this.#task(id);
-    must(t.state === 'unread' && !t.checking, '報告を読み取れなかった作業だけで使えます。');
-    const summary = '利用者が原文を読んで、終わったと判断しました';
+    must(t.state === 'unread' && !t.checking, '報告を読み取れなかった作業だけで使える操作です。');
+    const summary = '利用者が返信を読み、作業が終わったと判断しました';
     const report = { status: 'done', summary, question: '', options: [] } as const;
     this.#setTask(t, { report: { ...report, options: [] }, why: '' });
     if (t.kind === 'research') {
       const [last] = this.#messages((m) => m.project === t.project && m.who === t.id, 1);
       this.#setTask(t, { state: 'done', result: last?.text ?? '' });
-      this.#tell(t.project, `調べる作業 ${id} を、${summary}。\n${cut(t.result, MAX_RESULT)}`);
+      this.#report(
+        t,
+        `調査 ${id} は、${summary}。\n${cut(t.result, MAX_RESULT)}`,
+        `調査「${t.title}」を完了にしました。`,
+      );
       return;
     }
     this.#setTask(t, { state: 'check' });
@@ -1461,7 +1630,7 @@ export class Manager {
   recheck({ id }: Ops['recheck']): void {
     const t = this.#task(id);
     const can = t.kind !== 'research' && isOpen(t.state) && !isLive(t.state);
-    must(can && !t.checking, '今は確認できません。');
+    must(can && !t.checking, '今は検査できません。実行中の作業が終わってから試してください。');
     this.#slot();
     void this.#check(t, this.#area(t), 0);
   }
@@ -1470,15 +1639,21 @@ export class Manager {
     const t = this.#task(id);
     const w = this.#area(t);
     const place = this.#place(t.place);
-    must(t.state === 'agree' && !t.checking, 'この取り決めは、今は承認できません。');
+    must(
+      t.state === 'agree' && !t.checking,
+      'この共通仕様は、今は承認できません。画面の表示が変わるまで待ってください。',
+    );
     const s = await this.#changes(w);
     must(
       s.dirty.length === 0,
-      'コミットしていない変更があります。コミットを頼んでから承認してください。',
+      'コミットしていない変更があります。「修正を依頼」でコミットを頼んでから、承認してください。',
     );
     const files = s.files.filter((f) => !f.undone).map((f) => f.file);
-    must(files.length > 0, '変更がありません。');
-    must(s.head === t.check?.head, '見ていた後に変更が入りました。もう一度確認してください。');
+    must(files.length > 0, '変更がないため、承認できません。');
+    must(
+      s.head === t.check?.head,
+      '表示した後に変更が入りました。「もう一度検査」を押し、内容を確認してから承認してください。',
+    );
     const agreement: Agreement = {
       id: `g${this.#store.next('agreement')}`,
       task: id,
@@ -1492,9 +1667,10 @@ export class Manager {
     this.#setProject(this.#project(t.project), { agreement });
     this.#setTask(t, { state: 'done' });
     void this.#stopActor(id);
-    this.#tell(
-      t.project,
-      `利用者が取り決めを承認しました。${place.name} の ${agreement.version}、ファイル: ${files.join('、')}。内容の要約: ${t.report?.summary ?? ''}\n残りの作業を頼んでください。`,
+    this.#report(
+      t,
+      `利用者が共通仕様を承認しました。${place.name} の ${agreement.version}、ファイル: ${files.join('、')}。内容の要約: ${t.report?.summary ?? ''}\n残りの作業を頼んでください。`,
+      `「${t.title}」を共通仕様として承認しました。ファイル: ${files.join('、')}`,
     );
   }
 
@@ -1522,69 +1698,91 @@ export class Manager {
     fs.writeFileSync(path.join(dir, 'changes.diff'), diff);
   }
 
-  /** 確認した。Gitなら統合待ちに、その場の変更なら完了にする */
+  /** 確認した。Gitならマージ待ちに、その場の変更なら完了にする */
   accept({ id }: Ops['accept']): void {
     const t = this.#task(id);
-    must(t.state === 'check' && !t.checking, '今は進められません。');
+    must(
+      t.state === 'check' && !t.checking,
+      'この作業は、今は承認できません。画面の表示が変わるまで待ってください。',
+    );
     if (this.#area(t).mode === 'worktree') this.#setTask(t, { state: 'ready' });
     else this.#complete(t, '');
   }
 
   async merged({ id }: Ops['merged']): Promise<void> {
     const t = this.#task(id);
-    must(t.state === 'ready' && !t.checking, '確認が済んだ作業だけで使えます。');
-    const git = found(this.#place(t.place).git, 'Gitのない場所です。');
+    must(t.state === 'ready' && !t.checking, 'マージ待ちの作業だけで使える操作です。');
+    const git = found(this.#place(t.place).git, 'Gitのないワークスペースです。');
     const args = ['merge-base', '--is-ancestor', t.check?.head ?? '', `refs/heads/${git.base}`];
     const inBase = (await Git.tryGit(git.top, args)).code === 0;
     this.#complete(
       t,
       inBase
-        ? `${git.base} に入っています`
-        : `${git.base} では、このコミットは見つかりません（まとめて統合した場合は正常です）`,
+        ? `${git.base} にマージされています`
+        : `${git.base} に、このコミットは見つかりません（スカッシュマージなら正常です）`,
     );
   }
 
   #complete(t: Task, merged: string): void {
     this.#setTask(t, { state: 'done', merged });
     void this.#stopActor(t.id);
-    this.#tell(t.project, `作業 ${t.id} の結果を、利用者が確認して完了にしました。`);
+    this.#report(
+      t,
+      `作業 ${t.id} の結果を、利用者が確認して完了にしました。`,
+      `作業「${t.title}」を完了にしました。`,
+    );
   }
 
   // ── Gitのない場所の変更を戻す ──
   #undoable(id: string): { t: Task; keep: Keep } {
     const t = this.#task(id);
-    must(!isLive(t.state) && !t.checking, '作業が動いています。止めてから戻してください。');
+    must(
+      !isLive(t.state) && !t.checking,
+      'この作業は実行中です。停止してから、元に戻してください。',
+    );
     const area = this.#area(t);
-    must(!area.gone, '保管した中身は、もう片付けました。');
-    const keep = found(this.#keep(area), 'この作業の変更は、元のフォルダに入っていません。');
+    must(!area.gone, 'バックアップを削除したため、元に戻せません。');
+    const keep = found(
+      this.#keep(area),
+      'この作業の変更は、作業用コピーの中だけにあります。元に戻す必要はありません。',
+    );
     return { t, keep };
   }
 
   #afterUndo(t: Task, keep: Keep, r: UndoResult, what: string): UndoResult {
     if (t.check !== null) this.#setTask(t, { check: { ...t.check, files: keep.list() } });
     if (r.done.length > 0) {
-      this.#tell(t.project, `利用者が作業 ${t.id} の変更を${what}: ${r.done.join('、')}`, true);
+      const done = `${what}: ${r.done.join('、')}`;
+      this.#report(
+        t,
+        `利用者が作業 ${t.id} の変更を${done}`,
+        `作業「${t.title}」の変更を${done}`,
+        true,
+      );
     }
     return r;
   }
 
   undo({ id, files, force }: Ops['undo']): UndoResult {
-    must(files.length > 0, '戻すファイルを選んでください。', 'files');
+    must(files.length > 0, '元に戻すファイルを選んでください。', 'files');
     const { t, keep } = this.#undoable(id);
     return this.#afterUndo(t, keep, keep.undo(files, force), '元に戻しました');
   }
 
   redo({ id, files }: Ops['redo']): UndoResult {
     const { t, keep } = this.#undoable(id);
-    return this.#afterUndo(t, keep, keep.redo(files), 'もう一度入れました');
+    return this.#afterUndo(t, keep, keep.redo(files), '再適用しました');
   }
 
   /** sureでなければ、消えるものを挙げるだけ */
   async cleanup({ id, sure }: Ops['cleanup']): Promise<{ preview: CleanupPreview | null }> {
     const w = found(this.#store.get('area', id), '作業フォルダが見つかりません。');
-    must(!w.gone && w.mode !== 'read', 'もう片付いています。');
+    must(!w.gone && w.mode !== 'read', 'すでに削除されています。');
     const used = this.#store.all('task', (t) => t.area === id && isOpen(t.state));
-    must(used.length === 0, 'このフォルダの作業が終わっていません。');
+    must(
+      used.length === 0,
+      'このフォルダを使う作業が終わっていません。完了か中止にしてから削除してください。',
+    );
     if (!sure) {
       const { mode, dir, branch, bytes } = w;
       const none = { dirty: [], ignored: [] };
@@ -1592,7 +1790,7 @@ export class Manager {
       return { preview: { mode, dir, branch, bytes, dirty, ignored } };
     }
     if (w.mode === 'worktree') {
-      await Git.removeWorktree(found(this.#place(w.place).git, 'Gitのない場所です。'), w);
+      await Git.removeWorktree(found(this.#place(w.place).git, 'Gitのないワークスペースです。'), w);
     } else {
       this.#keeps.delete(id);
       fs.rmSync(this.#keepDir(id), { recursive: true, force: true });
@@ -1604,7 +1802,7 @@ export class Manager {
 
   async diff(id: string, file: string): Promise<string> {
     const w = this.#area(this.#task(id));
-    must(!w.gone, '作業フォルダは、もう片付けました。');
+    must(!w.gone, '作業用コピーかバックアップを削除したため、差分は表示できません。');
     const keep = this.#keep(w);
     return keep === null ? await Git.patch(w, file) : await keep.patch(file);
   }
@@ -1642,10 +1840,11 @@ export class Manager {
         out.push({ id, project: p.id, projectName: p.name, task, label, title, since });
       };
       const at = this.#messages((m) => m.project === p.id && m.who === 'main', 1)[0]?.at ?? p.at;
-      if (p.main === 'stopped') add(`${p.id}-main`, null, 'メインが停止', p.mainWhy, at);
+      if (p.main === 'stopped')
+        add(`${p.id}-main`, null, 'メインセッションが停止中', p.mainWhy, at);
       if (p.question !== null)
-        add(`${p.id}-question`, null, 'メインからの質問', p.question.text, at);
-      if (p.finish !== null) add(`${p.id}-finish`, null, '頼みごとの終わり', p.finish, at);
+        add(`${p.id}-question`, null, 'メインセッションからの質問', p.question.text, at);
+      if (p.finish !== null) add(`${p.id}-finish`, null, '依頼の完了', p.finish, at);
       const tasks = this.#tasks(p.id);
       for (const t of tasks) {
         if (needsUser(t))
@@ -1668,6 +1867,7 @@ export class Manager {
         ...p,
         waiting: inbox.length,
         live: this.#tasks(p.id).filter((t) => isLive(t.state)).length,
+        auto: this.#auto.has(p.id),
       }));
     return {
       rev: this.#rev,
@@ -1676,6 +1876,7 @@ export class Manager {
       examples: this.#o.examples,
       version: this.#o.kiro.version,
       settings: this.#settings(),
+      rootAtRisk: this.#o.isUnpacked(path.dirname(this.root)),
       projects,
       turns: this.#turns(),
       asks: asks.filter((a) => a.project === project),
@@ -1700,7 +1901,7 @@ export class Manager {
       ),
       main: this.#actorView(mainId(project)),
       msgs: this.#messages((m) => m.project === project, 300),
-      perms: this.#store.all('perm', (p) => p.project === project).slice(-100),
+      perms: this.#store.all('perm', (p) => p.project === project).slice(-300),
       areas: this.#store.all('area', (a) => a.project === project && a.mode !== 'read'),
       running: this.#actors.size,
       kept: this.#store.all('area').reduce((n, a) => n + a.bytes, 0),
@@ -1716,6 +1917,18 @@ export class Manager {
     this.#stopAll(CLOSED);
   }
 }
+
+/** メインセッションの提案のうち、作業の記録にそのまま入れる分 */
+const pick = (
+  { kind, title, goal, done }: Action & { type: 'start' },
+  job: Job | undefined,
+): Pick<Task, 'kind' | 'title' | 'goal' | 'done'> & Pick<Partial<Task>, 'job'> => ({
+  kind,
+  title,
+  goal,
+  done,
+  ...(job === undefined ? {} : { job: job.id }),
+});
 
 /** フォルダの中のファイルの名前と中身の印 */
 function fingerprint(dir: string): string {
@@ -1771,12 +1984,17 @@ const PAUSED: ReadonlySet<TaskState> = new Set(['question', 'blocked', 'unread',
 const placesIn = (root: string, tool: Json): string[] =>
   filesOf(tool).flatMap((f) => inside(root, f) ?? []);
 
-function checkMessage(t: Task, place: string, c: Check): string {
+/** 検査の結果を1行で */
+function checkLine(c: Check): string {
   const test = c.test === null ? '' : `、テスト${c.test.ok ? '合格' : '不合格'}`;
   const notes = c.notes.length > 0 ? `。${c.notes.join('')}` : '';
+  return `変更${c.files.length}ファイル、コミット${c.log.length}件${test}${notes}`;
+}
+
+function checkMessage(t: Task, place: string, c: Check): string {
   const failed =
     c.test === null || c.test.ok ? '' : `\nテストの出力の終わり:\n${c.test.out.slice(-1500)}`;
-  const wait = t.kind === 'agree' ? '\nこの取り決めは、利用者が承認するまで待ってください。' : '';
+  const wait = t.kind === 'agree' ? '\nこの共通仕様は、利用者が承認するまで待ってください。' : '';
   return `作業 ${t.id}（${place}「${t.title}」）が終わったと報告しました: ${t.report?.summary ?? ''}
-管理役の確認: 変更${c.files.length}ファイル、コミット${c.log.length}件${test}${notes}${failed}${wait}`;
+管理アプリの検査: ${checkLine(c)}${failed}${wait}`;
 }

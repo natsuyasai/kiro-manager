@@ -29,46 +29,45 @@ export function PermitCard({ ask, place, onDone, headingRef }: Props): ReactNode
       onDone();
   };
   const explained = ask.command === null ? null : explainCommand(ask.command);
-  const what =
-    ask.command === null ? 'この操作をしてよいですか？' : 'このコマンドを動かしてよいですか？';
+  const what = ask.command === null ? '操作を許可しますか？' : 'コマンドの実行を許可しますか？';
   const off = held || action.busy;
   return (
-    <Card title={`${ask.label}で、${what}`} since={ask.at} headingRef={headingRef}>
+    <Card title={`${ask.label}: ${what}`} since={ask.at} headingRef={headingRef}>
       {ask.command === null ? <p>{ask.title}</p> : <pre className="command">{ask.command}</pre>}
       {explained === null ? null : <p className="mut">{explained}</p>}
       {ask.care.map((c) => (
         <Care key={c}>{c}</Care>
       ))}
       <dl>
-        <dt>始める場所</dt>
+        <dt>実行するフォルダ</dt>
         <dd>
           <PathText>{place}</PathText>
         </dd>
         {ask.files.length === 0 ? null : (
           <>
-            <dt>対象</dt>
+            <dt>対象ファイル</dt>
             <dd>{ask.files.join('、')}</dd>
           </>
         )}
       </dl>
       {ask.command !== null && ask.care.length === 0 ? null : (
-        <Fold title="中身を見る">
+        <Fold title="詳細を表示">
           <pre>{ask.detail}</pre>
         </Fold>
       )}
       {ask.canRemember ? (
         <Checkbox checked={remember} onChange={setRemember}>
-          この作業の間、まったく同じコマンドは聞かない
+          この作業では、まったく同じコマンドを次から確認しない
         </Checkbox>
       ) : null}
       <Alert>{action.error}</Alert>
       <div className="actions">
         <Button tone="primary" disabled={off} onClick={() => void answer(true)}>
-          {remember ? '許可して、次から聞かない' : '今回だけ許可'}
+          {remember ? '許可して、次から確認しない' : '今回だけ許可'}
         </Button>
         <span className="far" />
         <Button disabled={off} onClick={() => void answer(false)}>
-          断る
+          拒否
         </Button>
       </div>
     </Card>

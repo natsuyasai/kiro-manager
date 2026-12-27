@@ -14,9 +14,9 @@ export interface Grounds {
   home: string;
   /** Windowsやプログラムのフォルダ */
   system: readonly string[];
-  /** この道具の記録と、作業用の写しの置き場所 */
+  /** このアプリの記録と、作業用コピーの保存先 */
   own: readonly string[];
-  /** プロジェクトの置き場所 */
+  /** プロジェクトの保存先 */
   root: string;
   /** 今のプロジェクトのフォルダ */
   project: string;
@@ -34,25 +34,25 @@ const SECRET = new Set(['.git', '.ssh', '.aws', '.gnupg', '.kiro']);
 /** 使えない理由。使えるならnull。dirはリンクをたどった後の場所 */
 export function refusal(dir: string, g: Grounds, p: Flavor = path): string | null {
   if (/^[\\/]{2}/.test(dir))
-    return 'ネットワークの場所は使えません。PCの中のフォルダを選んでください。';
-  if (!p.isAbsolute(dir)) return 'C:\\から始まる、省略のない場所を書いてください。';
+    return 'ネットワーク上のフォルダは使えません。このPCの中のフォルダを指定してください。';
+  if (!p.isAbsolute(dir)) return 'C:\\ から始まるパスを入力してください。';
   const at = p.resolve(dir);
   if (at === p.parse(at).root)
-    return 'ドライブの直下は使えません。その中のフォルダを選んでください。';
+    return 'ドライブ全体は使えません。その中のフォルダを指定してください。';
   if (g.system.some((s) => within(s, at, p))) {
-    return 'Windowsやプログラムのフォルダは使えません。';
+    return 'Windowsやプログラムのフォルダは使えません。別のフォルダを指定してください。';
   }
   if (within(at, g.home, p)) {
-    return 'ユーザーフォルダ全体は使えません。その中のフォルダを選んでください。';
+    return 'ユーザーフォルダ全体は使えません。その中のフォルダを指定してください。';
   }
   const secret = at.split(/[\\/]/).find((part) => SECRET.has(part.toLowerCase()));
-  if (secret !== undefined) return `${secret} の中は使えません。`;
+  if (secret !== undefined) return `${secret} の中は使えません。別のフォルダを指定してください。`;
   if (g.own.some((o) => within(o, at, p) || within(at, o, p))) {
-    return 'この道具が記録や作業用の写しに使うフォルダです。';
+    return 'このアプリが記録や作業用コピーに使うフォルダです。別のフォルダを指定してください。';
   }
   if (within(g.project, at, p)) return null;
   if (within(g.root, at, p) || within(at, g.root, p)) {
-    return 'プロジェクトの置き場所と重なっています。別のフォルダを選んでください。';
+    return 'プロジェクトの保存先と重なっています。別のフォルダを指定してください。';
   }
   return null;
 }
@@ -114,14 +114,17 @@ export async function lookGit(dir: string): Promise<{ git: GitPlace | null; why:
   const real = realDir(path.resolve(top.out.toString().trim()));
   if (real === null) return { git: null, why: '' };
   if ((await tryGit(dir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])).code !== 0) {
-    return { git: null, why: 'Gitのコミットが1つもないため、Gitなしと同じ扱いにします。' };
+    return { git: null, why: 'Gitのコミットが1つもないため、Gitなしのフォルダとして扱います。' };
   }
   const sub = path.relative(real, dir).split(path.sep).join('/');
   if (sub !== '') {
     const args = ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', `${sub}/`];
     const listed = await tryGit(real, ['--literal-pathspecs', ...args]);
     if (splitZero(listed.out.toString()).length === 0) {
-      return { git: null, why: 'Gitに入っていないフォルダのため、Gitなしと同じ扱いにします。' };
+      return {
+        git: null,
+        why: 'Gitで管理していないフォルダのため、Gitなしのフォルダとして扱います。',
+      };
     }
   }
   const now = await tryGit(dir, ['symbolic-ref', '--short', '-q', 'HEAD']);
@@ -133,22 +136,24 @@ async function notesOf(asked: string, dir: string, git: GitPlace | null): Promis
   const notes: string[] = [];
   const has = (...f: string[]): boolean => fs.existsSync(path.join(dir, ...f));
   if (foldPath(path.resolve(asked)) !== foldPath(dir))
-    notes.push(`リンクの行き先、または正式な名前は ${dir} です。`);
+    notes.push(`リンク先、または正式なパスは ${dir} です。`);
   if (/onedrive/i.test(dir)) notes.push('OneDriveの中です。同期と重なると遅くなることがあります。');
   if (git !== null) {
     if (git.sub !== '') {
-      notes.push(`リポジトリ ${git.top} の一部です。全体の写しを作り、${git.sub} で始めます。`);
+      notes.push(
+        `リポジトリ ${git.top} の一部です。リポジトリ全体の作業用コピーを作り、${git.sub} で開始します。`,
+      );
     }
     const dirty = await tryGit(git.top, ['status', '--porcelain=v1', '-z', '--untracked-files=no']);
     const n = splitZero(dirty.out.toString()).length;
-    if (n > 0) notes.push(`コミットしていない変更が${n}件あります。写しには入りません。`);
+    if (n > 0) notes.push(`コミットしていない変更が${n}件あります。作業用コピーには入りません。`);
     if (fs.existsSync(path.join(git.top, '.gitmodules'))) {
-      notes.push('サブモジュールの中身は、写しに入りません。');
+      notes.push('サブモジュールの中身は、作業用コピーに入りません。');
     }
   }
-  notes.push(has('.kiro') ? '.kiroがあります。Kiroが読みます。' : '.kiroはありません。');
+  notes.push(has('.kiro') ? '.kiro があります。Kiroが読み込みます。' : '.kiro はありません。');
   if (has('.kiro', 'hooks')) {
-    notes.push('.kiroにhooksがあります。設定で使う間は、Kiroが確認なしで動かします。');
+    notes.push('.kiro にhooksがあります。設定でhooksがオンの間は、Kiroが確認なしで実行します。');
   }
   return notes;
 }
@@ -156,12 +161,12 @@ async function notesOf(asked: string, dir: string, git: GitPlace | null): Promis
 /** 場所を調べる。断る時は理由の文を返す */
 export async function look(asked: string, g: Grounds): Promise<Look | string> {
   const plain = asked.trim();
-  if (plain === '') return '場所を書いてください。';
+  if (plain === '') return 'フォルダのパスを入力してください。';
   // ネットワークの場所は、触る前に断る
   if (/^[\\/]{2}/.test(plain)) return refusal(plain, g) ?? '';
   if (!path.isAbsolute(plain)) return refusal(plain, g) ?? '';
   const dir = realDir(plain);
-  if (dir === null) return 'フォルダが見つかりません。場所を確かめてください。';
+  if (dir === null) return 'フォルダが見つかりません。パスを確認してください。';
   const no = refusal(dir, g);
   if (no !== null) return no;
   const { git, why } = await lookGit(dir);
@@ -170,7 +175,7 @@ export async function look(asked: string, g: Grounds): Promise<Look | string> {
   const size = git === null ? survey(dir) : null;
   if (size !== null && size.nested.length > 0) {
     const names = size.nested.slice(0, 5).join('、');
-    notes.push(`中に別のリポジトリがあります（${names}）。そこのGitの記録は保管しません。`);
+    notes.push(`中に別のリポジトリがあります（${names}）。そのGitの履歴はバックアップしません。`);
   }
   const { prepare, test } = suggestCommands(dir);
   return {

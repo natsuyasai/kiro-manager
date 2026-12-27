@@ -27,19 +27,19 @@ export function PlaceFields({
   action: Action;
 }): ReactNode {
   const set = (change: Partial<PlaceInput>): void => onChange({ ...value, ...change });
-  const commands = '確認なしで、管理役が動かします。空なら動かしません。';
+  const commands = 'このアプリが、確認を表示せずに実行します。空欄なら実行しません。';
   return (
     <div className="stack">
       <div className="pair">
         <Field
-          label="場所の名前"
+          label="ワークスペース名"
           value={value.name}
           onChange={(name) => set({ name })}
           error={action.errorOf('name')}
         />
         {place.git === null ? null : (
           <Field
-            label="写しの元にするブランチ"
+            label="作業用コピーの元にするブランチ"
             value={value.base}
             onChange={(base) => set({ base })}
             error={action.errorOf('base')}
@@ -47,24 +47,24 @@ export function PlaceFields({
         )}
       </div>
       <Field
-        label="ここにあるもの（メインに伝える説明。なくてもよい）"
+        label="説明（任意。メインセッションがワークスペースを選ぶ時に使います）"
         value={value.about}
         onChange={(about) => set({ about })}
       />
       <div className="pair">
         {place.git === null ? null : (
           <Field
-            label="準備のコマンド"
+            label="準備コマンド（任意）"
             value={value.prepare}
             onChange={(prepare) => set({ prepare })}
-            hint={`写しを作った後に1回。${commands}`}
+            hint={`作業用コピーを作成した後に1回だけ、${commands}`}
           />
         )}
         <Field
-          label="テストのコマンド"
+          label="テストコマンド（任意）"
           value={value.test}
           onChange={(test) => set({ test })}
-          hint={`「終わった」という報告の後に、${commands}`}
+          hint={`作業が終わるたびに、${commands}`}
         />
       </div>
     </div>
@@ -78,40 +78,47 @@ const modeOf = (kind: Task['kind'], place: Look | Place): AreaMode => {
 
 /** 始める前に、どこが変わるかを伝える */
 export function WhatChanges({ mode, place }: { mode: AreaMode; place: Look | Place }): ReactNode {
-  if (mode === 'read') return <p>読むだけです。ファイルを変えようとしたら断ります。</p>;
+  if (mode === 'read')
+    return <p>ファイルを読むだけです。変更しようとした時は、自動で拒否します。</p>;
   if (mode === 'worktree') {
-    return <p>作業用の写しを作り、そこで変えます。元のフォルダは変わりません。</p>;
+    return (
+      <p>作業用コピー（Gitのworktree）を作成し、その中で変更します。元のフォルダは変わりません。</p>
+    );
   }
   const { size } = place;
   return (
     <>
       <Care>
-        Gitがないため、このフォルダのファイルを直接変えます。
+        Gitがないため、このフォルダのファイルを直接変更します。
         {size === null || size.tooLarge
-          ? '大きいフォルダのため、Kiroの編集機能で変えるファイルだけを、直前に保管します。コマンドが変えたものは戻せません。'
-          : `始める前に、元の中身（${size.files}ファイル、${megabytes(size.bytes)}）を保管するので、差分を見て戻せます。`}
+          ? '大きいフォルダのため、バックアップするのは、Kiroの編集機能で変更するファイルだけです。コマンドによる変更は元に戻せません。'
+          : `開始前に全体（${size.files}ファイル、${megabytes(size.bytes)}）をバックアップするため、後で差分を確認して元に戻せます。`}
       </Care>
       {size !== null && size.big.length > 0 ? (
-        <Care>大きすぎて保管しないため、変わると戻せないファイル: {size.big.join('、')}</Care>
+        <Care>
+          大きすぎてバックアップできず、変更されると元に戻せないファイル: {size.big.join('、')}
+        </Care>
       ) : null}
     </>
   );
 }
 
 const TITLE: Record<Task['kind'], string> = {
-  agree: '先に決める作業を始めてよいですか？',
-  work: '作業を始めてよいですか？',
-  research: '調べる作業を始めてよいですか？',
+  agree: '共通仕様を決める作業を開始しますか？',
+  work: '作業を開始しますか？',
+  research: '調査を開始しますか？',
 };
 
 interface Props {
   task: Task;
   place: Place | null;
+  /** 自動承認がオン */
+  auto?: boolean;
   onDone: () => void;
   headingRef?: Ref<HTMLHeadingElement> | undefined;
 }
 
-export function StartCard({ task, place, onDone, headingRef }: Props): ReactNode {
+export function StartCard({ task, place, auto = false, onDone, headingRef }: Props): ReactNode {
   const action = useAction();
   const [title, setTitle] = useState(task.title);
   const [goal, setGoal] = useState(task.goal);
@@ -133,7 +140,7 @@ export function StartCard({ task, place, onDone, headingRef }: Props): ReactNode
   };
   const name = place?.name ?? task.look?.name ?? '';
   return (
-    <Card title={`${name}で、${TITLE[task.kind]}`} since={task.since} headingRef={headingRef}>
+    <Card title={`${name}: ${TITLE[task.kind]}`} since={task.since} headingRef={headingRef}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -143,9 +150,14 @@ export function StartCard({ task, place, onDone, headingRef }: Props): ReactNode
       >
         {open ? (
           <div className="stack">
-            <Field label="題名" value={title} onChange={setTitle} error={action.errorOf('title')} />
             <Field
-              label="すること"
+              label="作業名"
+              value={title}
+              onChange={setTitle}
+              error={action.errorOf('title')}
+            />
+            <Field
+              label="内容"
               rows={4}
               value={goal}
               onChange={setGoal}
@@ -161,9 +173,9 @@ export function StartCard({ task, place, onDone, headingRef }: Props): ReactNode
           </div>
         ) : (
           <dl>
-            <dt>題名</dt>
+            <dt>作業名</dt>
             <dd>{title}</dd>
-            <dt>すること</dt>
+            <dt>内容</dt>
             <dd className="lines">{goal}</dd>
             <dt>完了の条件</dt>
             <dd className="lines">{done}</dd>
@@ -172,15 +184,20 @@ export function StartCard({ task, place, onDone, headingRef }: Props): ReactNode
           </dl>
         )}
         {where === null ? null : (
-          <section className={isNew ? 'box' : undefined} aria-label="始める場所">
-            {isNew ? <h3>このプロジェクトで初めて使う場所です</h3> : null}
+          <section className={isNew ? 'box' : undefined} aria-label="ワークスペース">
+            {isNew ? <h3>このプロジェクトで初めて使うフォルダです</h3> : null}
             <dl>
-              <dt>始める場所</dt>
+              <dt>ワークスペース</dt>
               <dd>
                 <code>{where.dir}</code>
               </dd>
             </dl>
             <WhatChanges mode={modeOf(task.kind, where)} place={where} />
+            {auto && where.git === null && task.kind !== 'research' ? (
+              <Care>
+                自動承認がオンです。このフォルダはGitがないため、自動で許可したコマンドによる変更は、元に戻せないことがあります。
+              </Care>
+            ) : null}
             {isNew ? (
               <ul className="notes">
                 {where.notes.map((n) => (
@@ -196,12 +213,12 @@ export function StartCard({ task, place, onDone, headingRef }: Props): ReactNode
         <Alert>{action.general(['title', 'goal', 'done', 'name', 'base'])}</Alert>
         <div className="actions">
           <Button type="submit" tone="primary" disabled={action.busy}>
-            {isNew ? 'この場所を許可して始める' : 'この内容で始める'}
+            {isNew ? 'このフォルダの使用を許可して開始' : '作業を開始'}
           </Button>
-          {open ? null : <Button onClick={() => setEditing(true)}>内容を直す</Button>}
+          {open ? null : <Button onClick={() => setEditing(true)}>内容を編集</Button>}
           <span className="far" />
           <Button disabled={action.busy} onClick={() => void drop()}>
-            見送る
+            開始せずに中止
           </Button>
         </div>
       </form>

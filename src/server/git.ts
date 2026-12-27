@@ -1,4 +1,4 @@
-// Gitの操作。プッシュ、本線への統合、ブランチの削除はどこにも書かない。
+// Gitの操作。プッシュ、本線へのマージ、ブランチの削除はどこにも書かない。
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ const NO_HOOK = ['-c', `core.hooksPath=${WIN ? 'NUL' : '/dev/null'}`];
 const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
 const MAX_TEXT = 200_000;
 const MAX_COPY = 1_000_000;
-/** 管理役が取り決めの写しを置くフォルダ */
+/** このアプリが共通仕様の写しを置くフォルダ */
 export const OWN_DIR = '.kiro-manager';
 
 type Place = Pick<Area, 'dir' | 'base' | 'copied'>;
@@ -71,7 +71,7 @@ export async function addWorktree(
   return { base, copied };
 }
 
-/** 管理役が写したまま、変わっていないファイル */
+/** このアプリが写したまま、変わっていないファイル */
 function isUntouchedCopy(wt: Place, rel: string): boolean {
   const c = wt.copied.find((x) => x.rel === rel);
   try {
@@ -180,7 +180,7 @@ export async function removable(wt: Place): Promise<Removable> {
 export async function removeWorktree(repo: GitPlace, wt: Place): Promise<void> {
   const r = await removable(wt);
   if (r.gone) return;
-  if (r.dirty.length > 0) throw new Error('コミットしていない変更があるため、消しません。');
+  if (r.dirty.length > 0) throw new Error('コミットしていない変更があるため、削除できません。');
   for (const { rel } of wt.copied) {
     if (!isUntouchedCopy(wt, rel)) continue;
     const tracked = await git(wt.dir, ['ls-files', '--', rel]);

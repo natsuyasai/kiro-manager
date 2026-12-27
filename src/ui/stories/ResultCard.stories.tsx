@@ -47,28 +47,28 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const 統合待ち: Story = {
+export const マージ待ち: Story = {
   play: async ({ canvas, args }) => {
     // 差分は初めから見え、行番号と印でも分かる
     const diff = await canvas.findByRole('region', { name: 'src/orders.jsの差分' });
-    await expect(within(diff).getByText('足した行')).toBeInTheDocument();
+    await expect(within(diff).getByText('追加した行')).toBeInTheDocument();
     await expect(canvas.getByText('テスト合格', { selector: '.chip' })).toBeVisible();
     await expect(canvas.getByText('kiro/f1-a3f2c1')).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: '統合した。完了にする' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'マージ済みとして完了にする' }));
     await expect(calls).toHaveBeenCalledWith('merged', { id: 't1' });
     await waitFor(() => expect(args.onDone).toHaveBeenCalled());
   },
 };
 
-export const 取り決めの承認: Story = {
+export const 共通仕様の承認: Story = {
   args: { task: { ...ready, state: 'agree', kind: 'agree' } },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'この取り決めを承認する' }));
+    await userEvent.click(canvas.getByRole('button', { name: '共通仕様として承認' }));
     await expect(calls).toHaveBeenCalledWith('approveAgreement', { id: 't1' });
   },
 };
 
-export const テスト不合格を差し戻す: Story = {
+export const テスト不合格を修正を依頼する: Story = {
   args: {
     task: {
       ...ready,
@@ -81,10 +81,10 @@ export const テスト不合格を差し戻す: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('不合格: 名前が違います')).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: '差し戻す' }));
-    const send = canvas.getByRole('button', { name: '直しを頼む' });
+    await userEvent.click(canvas.getByRole('button', { name: '修正を依頼' }));
+    const send = canvas.getByRole('button', { name: '修正の依頼を送信' });
     await expect(send).toBeDisabled();
-    await userEvent.type(canvas.getByLabelText('直してほしいこと'), '名前を元に戻して');
+    await userEvent.type(canvas.getByLabelText('修正してほしい内容'), '名前を元に戻して');
     await userEvent.click(send);
     await expect(calls).toHaveBeenCalledWith('answer', { id: 't1', text: '名前を元に戻して' });
   },
@@ -100,10 +100,10 @@ export const 見ていた後に変わった: Story = {
     }),
   ],
   play: async ({ canvas, args }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'この取り決めを承認する' }));
+    await userEvent.click(canvas.getByRole('button', { name: '共通仕様として承認' }));
     await expect(await canvas.findByRole('alert')).toHaveTextContent('変更が入りました');
     await expect(args.onDone).not.toHaveBeenCalled();
-    await userEvent.click(canvas.getByRole('button', { name: '調べ直す' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'もう一度検査' }));
     await expect(calls).toHaveBeenLastCalledWith('recheck', { id: 't1' });
   },
 };
@@ -131,10 +131,12 @@ export const Gitなしの変更を元に戻す: Story = {
       files: ['まとめ.md', '10月.txt'],
       force: false,
     });
-    const dialog = await canvas.findByRole('dialog', { name: /変わったファイルがあります/ });
-    // 初めは「やめる」に置く。Enterを続けて押しても上書きしない
-    await expect(within(dialog).getByRole('button', { name: 'やめる' })).toHaveFocus();
-    await userEvent.click(within(dialog).getByRole('button', { name: '今の中身を上書きして戻す' }));
+    const dialog = await canvas.findByRole('dialog', { name: /変更されたファイルがあります/ });
+    // 初めは「キャンセル」に置く。Enterを続けて押しても上書きしない
+    await expect(within(dialog).getByRole('button', { name: 'キャンセル' })).toHaveFocus();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: '現在の内容を上書きして元に戻す' }),
+    );
     await expect(calls).toHaveBeenLastCalledWith('undo', {
       id: 't1',
       files: ['10月.txt'],
@@ -143,11 +145,11 @@ export const Gitなしの変更を元に戻す: Story = {
   },
 };
 
-export const Gitなしの変更を認める: Story = {
+export const Gitなしの変更を承認する: Story = {
   args: plain,
   play: async ({ canvas }) => {
-    await expect(canvas.queryByText(/統合してください/)).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'この変更でよい。完了にする' }));
+    await expect(canvas.queryByText(/マージしてください/)).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: '承認して完了にする' }));
     await expect(calls).toHaveBeenCalledWith('accept', { id: 't1' });
   },
 };
@@ -172,7 +174,7 @@ export const 戻した後にもう一度入れる: Story = {
   ],
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByText('変更を元に戻す'));
-    await userEvent.click(canvas.getByRole('button', { name: 'もう一度入れる' }));
+    await userEvent.click(canvas.getByRole('button', { name: '再適用' }));
     await expect(calls).toHaveBeenCalledWith('redo', { id: 't1', files: ['まとめ.md'] });
     await expect(await canvas.findByRole('alert')).toHaveTextContent('まとめ.md（使用中）');
   },

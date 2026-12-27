@@ -267,6 +267,199 @@ dt {
   background: var(--hover);
   font: var(--small);
 }
+.bar nav {
+  flex: 1;
+}
+.theme {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--mut);
+}
+select {
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--raise);
+  color: var(--ink);
+}
+/* 自動承認がオンの間、どのページでも見える帯 */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--you);
+  background: var(--you-bg);
+}
+.band > svg {
+  color: var(--you);
+}
+.switch {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  cursor: pointer;
+}
+.switch .knob {
+  width: 32px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raise);
+}
+.switch .knob::before {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 2px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.switch[aria-checked='true'] {
+  font-weight: 600;
+  color: var(--you);
+}
+.switch[aria-checked='true'] .knob {
+  background: var(--you);
+  border-color: var(--you);
+}
+.switch[aria-checked='true'] .knob::before {
+  margin-inline-start: 16px;
+  background: var(--bg);
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--act);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  min-height: 28px;
+}
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  color: var(--mut);
+}
+.trail span {
+  overflow-wrap: anywhere;
+}
+.steps {
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 16px;
+}
+.steps > li {
+  counter-increment: step;
+  display: grid;
+  gap: 4px;
+  position: relative;
+  padding-inline-start: 40px;
+}
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  inset-inline-start: 0;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  font-weight: 600;
+}
+.steps .actions {
+  margin-top: 4px;
+}
+.list-top {
+  display: grid;
+  gap: 4px;
+  padding: 0 4px 12px;
+}
+.list-top .button {
+  justify-content: flex-start;
+}
+.list-top .field {
+  margin-top: 8px;
+}
+.list-top label,
+.tree-head h2 {
+  font: var(--small);
+  color: var(--mut);
+}
+.tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 4px 8px;
+}
+.icon {
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  color: var(--mut);
+  cursor: pointer;
+}
+.icon:hover {
+  background: var(--pick);
+  color: var(--ink);
+}
+.node[aria-selected='true'] .icon:hover {
+  background: var(--bg);
+}
+.tools-of-row {
+  display: inline-flex;
+  flex: none;
+  margin: -2px -4px -2px 0;
+}
+.menu {
+  position: fixed;
+  z-index: 1;
+  width: 220px;
+  display: grid;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raise);
+  box-shadow: 0 8px 24px #0004;
+}
+.menu button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--hover);
+}
+.menu-button {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
 .tab {
   min-height: 36px;
   padding: 7px 12px;
@@ -571,6 +764,9 @@ legend {
 .node.task {
   --in: 32px;
 }
+.node.task.second {
+  --in: 16px;
+}
 .node.task .twist {
   display: none;
 }
@@ -750,8 +946,9 @@ legend {
   resize: none;
   outline: none;
 }
-.composer .actions {
-  justify-content: flex-end;
+.composer .hint {
+  padding: 0 4px;
+  font: var(--small);
 }
 .messages .me {
   background: var(--pick);
@@ -778,18 +975,33 @@ legend {
     grid-column: 1 / -1;
   }
 }
+@media (max-width: 719px) {
+  /* 狭い画面では、左の欄はボタンで開く */
+  .menu-button {
+    display: inline-flex;
+  }
+  .columns:not(.listed) > .list {
+    display: none;
+  }
+  /* ページの名前は、1行を使って横に並べる */
+  .bar nav {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .bar nav .far {
+    display: none;
+  }
+}
 @media (min-width: 1100px) {
   .app {
     height: 100vh;
   }
-  .app > main {
-    position: relative;
-    flex: 1;
-    overflow-y: auto;
-  }
   .columns {
     grid-template-columns: 288px minmax(0, 1fr) 344px;
     min-height: 0;
+  }
+  .columns.two {
+    grid-template-columns: 288px minmax(0, 1fr);
   }
   .columns > * {
     position: relative;

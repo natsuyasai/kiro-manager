@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { test as prop, fc } from '@fast-check/vitest';
 import { afterAll, describe, expect, test } from 'vitest';
 import type { Json } from '../../src/server/json.ts';
-import { commandOf, filesOf, inside, isCommand, judge } from '../../src/server/policy.ts';
+import { inside } from '../../src/server/inside.ts';
+import { commandOf, filesOf, isCommand, judge } from '../../src/server/policy.ts';
 import { relPath } from './arbitraries.ts';
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kmp 日本-')));
@@ -135,6 +136,10 @@ describe('許可の判断', () => {
     'cd x; git push',
     'git.exe push',
     'GIT PUSH',
+    'git status -m push',
+    'git commit -x push',
+    'git commit -m a\ngit push',
+    'GIT.EXE commit -m a; git push',
     'gh pr create',
     'gh release delete v1',
   ])('%s は断る', (c) => {
@@ -150,13 +155,13 @@ describe('許可の判断', () => {
     expect(judge(command('GH PR MERGE 1'), { root }).auto).toBe('reject');
     expect(judge(command('npm test'), { root, remember: ['npm test'] })).toEqual({
       auto: 'allow',
-      note: 'この作業の間は許可、と選んだコマンド',
+      note: '「この作業では次から確認しない」を選んだコマンド',
     });
     const quiet = { auto: 'allow', note: '自動' };
     expect(judge(file('read', 'a'), { root })).toEqual(quiet);
     expect(judge(file('edit', 'a'), { root })).toEqual(quiet);
     expect(judge(file('edit', 'a'), { root, edits: 'read' })).toMatchObject({
-      note: expect.stringContaining('調べるだけ'),
+      note: expect.stringContaining('調査だけ'),
     });
   });
   test('1つでも外や設定があれば、まとめて聞く', () => {
@@ -177,15 +182,15 @@ describe('許可の判断', () => {
   test.each([
     ['git reset --hard', 'Gitの履歴'],
     ['git checkout x', 'Gitの履歴'],
-    ['Remove-Item x', '消す'],
-    ['rm x', '消す'],
-    ['npm install', '外との通信'],
-    ['curl x', '外との通信'],
+    ['Remove-Item x', '削除'],
+    ['rm x', '削除'],
+    ['npm install', '外部との通信'],
+    ['curl x', '外部との通信'],
     ['Start-Process x', 'PCの設定'],
     ['cat .kiro/x', 'Kiroの設定'],
     ['cat .KIRO/x', 'Kiroの設定'],
     ['git -C dir reset', 'Gitの履歴'],
-    ['npm  publish', '外との通信'],
+    ['npm  publish', '外部との通信'],
   ])('%s は注意つきで聞き、覚えない', (c, care) => {
     const v = judge(command(c), { root, remember: [] });
     expect(v).toMatchObject({ auto: null, canRemember: false });
@@ -209,9 +214,9 @@ describe('許可の判断', () => {
     [file('edit', 'sub/.kiro/a'), 'Kiroの設定'],
     [file('edit', '.git/config'), 'Kiroの設定'],
     [file('edit', '.GIT/config'), 'Kiroの設定'],
-    [file('delete', 'src/a'), '消そう'],
-    [file('edit', '/etc/x'), '外のファイル'],
-    [file('read', '/etc/passwd'), '外のファイル'],
+    [file('delete', 'src/a'), '削除しよう'],
+    [file('edit', '/etc/x'), '外にあるファイル'],
+    [file('read', '/etc/passwd'), '外にあるファイル'],
   ])('%j は理由つきで聞く', (tool, care) => {
     const v = judge(tool, { root });
     expect(v).toMatchObject({
@@ -241,7 +246,7 @@ describe('許可の判断', () => {
   });
 });
 
-describe('調べるだけの作業と、メイン', () => {
+describe('調べるだけの作業と、メインセッション', () => {
   prop.prop([relPath, fc.constantFrom('edit', 'delete')])('変更は、聞かずに断る', (rel, kind) => {
     expect(judge(file(kind, rel), { root, edits: 'read' }).auto).toBe('reject');
     expect(judge({ kind }, { root, edits: 'read' }).auto).toBe('reject');
@@ -251,11 +256,11 @@ describe('調べるだけの作業と、メイン', () => {
     expect(v).toMatchObject({
       auto: null,
       canRemember: true,
-      care: [expect.stringContaining('調べるだけ')],
+      care: [expect.stringContaining('調査だけ')],
     });
     expect(judge(file('read', 'src/a'), { root, edits: 'read' }).auto).toBe('allow');
   });
-  test('メインの編集は、中のファイルでも聞く', () => {
+  test('メインセッションの編集は、中のファイルでも聞く', () => {
     expect(judge(file('edit', 'a'), { root, edits: 'ask' })).toEqual({
       auto: null,
       care: [],

@@ -59,10 +59,10 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
     <li key={f.file}>
       {f.undone ? (
         <span className="undone">
-          <StatusChip tone="end">戻しました</StatusChip>
+          <StatusChip tone="end">元に戻しました</StatusChip>
           <span>{f.file}</span>
           <Button small disabled={action.busy} onClick={() => void redo(f.file)}>
-            もう一度入れる
+            再適用
           </Button>
         </span>
       ) : (
@@ -80,9 +80,9 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
         {own.length === 0 ? null : <ul className="plain">{own.map(row)}</ul>}
         {other.length === 0 ? null : (
           <>
-            <h3>誰が変えたか分からないもの</h3>
+            <h3>Kiroの編集機能以外による変更</h3>
             <p className="mut">
-              コマンドのほかに、あなたやほかのプログラムが変えたものかもしれません。差分を見てから選んでください。
+              コマンド、あなた、またはほかのプログラムが変更した可能性があります。差分を確認してから選んでください。
             </p>
             <ul className="plain">{other.map(row)}</ul>
           </>
@@ -90,7 +90,7 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
         <Alert>{action.error}</Alert>
         {result !== null && result.failed.length > 0 ? (
           <Alert>
-            戻せませんでした: {result.failed.map((f) => `${f.file}（${f.why}）`).join('、')}
+            元に戻せませんでした: {result.failed.map((f) => `${f.file}（${f.why}）`).join('、')}
           </Alert>
         ) : null}
         <div className="actions">
@@ -104,20 +104,22 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
       </div>
       {result !== null && result.changed.length > 0 ? (
         <ConfirmDialog
-          title="調べた後に、変わったファイルがあります"
-          action="今の中身を上書きして戻す"
+          title="表示した後に、変更されたファイルがあります"
+          action="現在の内容を上書きして元に戻す"
           danger
           busy={action.busy}
           onClose={() => setResult(null)}
           onYes={() => void undo(result.changed, true)}
         >
-          <p>次のファイルは、確認した後に別の変更が入っています。まだ戻していません。</p>
+          <p>
+            次のファイルには、差分を表示した後に別の変更が入っています。まだ元に戻していません。
+          </p>
           <ul>
             {result.changed.map((f) => (
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <p>戻しても、今の中身は保管します。「もう一度入れる」で取り出せます。</p>
+          <p>現在の内容はバックアップします。「再適用」で復元できます。</p>
         </ConfirmDialog>
       ) : null}
     </Fold>
@@ -177,16 +179,16 @@ export function ResultCard({ task, place, area, onDone, headingRef }: Props): Re
   const way = wayOf(task, area);
   const base = place?.git?.base ?? '';
   const TITLE: Record<Way, string> = {
-    agree: `${name}の、この取り決めで進めてよいですか？`,
-    ready: `${name}の変更を、${base} に統合してください`,
-    plain: `${name}の変更は、これでよいですか？`,
-    check: `${name}の変更に、気になる点があります。進めてよいですか？`,
+    agree: `${name}: この内容を共通仕様として承認しますか？`,
+    ready: `${name}: 変更を ${base} にマージしてください`,
+    plain: `${name}: この変更を承認しますか？`,
+    check: `${name}: 注意点があります。この変更を承認しますか？`,
   };
   const YES: Record<Way, [string, 'approveAgreement' | 'merged' | 'accept']> = {
-    agree: ['この取り決めを承認する', 'approveAgreement'],
-    ready: ['統合した。完了にする', 'merged'],
-    plain: ['この変更でよい。完了にする', 'accept'],
-    check: ['このまま統合に進む', 'accept'],
+    agree: ['共通仕様として承認', 'approveAgreement'],
+    ready: ['マージ済みとして完了にする', 'merged'],
+    plain: ['承認して完了にする', 'accept'],
+    check: ['承認してマージ待ちにする', 'accept'],
   };
   const [yes, op] = YES[way];
   const go = async (): Promise<void> => {
@@ -203,7 +205,7 @@ export function ResultCard({ task, place, area, onDone, headingRef }: Props): Re
       await navigator.clipboard.writeText(text);
       setCopied('コピーしました');
     } catch {
-      setCopied('コピーできませんでした。文字を選んでコピーしてください');
+      setCopied('コピーできませんでした。ブランチ名を選択してコピーしてください');
     }
   };
   return (
@@ -212,11 +214,14 @@ export function ResultCard({ task, place, area, onDone, headingRef }: Props): Re
       <Changes task={task} area={area} />
       {way === 'ready' && area !== null ? (
         <div className="box stack">
-          <p>この道具は、統合もプッシュもしません。次のブランチを {base} に統合してください。</p>
+          <p>
+            このアプリは、マージとプッシュをしません。お使いのGitのツールで、次のブランチを {base}{' '}
+            にマージしてから、「マージ済みとして完了にする」を押してください。
+          </p>
           <p className="row">
             <code>{area.branch}</code>
             <Button small onClick={() => void copy(area.branch)}>
-              ブランチの名前をコピー
+              ブランチ名をコピー
             </Button>
             <output>{copied}</output>
           </p>
@@ -231,17 +236,20 @@ export function ResultCard({ task, place, area, onDone, headingRef }: Props): Re
           }}
         >
           <Field
-            label="直してほしいこと"
+            label="修正してほしい内容"
             rows={3}
             value={words}
             onChange={setWords}
+            onSend={() => {
+              if (!action.busy && words.trim() !== '') void sendBack();
+            }}
             error={action.errorOf('text')}
           />
           <div className="actions">
             <Button type="submit" tone="primary" disabled={action.busy || words.trim() === ''}>
-              直しを頼む
+              修正の依頼を送信
             </Button>
-            <Button onClick={() => setBack(false)}>やめる</Button>
+            <Button onClick={() => setBack(false)}>キャンセル</Button>
           </div>
         </form>
       ) : null}
@@ -252,11 +260,11 @@ export function ResultCard({ task, place, area, onDone, headingRef }: Props): Re
             {yes}
           </Button>
           <Button disabled={action.busy} onClick={() => void again()}>
-            調べ直す
+            もう一度検査
           </Button>
           <span className="far" />
           <Button disabled={action.busy} onClick={() => setBack(true)}>
-            差し戻す
+            修正を依頼
           </Button>
         </div>
       )}

@@ -1,20 +1,29 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { View } from '../shared/types.ts';
+import { KEY_HINT } from '../shared/keys.ts';
+import type { SendKey, View } from '../shared/types.ts';
 import { useAction } from './client.ts';
 import { Alert, Button, Checkbox, Field, megabytes } from './parts.tsx';
 
 const RULES: readonly [string, string][] = [
-  ['MCP', '使いません。設定に登録があれば起動せず、起動を見つけたら止めます。'],
-  ['ワークフロー', 'この版では使いません。'],
+  ['MCP', '使いません。有効なMCPサーバーの登録があれば、Kiroを起動しません。'],
+  ['ワークフロー', '使いません。'],
   [
-    '自動の許可',
-    '始めた場所の中の、ふつうのファイルの編集だけです。Gitのない場所では、元に戻せる編集だけを通します。',
+    '確認せずに許可',
+    'ワークスペースの中の、通常のファイルの編集です。Gitのないワークスペースでは、元に戻せる編集だけを許可します。',
   ],
-  ['コマンド', '毎回聞き、答えるまで待ちます。始めた場所の外で何をするかまでは、止められません。'],
-  ['プッシュと統合', 'しません。プッシュの求めは、自動で断ります。'],
+  [
+    'コマンド',
+    '毎回確認し、回答するまで待ちます。許可したコマンドがワークスペースの外で行う操作は、防げません。',
+  ],
+  [
+    '自動承認',
+    'プロジェクトごとにオンにできます。知っているコマンドを、ワークスペースの中だけで使う時に限り、確認せずに許可します。',
+  ],
+  ['プッシュとマージ', '行いません。Kiroがプッシュしようとした時は、自動で拒否します。'],
 ];
 
+const KEYS: readonly SendKey[] = ['enter', 'ctrl-enter'];
 const COUNTS = [1, 2, 3, 4];
 
 export function SettingsPage({ view }: { view: View }): ReactNode {
@@ -24,9 +33,10 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
   const [hooks, setHooks] = useState(s.hooks);
   const [root, setRoot] = useState(s.root);
   const [wtRoot, setWtRoot] = useState(s.wtRoot);
+  const [sendKey, setSendKey] = useState(s.sendKey);
   const [saved, setSaved] = useState(false);
   const save = async (): Promise<void> => {
-    setSaved((await action.run('setSettings', { max, hooks, wtRoot, root })) !== null);
+    setSaved((await action.run('setSettings', { max, hooks, wtRoot, root, sendKey })) !== null);
   };
   return (
     <div className="page">
@@ -38,9 +48,24 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
           void save();
         }}
       >
-        <h1>設定</h1>
+        <h1>アプリ設定</h1>
+        <fieldset className="choices">
+          <legend>メッセージの送信キー</legend>
+          {KEYS.map((k) => (
+            <label key={k}>
+              <input
+                type="radio"
+                name="sendKey"
+                checked={sendKey === k}
+                onChange={() => setSendKey(k)}
+              />
+              <span>{KEY_HINT[k]}</span>
+            </label>
+          ))}
+          <p className="hint">日本語の変換を確定するEnterでは、どちらの設定でも送信しません。</p>
+        </fieldset>
         <fieldset className="choices line">
-          <legend>同時に動かす作業（全部のプロジェクトを合わせて）</legend>
+          <legend>同時に実行する作業の数（全プロジェクトの合計）</legend>
           {COUNTS.map((n) => (
             <label key={n}>
               <input type="radio" name="max" checked={max === n} onChange={() => setMax(n)} />
@@ -49,32 +74,32 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
           ))}
         </fieldset>
         <Field
-          label="プロジェクトの置き場所"
+          label="プロジェクトの保存先"
           value={root}
           onChange={setRoot}
-          hint="次に作るプロジェクトから使います。今あるものは動かしません。"
+          hint="次に作成するプロジェクトから使います。今あるプロジェクトは移動しません。"
           error={action.errorOf('root')}
         />
         <Field
-          label="作業用の写しの置き場所"
+          label="作業用コピーの保存先"
           value={wtRoot}
           onChange={setWtRoot}
-          hint="Windowsでは長い場所で失敗することがあるため、短い場所を勧めます。"
+          hint="Windowsではパスが長いと失敗することがあるため、短いパスをお勧めします。"
           error={action.errorOf('wtRoot')}
         />
         <Checkbox checked={hooks} onChange={setHooks}>
-          hooksを使う（場所ごとのhooksと、あなたの全体のhooksが、確認なしで動きます）
+          Kiroのhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）
         </Checkbox>
         <Alert>{action.general(['root', 'wtRoot'])}</Alert>
         <div className="actions">
           <Button type="submit" tone="primary" disabled={action.busy}>
-            保存する
+            保存
           </Button>
-          <output>{saved ? '保存しました。次に始める作業から使います。' : ''}</output>
+          <output>{saved ? '保存しました。' : ''}</output>
         </div>
       </form>
-      <section className="stack" aria-label="この道具の決まり">
-        <h2>この道具の決まり</h2>
+      <section className="stack" aria-label="許可と安全のルール">
+        <h2>許可と安全のルール</h2>
         <dl>
           {RULES.map(([name, text]) => (
             <div key={name}>
@@ -84,15 +109,15 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
           ))}
         </dl>
       </section>
-      <section className="stack" aria-label="今の様子">
-        <h2>今の様子</h2>
+      <section className="stack" aria-label="現在の状態">
+        <h2>現在の状態</h2>
         <dl>
           <dt>Kiro CLI</dt>
           <dd>{view.version}</dd>
-          <dt>動いているKiro</dt>
+          <dt>実行中のKiro</dt>
           <dd>{view.running}</dd>
-          <dt>保管している元の中身</dt>
-          <dd>{megabytes(view.kept)}（プロジェクトの設定から片付けられます）</dd>
+          <dt>変更前のバックアップ</dt>
+          <dd>{megabytes(view.kept)}（プロジェクト設定から削除できます）</dd>
         </dl>
       </section>
     </div>

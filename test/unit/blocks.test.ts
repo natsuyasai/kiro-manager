@@ -50,7 +50,7 @@ describe('報告の枠', () => {
     expect(readReport(s, 'k').ok).toBe(false);
     expect(readReport(wrap('report', s), 'k').ok).toBe(false);
   });
-  test('見本を写した後の、本当の枠を読む', () => {
+  test('サンプルを写した後の、本当の枠を読む', () => {
     const r = readReport(`${reportRule('古い')}\n${wrap('report', report)}`, 'k');
     expect(r).toMatchObject({ ok: true, report: { summary: '終わり' } });
   });
@@ -82,7 +82,7 @@ describe('報告の枠', () => {
   });
 });
 
-describe('メインの枠', () => {
+describe('メインセッションの枠', () => {
   test('4種類の頼みを読む', () => {
     const others = [
       { type: 'send', task: 't1', text: '答え' },
@@ -147,9 +147,9 @@ describe('メインの枠', () => {
     const long = readManager(manager({ ...start, title: 'あ'.repeat(200) }), 'k', known);
     expect(long).toMatchObject({ actions: [{ title: 'あ'.repeat(120) }] });
   });
-  test('見本の枠は、書き方どおりに読める', () => {
+  test('サンプルの枠は、書き方どおりに読める', () => {
     const sample = managerRule('k')
-      .replace('場所の名前か、C:/から始まるフォルダ', 'C:/work/api')
+      .replace('ワークスペースの名前か、C:/から始まるフォルダ', 'C:/work/api')
       .replace('作業の番号（t1など）', 't1');
     expect(readManager(sample, 'k', known)).toMatchObject({ ok: true });
   });

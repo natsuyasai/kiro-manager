@@ -17,7 +17,7 @@ export const コマンド: Story = {
     const yes = canvas.getByRole('button', { name: '今回だけ許可' });
     // 出てすぐは押せない。前の許可の続きで押しても、読まずに許可したことにならない
     await expect(yes).toBeDisabled();
-    await expect(canvas.getByRole('button', { name: '断る' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: '拒否' })).toBeDisabled();
     await expect(canvas.getByText(/次のコミットに入れる準備/)).toBeVisible();
     await waitFor(() => expect(yes).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(yes);
@@ -32,20 +32,20 @@ export const コマンド: Story = {
 
 export const 広い許可は初めは選ばれていない: Story = {
   play: async ({ canvas }) => {
-    const remember = canvas.getByRole('checkbox', { name: /同じコマンドは聞かない/ });
+    const remember = canvas.getByRole('checkbox', { name: /同じコマンドを次から確認しない/ });
     await expect(remember).not.toBeChecked();
     await userEvent.click(remember);
-    const yes = canvas.getByRole('button', { name: '許可して、次から聞かない' });
+    const yes = canvas.getByRole('button', { name: '許可して、次から確認しない' });
     await waitFor(() => expect(yes).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(yes);
     await expect(calls).toHaveBeenCalledWith('permit', { id: 'a1', yes: true, remember: true });
   },
 };
 
-export const 断る: Story = {
+export const 拒否する: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('checkbox'));
-    const no = canvas.getByRole('button', { name: '断る' });
+    const no = canvas.getByRole('button', { name: '拒否' });
     await waitFor(() => expect(no).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(no);
     // 断る時は、覚える印を付けていても覚えない
@@ -57,12 +57,12 @@ export const 注意が要るコマンド: Story = {
   args: {
     ask: ask({
       command: 'git reset --hard; Remove-Item src -Recurse',
-      care: ['Gitの履歴や変更を変えることがあります', '何かを消すコマンドです'],
+      care: ['Gitの履歴や変更を変えることがあります', 'ファイルやフォルダを削除するコマンドです'],
       canRemember: false,
     }),
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('何かを消すコマンドです')).toBeVisible();
+    await expect(canvas.getByText('ファイルやフォルダを削除するコマンドです')).toBeVisible();
     await expect(canvas.queryByRole('checkbox')).toBeNull();
     // つなげたコマンドは、一部だけの説明を出さない
     await expect(canvas.queryByText(/何も変えません/)).toBeNull();
@@ -81,15 +81,15 @@ export const 別の方法で変えられたファイル: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('heading', { name: /この操作をしてよいですか/ })).toBeVisible();
-    await userEvent.click(canvas.getByText('中身を見る'));
+    await expect(canvas.getByRole('heading', { name: /操作を許可しますか/ })).toBeVisible();
+    await userEvent.click(canvas.getByText('詳細を表示'));
     await expect(canvas.getByText(/配送日を出す/)).toBeVisible();
   },
 };
 
 export const 先に終わっていた: Story = {
   decorators: [
-    withClient({ answers: { permit: () => refuse('この求めは、もう終わっています。') } }),
+    withClient({ answers: { permit: () => refuse('この確認は、もう終わっています。') } }),
   ],
   play: async ({ canvas, args }) => {
     const yes = canvas.getByRole('button', { name: '今回だけ許可' });

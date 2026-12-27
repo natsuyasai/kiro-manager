@@ -31,9 +31,9 @@ type Story = StoryObj<typeof meta>;
 export const 質問に選んで答える: Story = {
   render: () => <ReplyCard task={asking} place="frontend" thinking onDone={onDone} />,
   play: async ({ canvas }) => {
-    const send = canvas.getByRole('button', { name: 'この答えを送る' });
+    const send = canvas.getByRole('button', { name: '回答を送信' });
     await expect(send).toBeDisabled();
-    await expect(canvas.getByText(/メインも答えの案を考えています/)).toBeVisible();
+    await expect(canvas.getByText(/メインセッションが回答案を作成しています/)).toBeVisible();
     await userEvent.click(canvas.getByRole('radio', { name: '12月27日' }));
     await userEvent.click(send);
     await expect(calls).toHaveBeenCalledWith('answer', { id: 't1', text: '12月27日' });
@@ -41,7 +41,7 @@ export const 質問に選んで答える: Story = {
   },
 };
 
-export const メインの案で答える: Story = {
+export const メインセッションの案で答える: Story = {
   render: () => (
     <ReplyCard
       task={{ ...asking, proposal: '契約どおり、YYYY-MM-DDのまま出す' }}
@@ -50,8 +50,8 @@ export const メインの案で答える: Story = {
     />
   ),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('radio', { name: /メインの案/ })).toBeChecked();
-    await userEvent.click(canvas.getByRole('button', { name: 'この答えを送る' }));
+    await expect(canvas.getByRole('radio', { name: /メインセッションの提案/ })).toBeChecked();
+    await userEvent.click(canvas.getByRole('button', { name: '回答を送信' }));
     await expect(calls).toHaveBeenCalledWith('sendProposal', {
       id: 't1',
       text: '契約どおり、YYYY-MM-DDのまま出す',
@@ -62,16 +62,16 @@ export const メインの案で答える: Story = {
 export const 自分で書いて答える: Story = {
   render: () => <ReplyCard task={asking} place="frontend" onDone={onDone} />,
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('radio', { name: '自分で書く' }));
-    const send = canvas.getByRole('button', { name: 'この答えを送る' });
+    await userEvent.click(canvas.getByRole('radio', { name: '自分で入力' }));
+    const send = canvas.getByRole('button', { name: '回答を送信' });
     await expect(send).toBeDisabled();
-    await userEvent.type(canvas.getByLabelText('自分の答え'), '曜日も付けて');
+    await userEvent.type(canvas.getByLabelText('入力する内容'), '曜日も付けて');
     await userEvent.click(send);
     await expect(calls).toHaveBeenCalledWith('answer', { id: 't1', text: '曜日も付けて' });
   },
 };
 
-export const 進めない: Story = {
+export const 続行できない: Story = {
   render: () => (
     <ReplyCard
       task={task({ state: 'blocked', why: 'コミットを断られました。' })}
@@ -84,7 +84,7 @@ export const 進めない: Story = {
   ],
   play: async ({ canvas }) => {
     await userEvent.type(canvas.getByLabelText('指示'), 'コミットせずに終えて');
-    await userEvent.click(canvas.getByRole('button', { name: 'この指示を送る' }));
+    await userEvent.click(canvas.getByRole('button', { name: '指示を送信' }));
     await expect(await canvas.findByRole('alert')).toHaveTextContent('2つまで');
     // 断られても、書いた文は消えない
     await expect(canvas.getByLabelText('指示')).toHaveValue('コミットせずに終えて');
@@ -97,7 +97,7 @@ export const 報告を読めない: Story = {
     <ReplyCard task={task({ state: 'unread', why: '枠がない' })} place="backend" onDone={onDone} />
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /終わったとみなして/ }));
+    await userEvent.click(canvas.getByRole('button', { name: /作業は終わっている/ }));
     await expect(calls).toHaveBeenCalledWith('asDone', { id: 't1' });
   },
 };
@@ -111,7 +111,7 @@ export const 追加の指示の案を使わない: Story = {
     />
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: '案を使わない' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'この提案を破棄' }));
     await expect(calls).toHaveBeenCalledWith('dropProposal', { id: 't1' });
   },
 };
@@ -127,7 +127,7 @@ export const 止まった: Story = {
   ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/途中までの変更/)).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: '今までの変更を見る' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'ここまでの変更を表示' }));
     await expect(calls).toHaveBeenLastCalledWith('recheck', { id: 't1' });
     await userEvent.click(canvas.getByRole('button', { name: '続きから再開' }));
     await expect(calls).toHaveBeenLastCalledWith('resume', { id: 't1' });
@@ -144,12 +144,12 @@ export const 始まる前に止まった: Story = {
     />
   ),
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('まだ何も変わっていません。')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: '今までの変更を見る' })).toBeNull();
+    await expect(canvas.getByText('まだ何も変更していません。')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'ここまでの変更を表示' })).toBeNull();
   },
 };
 
-export const メインの質問: Story = {
+export const メインセッションの質問: Story = {
   render: () => (
     <MainQuestionCard
       project={project({
@@ -160,15 +160,15 @@ export const メインの質問: Story = {
   ),
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('radio', { name: '省略可' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'この答えを送る' }));
+    await userEvent.click(canvas.getByRole('button', { name: '回答を送信' }));
     await expect(calls).toHaveBeenCalledWith('say', {
       project: 'j1',
-      text: '質問「配送日は必須にしますか？」への答え: 省略可',
+      text: '質問「配送日は必須にしますか？」への回答: 省略可',
     });
   },
 };
 
-export const メインが止まった: Story = {
+export const メインセッションが止まった: Story = {
   render: () => (
     <MainStoppedCard
       project={project({ main: 'stopped', mainWhy: '利用の上限に達した（Credit limit reached）' })}
@@ -176,12 +176,12 @@ export const メインが止まった: Story = {
     />
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: '記録から再開' }));
+    await userEvent.click(canvas.getByRole('button', { name: '続きから再開' }));
     await expect(calls).toHaveBeenCalledWith('resumeMain', { project: 'j1' });
   },
 };
 
-export const 頼みごとの終わり: Story = {
+export const 依頼の終わり: Story = {
   render: () => (
     <FinishCard
       project={project({ finish: 'APIと画面の両方に配送日を足しました。' })}
@@ -189,7 +189,7 @@ export const 頼みごとの終わり: Story = {
     />
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: '確認した' }));
+    await userEvent.click(canvas.getByRole('button', { name: '確認済みにする' }));
     await expect(calls).toHaveBeenCalledWith('keepGoing', { project: 'j1' });
   },
 };

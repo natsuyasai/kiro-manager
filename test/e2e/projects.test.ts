@@ -9,7 +9,7 @@ describe.concurrent('プロジェクトと場所', () => {
   test('名前のフォルダがルートに作られ、外しても消えない', async () => {
     await withTool({}, async (x) => {
       const root = path.join(x.data, 'projects');
-      expect(fs.readdirSync(root)).toEqual(['既定']);
+      expect(fs.readdirSync(root)).toEqual(['my-project']);
       const { id } = await x.do('newProject', { name: 'ECサイト', folder: 'ECサイト' });
       fs.writeFileSync(path.join(root, 'ECサイト', 'メモ.txt'), 'x');
       await expect(x.do('newProject', { name: 'ecサイト', folder: 'ecサイト' })).rejects.toThrow(
@@ -20,10 +20,13 @@ describe.concurrent('プロジェクトと場所', () => {
         '[folder]',
       );
       await x.do('moveProject', { id, folder: '店のサイト' });
-      expect((await x.view()).projects.map((p) => p.name)).toEqual(['既定', 'ECサイト']);
+      expect((await x.view()).projects.map((p) => p.name)).toEqual([
+        'マイプロジェクト',
+        'ECサイト',
+      ]);
       expect(fs.readFileSync(path.join(root, '店のサイト', 'メモ.txt'), 'utf8')).toBe('x');
       await x.do('hideProject', { id });
-      expect((await x.view()).projects.map((p) => p.name)).toEqual(['既定']);
+      expect((await x.view()).projects.map((p) => p.name)).toEqual(['マイプロジェクト']);
       expect(fs.existsSync(path.join(root, '店のサイト', 'メモ.txt'))).toBe(true);
       // 同じ名前で作ると、前の記録ごと戻る
       expect(await x.do('newProject', { name: '店のサイト', folder: '店のサイト' })).toEqual({
@@ -39,7 +42,7 @@ describe.concurrent('プロジェクトと場所', () => {
     await withTool({}, async (x) => {
       const root = path.join(x.data, 'projects');
       const { id } = await x.do('newProject', { name: 'A社: 注文/在庫', folder: 'a-shop' });
-      expect(fs.readdirSync(root).toSorted()).toEqual(['a-shop', '既定']);
+      expect(fs.readdirSync(root).toSorted()).toEqual(['a-shop', 'my-project']);
       const now = async (): Promise<[string, string]> => {
         const p = (await x.view()).projects.find((q) => q.id === id);
         return [p?.name ?? '', path.basename(p?.dir ?? '')];
@@ -48,9 +51,11 @@ describe.concurrent('プロジェクトと場所', () => {
       expect(await now()).toEqual(['A社の注文', 'a-shop']);
       await x.do('moveProject', { id, folder: 'order' });
       expect(await now()).toEqual(['A社の注文', 'order']);
-      expect(fs.readdirSync(root).toSorted()).toEqual(['order', '既定']);
-      await expect(x.do('renameProject', { id, name: '既定' })).rejects.toThrow('[name]');
-      await expect(x.do('moveProject', { id, folder: '既定' })).rejects.toThrow('[folder]');
+      expect(fs.readdirSync(root).toSorted()).toEqual(['my-project', 'order']);
+      await expect(x.do('renameProject', { id, name: 'マイプロジェクト' })).rejects.toThrow(
+        '[name]',
+      );
+      await expect(x.do('moveProject', { id, folder: 'my-project' })).rejects.toThrow('[folder]');
     });
   });
 
@@ -109,7 +114,7 @@ describe.concurrent('プロジェクトと場所', () => {
       fs.mkdirSync(path.join(back, '下書き'));
       const out = await x.do('look', { project, dir: path.join(back, '下書き') });
       expect(out.git).toBeNull();
-      expect(out.notes[0]).toContain('Gitに入っていない');
+      expect(out.notes[0]).toContain('Gitで管理していない');
       const none = path.join(x.home, `空${randomBytes(2).toString('hex')}`);
       fs.mkdirSync(none);
       git(none, 'init', '-q');
@@ -130,7 +135,7 @@ describe.concurrent('プロジェクトと場所', () => {
     });
   });
 
-  test('置き場所ごと動かしても、続きから使える', async () => {
+  test('保存先ごと動かしても、続きから使える', async () => {
     const home = path.join(TMP, randomBytes(4).toString('hex'));
     const old = path.join(home, 'old', 'projects');
     fs.mkdirSync(path.join(old, 'メモ'), { recursive: true });
@@ -171,7 +176,7 @@ describe.concurrent('プロジェクトと場所', () => {
     await withTool({ home, args: [...kiro, '--root', next] }, async (x) => {
       const v = await x.view();
       expect(v.projects.map((p) => [p.name, p.dir])).toEqual([
-        ['既定', path.join(next, '既定')],
+        ['マイプロジェクト', path.join(next, 'my-project')],
         ['メモ', path.join(next, 'メモ')],
         ['店', path.join(next, '店')],
       ]);

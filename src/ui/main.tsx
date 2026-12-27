@@ -16,9 +16,6 @@ function takeKey(): string {
   return sessionStorage.getItem(KEY) ?? '';
 }
 
-const theme = localStorage.getItem('km-theme');
-if (theme === 'dark' || theme === 'light') document.documentElement.dataset['theme'] = theme;
-
 const root = document.querySelector('#root');
 if (root !== null) {
   createRoot(root).render(

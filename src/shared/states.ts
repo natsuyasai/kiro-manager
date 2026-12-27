@@ -1,25 +1,25 @@
-// 作業の状態についての決まり。画面と管理役で同じものを使う。
-import type { AreaMode, Check, Report, Task, TaskKind, TaskState } from './types.ts';
+// 作業の状態についての決まり。画面とこのアプリで同じものを使う。
+import type { AreaMode, Check, Job, Project, Report, Task, TaskKind, TaskState } from './types.ts';
 
 export const STATE_LABEL: Record<TaskState, string> = {
-  proposed: '開始の確認待ち',
+  proposed: '開始の許可待ち',
   preparing: '準備中',
-  running: '作業中',
-  question: '質問中',
-  blocked: '進めない',
-  agree: '取り決めの承認待ち',
-  check: '確認待ち',
-  ready: '統合待ち',
-  unread: '報告を読めない',
-  stopped: '停止',
+  running: '実行中',
+  question: '回答待ち',
+  blocked: '続行できない',
+  agree: '共通仕様の承認待ち',
+  check: '結果の確認待ち',
+  ready: 'マージ待ち',
+  unread: '報告を読み取れない',
+  stopped: '停止中',
   done: '完了',
-  dropped: '取り下げ',
+  dropped: '中止',
 };
 
 export const KIND_LABEL: Record<TaskKind, string> = {
-  agree: '先に決める',
-  work: '変更する',
-  research: '調べるだけ',
+  agree: '共通仕様を決める',
+  work: 'ファイルを変更する',
+  research: '調査だけ（変更しない）',
 };
 
 const LIVE: ReadonlySet<TaskState> = new Set(['preparing', 'running']);
@@ -43,7 +43,7 @@ export const isOpen = (state: TaskState): boolean => !CLOSED.has(state);
 export const needsUser = (task: Pick<Task, 'state' | 'checking'>): boolean =>
   WAITS_FOR_USER.has(task.state) && !task.checking;
 
-/** 報告を受けた後の状態。「完了」と書かれても、変更する作業は管理役が調べるまで確認中にする */
+/** 報告を受けた後の状態。「完了」と書かれても、変更する作業はこのアプリが調べるまで確認中にする */
 export function stateAfterReport(kind: TaskKind, report: Pick<Report, 'status'>): TaskState {
   switch (report.status) {
     case 'question':
@@ -55,14 +55,29 @@ export function stateAfterReport(kind: TaskKind, report: Pick<Report, 'status'>)
   }
 }
 
-/** 調べ終わった後の状態。テストに合格し、気になる点が1つもない時だけ統合待ちにする */
+/** 調べ終わった後の状態。テストに合格し、気になる点が1つもない時だけマージ待ちにする */
 export function stateAfterCheck(
   kind: TaskKind,
   mode: AreaMode,
   check: Pick<Check, 'test' | 'notes'>,
 ): TaskState {
   if (kind === 'agree') return 'agree';
-  // Gitのないフォルダは、もう変更が入っている。統合はなく、利用者が見て終える
+  // Gitのないフォルダは、もう変更が入っている。マージはなく、利用者が見て終える
   if (mode !== 'worktree') return 'check';
   return check.test?.ok === true && check.notes.length === 0 ? 'ready' : 'check';
+}
+
+/** メインセッションに送った、いちばん新しい依頼 */
+export const lastJob = (p: Pick<Project, 'jobs'>): Job | undefined =>
+  p.jobs?.findLast((j) => j.direct !== true);
+
+/** 今送った文が続きになる依頼。新しい依頼になるならnull */
+export function currentJob(
+  p: Pick<Project, 'jobs' | 'main' | 'question'>,
+  tasks: readonly Pick<Task, 'state' | 'job'>[],
+): Job | null {
+  const last = lastJob(p);
+  if (last === undefined) return null;
+  const going = tasks.some((t) => t.job === last.id && (isOpen(t.state) || t.state === 'proposed'));
+  return going || p.main === 'running' || p.question !== null ? last : null;
 }

@@ -1,5 +1,8 @@
 // プロジェクトの表示名とフォルダ名の決まり。フォルダ名だけ、Windowsで使えるものに限る。
-export const DEFAULT_PROJECT = '既定';
+/** 初めて起動した時に作るプロジェクトの、表示名とフォルダ名 */
+export const FIRST_PROJECT = { name: 'マイプロジェクト', folder: 'my-project' };
+/** 2.1までの、初めのプロジェクトの表示名とフォルダ名 */
+export const OLD_FIRST_NAME = '既定';
 export const MAX_NAME = 60;
 
 const FORBIDDEN = /[<>:"/\\|?*]/;
@@ -20,27 +23,33 @@ const deviceIn = (name: string): string | null => {
 
 /** 表示名とフォルダ名の、どちらにも当てはまる決まり */
 function commonProblem(name: string): string | null {
-  if (name.trim() === '') return '名前を書いてください。';
+  if (name.trim() === '') return '名前を入力してください。';
   if (name.length > MAX_NAME) return `名前は${MAX_NAME}文字までにしてください。`;
-  if (hasControl(name)) return '見えない文字が入っています。書き直してください。';
-  return name === name.trim() ? null : '始めと終わりの空白を消してください。';
+  if (hasControl(name)) return '使えない文字（制御文字）が入っています。入力し直してください。';
+  return name === name.trim() ? null : '先頭と末尾の空白を消してください。';
 }
 
 /** 表示名に使えない理由。使えるならnull */
 export function labelProblem(name: string, others: readonly string[]): string | null {
-  return commonProblem(name) ?? (taken(name, others) ? '同じ名前のプロジェクトがあります。' : null);
+  return (
+    commonProblem(name) ??
+    (taken(name, others) ? '同じ名前のプロジェクトがあります。別の名前にしてください。' : null)
+  );
 }
 
 /** フォルダ名に使えない理由。使えるならnull */
 export function folderProblem(name: string, others: readonly string[]): string | null {
   const bad = FORBIDDEN.exec(name);
-  if (bad !== null) return `「${bad[0]}」は、フォルダの名前に使えません。`;
+  if (bad !== null) return `「${bad[0]}」はフォルダ名に使えません。`;
   const common = commonProblem(name);
   if (common !== null) return common;
-  if (/^\.|\.$/.test(name)) return '始めと終わりに「.」は使えません。';
+  if (/^\.|\.$/.test(name)) return '先頭と末尾に「.」は使えません。';
   const device = deviceIn(name);
-  if (device !== null) return `「${device}」は、Windowsが特別に使う名前です。`;
-  return taken(name, others) ? 'このフォルダは、ほかのプロジェクトが使っています。' : null;
+  if (device !== null)
+    return `「${device}」は、Windowsの予約名のため使えません。別の名前にしてください。`;
+  return taken(name, others)
+    ? 'このフォルダは、ほかのプロジェクトが使っています。別の名前にしてください。'
+    : null;
 }
 
 const trimEnds = (s: string): string => s.replaceAll(/^[\s.]+|[\s.]+$/g, '');
@@ -74,7 +83,7 @@ const MAX_JOB = 40;
 /** 文の中の、フォルダの場所の初めから最後の区切りまで */
 const PARENTS =
   /(?:[A-Za-z]:[\\/]|(?<![^\s「『（(])\/)(?:[^\s\\/「」『』、。]+[\\/])*(?=[^\s\\/「」『』、。])/g;
-/** 利用者の文の初めの一文を、頼みごとの題名にする。長い場所は、最後の名前だけにする */
+/** 利用者の文の初めの一文を、依頼の題名にする。長い場所は、最後の名前だけにする */
 export function jobTitle(text: string): string {
   const [first = ''] = text
     .trim()

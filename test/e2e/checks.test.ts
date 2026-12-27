@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { withTool } from './boot.ts';
 
 describe.concurrent('「完了」をうのみにしない', () => {
-  test('テストに落ちたら確認待ちにし、差し戻せる', async () => {
+  test('テストに落ちたら確認待ちにし、修正を依頼せる', async () => {
     await withTool({ bad: 'testfail' }, async (x) => {
       const auto = x.auto();
       await x.agreed();
@@ -29,7 +29,7 @@ describe.concurrent('「完了」をうのみにしない', () => {
     });
   });
 
-  test('テストのコマンドがなければ、統合待ちにしない', async () => {
+  test('テストのコマンドがなければ、マージ待ちにしない', async () => {
     await withTool({}, async (x) => {
       const auto = x.auto();
       await x.ask(0);
@@ -37,7 +37,7 @@ describe.concurrent('「完了」をうのみにしない', () => {
       await x.task(agree, 'agree');
       await x.do('approveAgreement', { id: agree });
       const t = await x.task(await x.start('work'), 'check');
-      expect(t.check?.notes.join('')).toContain('テストは未実行');
+      expect(t.check?.notes.join('')).toContain('テストは実行していません');
       auto.stop();
     });
   });

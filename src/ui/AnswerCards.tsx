@@ -1,4 +1,4 @@
-// 作業かメインが、利用者の返事を待っている時のカード。
+// 作業かメインセッションが、利用者の返事を待っている時のカード。
 import { useId, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import type { ProjectView, Task } from '../shared/types.ts';
@@ -7,7 +7,7 @@ import { Alert, Button, Card, clock, Field, StatusChip } from './parts.tsx';
 
 type Heading = Ref<HTMLHeadingElement> | undefined;
 
-const OWN = '自分で書く';
+const OWN = '自分で入力';
 
 /** 選ぶか、自分で書くかして、1つの答えを送る */
 export function Answer({
@@ -16,12 +16,12 @@ export function Answer({
   action,
   busy,
   error,
-  label = '答え',
+  label = '回答',
   children,
   onSend,
 }: {
   options: readonly string[];
-  /** メインの返事案 */
+  /** メインセッションの返事案 */
   proposal?: string | null;
   action: string;
   busy: boolean;
@@ -54,7 +54,7 @@ export function Answer({
               <input type="radio" name={name} checked={now === c} onChange={() => setPicked(c)} />
               <span>
                 {c}
-                {c === proposal ? <span className="mut">（メインの案）</span> : null}
+                {c === proposal ? <span className="mut">（メインセッションの提案）</span> : null}
               </span>
             </label>
           ))}
@@ -62,10 +62,13 @@ export function Answer({
       )}
       {own ? (
         <Field
-          label={choices.length === 0 ? label : '自分の答え'}
+          label={choices.length === 0 ? label : '入力する内容'}
           rows={3}
           value={text}
           onChange={setText}
+          onSend={() => {
+            if (!busy && text.trim() !== '') onSend(text, false);
+          }}
         />
       ) : null}
       <Alert>{error}</Alert>
@@ -86,13 +89,13 @@ export function Answer({
 interface TaskProps {
   task: Task;
   place: string;
-  /** メインが返事案を考えている */
+  /** メインセッションが返事案を考えている */
   thinking?: boolean;
   onDone: () => void;
   headingRef?: Heading;
 }
 
-/** 質問中、進めない、報告を読めない、メインからの追加の指示 */
+/** 質問中、進めない、報告を読めない、メインセッションからの追加の指示 */
 export function ReplyCard({
   task,
   place,
@@ -104,12 +107,12 @@ export function ReplyCard({
   const { report, proposal } = task;
   const isQuestion = task.state === 'question';
   const title = isQuestion
-    ? `${place}から: ${report?.question ?? ''}`
+    ? `${place}からの質問: ${report?.question ?? ''}`
     : task.state === 'blocked'
-      ? `${place}の作業が進めません。どうしますか？`
+      ? `${place}の作業を続行できません。どうしますか？`
       : task.state === 'unread'
-        ? `${place}の報告を読み取れませんでした。終わっていますか？`
-        : `${place}へ、メインの追加の指示を送りますか？`;
+        ? `${place}の報告を読み取れませんでした。作業は終わっていますか？`
+        : `メインセッションからの追加の指示を、${place}に送信しますか？`;
   const send = async (text: string, fromProposal: boolean): Promise<void> => {
     const ok = await action.run(fromProposal ? 'sendProposal' : 'answer', { id: task.id, text });
     if (ok !== null) onDone();
@@ -123,17 +126,20 @@ export function ReplyCard({
   return (
     <Card title={title} since={task.since} headingRef={headingRef}>
       {task.state === 'unread' ? (
-        <p>理由: {task.why}。下の「やり取りの原文」を読んで決めてください。</p>
+        <p>
+          理由: {task.why}
+          。下の「Kiroとのやり取り（全文）」を読んで、終わっているかどうかを判断してください。
+        </p>
       ) : (
         <p className="lines">{task.why === '' ? report?.summary : task.why}</p>
       )}
       {isQuestion && proposal === null && thinking ? (
-        <p className="mut">メインも答えの案を考えています。待たずに答えてもかまいません。</p>
+        <p className="mut">メインセッションが回答案を作成しています。待たずに回答できます。</p>
       ) : null}
       {task.state === 'unread' ? (
         <div className="actions">
           <Button disabled={action.busy} onClick={() => void finished()}>
-            終わったとみなして、確認へ進む
+            作業は終わっている。検査へ進む
           </Button>
         </div>
       ) : null}
@@ -141,8 +147,8 @@ export function ReplyCard({
         key={proposal ?? ''}
         options={isQuestion ? (report?.options ?? []) : []}
         proposal={proposal}
-        action={isQuestion ? 'この答えを送る' : 'この指示を送る'}
-        label={isQuestion ? '答え' : '指示'}
+        action={isQuestion ? '回答を送信' : '指示を送信'}
+        label={isQuestion ? '回答' : '指示'}
         busy={action.busy}
         error={action.error}
         onSend={(text, own) => void send(text, own)}
@@ -151,7 +157,7 @@ export function ReplyCard({
           <>
             <span className="far" />
             <Button disabled={action.busy} onClick={() => void drop()}>
-              案を使わない
+              この提案を破棄
             </Button>
           </>
         )}
@@ -160,7 +166,7 @@ export function ReplyCard({
   );
 }
 
-/** 止まった作業。残っているものと、次にできることを書く */
+/** 止まった作業。変更の状態と、再開するとを書く */
 export function StoppedCard({
   task,
   place,
@@ -178,23 +184,23 @@ export function StoppedCard({
   const begun = task.area !== null && task.kind !== 'research';
   return (
     <Card
-      title={`${place}の作業が止まりました`}
-      chip={<StatusChip tone="ng">停止</StatusChip>}
+      title={`${place}の作業が停止しています`}
+      chip={<StatusChip tone="ng">停止中</StatusChip>}
       headingRef={headingRef}
     >
       <dl>
         <dt>理由</dt>
         <dd>{task.why}</dd>
-        <dt>止まった時刻</dt>
+        <dt>停止した時刻</dt>
         <dd>{clock(task.since)}</dd>
-        <dt>残っているもの</dt>
+        <dt>変更の状態</dt>
         <dd>
           {begun
-            ? `途中までの変更。${plain ? '元のフォルダ' : '作業用の写し'}にそのままあります。`
-            : 'まだ何も変わっていません。'}
+            ? `途中までの変更が、${plain ? '元のフォルダ' : '作業用コピー'}に残っています。`
+            : 'まだ何も変更していません。'}
         </dd>
-        <dt>次にできること</dt>
-        <dd>記録から経過を渡して、続きを頼めます。同じ変更を二重に入れないよう伝えます。</dd>
+        <dt>再開すると</dt>
+        <dd>これまでの記録をKiroに渡し、続きから進めます。</dd>
       </dl>
       <Alert>{action.error}</Alert>
       <div className="actions">
@@ -203,7 +209,7 @@ export function StoppedCard({
         </Button>
         {begun && task.check === null ? (
           <Button disabled={action.busy} onClick={() => void look()}>
-            今までの変更を見る
+            ここまでの変更を表示
           </Button>
         ) : null}
       </div>
@@ -222,15 +228,15 @@ export function MainQuestionCard({ project, onDone, headingRef }: MainProps): Re
   const { question } = project;
   if (question === null) return null;
   const send = async (answer: string): Promise<void> => {
-    const text = `質問「${question.text}」への答え: ${answer}`;
+    const text = `質問「${question.text}」への回答: ${answer}`;
     if ((await action.run('say', { project: project.id, text })) !== null) onDone();
   };
   return (
     <Card title={question.text} headingRef={headingRef}>
-      <p className="mut">メインからの質問です。</p>
+      <p className="mut">メインセッションからの質問です。</p>
       <Answer
         options={question.options}
-        action="この答えを送る"
+        action="回答を送信"
         busy={action.busy}
         error={action.error}
         onSend={(text) => void send(text)}
@@ -246,16 +252,16 @@ export function MainStoppedCard({ project, onDone, headingRef }: MainProps): Rea
   };
   return (
     <Card
-      title="メインが止まりました"
-      chip={<StatusChip tone="ng">停止</StatusChip>}
+      title="メインセッションが停止しています"
+      chip={<StatusChip tone="ng">停止中</StatusChip>}
       headingRef={headingRef}
     >
       <p>{project.mainWhy}</p>
-      <p className="mut">会話の記録は残っています。再開すると、記録から経過を渡します。</p>
+      <p className="mut">会話は残っています。再開すると、これまでの記録をKiroに渡して続けます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions">
         <Button tone="primary" disabled={action.busy} onClick={() => void resume()}>
-          記録から再開
+          続きから再開
         </Button>
       </div>
     </Card>
@@ -268,13 +274,13 @@ export function FinishCard({ project, onDone, headingRef }: MainProps): ReactNod
     if ((await action.run('keepGoing', { project: project.id })) !== null) onDone();
   };
   return (
-    <Card title="頼んだことが済んだそうです" headingRef={headingRef}>
+    <Card title="メインセッションが、依頼が完了したと報告しました" headingRef={headingRef}>
       <p className="lines">{project.finish}</p>
-      <p className="mut">続けて別のことも頼めます。右の会話に書いてください。</p>
+      <p className="mut">次の依頼は、メインセッションの入力欄から送信できます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions">
         <Button tone="primary" disabled={action.busy} onClick={() => void close()}>
-          確認した
+          確認済みにする
         </Button>
       </div>
     </Card>

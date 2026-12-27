@@ -2,7 +2,7 @@
 import type { Place, ProjectView, TaskView, Turn, View } from '../shared/types.ts';
 
 export const MAIN = 'main';
-/** 開いているもの。作業の番号か、メイン */
+/** 開いているもの。作業の番号か、メインセッション */
 export type Selected = string;
 
 export const mainNeeds = (p: ProjectView, view: View): boolean =>
@@ -19,7 +19,7 @@ export const turnsOf = (view: View, project: string): Turn[] =>
 
 export const visible = (t: TaskView): boolean => t.state !== 'dropped';
 
-/** 自分で選んでいなければ、いちばん長く待っているものを開く。なければ動いている作業、それもなければメイン */
+/** 自分で選んでいなければ、いちばん長く待っているものを開く。なければ動いている作業、それもなければメインセッション */
 export function openNow(view: View, project: string, picked: Selected | null): Selected {
   if (picked === MAIN) return MAIN;
   if (picked !== null && view.tasks.some((t) => t.id === picked && visible(t))) return picked;

@@ -1,5 +1,6 @@
 // 横のツリーの中身と、キーボードでの動き。画面からは切り離して、決まりだけを書く。
 import { isLive, STATE_LABEL } from './states.ts';
+import { foldName } from './names.ts';
 import type { ProjectView, TaskState, TreeTask, Turn } from './types.ts';
 
 /** you: 利用者の番 / run: 動いている / done: 終わった / none: 何もしていない */
@@ -31,11 +32,13 @@ export interface TreeInput {
   projects: readonly Pick<ProjectView, 'id' | 'name' | 'main' | 'jobs'>[];
   tasks: readonly TreeTask[];
   turns: readonly Pick<Turn, 'project' | 'task' | 'label'>[];
-  /** 開いているプロジェクトと作業。メインを開いていれば、作業はnull */
+  /** 開いているプロジェクトと作業。メインセッションを開いていれば、作業はnull */
   project: string;
   task: string | null;
   /** 利用者が自分で開け閉めした行 */
   toggled: ReadonlyMap<string, boolean>;
+  /** 検索の言葉。空でなければ、当てはまるものだけを開いて見せる */
+  find?: string;
 }
 
 /** 1行に収まるように短くした状態 */
@@ -43,11 +46,12 @@ const SHORT: Record<TaskState, string> = {
   ...STATE_LABEL,
   proposed: '開始待ち',
   agree: '承認待ち',
-  unread: '読めない',
+  unread: '報告なし',
+  check: '確認待ち',
   done: '',
 };
 
-const EARLIER = 'これまでの作業';
+const EARLIER = '以前の作業';
 
 const own = (text: string, count: number): string => (count > 1 ? `${text} ${count}` : text);
 
@@ -79,14 +83,42 @@ const numbered = (rows: readonly Bare[]): Row[] =>
 export function rowsOf(o: TreeInput): Row[] {
   const waitsOf = (project: string, task: string | null): Pick<Turn, 'label'>[] =>
     o.turns.filter((t) => t.project === project && t.task === task);
+  const taskRow = (project: string, t: TreeTask, level: 2 | 3, parent: string): Bare => {
+    const turns = waitsOf(project, t.id);
+    const permit = turns.some((w) => w.label === '許可待ち');
+    const state = permit ? '許可待ち' : t.checking ? '検査中' : SHORT[t.state];
+    return {
+      id: t.id,
+      kind: 'task',
+      level,
+      parent,
+      project,
+      task: t.id,
+      title: t.title,
+      place: t.place,
+      mark: taskMark(t, turns.length > 0),
+      text: own(state, turns.length),
+      count: turns.length,
+      open: null,
+    };
+  };
   const out: Bare[] = [];
+  const find = foldName((o.find ?? '').trim());
+  const hit = (...names: (string | undefined)[]): boolean =>
+    names.some((n) => n !== undefined && foldName(n).includes(find));
   for (const p of o.projects) {
-    const tasks = o.tasks.filter((t) => t.project === p.id);
+    const tasks = o.tasks.filter(
+      (t) =>
+        t.project === p.id &&
+        hit(p.name, t.title, t.place, p.jobs?.find((j) => j.id === t.job)?.title),
+    );
+    if (find !== '' && tasks.length === 0 && !hit(p.name)) continue;
+    const forced = find === '' ? undefined : true;
     const waits = (list: readonly TreeTask[]): number =>
       list.reduce((n, t) => n + waitsOf(p.id, t.id).length, 0);
     const mine = waitsOf(p.id, null).length;
     const thinking = p.main === 'running';
-    const open = tasks.length === 0 ? null : (o.toggled.get(p.id) ?? p.id === o.project);
+    const open = tasks.length === 0 ? null : (forced ?? o.toggled.get(p.id) ?? p.id === o.project);
     const top: Bare = {
       id: p.id,
       kind: 'project',
@@ -97,13 +129,13 @@ export function rowsOf(o: TreeInput): Row[] {
       title: p.name,
       place: '',
       mark: mine > 0 ? 'you' : thinking ? 'run' : 'none',
-      text: mine > 0 ? own('あなたの番', mine) : thinking ? '考え中' : '',
+      text: mine > 0 ? own('要確認', mine) : thinking ? '応答中' : '',
       count: mine,
       open,
     };
     out.push(closedOver(top, waits(tasks), tasks.some(busy)));
     if (open !== true) continue;
-    // 新しい頼みごとを上にする。頼みごとの分からない前の版の作業は、最後にまとめる
+    // 新しい依頼を上にする。依頼の分からない前の版の作業は、最後にまとめる
     const jobs = [...(p.jobs ?? [])].toReversed();
     const known = new Set(jobs.map((j) => j.id));
     const isKnown = (t: TreeTask): boolean => t.job !== undefined && known.has(t.job);
@@ -111,10 +143,14 @@ export function rowsOf(o: TreeInput): Row[] {
     const rest = tasks.filter((t) => !isKnown(t));
     for (const g of [...groups, { id: 'earlier', title: EARLIER, tasks: rest }]) {
       if (g.tasks.length === 0) continue;
+      if ('direct' in g && g.direct) {
+        out.push(...g.tasks.map((t) => taskRow(p.id, t, 2, p.id)));
+        continue;
+      }
       const id = `${p.id}/${g.id}`;
       const over = g.tasks.every((t) => t.state === 'done');
       const holds = p.id === o.project && g.tasks.some((t) => t.id === o.task);
-      const shown = o.toggled.get(id) ?? (!over || holds);
+      const shown = forced ?? o.toggled.get(id) ?? (!over || holds);
       const job: Bare = {
         ...top,
         id,
@@ -129,25 +165,7 @@ export function rowsOf(o: TreeInput): Row[] {
       };
       out.push(closedOver(job, waits(g.tasks), g.tasks.some(busy)));
       if (!shown) continue;
-      for (const t of g.tasks) {
-        const turns = waitsOf(p.id, t.id);
-        const permit = turns.some((w) => w.label === '許可待ち');
-        const state = permit ? '許可待ち' : t.checking ? '確認中' : SHORT[t.state];
-        out.push({
-          id: t.id,
-          kind: 'task',
-          level: 3,
-          parent: id,
-          project: p.id,
-          task: t.id,
-          title: t.title,
-          place: t.place,
-          mark: taskMark(t, turns.length > 0),
-          text: own(state, turns.length),
-          count: turns.length,
-          open: null,
-        });
-      }
+      out.push(...g.tasks.map((t) => taskRow(p.id, t, 3, id)));
     }
   }
   return numbered(out);
@@ -155,9 +173,9 @@ export function rowsOf(o: TreeInput): Row[] {
 
 /** 読み上げに使う、行の状態 */
 export function spoken(row: Row): string {
-  if (row.open === false && row.count > 0) return `あなたの番 ${row.count}件`;
+  if (row.open === false && row.count > 0) return `${row.count}件の確認が必要`;
   if (row.text !== '') return row.text;
-  return { you: 'あなたの番', run: '動いています', done: '完了', none: '' }[row.mark];
+  return { you: '確認が必要', run: '実行中', done: '完了', none: '' }[row.mark];
 }
 
 /** 今開いている行。閉じた中にあれば、見えているいちばん近い上の行 */

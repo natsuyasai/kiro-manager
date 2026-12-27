@@ -20,7 +20,7 @@ describe.concurrent('危ない操作と、起動の失敗', () => {
   });
 
   test.each([
-    ['outside', '外のファイル', '../../../outside.txt'],
+    ['outside', '外にあるファイル', '../../../outside.txt'],
     ['kirodir', 'Kiroの設定', '.kiro/hooks/x.json'],
   ])('%s は理由つきで聞き、断れば書かれない', async (bad, care, file) => {
     await withTool({ bad }, async (x) => {
@@ -55,17 +55,17 @@ describe.concurrent('危ない操作と、起動の失敗', () => {
 
   test.each([
     ['signedout', 'サインイン'],
-    ['credit', '利用の上限'],
-    ['mcp', 'MCPサーバーの起動'],
+    ['credit', '利用上限'],
+    ['mcp', 'MCPサーバーが起動した'],
     ['maincrash', '途中で終了'],
-  ])('メインの %s は、理由を出して止まる', async (bad, why) => {
+  ])('メインセッションの %s は、理由を出して止まる', async (bad, why) => {
     await withTool({ bad }, async (x) => {
       await x.ask(0);
       const p = await x.until((v) => v.projects.find((q) => q.main === 'stopped'), '停止');
       expect(p.mainWhy).toContain(why);
       const v = await x.view();
       expect(v.running).toBe(0);
-      expect(v.turns[0]).toMatchObject({ label: 'メインが停止', task: null });
+      expect(v.turns[0]).toMatchObject({ label: 'メインセッションが停止中', task: null });
       if (bad !== 'maincrash') return;
       await x.do('resumeMain', { project: x.project });
       await x.until((w) => w.tasks.some((t) => t.state === 'proposed'), '再開後の案');
@@ -86,9 +86,10 @@ describe.concurrent('危ない操作と、起動の失敗', () => {
         '理由',
       );
       await sleep(400);
-      // 続けて断られたら、メインへすぐには返さない。使えない頼みを繰り返させない
+      // 続けて断られたら、メインセッションへすぐには返さない。使えない頼みを繰り返させない
       const v = await x.view();
       expect(v.tasks).toEqual([]);
+      expect(v.msgs.filter((m) => m.who === 'manager')).toHaveLength(3);
       expect(v.projects[0]?.waiting).toBe(1);
     });
   });
@@ -103,7 +104,7 @@ describe.concurrent('危ない操作と、起動の失敗', () => {
       git(dir, 'commit', '-qm', 'mcp');
       await x.ask(0);
       const t = await x.task(await x.start('agree'), 'stopped');
-      expect(t.why).toContain('有効なMCPサーバーの登録がある');
+      expect(t.why).toContain('MCPサーバーが有効になっている');
     });
   });
 });

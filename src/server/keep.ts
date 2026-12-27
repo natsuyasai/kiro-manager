@@ -1,4 +1,4 @@
-// Gitのないフォルダのための「元の中身の保管」。フォルダにはGitの管理ファイルも印も作らない。
+// Gitのないフォルダのための「変更前の内容の保管」。フォルダにはGitの管理ファイルも印も作らない。
 // 中身はハッシュを名前にして記録のフォルダに置き、どのファイルがどれだったかを keep.json に書く。
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -199,25 +199,25 @@ export class Keep {
     try {
       const st = fs.lstatSync(this.#full(rel), { throwIfNoEntry: false });
       if (st !== undefined && !st.isFile())
-        return { ok: false, care: 'ふつうのファイルではないため、元に戻せません' };
+        return { ok: false, care: '通常のファイルではないため、後で元に戻せません' };
       if (st !== undefined && st.size > this.#one) {
-        return { ok: false, care: '大きいファイルのため保管しておらず、元に戻せません' };
+        return { ok: false, care: '大きいファイルのためバックアップがなく、後で元に戻せません' };
       }
       const before = own(b.before, rel);
       const last = own(b.edits, rel) ?? before;
       if (last === undefined) {
         // 全部を保管した後にできたファイルは、Kiroの編集機能が作ったものではない
         if (b.mode === 'full' && st !== undefined) {
-          return { ok: false, care: '始めた後に、別の方法で作られたファイルです' };
+          return { ok: false, care: '作業の開始後に、Kiroの編集機能以外で作られたファイルです' };
         }
         b.before[rel] = this.#store(rel);
         this.#save();
         return { ok: true };
       }
       if (this.#now(rel) === last) return { ok: true };
-      return { ok: false, care: '始めた後に、別の方法で変えられたファイルです' };
+      return { ok: false, care: '作業の開始後に、Kiroの編集機能以外で変更されたファイルです' };
     } catch (e) {
-      return { ok: false, care: `元の中身を保管できません（${messageOf(e)}）` };
+      return { ok: false, care: `変更前の内容をバックアップできません（${messageOf(e)}）` };
     }
   }
 
@@ -335,7 +335,7 @@ export class Keep {
     });
     // 差があると1、比べられなければそれより大きい
     if (r.code !== 0 && r.code !== 1)
-      return `差分を出せませんでした: ${r.err.toString().slice(0, 300)}`;
+      return `差分を表示できませんでした: ${r.err.toString().slice(0, 300)}`;
     const text = r.out.toString();
     if (/^Binary files /m.test(text)) return '文字のファイルではないため表示しません。';
     // 見出しには保管場所の名前が出るので、最初の区切りから見せる
@@ -353,7 +353,7 @@ export class Keep {
   #safe(rel: string): void {
     const parts = rel.split('/');
     if (parts.some((p) => p === '' || p === '..' || p === '.'))
-      throw new Error('場所が正しくありません');
+      throw new Error('パスが正しくありません');
     for (let i = 1; i < parts.length; i++) {
       const at = this.#full(parts.slice(0, i).join('/'));
       const st = fs.lstatSync(at, { throwIfNoEntry: false });
@@ -407,7 +407,7 @@ export class Keep {
     const b = this.#book;
     return this.#each(files, (rel) => {
       const last = own(b.undone, rel);
-      if (last === undefined) throw new Error('戻した記録がありません');
+      if (last === undefined) throw new Error('元に戻した記録がありません');
       if (this.#now(rel) !== (own(b.before, rel) ?? null)) return 'changed';
       this.#put(rel, last);
       b.after[rel] = last;

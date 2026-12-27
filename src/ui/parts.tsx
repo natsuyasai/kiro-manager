@@ -1,10 +1,14 @@
 // どの画面でも使う、小さな部品。
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode, Ref } from 'react';
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { ChevronRight, Folder, TriangleAlert } from 'lucide-react';
-import type { TaskState, TaskView } from '../shared/types.ts';
+import { KEY_HINT, onEnter } from '../shared/keys.ts';
+import type { SendKey, TaskState, TaskView } from '../shared/types.ts';
 import { StateIcon } from './icons.tsx';
 import { needsUser, STATE_LABEL } from '../shared/states.ts';
+
+/** 文を送る欄で使う、送信のキー */
+export const SendKeyContext = createContext<SendKey>('enter');
 
 type Tone = 'primary' | 'plain' | 'danger' | 'quiet';
 
@@ -16,7 +20,8 @@ interface ButtonProps {
   small?: boolean;
   disabled?: boolean;
   onClick?: () => void;
-  buttonRef?: Ref<HTMLButtonElement>;
+  /** 窓を開いた時に、これを選んでおく */
+  first?: boolean;
   label?: string;
 }
 
@@ -27,18 +32,49 @@ export function Button({
   small = false,
   disabled = false,
   onClick,
-  buttonRef,
+  first = false,
   label,
 }: ButtonProps): ReactNode {
   return (
     <button
-      ref={buttonRef}
+      data-first={first ? '' : undefined}
       // oxlint-disable-next-line react/button-has-type -- 型でbuttonかsubmitだけに決めている
       type={type}
       className={`button ${tone}${small ? ' small' : ''}`}
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** 絵だけのボタン。名前は、読み上げと、マウスを置いた時の説明の両方に使う */
+export function IconButton({
+  label,
+  children,
+  onClick,
+  tabIndex,
+  menu,
+}: {
+  label: string;
+  children: ReactNode;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+  tabIndex?: number;
+  /** メニューを開くボタンなら、今開いているか */
+  menu?: boolean;
+}): ReactNode {
+  return (
+    <button
+      type="button"
+      className="icon"
+      aria-label={label}
+      title={label}
+      tabIndex={tabIndex}
+      aria-haspopup={menu === undefined ? undefined : 'menu'}
+      aria-expanded={menu}
+      onClick={onClick}
     >
       {children}
     </button>
@@ -128,7 +164,7 @@ export function TaskChip({
   task: Pick<TaskView, 'state' | 'checking' | 'asking'>;
 }): ReactNode {
   if (task.asking) return <StatusChip tone="you">許可待ち</StatusChip>;
-  if (task.checking) return <StatusChip tone="run">確認中</StatusChip>;
+  if (task.checking) return <StatusChip tone="run">検査中</StatusChip>;
   return <StatusChip tone={toneOf(task.state)}>{STATE_LABEL[task.state]}</StatusChip>;
 }
 
@@ -153,6 +189,15 @@ export function Elapsed({ since }: { since: string }): ReactNode {
 
 export const clock = (at: string): string =>
   new Date(at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+
+/** 日付と時刻 */
+export const day = (at: string): string =>
+  new Date(at).toLocaleString('ja-JP', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
 export function Alert({ children }: { children: ReactNode }): ReactNode {
   return children === null ? null : (
@@ -181,6 +226,10 @@ interface FieldProps {
   /** 2行以上なら、複数行の欄にする */
   rows?: number;
   placeholder?: string;
+  /** あれば、決めたキーで送信する欄になる。使えるキーも欄の下に出す */
+  onSend?: () => void;
+  /** 設定にかかわらず、この欄で使う送信のキー */
+  sendMode?: SendKey;
 }
 
 /** 誤りは欄のすぐ下に出し、直すまで消さない */
@@ -192,14 +241,19 @@ export function Field({
   error,
   rows = 1,
   placeholder,
+  onSend,
+  sendMode,
 }: FieldProps): ReactNode {
   const id = useId();
+  const chosen = useContext(SendKeyContext);
+  const mode = sendMode ?? chosen;
   const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const bad = error !== undefined;
   useEffect(() => {
     if (bad) input.current?.focus();
   }, [bad]);
-  const notes = [hint === undefined ? '' : `${id}-hint`, bad ? `${id}-error` : ''];
+  const help = onSend === undefined ? hint : [hint, KEY_HINT[mode]].filter(Boolean).join(' ');
+  const notes = [help === undefined ? '' : `${id}-hint`, bad ? `${id}-error` : ''];
   const shared = {
     ref: input,
     id,
@@ -209,13 +263,26 @@ export function Field({
     'aria-describedby': notes.filter((n) => n !== '').join(' ') || undefined,
     onChange: (e: { target: { value: string } }) => onChange(e.target.value),
   };
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    const { isComposing, keyCode } = e.nativeEvent;
+    const { key, shiftKey, ctrlKey, altKey, metaKey, repeat } = e;
+    const press = { key, shiftKey, ctrlKey, altKey, metaKey, repeat, isComposing, keyCode };
+    const does = onSend === undefined ? 'none' : onEnter(press, mode);
+    if (does === 'none') return;
+    e.preventDefault();
+    if (does === 'send') onSend?.();
+  };
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {rows > 1 ? <textarea rows={rows} {...shared} /> : <input type="text" {...shared} />}
-      {hint === undefined ? null : (
+      {rows > 1 ? (
+        <textarea rows={rows} onKeyDown={onKeyDown} {...shared} />
+      ) : (
+        <input type="text" {...shared} />
+      )}
+      {help === undefined ? null : (
         <p className="hint" id={`${id}-hint`}>
-          {hint}
+          {help}
         </p>
       )}
       {bad ? (
@@ -247,36 +314,21 @@ export function Checkbox({ checked, onChange, children, disabled = false }: Chec
   );
 }
 
-interface ConfirmProps {
+interface ModalProps {
   title: string;
   children: ReactNode;
-  /** することをそのまま書く。「はい」にしない。nullなら閉じるだけ */
-  action: string | null;
-  danger?: boolean;
-  busy?: boolean;
-  onYes?: () => void;
   onClose: () => void;
 }
 
-/** 確かめる窓。最初は「やめる」を選んでおく */
-export function ConfirmDialog({
-  title,
-  children,
-  action,
-  danger = false,
-  busy = false,
-  onYes,
-  onClose,
-}: ConfirmProps): ReactNode {
+/** 前面に出す窓。閉じたら、開いたボタンへ戻る */
+function Modal({ title, children, onClose }: ModalProps): ReactNode {
   const ref = useRef<HTMLDialogElement>(null);
-  const safe = useRef<HTMLButtonElement>(null);
   const id = useId();
   useEffect(() => {
     const dialog = ref.current;
     const before = document.activeElement;
     dialog?.showModal();
-    // 開いた時に選ばれるのは、消すボタンではなく「やめる」にする
-    safe.current?.focus();
+    dialog?.querySelector<HTMLElement>('[data-first], input:not([type]), input, textarea')?.focus();
     return () => {
       dialog?.close();
       if (before instanceof HTMLElement) before.focus();
@@ -294,22 +346,120 @@ export function ConfirmDialog({
       <div className="stack">
         <h2 id={id}>{title}</h2>
         {children}
-        <div className="actions end">
-          {action === null ? null : (
-            <Button tone={danger ? 'danger' : 'primary'} disabled={busy} onClick={onYes ?? onClose}>
-              {action}
-            </Button>
-          )}
-          <Button buttonRef={safe} onClick={onClose}>
-            {action === null ? '閉じる' : 'やめる'}
-          </Button>
-        </div>
       </div>
     </dialog>
   );
 }
 
-/** 「あなたの番」のカード。見出しはF6や、答えた後に選ばれる */
+interface ConfirmProps {
+  title: string;
+  children: ReactNode;
+  /** することをそのまま書く。「はい」にしない。nullなら閉じるだけ */
+  action: string | null;
+  danger?: boolean;
+  busy?: boolean;
+  onYes?: () => void;
+  onClose: () => void;
+}
+
+/** 確かめる窓。最初は「キャンセル」を選んでおく */
+export function ConfirmDialog({
+  title,
+  children,
+  action,
+  danger = false,
+  busy = false,
+  onYes,
+  onClose,
+}: ConfirmProps): ReactNode {
+  return (
+    <Modal title={title} onClose={onClose}>
+      {children}
+      <div className="actions end">
+        {action === null ? null : (
+          <Button tone={danger ? 'danger' : 'primary'} disabled={busy} onClick={onYes ?? onClose}>
+            {action}
+          </Button>
+        )}
+        <Button first onClick={onClose}>
+          {action === null ? '閉じる' : 'キャンセル'}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+interface FormProps {
+  title: string;
+  children: ReactNode;
+  /** 押すと起きることを書く */
+  action: string;
+  ready: boolean;
+  busy: boolean;
+  /** 入力した文がある。閉じる前に確かめる */
+  dirty: boolean;
+  /** 主なボタンのほかに置くもの */
+  more?: ReactNode;
+  onSubmit: () => void;
+  onClose: () => void;
+}
+
+/** 入力する窓。Escかキャンセルで閉じる。入力した文が消える時だけ、確かめる */
+export function FormDialog({
+  title,
+  children,
+  action,
+  ready,
+  busy,
+  dirty,
+  more,
+  onSubmit,
+  onClose,
+}: FormProps): ReactNode {
+  const [leaving, setLeaving] = useState(false);
+  const close = (): void => {
+    if (dirty && !leaving) setLeaving(true);
+    else onClose();
+  };
+  return (
+    <Modal title={title} onClose={close}>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready && !busy) onSubmit();
+        }}
+      >
+        {children}
+        {leaving ? (
+          <div className="care" role="alert">
+            <TriangleAlert size={16} aria-hidden="true" />
+            <div className="stack">
+              <p>閉じると、入力した内容は失われます。</p>
+              <div className="actions">
+                <Button tone="danger" onClick={onClose}>
+                  破棄して閉じる
+                </Button>
+                <Button onClick={() => setLeaving(false)}>入力に戻る</Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="actions">
+            <Button type="submit" tone="primary" disabled={busy || !ready}>
+              {action}
+            </Button>
+            {more}
+            <span className="far" />
+            <Button onClick={close}>キャンセル</Button>
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+/** 確認が必要なもののカード。見出しはF6や、答えた後に選ばれる */
 export function Card({
   title,
   since,
@@ -330,12 +480,13 @@ export function Card({
         {chip ?? (
           <span className="yours">
             <StateIcon mark="you" />
-            あなたの番
+            確認が必要です
           </span>
         )}
         {since === undefined ? null : (
           <span className="mut">
             <Elapsed since={since} />
+            前から
           </span>
         )}
       </p>

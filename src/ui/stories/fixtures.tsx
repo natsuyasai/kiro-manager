@@ -1,4 +1,4 @@
-// 見本の値と、管理役の代わりをするClient。
+// サンプルの値と、このアプリの代わりをするClient。
 import type { Decorator } from '@storybook/react-vite';
 import type { ReactElement } from 'react';
 import { fn } from 'storybook/test';
@@ -17,6 +17,7 @@ import type {
   Turn,
   View,
 } from '../../shared/types.ts';
+import { dig } from '../../server/json.ts';
 import { ClientContext, Refused } from '../client.ts';
 import type { Client } from '../client.ts';
 import { placeName } from '../select.ts';
@@ -56,7 +57,7 @@ export const look = (o: Partial<Look> = {}): Look => ({
   git: { top: 'C:\\work\\frontend', sub: '', base: 'main' },
   size: null,
   notes: [
-    'コミットしていない変更が3件あります。写しには入りません。',
+    'コミットしていない変更が3件あります。作業用コピーには入りません。',
     '.kiroがあります。Kiroが読みます。',
   ],
   prepare: 'npm ci',
@@ -147,7 +148,7 @@ export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   id: 'j1',
   name: 'ECサイト',
   jobs: [{ id: 'k1', title: '注文に配送日を足して' }],
-  dir: 'C:\\tools\\kiro-manager\\projects\\ECサイト',
+  dir: 'C:\\Users\\me\\kiro-projects\\ec-site',
   main: 'idle',
   mainWhy: '',
   agreement: null,
@@ -158,6 +159,7 @@ export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   at: ago(900),
   waiting: 0,
   live: 0,
+  auto: false,
   ...o,
 });
 
@@ -172,7 +174,7 @@ export const turn = (o: Partial<Turn> = {}): Turn => ({
   ...o,
 });
 
-/** 見本の作業から、横のツリーの分を作る */
+/** サンプルの作業から、横のツリーの分を作る */
 const treeOf = (o: Partial<View>): TreeTask[] =>
   (o.tasks ?? [])
     .filter((t) => t.state !== 'dropped')
@@ -190,8 +192,11 @@ export const view = (o: Partial<View> = {}): View => ({
     max: 2,
     hooks: true,
     wtRoot: 'C:\\Users\\me\\kw',
-    root: 'C:\\tools\\kiro-manager\\projects',
+    root: 'C:\\Users\\me\\kiro-projects',
+    sendKey: 'enter',
+    theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
+  rootAtRisk: false,
   projects: [project()],
   turns: [],
   asks: [],
@@ -234,7 +239,7 @@ export const DIFF = `@@ -1,5 +1,5 @@
 `;
 
 /** 操作の名前と引数を記録する。テストはこれを見て、何を頼んだかを確かめる */
-export const calls = fn<(op: Op, args: unknown) => void>().mockName('管理役への頼み');
+export const calls = fn<(op: Op, args: unknown) => void>().mockName('このアプリへの操作');
 
 type Answers = { [K in Op]?: (args: Ops[K]) => OpResult<K> };
 

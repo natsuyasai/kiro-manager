@@ -1,4 +1,4 @@
-// 試すための見本。フロントとバックの2つのリポジトリと、Gitのないフォルダを作る。
+// 試すためのサンプル。フロントとバックの2つのリポジトリと、Gitのないフォルダを作る。
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,7 @@ function write(dir: string, file: string, text: string): void {
 
 function git(dir: string, ...args: string[]): void {
   const r = spawnSync('git', args, { cwd: dir, windowsHide: true, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`見本を作れませんでした: ${r.stderr}`);
+  if (r.status !== 0) throw new Error(`サンプルを作れませんでした: ${r.stderr}`);
 }
 
 const OPENAPI = {
@@ -102,13 +102,13 @@ export function makeSamples(root: string): Samples {
     git(dir, 'config', 'commit.gpgsign', 'false');
     git(dir, 'config', 'core.autocrlf', 'false');
     git(dir, 'add', '-A');
-    git(dir, 'commit', '-q', '--no-verify', '-m', '見本');
+    git(dir, 'commit', '-q', '--no-verify', '-m', 'サンプル');
   }
   write(root, MARK, 'sample');
   return made;
 }
 
-/** 見本で最初に送る文の例 */
+/** サンプルで最初に送る文の例 */
 export const sampleTexts = (s: Samples): string[] => [
   `注文に配送日を足して。APIは「${s.back}」、画面は「${s.front}」です。`,
   `「${s.notes}」のメモを、1つのまとめにして。`,

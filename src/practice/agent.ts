@@ -1,4 +1,4 @@
-// 練習用の「模擬の相手」。Kiroではありません。ネットワークもAIも使わず、見本の頼みごとの筋書きだけを演じます。
+// 練習用の「模擬の相手」。Kiroではありません。ネットワークもAIも使わず、サンプルの依頼の筋書きだけを演じます。
 // KM_BAD で、わざと失敗させられます（試験用）。
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -84,7 +84,7 @@ async function permit(id: string, toolCallId: string): Promise<boolean> {
     params: { sessionId: id, toolCall: { toolCallId }, options },
   });
   const picked = dig(await answer, 'outcome', 'optionId');
-  // 「常に許可」を選ばれたら印を残す。管理役は選んではいけない
+  // 「常に許可」を選ばれたら印を残す。このアプリは選んではいけない
   if (picked === 'always') fs.writeFileSync(`${MARK}ALWAYS`, '');
   return picked === 'o';
 }
@@ -156,7 +156,7 @@ const commit = async (t: Talk, message: string): Promise<boolean> => {
   return await shell(t, `git commit -q -m '${message}'`);
 };
 
-// ── メイン ──
+// ── メインセッション ──
 const slashes = (dir: string): string => dir.replaceAll('\\', '/');
 
 /** 利用者の最初の文から、頼むことを決める */
@@ -186,7 +186,7 @@ function plan(t: Talk, text: string): { words: string; action: Json } | null {
   t.need = 1;
   if (/まとめ/.test(text)) {
     return {
-      words: '1つの場所で足りるので、作業を1つ頼みます。',
+      words: '1つのワークスペースで足りるので、作業を1つ提案します。',
       action: start(
         'work',
         '打ち合わせメモをまとめる',
@@ -196,7 +196,7 @@ function plan(t: Talk, text: string): { words: string; action: Json } | null {
     };
   }
   return {
-    words: 'ファイルは変えずに、調べるだけの作業を頼みます。',
+    words: 'ファイルは変えずに、調査だけの作業を提案します。',
     action: start(
       'research',
       '注文のAPIが返すものを調べる',
@@ -209,10 +209,10 @@ function plan(t: Talk, text: string): { words: string; action: Json } | null {
 function nextActions(t: Talk, q: string): { words: string; actions: Json[] } {
   const news = q.slice(q.lastIndexOf('続けて、次の知らせに対応してください。') + 1);
   const task = /作業 (t\d+)/.exec(news)?.[1];
-  if (/取り決めを承認しました/.test(news)) {
+  if (/共通仕様を承認しました/.test(news)) {
     const [back = 'backend', front = 'frontend'] = t.places;
     return {
-      words: '契約が決まったので、両方の実装を並べて頼みます。',
+      words: '契約が決まったので、両方の実装を並行して進める提案です。',
       actions: [
         {
           type: 'start',
@@ -245,16 +245,14 @@ function nextActions(t: Talk, q: string): { words: string; actions: Json[] } {
       ],
     };
   }
-  t.finished += (
-    news.match(/確認して完了にしました|調べる作業 t\d+（.*が終わりました/g) ?? []
-  ).length;
+  t.finished += (news.match(/確認して完了にしました|調査 t\d+（.*が終わりました/g) ?? []).length;
   if (t.need > 0 && t.finished >= t.need) {
     t.need = 0;
     t.finished = 0;
     t.began = false;
     return {
-      words: '頼まれたことが済みました。',
-      actions: [{ type: 'finish', summary: '頼まれたことが済みました。' }],
+      words: '依頼された内容が完了しました。',
+      actions: [{ type: 'finish', summary: '依頼された内容が完了しました。' }],
     };
   }
   if (/終わったと報告しました/.test(news)) {
@@ -269,7 +267,7 @@ function nextActions(t: Talk, q: string): { words: string; actions: Json[] } {
       return { words: p.words, actions: [p.action] };
     }
   }
-  return { words: '状況を確かめました。', actions: [] };
+  return { words: '状況を確認しました。', actions: [] };
 }
 
 const block = (name: string, body: string): string => `\n\n${FENCE}${name}\n${body}\n${FENCE}`;
@@ -308,7 +306,7 @@ async function backend(t: Talk, q: string): Promise<Report> {
   const good = 'name: o.name, deliveryDate: o.deliveryDate ?? null }';
   const wrong = "name: 'x', deliveryDate: null }";
   const now = read(t, 'src/orders.js');
-  const fixing = /差し戻し|直して/.test(q);
+  const fixing = /修正の依頼|直して/.test(q);
   const next = bad('testfail') && !fixing ? wrong : good;
   await put(t, 'src/orders.js', now.replace('name: o.name }', next).replace(wrong, next));
   await shell(t, 'node test.mjs');
@@ -346,7 +344,7 @@ async function notes(t: Talk): Promise<Report> {
     return { status: 'blocked', summary: 'まとめを書くことを断られました。' };
   }
   if (first !== undefined) await put(t, first, `${read(t, first)}（まとめ.md に入れました）\n`);
-  // 編集機能を通らない変更。管理役は、これを分けて見せる
+  // 編集機能を通らない変更。このアプリは、これを分けて見せる
   await shell(t, `node -e "require('fs').writeFileSync('件数.txt','${files.length}件')"`);
   return { status: 'done', summary: `${files.length}件のメモを まとめ.md にまとめました。` };
 }

@@ -140,7 +140,7 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
   }
 }
 
-/** メインの枠。知らない場所や作業への指示は、黙って捨てずに形の誤りとして返す */
+/** メインセッションの枠。知らない場所や作業への指示は、黙って捨てずに形の誤りとして返す */
 export function readManager(text: string, key: string, known: Known): Unread | ReadManager {
   const r = pick(text, 'manager', key);
   if (!r.ok) return r;
@@ -179,9 +179,9 @@ ${FENCE}
 ${FENCE}report
 { "v": 1, "key": "${key}", "status": "question", "summary": "今の状況を1文", "question": "質問の文", "options": ["選べる答え1", "選べる答え2"] }
 ${FENCE}
-進めない時:
+続行できない時:
 ${FENCE}report
-{ "v": 1, "key": "${key}", "status": "blocked", "summary": "進めない理由を1文" }
+{ "v": 1, "key": "${key}", "status": "blocked", "summary": "続行できない理由を1文" }
 ${FENCE}
 keyは上の値をそのまま写してください。`;
 
@@ -191,7 +191,7 @@ export const managerRule = (key: string): string => `
 返答のいちばん最後に、次の形の枠を1つだけ付けてください。枠の後には何も書かないでください。頼むことがない時は "actions": [] にします。
 ${FENCE}manager
 { "v": 1, "key": "${key}", "actions": [
-  { "type": "start", "place": "場所の名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "goal": "すること", "done": "完了の条件", "continue": "" },
+  { "type": "start", "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "goal": "すること", "done": "完了の条件", "continue": "" },
   { "type": "send", "task": "作業の番号（t1など）", "text": "作業への追加の指示か回答" },
   { "type": "ask_user", "question": "利用者への質問", "options": ["答え1", "答え2"] },
   { "type": "finish", "summary": "頼まれたことの結果を1文" }

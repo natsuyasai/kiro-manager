@@ -18,7 +18,7 @@ export interface PlaceOutline {
 }
 
 const NO_PLACE =
-  '（まだありません。利用者の文に場所が書いてあれば、それを "place" に書きます。分からない時は、推測せずに "ask_user" で場所を聞きます）';
+  '（まだありません。利用者の文にフォルダのパスが書いてあれば、それを "place" に書きます。分からない時は、推測せずに "ask_user" でパスを聞きます）';
 
 export function mainIntro(
   project: Pick<Project, 'name'>,
@@ -30,20 +30,20 @@ export function mainIntro(
     const git = place.git === null ? 'Gitなし' : `Gitあり、元のブランチ ${place.git.base}`;
     return `- ${place.name}${about}（${slashes(place.dir)}、${git}）\n${orNone(docs, '  （.kiroの文書はなし）')}`;
   });
-  return `あなたは「メイン」です。利用者の頼みを、いくつかの作業に分けて別のKiroに任せ、報告をまとめます。自分ではファイルを変えません。
+  return `あなたは「メインセッション」です。利用者の頼みを、いくつかの作業に分けて別のKiroに任せ、報告をまとめます。自分ではファイルを変えません。
 
 プロジェクト: ${project.name}
 
-これまでに使った場所:
+これまでに使ったワークスペース（作業をするフォルダ）:
 ${orNone(list, NO_PLACE)}
 
 進め方:
-1. 作業は "start" で頼みます。PCのどのフォルダでも頼めます。上にない場所は、省略のない場所で書いてください。初めての場所は、利用者が許可してから始まります。
-2. 仕事に合う分け方を選びます。1つの場所で足りるなら1つだけ頼みます。複数の場所の作業が同じ決まり（API契約など）に合わせる必要がある時だけ、先に "agree" を1つ頼み、承認されてから残りを頼みます。
-3. 互いに待たなくてよい作業は、並べて頼めます。同時に動くのは、ほかのプロジェクトも合わせて${max}つまでです。Gitのない場所で同時に変更できるのは1つだけです。
-4. 作業は、互いの会話もあなたの会話も見えません。要ることは "goal" と "done" にすべて書きます。
+1. 作業は "start" で頼みます。PCのどのフォルダでも頼めます。上にないフォルダは、フルパスで書いてください。初めて使うワークスペースは、利用者が許可してから始まります。
+2. 仕事に合う分け方を選びます。1つのワークスペースで足りるなら1つだけ頼みます。複数のワークスペースの作業が同じ仕様（API契約など）に合わせる必要がある時だけ、先に "agree" を1つ頼み、承認されてから残りを頼みます。
+3. 互いに待たなくてよい作業は、並べて頼めます。同時に動くのは、ほかのプロジェクトも合わせて${max}つまでです。Gitのないワークスペースで同時に変更できるのは1つだけです。
+4. 利用者への文では、番号（t1など）ではなく作業の題名で書きます。作業は、互いの会話もあなたの会話も見えません。要ることは "goal" と "done" にすべて書きます。
 5. 作業から質問が来たら、分かっていることから答えられるものは "send" で答え、決められないものは "ask_user" で利用者に聞きます。
-6. 開始と返事は、利用者が確かめてから送られます。プッシュと、元のブランチへの統合は利用者が行うので、頼まないでください。
+6. 開始と返信は、利用者が確認してから送られます。プッシュと、元のブランチへのマージは利用者が行うので、頼まないでください。
 7. 頼まれたことがすべて済んだら "finish" を書きます。利用者は、その後も続けて別のことを頼めます。`;
 }
 
@@ -59,7 +59,8 @@ export function mainHandover(
     return `- ${task.id} ${place}「${task.title}」: ${STATE_LABEL[task.state]}${report}`;
   });
   const talk = messages.map(
-    (m) => `${m.who === 'user' ? '利用者' : 'メイン（あなた）'}: ${cut(m.text, MAX_MESSAGE)}`,
+    (m) =>
+      `${m.who === 'user' ? '利用者' : 'メインセッション（あなた）'}: ${cut(m.text, MAX_MESSAGE)}`,
   );
   const agreed =
     agreement === null
@@ -68,7 +69,7 @@ export function mainHandover(
   return `${intro}
 
 これは前の会話の続きです。前の会話の記録は次のとおりです。
-取り決め: ${agreed}
+共通仕様: ${agreed}
 作業の状況:
 ${orNone(states, '- なし')}
 
@@ -76,16 +77,16 @@ ${orNone(states, '- なし')}
 ${orNone(talk, 'なし', '\n\n')}`;
 }
 
-/** 承認済みの取り決めの伝え方。whereは写しを置いた場所。この作業のフォルダにあるならnull */
+/** 承認済みの共通仕様の伝え方。whereは写しを置いた場所。この作業のフォルダにあるならnull */
 export function agreementNote(a: Agreement, where: string | null): string {
   const files = a.files.join('、');
   return where === null
-    ? `取り決め: このフォルダの ${a.version} で承認済みです（${files}）。この内容は変えないでください。`
-    : `取り決め: ${a.placeName} の ${a.version} で承認済みです。写しが ${slashes(where)} にあります（${files}。変更点は changes.diff）。写しは読むだけで、変えないでください。`;
+    ? `共通仕様: このフォルダの ${a.version} で承認済みです（${files}）。この内容は変えないでください。`
+    : `共通仕様: ${a.placeName} の ${a.version} で承認済みです。コピーが ${slashes(where)} にあります（${files}。変更点は changes.diff）。コピーは読むだけにし、変えないでください。`;
 }
 
 const FOLDER: Record<Area['mode'], string> = {
-  worktree: '今のフォルダは、この作業のための写し（Gitのworktree）です。',
+  worktree: '今のフォルダは、この作業のための作業用コピー（Gitのworktree）です。',
   plain: '今のフォルダは、利用者が使っている本物のフォルダです。Gitはありません。',
   read: '今のフォルダは、利用者が使っている本物のフォルダです。',
 };
@@ -128,18 +129,18 @@ export function taskIntro(o: {
   lines.push(
     FINISH[mode],
     '- 決まっていないことは、推測で進めずに質問してください。',
-    '- 操作を断られたら、別の方法で同じことをしようとせず、進めないと報告してください。',
+    '- 操作を拒否されたら、別の方法で同じことをしようとせず、続行できないと報告してください。',
   );
   if (o.windows) lines.push(`- ${UTF8}`);
   if (task.kind === 'work' && place.test !== '') {
-    lines.push(`- テストは「${place.test}」です。報告の後に、管理役も同じテストを実行します。`);
+    lines.push(`- テストは「${place.test}」です。報告の後に、管理アプリも同じテストを実行します。`);
   }
   return `${lines.join('\n')}\n`;
 }
 
 export interface Progress {
   log: string[];
-  /** まだコミットしていない、または保管した元の中身と違うファイル */
+  /** まだコミットしていない、または保管した変更前の内容と違うファイル */
   changed: string[];
 }
 
@@ -153,7 +154,7 @@ export function taskHandover(
   const question = r === null || r.question === '' ? '' : ` 質問: ${r.question}`;
   const last = r === null ? 'なし' : `${r.status} ${r.summary}${question}`;
   const talk = messages.map(
-    (m) => `${m.who === task.id ? 'あなた' : '管理役'}: ${cut(m.text, MAX_MESSAGE)}`,
+    (m) => `${m.who === task.id ? 'あなた' : '管理アプリ'}: ${cut(m.text, MAX_MESSAGE)}`,
   );
   return `${intro}
 これは途中まで進んだ作業の続きです。前の会話の記憶はないので、次の記録とフォルダの中身を見て、続きから進めてください。同じ変更を二重に入れないでください。

@@ -1,4 +1,4 @@
-// 管理役と画面の両方で使う形。どちらかだけを変えると、型の検査で分かる。
+// このアプリと画面の両方で使う形。どちらかだけを変えると、型の検査で分かる。
 export type TaskState =
   | 'proposed'
   | 'preparing'
@@ -17,7 +17,7 @@ export type TaskState =
 export type TaskKind = 'agree' | 'work' | 'research';
 export type ReportStatus = 'done' | 'question' | 'blocked';
 
-/** worktree: Gitの写しで作業 / plain: その場で変更し、元の中身を保管 / read: 元のフォルダを読むだけ */
+/** worktree: Gitの写しで作業 / plain: その場で変更し、変更前の内容を保管 / read: 元のフォルダを読むだけ */
 export type AreaMode = 'worktree' | 'plain' | 'read';
 
 export interface Report {
@@ -105,8 +105,10 @@ export interface Place {
 export interface Task {
   id: string;
   project: string;
-  /** どの頼みごとの作業か。2.0の記録にはない */
+  /** どの依頼の作業か。2.0の記録にはない */
   job?: string;
+  /** 利用者が、メインセッションを通さずに始めた */
+  direct?: boolean;
   /** まだ許可していない場所ならnull */
   place: string | null;
   look: Look | null;
@@ -117,7 +119,7 @@ export interface Task {
   state: TaskState;
   why: string;
   remember: string[];
-  /** 始めた時の取り決めの番号 */
+  /** 始めた時の共通仕様の番号 */
   agreed: string | null;
   proposal: string | null;
   report: Report | null;
@@ -156,10 +158,12 @@ export interface Agreement {
 
 export type MainState = 'idle' | 'running' | 'stopped';
 
-/** 利用者の頼みごと1つ。メインは、これを作業に分ける */
+/** 利用者の依頼1つ。メインセッションは、これを作業に分ける */
 export interface Job {
   id: string;
   title: string;
+  /** 利用者が、メインセッションを通さずに始めたセッション。作業は1つだけ */
+  direct?: boolean;
 }
 
 export interface Project {
@@ -167,7 +171,7 @@ export interface Project {
   /** 表示名。フォルダ名はdirの最後の部分で、表示名とは別に決められる */
   name: string;
   dir: string;
-  /** 頼みごと。古い順。2.0の記録にはない */
+  /** 依頼。古い順。2.0の記録にはない */
   jobs?: Job[];
   main: MainState;
   mainWhy: string;
@@ -177,6 +181,10 @@ export interface Project {
   finish: string | null;
   started: boolean;
   hidden: boolean;
+  /** 表示名を利用者が決めた */
+  named?: boolean;
+  /** 自動承認の説明を見せた時の種類。plain: Gitのないワークスペースの注意も見せた。2.1までの記録にはない */
+  autoTold?: 'git' | 'plain';
   at: string;
 }
 
@@ -198,7 +206,7 @@ export interface Area {
   base: string;
   copied: CopiedFile[];
   prepared: boolean;
-  /** 保管した元の中身の大きさ */
+  /** 保管した変更前の内容の大きさ */
   bytes: number;
   gone: boolean;
 }
@@ -222,18 +230,28 @@ export interface Permission {
   files: string[];
   yes: boolean;
   by: string;
+  /** どの作業のものか。2.1までの記録にはない */
+  label?: string;
   at: string;
 }
+
+/** enter: Enterで送信し、Shift+Enterで改行 / ctrl-enter: Ctrl+Enterで送信し、Enterで改行 */
+export type SendKey = 'enter' | 'ctrl-enter';
+
+/** system: Windowsの設定に合わせる */
+export type Theme = 'light' | 'dark' | 'system';
 
 export interface Settings {
   id: 'settings';
   /** 同時に動かす作業の数 */
   max: number;
   hooks: boolean;
-  /** worktreeの置き場所 */
+  /** worktreeの保存先 */
   wtRoot: string;
-  /** プロジェクトのフォルダの置き場所 */
+  /** プロジェクトのフォルダの保存先 */
   root: string;
+  sendKey: SendKey;
+  theme: Theme;
 }
 
 export interface Ask {
@@ -275,7 +293,7 @@ export interface Turn {
   id: string;
   project: string;
   projectName: string;
-  /** 開く作業。メインの用ならnull */
+  /** 開く作業。メインセッションの用ならnull */
   task: string | null;
   label: string;
   title: string;
@@ -288,16 +306,23 @@ export type TreeTask = Pick<Task, 'id' | 'project' | 'title' | 'state' | 'checki
 };
 
 export type TaskView = Task & { act: ActorView | null; asking: boolean };
-export type ProjectView = Omit<Project, 'inbox'> & { waiting: number; live: number };
+export type ProjectView = Omit<Project, 'inbox'> & {
+  waiting: number;
+  live: number;
+  /** 自動承認がオン。記録には残さず、起動するたびにオフから始める */
+  auto: boolean;
+};
 
 export interface View {
   rev: number;
   practice: boolean;
   sample: boolean;
-  /** 見本で最初に送る文の例 */
+  /** サンプルで最初に送る文の例 */
   examples: string[];
   version: string;
   settings: Settings;
+  /** プロジェクトの保存先が、このアプリを展開したフォルダの中にある */
+  rootAtRisk: boolean;
   projects: ProjectView[];
   turns: Turn[];
   asks: Ask[];
@@ -310,7 +335,7 @@ export interface View {
   areas: Area[];
   /** 動いているKiroの数 */
   running: number;
-  /** 保管している元の中身の大きさの合計 */
+  /** 保管している変更前の内容の大きさの合計 */
   kept: number;
 }
 
@@ -329,6 +354,20 @@ export interface PlaceInput {
   about: string;
   prepare: string;
   test: string;
+}
+
+/** 左のツリーから、作業を直接始める時の内容 */
+export interface NewSession {
+  project: string;
+  /** 許可済みのワークスペース。新しいフォルダならnull */
+  place: string | null;
+  /** 新しいフォルダを使う時だけ */
+  folder: (PlaceInput & { dir: string }) | null;
+  kind: 'work' | 'research';
+  goal: string;
+  done: string;
+  /** 今は始めず、開始待ちとして残す */
+  later: boolean;
 }
 
 interface ById {
@@ -355,7 +394,10 @@ export interface Ops {
   addPlace: PlaceInput & { project: string; dir: string };
   savePlace: PlaceInput & ById;
   removePlace: ById;
-  setSettings: { max: number; hooks: boolean; wtRoot: string; root: string };
+  setSettings: Omit<Settings, 'id' | 'theme'>;
+  setTheme: { theme: Theme };
+  setAuto: { project: string; on: boolean };
+  newSession: NewSession;
   approveStart: { id: string; title: string; goal: string; done: string; place: PlaceInput | null };
   dropTask: ById;
   answer: { id: string; text: string };
@@ -389,6 +431,7 @@ export interface OpResults {
   newProject: { id: string };
   look: Look;
   addPlace: { id: string };
+  newSession: { id: string };
   undo: UndoResult;
   redo: UndoResult;
   /** 片付けた後はnull */

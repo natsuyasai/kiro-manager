@@ -14,7 +14,7 @@ describe.concurrent('止まった時と、読めない時', () => {
       expect((await x.view()).asks[0]?.id).toBe(a.id);
       await x.do('stop', { id });
       const t = await x.task(id, 'stopped');
-      expect(t.why).toBe('あなたが止めました');
+      expect(t.why).toBe('あなたが停止しました');
       const v = await x.view();
       expect(v.asks).toEqual([]);
       expect(v.perms.at(-1)?.yes).toBe(false);
@@ -73,13 +73,13 @@ describe.concurrent('止まった時と、読めない時', () => {
     const id = await x.start('agree');
     await x.until((v) => v.asks[0], '許可');
     await x.kill();
-    // 練習は毎回消えるので、記録を見本の場所に移して開き直す
+    // 練習は毎回消えるので、記録をサンプルのワークスペースに移して開き直す
     fs.renameSync(x.data, path.join(x.home, 'sample'));
     const fake = fakeKiro(x.home);
     await withTool({ home: x.home, args: ['--sample', '--kiro', fake] }, async (y) => {
       y.project = x.project;
       const t = await y.task(id, 'stopped');
-      expect(t.why).toContain('途中で終わりました');
+      expect(t.why).toContain('途中で終了しました');
       expect((await y.view()).version).toBe('9.9.9');
       await sleep(500);
       const left = fs.readdirSync('/proc').filter((pid) => {
@@ -103,7 +103,7 @@ describe.concurrent('止まった時と、読めない時', () => {
       await x.ask(0);
       const id = await x.start('agree');
       const t = await x.task(id, 'unread');
-      expect(t.why).toBe(why);
+      expect(t.why).toContain(why);
       expect((await x.view()).msgs.some((m) => m.who === id && m.text.includes('聞き直し'))).toBe(
         true,
       );

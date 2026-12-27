@@ -27,11 +27,13 @@ describe('始める前に戻せる', () => {
         if (f !== undefined && fs.existsSync(path.join(b.root, f))) fs.rmSync(path.join(b.root, f));
       }
       for (const [f, body] of Object.entries(after)) {
-        const clash = Object.keys(snapshot(b.root)).some(
+        // ファイルがフォルダに変わった時は、戻せないものに挙げる。keep-edge.test.ts で調べる
+        const clash = [...names, ...Object.keys(snapshot(b.root))].some(
           (g) => g.startsWith(`${f}/`) || f.startsWith(`${g}/`),
         );
+        if (clash) continue;
         const taken = fs.lstatSync(path.join(b.root, f), { throwIfNoEntry: false });
-        if (clash || taken?.isDirectory() === true) continue;
+        if (taken?.isDirectory() === true) continue;
         if (viaTool) edit(b, f, body);
         else write(b.root, f, body);
       }
@@ -91,12 +93,12 @@ describe('編集の前の確かめ', () => {
     edit(b, 'a.txt', '2');
     expect(b.keep.guard('a.txt')).toEqual({ ok: true });
   });
-  test('別の方法で変えられたら聞く。許可すると、その中身へ戻せる', () => {
+  test('Kiroの編集機能以外で変更されたら聞く。許可すると、その中身へ戻せる', () => {
     const b = bench({ 'a.txt': '1' });
     write(b.root, 'a.txt', '人の変更');
     expect(b.keep.guard('a.txt')).toMatchObject({
       ok: false,
-      care: expect.stringContaining('変えられた'),
+      care: expect.stringContaining('以外で変更された'),
     });
     // 断られたら、次も聞く
     expect(b.keep.guard('a.txt').ok).toBe(false);
@@ -165,7 +167,7 @@ describe('戻す時の守り', () => {
       { file: '../x', why },
     ]);
     expect(b.keep.redo(['a.txt']).failed).toEqual([
-      { file: 'a.txt', why: '戻した記録がありません' },
+      { file: 'a.txt', why: '元に戻した記録がありません' },
     ]);
     expect(fs.readFileSync(path.join(b.root, 'a.txt'), 'utf8')).toBe('1');
   });
@@ -190,7 +192,7 @@ describe('戻す時の守り', () => {
     expect(b.keep.list()).toMatchObject([{ file: 'a.txt', undone: true }]);
     write(b.root, 'a.txt', '3');
     expect(b.keep.redo(['a.txt'])).toEqual({ done: [], changed: ['a.txt'], failed: [] });
-    // 調べ直すと、新しい変更として出る
+    // 再確認すと、新しい変更として出る
     expect(b.keep.scan()).toMatchObject([{ file: 'a.txt', origin: 'unknown', undone: false }]);
   });
 });

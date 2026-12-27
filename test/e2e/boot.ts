@@ -1,4 +1,4 @@
-// 本物の入口（別のプロセスとHTTP）で管理役を動かし、模擬の相手とつないで試すための道具。
+// 本物の入口（別のプロセスとHTTP）でこのアプリを動かし、模擬の相手とつないで試すための道具。
 import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -139,14 +139,14 @@ export class Tool {
     return a;
   }
 
-  /** 見本の文を送る */
+  /** サンプルの文を送る */
   async ask(example: number): Promise<void> {
     const v = await this.view();
     this.project = v.projects[0]?.id ?? '';
     await this.do('say', { project: this.project, text: v.examples[example] ?? '' });
   }
 
-  /** メインの案を待って、場所も含めて許可する */
+  /** メインセッションの案を待って、場所も含めて許可する */
   async start(kind: TaskKind, change: Partial<PlaceInput> = {}): Promise<string> {
     const t = await this.until(
       (v) => v.tasks.find((x) => x.state === 'proposed' && x.kind === kind),

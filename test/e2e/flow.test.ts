@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { git, withTool } from './boot.ts';
 
 describe.concurrent('最初から最後まで', () => {
-  test('取り決め、2つの場所での並行、質問、統合待ち、片付け', async () => {
+  test('共通仕様、2つの場所での並行、質問、マージ待ち、片付け', async () => {
     await withTool({ bad: 'split,orphan' }, async (x) => {
       const auto = x.auto();
       const places = ['backend', 'frontend'].map((d) => path.join(x.data, 'places', d));
@@ -22,7 +22,7 @@ describe.concurrent('最初から最後まで', () => {
       const tested = await x.task(back, 'ready');
       expect(tested.check?.test).toMatchObject({ ok: true });
       expect(tested.check?.test?.out).toContain('テスト合格');
-      // 取り決めをした場所の作業は、取り決めのコミットから続ける
+      // 共通仕様をした場所の作業は、共通仕様のコミットから続ける
       expect((await x.area(back)).id).toBe((await x.area(agree)).id);
       await x.task(front, 'question');
       const area = await x.area(front);
@@ -47,7 +47,7 @@ describe.concurrent('最初から最後まで', () => {
       expect(preview).toMatchObject({ mode: 'worktree', dirty: [] });
       const memo = path.join(area.dir, '大事なメモ.txt');
       fs.writeFileSync(memo, 'x');
-      await expect(x.do('cleanup', { id: area.id, sure: true })).rejects.toThrow('消しません');
+      await expect(x.do('cleanup', { id: area.id, sure: true })).rejects.toThrow('削除できません');
       expect(fs.existsSync(memo)).toBe(true);
       fs.unlinkSync(memo);
       await x.do('cleanup', { id: area.id, sure: true });
@@ -80,7 +80,7 @@ describe.concurrent('最初から最後まで', () => {
       const v = await x.view();
       expect(v.perms.at(-1)).toMatchObject({
         yes: false,
-        by: expect.stringContaining('調べるだけ'),
+        by: expect.stringContaining('調査だけ'),
       });
       expect(fs.existsSync(path.join(x.data, 'places/backend/メモ.txt'))).toBe(false);
     });

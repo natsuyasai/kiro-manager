@@ -9,8 +9,8 @@ import { ClientContext } from './client.ts';
 const MARK: Record<DiffLine['kind'], string> = { same: '', add: '+', del: '−', gap: '⋯', note: '' };
 const SAY: Record<DiffLine['kind'], string> = {
   same: '',
-  add: '足した行',
-  del: '消した行',
+  add: '追加した行',
+  del: '削除した行',
   gap: '省略',
   note: '',
 };
@@ -45,7 +45,7 @@ export function DiffLines({ text, file }: { text: string; file: string }): React
 
 const Counts = ({ file }: { file: ChangedFile }): ReactNode =>
   file.add === null || file.del === null ? (
-    <span className="mut">文字ではない</span>
+    <span className="mut">テキスト以外</span>
   ) : (
     <span>
       <span className="ok-text">+{file.add}</span> <span className="ng-text">−{file.del}</span>
@@ -88,7 +88,7 @@ export function FileDiff({
       </summary>
       {shown ? (
         text === null ? (
-          <p className="mut pad">差分を読んでいます。</p>
+          <p className="mut pad">差分を読み込んでいます…</p>
         ) : (
           <DiffLines text={text} file={file.file} />
         )

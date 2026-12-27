@@ -24,7 +24,7 @@ export const messageOf = (e: unknown): string => (e instanceof Error ? e.message
 export function reasonOf(e: unknown): string {
   if (e instanceof Fail) return e.message === e.kind ? e.kind : `${e.kind}（${e.message}）`;
   if (e instanceof Bad) return e.message;
-  return `この道具の中で失敗しました（${messageOf(e).slice(0, 300)}）`;
+  return `このアプリの内部でエラーが起きました（${messageOf(e).slice(0, 300)}）`;
 }
 
 export function must(ok: boolean, message: string, field?: string): asserts ok {

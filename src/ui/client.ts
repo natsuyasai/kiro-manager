@@ -1,4 +1,4 @@
-// 管理役との通信。画面の部品は、このClientだけを知っていればよい。
+// このアプリとの通信。画面の部品は、このClientだけを知っていればよい。
 import { createContext, useCallback, useContext, useState } from 'react';
 import type { Op, OpError, OpResult, Ops, View } from '../shared/types.ts';
 
@@ -9,7 +9,7 @@ export interface Client {
   do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>>;
 }
 
-/** 管理役が断った。文はそのまま見せてよい */
+/** このアプリが断った。文はそのまま見せてよい */
 export class Refused extends Error {
   override name = 'Refused';
   readonly field: string | undefined;
@@ -29,11 +29,11 @@ export function httpClient(key: string): Client {
     headers.set('x-key', key);
     const r = await fetch(path, { ...init, headers });
     if (!r.ok) {
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 失敗の時は、管理役が必ずOpErrorを返す
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 失敗の時は、このアプリが必ずOpErrorを返す
       const { error, field } = (await r.json()) as OpError;
       throw new Refused(error, r.status, field);
     }
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 同じ型を使って管理役が書いたもの
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 同じ型を使ってこのアプリが書いたもの
     return (await r.json()) as T;
   };
   return {
@@ -57,7 +57,7 @@ export function httpClient(key: string): Client {
 
 const missing = async (): Promise<never> => {
   await Promise.resolve();
-  throw new Error('管理役とつながっていません。');
+  throw new Error('アプリに接続していません。');
 };
 export const ClientContext = createContext<Client>({ view: missing, diff: missing, do: missing });
 
@@ -90,7 +90,7 @@ export function useAction(): Action {
         const known = e instanceof Refused;
         const error = known
           ? e.message
-          : `届きませんでした。もう一度試してください（${messageOf(e)}）。`;
+          : `操作を送信できませんでした。もう一度試してください（${messageOf(e)}）。`;
         setFailure({ error, field: known ? (e.field ?? null) : null });
         return null;
       } finally {

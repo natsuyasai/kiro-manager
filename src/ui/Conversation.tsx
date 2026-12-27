@@ -1,7 +1,9 @@
 import { SendHorizontal } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Message, ProjectView, View } from '../shared/types.ts';
+import { currentJob } from '../shared/states.ts';
+import { AutoSwitch } from './Auto.tsx';
 import { useAction } from './client.ts';
 import { StateIcon } from './icons.tsx';
 import { Button, Care, clock, Field, Fold, Prose } from './parts.tsx';
@@ -25,7 +27,7 @@ function Bubble({ m }: { m: Message }): ReactNode {
   if (m.who === 'main') {
     return (
       <li>
-        <span className="sr">メイン: </span>
+        <span className="sr">メインセッション: </span>
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
         <p className="lines">
           <Prose>{m.text}</Prose>
@@ -52,12 +54,22 @@ function Bubble({ m }: { m: Message }): ReactNode {
   );
 }
 
-const EMPTY =
-  '頼みたいことと、使うフォルダの場所を書いてください。メインが、作業に分ける案を作ります。';
-
-/** メインとの会話。いつでも書ける */
-export function Conversation({ view, project }: { view: View; project: ProjectView }): ReactNode {
+/** メインセッションとの会話。いつでも書ける */
+export function Conversation({
+  view,
+  project,
+  composing = 0,
+}: {
+  view: View;
+  project: ProjectView;
+  /** 増えるたびに、入力欄へ移る */
+  composing?: number;
+}): ReactNode {
   const action = useAction();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (composing > 0) form.current?.querySelector('textarea')?.focus();
+  }, [composing]);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -67,7 +79,7 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
     hand.current = performance.now();
   };
   const messages = view.msgs.filter((m) => m.who === 'main' || m.to === 'main');
-  // 途中の文は、メインが考えている間だけ見せる。終わった返答は会話の記録に入っている
+  // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutBlock(view.main?.live ?? '') : '';
   const last = messages.at(-1)?.id;
   useLayoutEffect(() => {
@@ -76,16 +88,19 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
     if (box !== null && stick.current) box.scrollTop = box.scrollHeight;
   }, [last, live, project.main]);
   const send = async (): Promise<void> => {
+    if (action.busy || text.trim() === '') return;
     stick.current = true;
     if ((await action.run('say', { project: project.id, text })) !== null) setText('');
   };
   const stop = async (): Promise<void> => {
     await action.run('stopMain', { project: project.id });
   };
-  const examples = messages.length === 0 ? view.examples : [];
+  const asked = messages.some((m) => m.who === 'user');
+  const examples = asked ? [] : view.examples;
+  const job = currentJob(project, view.tasks);
   return (
-    <section className="talk" aria-label="メインとの会話">
-      <h2>メインとの会話</h2>
+    <section className="talk" aria-label="メインセッション">
+      <h2>メインセッション</h2>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 人が送った時だけ、追いかけるのをやめる */}
       <div
         className="messages"
@@ -104,7 +119,11 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
           else if (performance.now() - hand.current < 1000) stick.current = false;
         }}
       >
-        {messages.length === 0 ? <p className="mut">{EMPTY}</p> : null}
+        {asked ? null : (
+          <p className="mut">
+            まだ依頼がありません。してほしいことと、使うフォルダのパスを、下の欄に入力してください。
+          </p>
+        )}
         <ol className="plain">
           {messages.map((m) => (
             <Bubble key={m.id} m={m} />
@@ -115,16 +134,16 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
       {project.main === 'running' ? (
         <p className="with-button thinking">
           <span>
-            <StateIcon mark="run" /> メインが考え中
+            <StateIcon mark="run" /> 応答を待っています
           </span>
           <Button small disabled={action.busy} onClick={() => void stop()}>
-            中断する
+            応答を停止
           </Button>
         </p>
       ) : null}
       {examples.length === 0 ? null : (
         <div className="stack">
-          <h3>見本の頼みごと</h3>
+          <h3>依頼の例</h3>
           {examples.map((e) => (
             <Button key={e} tone="quiet" onClick={() => setText(e)}>
               {e}
@@ -134,22 +153,31 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
       )}
       <form
         className="composer"
+        ref={form}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
         }}
       >
         <Field
-          label="メインに伝える"
-          rows={2}
+          label="メインセッションに依頼や指示を入力"
+          rows={3}
+          onSend={() => void send()}
+          hint={
+            job === null
+              ? '新しい依頼として送信します。'
+              : `進行中の依頼「${job.title}」への指示として送信します。`
+          }
           value={text}
           onChange={setText}
           error={action.errorOf('text') ?? action.general() ?? undefined}
         />
         <div className="actions">
+          <AutoSwitch view={view} project={project} />
+          <span className="far" />
           <Button type="submit" disabled={action.busy || text.trim() === ''}>
             <SendHorizontal size={16} aria-hidden="true" />
-            送る
+            送信
           </Button>
         </div>
       </form>

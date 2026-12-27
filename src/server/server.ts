@@ -79,7 +79,7 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
     }
     const body = await readBody(req);
     if (body === null) {
-      no(res, 413, '長すぎます。');
+      no(res, 413, '文字数が多すぎます。短くしてから、もう一度送信してください。');
       return;
     }
     const { op, ...args } = asJson(parseJson(body));
@@ -104,7 +104,11 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       return;
     }
     if (!isMine(req)) {
-      no(res, 401, '画面の鍵が違います。黒い画面に出ているURLを開き直してください。');
+      no(
+        res,
+        401,
+        'この画面は古くなっています。コンソールウィンドウに表示されたURLを開き直してください。',
+      );
       return;
     }
     if (req.headers.origin !== undefined && req.headers.origin !== `http://${me}`) {

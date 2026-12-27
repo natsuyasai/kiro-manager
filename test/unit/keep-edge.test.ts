@@ -1,4 +1,4 @@
-// 元の中身の保管の、起きにくいけれど失敗すると困る場合。
+// 変更前の内容の保管の、起きにくいけれど失敗すると困る場合。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -16,7 +16,9 @@ describe('途中で道具が落ちても、記録だけで続けられる', () =
     reopen().guard('新.txt');
     write(b.root, '新.txt', 'Kiroより先に人が作った');
     // 確かめた時には、まだなかった。その記録が残っている
-    expect(reopen().guard('新.txt')).toMatchObject({ care: expect.stringContaining('変えられた') });
+    expect(reopen().guard('新.txt')).toMatchObject({
+      care: expect.stringContaining('以外で変更された'),
+    });
     fs.rmSync(path.join(b.root, '新.txt'));
     write(b.root, 'b.txt', '人');
     b.keep.hold('b.txt');
@@ -89,7 +91,7 @@ test.each(['..', '.', 'x/..', 'x/./y', '/x', 'x//y'])(
     const outside = path.join(b.root, '..', 'a.txt');
     fs.writeFileSync(outside, '2');
     expect(b.reopen().undo([bad], true).failed).toEqual([
-      { file: bad, why: '場所が正しくありません' },
+      { file: bad, why: 'パスが正しくありません' },
     ]);
     expect(fs.readFileSync(outside, 'utf8')).toBe('2');
     expect(fs.readFileSync(path.join(b.root, 'a.txt'), 'utf8')).toBe('2');
@@ -103,7 +105,7 @@ describe('ふつうではないファイル', () => {
     fs.mkdirSync(path.join(b.root, 'a.txt'));
     expect(b.keep.guard('a.txt')).toEqual({
       ok: false,
-      care: 'ふつうのファイルではないため、元に戻せません',
+      care: '通常のファイルではないため、後で元に戻せません',
     });
     b.keep.edited('a.txt');
     expect(b.keep.scan()).toEqual([]);
@@ -114,7 +116,7 @@ describe('ふつうではないファイル', () => {
     const b = bench({ 文: 'x' });
     expect(b.keep.guard('文/下')).toMatchObject({
       ok: false,
-      care: expect.stringMatching(/^元の中身を保管できません（.+）$/),
+      care: expect.stringMatching(/^変更前の内容をバックアップできません（.+）$/),
     });
     b.keep.hold('文/下');
     expect(b.keep.lost).toEqual(['文/下']);
@@ -123,7 +125,9 @@ describe('ふつうではないファイル', () => {
     const b = bench({ 'a.bin': Buffer.alloc(1000) });
     expect(b.keep.guard('a.bin')).toEqual({ ok: true });
     write(b.root, 'a.bin', Buffer.alloc(1000, 1));
-    expect(b.keep.guard('a.bin')).toMatchObject({ care: expect.stringContaining('変えられた') });
+    expect(b.keep.guard('a.bin')).toMatchObject({
+      care: expect.stringContaining('以外で変更された'),
+    });
     b.keep.hold('a.bin');
     expect(b.keep.lost).toEqual([]);
   });

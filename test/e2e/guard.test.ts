@@ -71,7 +71,7 @@ describe('入口の守り', () => {
     const args = ['--sample', '--kiro', process.execPath];
     await withTool({ args }, async (x) => {
       const y = await launch({ args, home: x.home });
-      expect(y.output()).toContain('すでに動いています');
+      expect(y.output()).toContain('すでに起動しています');
       expect(y.process.exitCode).toBe(1);
     });
   });

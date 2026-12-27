@@ -40,10 +40,10 @@ export function failureOf(error: unknown): Fail {
   const message = asText(dig(error, 'message'));
   const all = `${message} ${JSON.stringify(dig(error, 'data') ?? '')}`;
   const detail = message.slice(0, 300);
-  if (/credit|limit|quota|throttl/i.test(all)) return new Fail('利用の上限に達した', detail);
-  if (/log.?in|sign.?in|auth/i.test(all)) return new Fail('Kiroのサインインが必要', detail);
+  if (/credit|limit|quota|throttl/i.test(all)) return new Fail('Kiroの利用上限に達した', detail);
+  if (/log.?in|sign.?in|auth/i.test(all)) return new Fail('Kiro CLIへのサインインが必要', detail);
   if (/denied by|not allowed|policy|administrator/i.test(all)) {
-    return new Fail('管理者の規則で止められた', detail);
+    return new Fail('管理者のルールで拒否された', detail);
   }
   return new Fail('Kiroがエラーを返した', detail);
 }
@@ -157,7 +157,7 @@ export class Agent {
     }
     const up = runningMcp(method, m['params']);
     if (up.length > 0) {
-      this.#die(new Fail('MCPサーバーの起動を見つけて止めた', up.join(', ')));
+      this.#die(new Fail('MCPサーバーが起動したため、Kiroを停止した', up.join(', ')));
       killTree(this.#child.pid);
       return;
     }

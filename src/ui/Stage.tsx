@@ -1,5 +1,13 @@
 // 画面の中央。開いている作業の、今することと、くわしい内容。
-import { Check, CircleSlash, GitBranch, Hourglass, LoaderCircle, Square } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  CircleSlash,
+  GitBranch,
+  Hourglass,
+  LoaderCircle,
+  Square,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { isLive, KIND_LABEL } from '../shared/states.ts';
@@ -33,10 +41,10 @@ import type { Selected } from './select.ts';
 
 const QUIET_LIMIT = 120;
 const TOOL = {
-  completed: { text: '済み', icon: Check },
-  failed: { text: '断ったか失敗', icon: CircleSlash },
+  completed: { text: '完了', icon: Check },
+  failed: { text: '拒否または失敗', icon: CircleSlash },
   in_progress: { text: '実行中', icon: LoaderCircle },
-  pending: { text: '待ち', icon: Hourglass },
+  pending: { text: '待機中', icon: Hourglass },
 } as const;
 const toolState = (s: string): (typeof TOOL)[keyof typeof TOOL] =>
   s === 'completed' || s === 'failed' || s === 'in_progress' ? TOOL[s] : TOOL.pending;
@@ -44,7 +52,10 @@ const toolState = (s: string): (typeof TOOL)[keyof typeof TOOL] =>
 function Quiet({ actor }: { actor: ActorView | null }): ReactNode {
   if (actor === null || actor.quiet < QUIET_LIMIT) return null;
   return (
-    <Care>{duration(actor.quiet * 1000)}、動きがありません。止まっているかもしれません。</Care>
+    <Care>
+      {duration(actor.quiet * 1000)}
+      、Kiroから応答がありません。続くようなら、停止してから再開してください。
+    </Care>
   );
 }
 
@@ -58,10 +69,10 @@ export function Progress({ task, onDone }: { task: TaskView; onDone: () => void 
   const now = task.asking
     ? 'Kiroの操作'
     : task.checking
-      ? '管理役が、変更とテストを調べています。'
+      ? 'このアプリが、変更とテスト結果を検査しています。'
       : task.state === 'preparing'
-        ? '作業のフォルダを用意し、Kiroを起動しています。'
-        : 'Kiroが作業しています。';
+        ? '作業フォルダを準備し、Kiroを起動しています。'
+        : 'Kiroが作業を実行しています。';
   const live = withoutBlock(act?.live ?? '');
   return (
     <section className="stack progress" aria-label="作業の様子">
@@ -69,12 +80,14 @@ export function Progress({ task, onDone }: { task: TaskView; onDone: () => void 
         <h2>{now}</h2>
         <Button small disabled={action.busy} onClick={() => void stop()}>
           <Square size={12} aria-hidden="true" />
-          停止する
+          停止
         </Button>
       </div>
       <Quiet actor={act} />
       {act?.flow === true ? (
-        <Care>Kiroがワークフローを始めました。この道具では扱えないため、停止を勧めます。</Care>
+        <Care>
+          Kiroがワークフローを開始しました。このアプリはワークフローに対応していないため、停止してください。
+        </Care>
       ) : null}
       {act === null || act.tools.length === 0 ? null : (
         <ul className="plain tools" aria-label="Kiroの操作">
@@ -120,25 +133,25 @@ function Details({
     }
   };
   return (
-    <section className="stack details" aria-label="くわしい内容">
-      <Fold title="頼んだ内容と場所">
+    <section className="stack details" aria-label="詳細">
+      <Fold title="作業の内容とワークスペース">
         <dl>
-          <dt>すること</dt>
+          <dt>内容</dt>
           <dd className="lines">{task.goal}</dd>
           <dt>完了の条件</dt>
           <dd className="lines">{task.done}</dd>
           <dt>種類</dt>
           <dd>{KIND_LABEL[task.kind]}</dd>
-          <dt>場所</dt>
+          <dt>ワークスペース</dt>
           <dd>
             <PathText>{place?.dir ?? ''}</PathText>
           </dd>
           {area?.mode === 'worktree' ? (
             <>
-              <dt>作業用の写し</dt>
+              <dt>作業用コピー</dt>
               <dd>
                 <PathText>{area.dir}</PathText>
-                {area.gone ? '（片付けました）' : ''}
+                {area.gone ? '（削除済み）' : ''}
               </dd>
               <dt>ブランチ</dt>
               <dd>
@@ -149,16 +162,16 @@ function Details({
         </dl>
       </Fold>
       {task.prep === null || task.prep.ok ? null : (
-        <Fold open title="準備のコマンドの出力">
+        <Fold open title="準備コマンドの出力">
           <pre>{task.prep.out}</pre>
         </Fold>
       )}
       {talk.length === 0 ? null : (
-        <Fold open={task.state === 'unread'} title={`やり取りの原文（${talk.length}件）`}>
+        <Fold open={task.state === 'unread'} title={`Kiroとのやり取り（全文、${talk.length}件）`}>
           {talk.map((m) => (
             <div key={m.id}>
               <p className="mut">
-                {clock(m.at)} {m.who === task.id ? '作業から' : '管理役から'}
+                {clock(m.at)} {m.who === task.id ? 'Kiroから' : 'このアプリからKiroへ'}
               </p>
               <pre>{m.text}</pre>
             </div>
@@ -168,24 +181,24 @@ function Details({
       {canDrop ? (
         <div className="actions end">
           <Button tone="danger" onClick={() => setDropping(true)}>
-            この作業を取り下げる
+            この作業を中止
           </Button>
         </div>
       ) : null}
       {dropping ? (
         <ConfirmDialog
-          title={`「${task.title}」を取り下げますか？`}
-          action="取り下げる"
+          title={`「${task.title}」を中止しますか？`}
+          action="作業を中止"
           danger
           busy={action.busy}
           onClose={() => setDropping(false)}
           onYes={() => void drop()}
         >
           <p>
-            Kiroを止めます。変更は消えず、
+            中止した作業は再開できません。変更は削除されず、
             {area?.mode === 'plain'
-              ? '元のフォルダに残ります。戻したい時は、先に「変更を元に戻す」を使ってください。'
-              : '作業用の写しとブランチに残ります。'}
+              ? '元のフォルダに残ります。元に戻す時は、中止する前に「変更を元に戻す」を使ってください。'
+              : '作業用コピーとブランチに残ります。'}
           </p>
           <Alert>{action.error}</Alert>
         </ConfirmDialog>
@@ -200,6 +213,8 @@ interface Props {
   now: Selected;
   /** 答え終わった時 */
   onDone: () => void;
+  /** プロジェクトのいちばん上へ戻る */
+  onMain?: () => void;
   headingRef?: Ref<HTMLHeadingElement> | undefined;
 }
 
@@ -216,7 +231,7 @@ function TaskCard({
   const shared = { task, onDone, headingRef };
   switch (task.state) {
     case 'proposed':
-      return <StartCard key={task.id} {...shared} place={place} />;
+      return <StartCard key={task.id} {...shared} place={place} auto={project.auto} />;
     case 'question':
       return <ReplyCard {...shared} place={name} thinking={project.main === 'running'} />;
     case 'blocked':
@@ -248,16 +263,29 @@ function TaskStage({
   project,
   task,
   onDone,
+  onMain,
   headingRef,
 }: Omit<Props, 'now'> & { task: TaskView }): ReactNode {
   const place = view.places.find((p) => p.id === task.place) ?? null;
   const area = view.areas.find((a) => a.id === task.area) ?? null;
   const asks = view.asks.filter((a) => a.actor === task.id);
+  const job = project.jobs?.find((j) => j.id === task.job);
   const paused = ['question', 'blocked', 'unread', 'stopped'].includes(task.state);
   const busy = isLive(task.state) || task.checking;
   return (
     <>
       <header className="stage-top">
+        <p className="trail">
+          <button type="button" className="link" onClick={onMain}>
+            {project.name}
+          </button>
+          {job === undefined ? null : (
+            <>
+              <ChevronRight size={16} aria-hidden="true" />
+              <span>{job.title}</span>
+            </>
+          )}
+        </p>
         <h1>{task.title}</h1>
         <p className="meta">
           <PlaceTag>{placeName(task, view.places)}</PlaceTag>
@@ -310,11 +338,16 @@ function TaskStage({
   );
 }
 
-function MainStage({ view, project, onDone, headingRef }: Omit<Props, 'now'>): ReactNode {
+function MainStage({
+  view,
+  project,
+  onDone,
+  headingRef,
+}: Omit<Props, 'now' | 'onMain'>): ReactNode {
   const asks = view.asks.filter((a) => a.actor === `main-${project.id}`);
   const card = { project, onDone };
   const busy = project.live + (project.main === 'running' ? 1 : 0);
-  const start = view.msgs.length === 0;
+  const start = !view.msgs.some((m) => m.who === 'user');
   return (
     <>
       {asks.map((a) => (
@@ -331,19 +364,39 @@ function MainStage({ view, project, onDone, headingRef }: Omit<Props, 'now'>): R
         <MainQuestionCard key={project.question.text} {...card} headingRef={headingRef} />
       )}
       {project.finish === null ? null : <FinishCard {...card} headingRef={headingRef} />}
-      {mainNeeds(project, view) ? null : (
+      {mainNeeds(project, view) ? null : start ? (
         <section className="stack calm">
           <h2 tabIndex={-1} ref={headingRef}>
-            {start
-              ? 'メインに、頼みたいことを伝えてください'
-              : 'いま、あなたの番のものはありません'}
+            依頼を入力してください
+          </h2>
+          <ol className="steps">
+            <li>
+              <h3>依頼を送信する</h3>
+              <p>
+                「メインセッション」の入力欄に、してほしいことと、使うフォルダのパスを書いて送信します。
+              </p>
+            </li>
+            <li>
+              <h3>作業を確認して開始する</h3>
+              <p>
+                メインセッションが提案した作業が、ここに表示されます。開始するまで何も変更しません。
+              </p>
+            </li>
+            <li>
+              <h3>許可と結果を確認する</h3>
+              <p>コマンドの許可、質問、変更の結果も、ここに表示されます。</p>
+            </li>
+          </ol>
+        </section>
+      ) : (
+        <section className="stack calm">
+          <h2 tabIndex={-1} ref={headingRef}>
+            確認が必要なものはありません
           </h2>
           <p>
-            {start
-              ? '右の会話に書くと、メインが作業に分ける案を作ります。始める前に、必ずここで確かめられます。'
-              : busy > 0
-                ? `${busy}つ動いています。あなたの番になると、ここに出ます。`
-                : 'メインに伝えると、次の作業の案を作ります。'}
+            {busy > 0
+              ? `${busy}つ実行中です。確認が必要になると、ここに表示されます。`
+              : '次の依頼は、「メインセッション」の入力欄から送信できます。'}
           </p>
         </section>
       )}

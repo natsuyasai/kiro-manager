@@ -1,5 +1,13 @@
-// 画面から届いた操作の引数を、型どおりかどうか確かめてから管理役に渡す。
-import type { Op, OpResults, Ops, PlaceInput } from '../shared/types.ts';
+// 画面から届いた操作の引数を、型どおりかどうか確かめてからこのアプリに渡す。
+import type {
+  NewSession,
+  Op,
+  OpResults,
+  Ops,
+  PlaceInput,
+  SendKey,
+  Theme,
+} from '../shared/types.ts';
 import { Bad } from './errors.ts';
 import { asJson } from './json.ts';
 import type { Json } from './json.ts';
@@ -25,6 +33,21 @@ function whole(a: Json, field: string): number {
 function texts(a: Json, field: string): string[] {
   const v = a[field];
   if (!Array.isArray(v) || !v.every((x): x is string => typeof x === 'string')) throw wrong(field);
+  return v;
+}
+function sendKey(a: Json): SendKey {
+  const v = text(a, 'sendKey');
+  if (v !== 'enter' && v !== 'ctrl-enter') throw wrong('sendKey');
+  return v;
+}
+function theme(a: Json): Theme {
+  const v = text(a, 'theme');
+  if (v !== 'light' && v !== 'dark' && v !== 'system') throw wrong('theme');
+  return v;
+}
+function sessionKind(a: Json): NewSession['kind'] {
+  const v = text(a, 'kind');
+  if (v !== 'work' && v !== 'research') throw wrong('kind');
   return v;
 }
 const place = (a: Json): PlaceInput => ({
@@ -63,6 +86,21 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     hooks: yes(a, 'hooks'),
     wtRoot: text(a, 'wtRoot'),
     root: text(a, 'root'),
+    sendKey: sendKey(a),
+  }),
+  setTheme: (a) => ({ theme: theme(a) }),
+  setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
+  newSession: (a) => ({
+    ...byProject(a),
+    place: a['place'] === null ? null : text(a, 'place'),
+    folder:
+      a['folder'] === null
+        ? null
+        : { ...place(asJson(a['folder'])), dir: text(asJson(a['folder']), 'dir') },
+    kind: sessionKind(a),
+    goal: text(a, 'goal'),
+    done: text(a, 'done'),
+    later: yes(a, 'later'),
   }),
   approveStart: (a) => ({
     ...byId(a),

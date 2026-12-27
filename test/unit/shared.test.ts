@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { explainCommand } from '../../src/shared/commands.ts';
 import { parseDiff } from '../../src/shared/diff.ts';
 import {
-  DEFAULT_PROJECT,
+  FIRST_PROJECT,
   folderOf,
   folderProblem,
   foldName,
@@ -44,30 +44,32 @@ describe('プロジェクトの名前', () => {
     expect(folderProblem(a, [a.normalize('NFD').toUpperCase().toLowerCase()])).not.toBeNull();
   });
   test.each([
-    ['', '名前を書いて'],
-    ['  ', '名前を書いて'],
+    ['', '名前を入力して'],
+    ['  ', '名前を入力して'],
     ['あ'.repeat(MAX_NAME + 1), '60文字まで'],
     ['a/b', '「/」'],
     ['a\\b', '「\\」'],
     ['a:b', '「:」'],
-    ['a\tb', '見えない文字'],
-    ['a\u007F', '見えない文字'],
+    ['a\tb', '制御文字'],
+    ['a\u007F', '制御文字'],
     [' a', '空白'],
     ['a ', '空白'],
     ['.a', '「.」'],
     ['a.', '「.」'],
     ['..', '「.」'],
-    ['con', '特別'],
-    ['NUL.txt', '特別'],
-    ['Com1', '特別'],
-    ['lpt9 .x', '特別'],
+    ['con', '予約名'],
+    ['NUL.txt', '予約名'],
+    ['Com1', '予約名'],
+    ['lpt9 .x', '予約名'],
   ])('%j は使えない', (name, why) => {
     expect(folderProblem(name, [])).toContain(why);
   });
   test('同じ名前は、理由を伝える。既定の名前も使える形', () => {
     expect(folderProblem('a', ['A'])).toContain('ほかのプロジェクトが使っています');
-    expect(labelProblem('a', ['A'])).toBe('同じ名前のプロジェクトがあります。');
-    expect(folderProblem(DEFAULT_PROJECT, [])).toBeNull();
+    expect(labelProblem('a', ['A'])).toBe(
+      '同じ名前のプロジェクトがあります。別の名前にしてください。',
+    );
+    expect(folderProblem(FIRST_PROJECT.folder, [])).toBeNull();
     // 大文字にすると同じでも、小文字で違うものは別の名前
     expect(foldName('ß')).not.toBe(foldName('SS'));
   });
@@ -118,11 +120,11 @@ describe('表示名とフォルダ名', () => {
   });
   test('表示名には、フォルダに使えない文字も書ける', () => {
     expect(labelProblem('A社: 注文/在庫', [])).toBeNull();
-    expect(labelProblem('', [])).toContain('書いて');
-    expect(labelProblem('a\nb', [])).toContain('見えない');
+    expect(labelProblem('', [])).toContain('入力して');
+    expect(labelProblem('a\nb', [])).toContain('制御文字');
     expect([folderOf('C:\\p\\店'), folderOf('/p/shop')]).toEqual(['店', 'shop']);
   });
-  test('頼みごとの題名は、初めの一文', () => {
+  test('依頼の題名は、初めの一文', () => {
     expect(jobTitle('注文に配送日を足して。APIは「C:\\work」です。')).toBe('注文に配送日を足して');
     expect(jobTitle('「D:\\資料\\会議 メモ」と /home/me/a を1つに。')).toBe(
       '「会議 メモ」と a を1つに',
@@ -162,7 +164,7 @@ describe('作業の状態', () => {
     expect(stateAfterReport('research', { status: 'question' })).toBe('question');
     expect(stateAfterReport('work', { status: 'blocked' })).toBe('blocked');
   });
-  test('テストに落ちたもの、テストのないもの、気になる点のあるものは、統合待ちにしない', () => {
+  test('テストに落ちたもの、テストのないもの、気になる点のあるものは、マージ待ちにしない', () => {
     expect(judged(result(true), [])).toBe('ready');
     expect(judged(result(false), [])).toBe('check');
     expect(judged(null, [])).toBe('check');
@@ -171,7 +173,7 @@ describe('作業の状態', () => {
   const kinds = fc.constantFrom<TaskKind>('agree', 'work', 'research');
   const modes = fc.constantFrom<AreaMode>('worktree', 'plain', 'read');
   prop.prop([kinds, modes, fc.option(fc.boolean()), fc.array(fc.string())])(
-    '統合待ちになるのは、Gitの写しで、テストに合格し、気になる点がない変更だけ',
+    'マージ待ちになるのは、Gitの写しで、テストに合格し、気になる点がない変更だけ',
     (kind, mode, ok, notes) => {
       const state = stateAfterCheck(kind, mode, { test: ok === null ? null : result(ok), notes });
       const clean = kind !== 'agree' && mode === 'worktree' && ok === true && notes.length === 0;

@@ -155,9 +155,9 @@ describe('Kiroとのやり取り', () => {
     },
   );
   test.each([
-    ['Credit limit reached', '利用の上限に達した'],
-    ['Please log in', 'Kiroのサインインが必要'],
-    ['Blocked by administrator', '管理者の規則で止められた'],
+    ['Credit limit reached', 'Kiroの利用上限に達した'],
+    ['Please log in', 'Kiro CLIへのサインインが必要'],
+    ['Blocked by administrator', '管理者のルールで拒否された'],
     ['なにか', 'Kiroがエラーを返した'],
   ])('エラー %s は「%s」', (message, kind) => {
     expect(failureOf({ message }).kind).toBe(kind);
@@ -170,11 +170,11 @@ describe('誤りの文', () => {
     expect(reasonOf(new Fail('止まった'))).toBe('止まった');
     expect(reasonOf(new Fail('止まった', 'code=1'))).toBe('止まった（code=1）');
     expect(reasonOf(new Bad('できません。'))).toBe('できません。');
-    expect(reasonOf(new Error('x'))).toBe('この道具の中で失敗しました（x）');
-    const frame = 'この道具の中で失敗しました（）'.length;
+    expect(reasonOf(new Error('x'))).toBe('このアプリの内部でエラーが起きました（x）');
+    const frame = 'このアプリの内部でエラーが起きました（）'.length;
     expect(reasonOf(new Error('あ'.repeat(400)))).toHaveLength(300 + frame);
     expect([new Fail('a').name, new Bad('a').name]).toEqual(['Fail', 'Bad']);
-    expect(reasonOf('x')).toBe('この道具の中で失敗しました（x）');
+    expect(reasonOf('x')).toBe('このアプリの内部でエラーが起きました（x）');
   });
   test('条件と、あるはずの値', () => {
     expect(() => must(false, 'だめ', 'name')).toThrow(expect.objectContaining({ field: 'name' }));
@@ -198,7 +198,15 @@ describe('台帳', () => {
   test('閉じて開き直しても残り、番号は使い直さない', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kml-')), 'a', 'l.sqlite');
     const s = new Store(file);
-    const settings = { id: 'settings', max: 3, hooks: true, wtRoot: 'w', root: 'r' } as const;
+    const settings = {
+      id: 'settings',
+      max: 3,
+      hooks: true,
+      wtRoot: 'w',
+      root: 'r',
+      sendKey: 'enter',
+      theme: 'system',
+    } as const;
     s.put('kv', settings);
     s.put('proc', { id: 'p', pid: 1, ppid: 0, start: '1', name: '日本' });
     s.put('proc', { id: 'q', pid: 2, ppid: 0, start: '1', name: 'q' });

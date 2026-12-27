@@ -13,16 +13,19 @@ import type {
 } from '../shared/types.ts';
 import { useAction } from './client.ts';
 import type { Action } from './client.ts';
+import { NewSessionDialog } from './Dialogs.tsx';
 import {
   Alert,
   Button,
   Care,
-  clock,
+  Checkbox,
+  day,
   ConfirmDialog,
   Field,
   megabytes,
   StatusChip,
 } from './parts.tsx';
+import { HideDialog } from './Sidebar.tsx';
 import { inputOf, PlaceFields, WhatChanges } from './StartCard.tsx';
 
 /** 前もって場所を足す。調べた結果を見てから決める */
@@ -48,9 +51,9 @@ function AddPlace({ project, onClose }: { project: string; onClose: () => void }
         void (look === null ? check() : add());
       }}
     >
-      <h3>場所を足す</h3>
+      <h3>ワークスペースを追加</h3>
       <Field
-        label="フォルダの場所（例: C:\work\api）"
+        label="フォルダのパス（例: C:\work\api）"
         value={dir}
         onChange={(v) => {
           setDir(v);
@@ -61,7 +64,7 @@ function AddPlace({ project, onClose }: { project: string; onClose: () => void }
       {look === null || input === null ? null : (
         <>
           <dl>
-            <dt>本当の場所</dt>
+            <dt>フォルダ</dt>
             <dd>
               <code>{look.dir}</code>
             </dd>
@@ -78,15 +81,15 @@ function AddPlace({ project, onClose }: { project: string; onClose: () => void }
       <Alert>{action.general(['dir', 'name', 'base'])}</Alert>
       <div className="actions">
         <Button type="submit" tone="primary" disabled={action.busy || dir.trim() === ''}>
-          {look === null ? '調べる' : 'この場所を許可する'}
+          {look === null ? 'フォルダを確認' : 'このフォルダの使用を許可して追加'}
         </Button>
-        <Button onClick={onClose}>やめる</Button>
+        <Button onClick={onClose}>キャンセル</Button>
       </div>
     </form>
   );
 }
 
-function PlaceRow({ place }: { place: Place }): ReactNode {
+function PlaceRow({ place, onSession }: { place: Place; onSession: () => void }): ReactNode {
   const action = useAction();
   const [input, setInput] = useState<PlaceInput | null>(null);
   const save = async (): Promise<void> => {
@@ -113,25 +116,28 @@ function PlaceRow({ place }: { place: Place }): ReactNode {
           <dl>
             {place.git === null ? null : (
               <>
-                <dt>準備</dt>
+                <dt>準備コマンド</dt>
                 <dd>{place.prepare === '' ? 'なし' : <code>{place.prepare}</code>}</dd>
               </>
             )}
-            <dt>テスト</dt>
+            <dt>テストコマンド</dt>
             <dd>{place.test === '' ? 'なし' : <code>{place.test}</code>}</dd>
           </dl>
           <Alert>{action.error}</Alert>
           <div className="actions">
-            <Button label={`${place.name}の設定を直す`} onClick={() => setInput(inputOf(place))}>
-              設定を直す
+            <Button label={`${place.name}で新しいセッションを追加`} onClick={onSession}>
+              新しいセッションを追加
+            </Button>
+            <Button label={`${place.name}の設定を編集`} onClick={() => setInput(inputOf(place))}>
+              設定を編集
             </Button>
             <span className="far" />
             <Button
-              label={`${place.name}の許可をやめる`}
+              label={`${place.name}の使用許可を取り消す`}
               disabled={action.busy}
               onClick={() => void remove()}
             >
-              許可をやめる
+              使用許可を取り消す
             </Button>
           </div>
         </>
@@ -147,9 +153,9 @@ function PlaceRow({ place }: { place: Place }): ReactNode {
           <Alert>{action.general(['name', 'base'])}</Alert>
           <div className="actions">
             <Button type="submit" tone="primary" disabled={action.busy}>
-              保存する
+              保存
             </Button>
-            <Button onClick={() => setInput(null)}>やめる</Button>
+            <Button onClick={() => setInput(null)}>キャンセル</Button>
           </div>
         </form>
       )}
@@ -175,7 +181,7 @@ function Cleanup({ area, place }: { area: Area; place: string }): ReactNode {
       <p className="row">
         <b>{place}</b>
         <span className="mut">
-          {plain ? `保管した元の中身（${megabytes(area.bytes)}）` : '作業用の写し'}
+          {plain ? `変更前のバックアップ（${megabytes(area.bytes)}）` : '作業用コピー'}
         </span>
       </p>
       <p>
@@ -183,14 +189,18 @@ function Cleanup({ area, place }: { area: Area; place: string }): ReactNode {
       </p>
       <Alert>{seen === null ? action.error : null}</Alert>
       <div className="actions">
-        <Button label={`${place}を片付ける`} disabled={action.busy} onClick={() => void look()}>
-          片付ける
+        <Button
+          label={`${place}の${plain ? 'バックアップ' : '作業用コピー'}: 削除する内容を確認`}
+          disabled={action.busy}
+          onClick={() => void look()}
+        >
+          削除する内容を確認
         </Button>
       </div>
       {seen === null ? null : (
         <ConfirmDialog
-          title={plain ? '保管した元の中身を消しますか？' : '作業用の写しを消しますか？'}
-          action={blocked ? null : plain ? '保管した中身を消す' : '写しを消す'}
+          title={plain ? '変更前のバックアップを削除しますか？' : '作業用コピーを削除しますか？'}
+          action={blocked ? null : plain ? 'バックアップを削除' : '作業用コピーを削除'}
           danger
           busy={action.busy}
           onClose={() => setSeen(null)}
@@ -198,23 +208,25 @@ function Cleanup({ area, place }: { area: Area; place: string }): ReactNode {
         >
           {plain ? (
             <p>
-              消すと、この作業の変更を元に戻せなくなります。フォルダの今のファイルは変わりません。
+              削除すると、この作業の変更を元に戻せなくなります。フォルダの現在のファイルは変わりません。
             </p>
           ) : (
             <p>
-              <code>{seen.dir}</code> を消します。ブランチ <code>{seen.branch}</code>{' '}
+              <code>{seen.dir}</code> を削除します。ブランチ <code>{seen.branch}</code>{' '}
               とコミットは残ります。
             </p>
           )}
           {blocked ? (
             <>
-              <Care>コミットしていない変更があるため、消せません。</Care>
+              <Care>
+                コミットしていない変更があるため、削除できません。コミットするか、変更を取り消してから、もう一度試してください。
+              </Care>
               <pre>{seen.dirty.join('\n')}</pre>
             </>
           ) : null}
           {seen.ignored.length === 0 ? null : (
             <>
-              <p>Gitの対象外の、次のものも消えます。</p>
+              <p>Gitで管理していない、次のファイルも削除されます。</p>
               <pre>{seen.ignored.join('\n')}</pre>
             </>
           )}
@@ -280,23 +292,19 @@ function ProjectName({
   project: ProjectView;
   onGone: () => void;
 }): ReactNode {
-  const action = useAction();
   const [hiding, setHiding] = useState(false);
   const { id } = project;
   const others = view.projects.filter((p) => p.id !== id);
   const folder = folderOf(project.dir);
-  const hide = async (): Promise<void> => {
-    if ((await action.run('hideProject', { id })) !== null) onGone();
-  };
   return (
     <section className="stack" aria-label="プロジェクトの名前">
-      <h2>名前とフォルダ</h2>
+      <h2>プロジェクトの名前とフォルダ</h2>
       <Rename
         key={`name ${project.name}`}
         label="表示名"
-        hint="この道具の中で見せる名前です。フォルダは変わりません。"
+        hint="画面に表示する名前です。フォルダ名は変わりません。"
         now={project.name}
-        action="表示名を変える"
+        action="表示名を変更"
         field="name"
         problemOf={(v) =>
           labelProblem(
@@ -311,9 +319,9 @@ function ProjectName({
       <Rename
         key={`folder ${folder}`}
         label="フォルダ名"
-        hint={`今の場所: ${project.dir}。変える時は、このプロジェクトのメインと作業を先に止めてください。`}
+        hint={`現在のパス: ${project.dir}。このプロジェクトのメインセッションと作業を停止してから変更してください。`}
         now={folder}
-        action="フォルダ名を変える"
+        action="フォルダ名を変更"
         field="folder"
         problemOf={(v) =>
           folderProblem(
@@ -327,20 +335,11 @@ function ProjectName({
       />
       <div className="actions end">
         <Button tone="danger" onClick={() => setHiding(true)}>
-          一覧から外す
+          プロジェクトを一覧から外す
         </Button>
       </div>
       {hiding ? (
-        <ConfirmDialog
-          title={`「${project.name}」を一覧から外しますか？`}
-          action="一覧から外す"
-          busy={action.busy}
-          onClose={() => setHiding(false)}
-          onYes={() => void hide()}
-        >
-          <p>フォルダも記録も消しません。同じフォルダ名で作り直すと、続きから使えます。</p>
-          <Alert>{action.error}</Alert>
-        </ConfirmDialog>
+        <HideDialog project={project} onDone={onGone} onClose={() => setHiding(false)} />
       ) : null}
     </section>
   );
@@ -350,12 +349,18 @@ export function ProjectSettings({
   view,
   project,
   onGone,
+  onMade,
 }: {
   view: View;
   project: ProjectView;
   onGone: () => void;
+  /** 新しいセッションを始めた時 */
+  onMade: (task: string) => void;
 }): ReactNode {
   const [adding, setAdding] = useState(false);
+  const [session, setSession] = useState<string | null>(null);
+  const [onlyAuto, setOnlyAuto] = useState(false);
+  const perms = view.perms.filter((p) => !onlyAuto || p.by === '自動承認');
   const open = new Set(
     view.tasks.filter((t) => !['proposed', 'done', 'dropped'].includes(t.state)).map((t) => t.area),
   );
@@ -363,28 +368,30 @@ export function ProjectSettings({
   const name = (a: Area): string => view.places.find((p) => p.id === a.place)?.name ?? '';
   return (
     <div className="page">
-      <section className="stack" aria-label="使える場所">
-        <h2>使える場所</h2>
+      <h1>プロジェクト設定: {project.name}</h1>
+      <section className="stack" aria-label="ワークスペース">
+        <h2>ワークスペース</h2>
         <p className="mut">
-          このプロジェクトだけの許可です。登録していない場所も、メインに伝えれば、始める前に確かめて使えます。
+          作業を実行するフォルダです。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
         </p>
         {view.places.length === 0 ? <p>まだありません。</p> : null}
         <ul className="plain">
           {view.places.map((p) => (
-            <PlaceRow key={p.id} place={p} />
+            <PlaceRow key={p.id} place={p} onSession={() => setSession(p.id)} />
           ))}
         </ul>
         {adding ? (
           <AddPlace project={project.id} onClose={() => setAdding(false)} />
         ) : (
           <div className="actions">
-            <Button onClick={() => setAdding(true)}>場所を足す</Button>
+            <Button onClick={() => setAdding(true)}>ワークスペースを追加</Button>
           </div>
         )}
       </section>
       {areas.length === 0 ? null : (
-        <section className="stack" aria-label="片付け">
-          <h2>終わった作業の片付け</h2>
+        <section className="stack" aria-label="不要なデータの削除">
+          <h2>不要なデータの削除</h2>
+          <p className="mut">完了した作業の、作業用コピーと変更前のバックアップです。</p>
           <ul className="plain">
             {areas.map((a) => (
               <Cleanup key={a.id} area={a} place={name(a)} />
@@ -393,18 +400,26 @@ export function ProjectSettings({
         </section>
       )}
       <ProjectName view={view} project={project} onGone={onGone} />
-      <section className="stack" aria-label="許可の記録">
-        <h2>許可の記録</h2>
+      <section className="stack" aria-label="許可の履歴">
+        <h2>許可の履歴</h2>
+        {view.perms.some((p) => p.by === '自動承認') ? (
+          <Checkbox checked={onlyAuto} onChange={setOnlyAuto}>
+            自動承認で許可したものだけを表示
+          </Checkbox>
+        ) : null}
         {view.perms.length === 0 ? (
-          <p className="mut">まだありません。コマンドの許可と、断ったものがここに並びます。</p>
+          <p className="mut">
+            まだありません。許可または拒否したコマンドと操作が、ここに表示されます。
+          </p>
         ) : (
           <ul className="plain rules">
-            {view.perms.toReversed().map((p) => (
+            {perms.toReversed().map((p) => (
               <li key={p.id}>
                 <span className="row">
-                  <StatusChip tone={p.yes ? 'ok' : 'ng'}>{p.yes ? '許可' : '不許可'}</StatusChip>
+                  <StatusChip tone={p.yes ? 'ok' : 'ng'}>{p.yes ? '許可' : '拒否'}</StatusChip>
                   <span className="mut">
-                    {clock(p.at)} {p.by}
+                    {day(p.at)} {p.by}
+                    {p.label === undefined ? '' : ` / ${p.label}`}
                   </span>
                 </span>
                 <code>{p.what}</code>
@@ -413,6 +428,15 @@ export function ProjectSettings({
           </ul>
         )}
       </section>
+      {session === null ? null : (
+        <NewSessionDialog
+          view={view}
+          project={project}
+          place={session}
+          onMade={onMade}
+          onClose={() => setSession(null)}
+        />
+      )}
     </div>
   );
 }

@@ -25,7 +25,7 @@ describe('使わせない場所（Windowsの書き方）', () => {
     },
   );
   prop.prop([relPath, fc.constantFrom(...G.system, ...G.own, 'C:\\WINDOWS', 'c:\\program files')])(
-    'Windowsと、この道具のフォルダの中は、大文字と小文字を変えても使えない',
+    'Windowsと、このアプリのフォルダの中は、大文字と小文字を変えても使えない',
     (rel, top) => {
       expect(refusal(at(top, rel), G, win)).not.toBeNull();
       expect(refusal(at(top, rel).toUpperCase(), G, win)).not.toBeNull();
@@ -36,22 +36,22 @@ describe('使わせない場所（Windowsの書き方）', () => {
     'ほかのプロジェクトのフォルダは使えない。自分の中は使える',
     (name, rel) => {
       fc.pre(name.toLowerCase() !== 'ec');
-      expect(refusal(at(G.root, name, rel), G, win)).toContain('プロジェクトの置き場所');
+      expect(refusal(at(G.root, name, rel), G, win)).toContain('プロジェクトの保存先');
       expect(refusal(at(G.project, rel), G, win)).toBeNull();
     },
   );
   test.each([
-    ['C:\\', 'ドライブの直下'],
-    ['d:/', 'ドライブの直下'],
+    ['C:\\', 'ドライブ全体'],
+    ['d:/', 'ドライブ全体'],
     ['C:\\Users\\me', 'ユーザーフォルダ全体'],
     ['C:\\Users', 'ユーザーフォルダ全体'],
-    ['C:\\Users\\me\\AppData\\Local', 'この道具'],
-    ['D:\\tool\\projects', 'プロジェクトの置き場所'],
-    ['D:\\tool', 'プロジェクトの置き場所'],
+    ['C:\\Users\\me\\AppData\\Local', 'このアプリ'],
+    ['D:\\tool\\projects', 'プロジェクトの保存先'],
+    ['D:\\tool', 'プロジェクトの保存先'],
     ['\\\\server\\share\\x', 'ネットワーク'],
     ['//server/share', 'ネットワーク'],
-    ['work\\a', '省略のない'],
-    ['C:work', '省略のない'],
+    ['work\\a', 'から始まるパス'],
+    ['C:work', 'から始まるパス'],
     ['C:\\work\\.git\\hooks', '.git の中'],
     ['C:\\Users\\me\\.SSH', '.SSH の中'],
     ['C:\\work\\a\\.kiro', '.kiro の中'],

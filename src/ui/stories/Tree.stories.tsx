@@ -4,9 +4,11 @@ import type { ReactNode } from 'react';
 import { expect, fn, userEvent } from 'storybook/test';
 import type { View } from '../../shared/types.ts';
 import { Tree } from '../Tree.tsx';
+import { Field } from '../parts.tsx';
 import { project, task, turn, view } from './fixtures.tsx';
 
 const onOpen = fn();
+const onAct = fn();
 const shape = view({
   projects: [
     project({
@@ -27,17 +29,21 @@ const shape = view({
   ],
   turns: [
     turn({ id: 'a1', task: 't3', label: '許可待ち' }),
-    turn({ id: 't9', project: 'j2', task: 't9', label: '質問中' }),
+    turn({ id: 't9', project: 'j2', task: 't9', label: '回答待ち' }),
   ],
 });
 
 function Sample({ data, start = 't3' }: { data: View; start?: string }): ReactNode {
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [find, setFind] = useState('');
   const [now, setNow] = useState({ project: 'j1', task: start });
   return (
     <div style={{ width: 288 }}>
+      <Field label="検索" value={find} onChange={setFind} />
       <Tree
         view={data}
+        find={find}
+        onAct={onAct}
         project={now.project}
         now={now.task}
         toggled={toggled}
@@ -57,6 +63,7 @@ const meta = {
   args: { data: shape },
   beforeEach: () => {
     onOpen.mockClear();
+    onAct.mockClear();
   },
 } satisfies Meta<typeof Sample>;
 export default meta;
@@ -68,7 +75,7 @@ const names = (canvas: Canvas): (string | null)[] =>
 
 export const 三つの段で並ぶ: Story = {
   play: async ({ canvas }) => {
-    // 済んだ頼みごとと、開いていないプロジェクトは閉じている
+    // 済んだ依頼と、開いていないプロジェクトは閉じている
     await expect(names(canvas)).toEqual([
       'ECサイト',
       '注文に配送日を足して',
@@ -93,14 +100,14 @@ export const 閉じていても待ちが分かる: Story = {
   play: async ({ canvas }) => {
     const other = canvas.getByRole('treeitem', { name: /社内ツール/ });
     await expect(other).toHaveAttribute('aria-expanded', 'false');
-    await expect(other).toHaveAccessibleName(/あなたの番 1件/);
+    await expect(other).toHaveAccessibleName(/1件の確認が必要/);
     await expect(other.querySelector('.mark.you')).toBeVisible();
     // 自分で閉じても、中の待ちが上の行に出る
     const top = canvas.getByRole('treeitem', { name: /ECサイト/ });
     const twist = top.querySelector('.twist');
     if (twist === null) throw new Error('開け閉めの印がない');
     await userEvent.click(twist);
-    await expect(top).toHaveAccessibleName(/あなたの番 1件/);
+    await expect(top).toHaveAccessibleName(/1件の確認が必要/);
     await expect(canvas.queryByRole('treeitem', { name: /画面に配送日/ })).toBeNull();
     // 開け閉めだけでは、中央の画面は変わらない
     await expect(onOpen).not.toHaveBeenCalled();
@@ -110,6 +117,7 @@ export const 閉じていても待ちが分かる: Story = {
 export const キーボードで動ける: Story = {
   play: async ({ canvas }) => {
     const at = (name: RegExp): HTMLElement => canvas.getByRole('treeitem', { name });
+    await userEvent.tab();
     await userEvent.tab();
     // 開いている作業から始まり、Tabで止まるのは1か所だけ
     await expect(at(/画面に配送日/)).toHaveFocus();
@@ -131,6 +139,12 @@ export const キーボードで動ける: Story = {
     // ほかのプロジェクトは、いちばん待っているものから開く
     await expect(onOpen).toHaveBeenCalledExactlyOnceWith('j2', null);
     await expect(at(/社内ツール/)).toHaveFocus();
+    // 行のボタンにもTabで届き、その次でツリーの外へ出る
+    await userEvent.tab();
+    await expect(
+      canvas.getByRole('button', { name: '社内ツールに新しいセッションを追加' }),
+    ).toHaveFocus();
+    await userEvent.tab();
     await userEvent.tab();
     await expect(canvas.getByRole('tree').contains(document.activeElement)).toBe(false);
   },
@@ -163,5 +177,44 @@ export const 長い名前は1行に収める: Story = {
     await expect(canvas.getByText('開始待ち', { selector: '.state' })).toBeVisible();
     // 切れた名前は、重ねると全部読める
     await expect(row).toHaveAttribute('title', expect.stringContaining('長い題名の作業です'));
+  },
+};
+
+export const 行のボタンとメニュー: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'ECサイトに新しいセッションを追加' }));
+    await expect(onAct).toHaveBeenLastCalledWith('j1', 'session');
+    const open = canvas.getByRole('button', { name: '社内ツールのメニューを開く' });
+    await userEvent.click(open);
+    const items = canvas.getAllByRole('menuitem');
+    await expect(items.map((i) => i.textContent)).toEqual([
+      '新しいセッションを追加',
+      '表示名を変更',
+      'プロジェクト設定を開く',
+      '一覧から外す',
+    ]);
+    await expect(items[0]).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}');
+    await expect(items[3]).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await expect(canvas.queryByRole('menu')).toBeNull();
+    await userEvent.click(open);
+    await userEvent.click(canvas.getByRole('menuitem', { name: '表示名を変更' }));
+    await expect(onAct).toHaveBeenLastCalledWith('j2', 'rename');
+    // ボタンを押しても、行を開いたことにはしない
+    await expect(onOpen).not.toHaveBeenCalled();
+  },
+};
+
+export const 前の依頼を検索する: Story = {
+  play: async ({ canvas }) => {
+    const box = canvas.getByLabelText('検索');
+    await userEvent.type(box, '警告');
+    await expect(names(canvas)).toEqual(['ECサイト', '在庫の警告を直して', '警告の条件を直す']);
+    await userEvent.clear(box);
+    await userEvent.type(box, 'どこにもない');
+    await expect(canvas.getByText(/一致するものはありません/)).toBeVisible();
+    await userEvent.clear(box);
+    await expect(names(canvas)).toHaveLength(8);
   },
 };
