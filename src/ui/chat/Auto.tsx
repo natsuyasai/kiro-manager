@@ -1,0 +1,95 @@
+// 自動承認のスイッチと、オンの間ずっと見せる帯。
+import { ShieldOff } from 'lucide-react';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import type { ProjectView, View } from '../../shared/types.ts';
+import { useAction } from '../common/client.ts';
+import { Alert, Button, Care, ConfirmDialog } from '../common/parts.tsx';
+
+/** どのページでも、いちばん上に出す。1回押せばオフになる */
+export function AutoBand({ projects }: { projects: readonly ProjectView[] }): ReactNode {
+  const action = useAction();
+  const on = projects.filter((p) => p.auto);
+  if (on.length === 0) return null;
+  const stop = async (project: string): Promise<void> => {
+    await action.run('setAuto', { project, on: false });
+  };
+  return (
+    <section className="band" aria-label="自動承認がオン">
+      <ShieldOff size={16} aria-hidden="true" />
+      <p>
+        <b>自動承認がオンです。</b> コマンドを、確認を表示せずに許可しています。
+      </p>
+      {on.map((p) => (
+        <Button key={p.id} small disabled={action.busy} onClick={() => void stop(p.id)}>
+          「{p.name}」をオフにする
+        </Button>
+      ))}
+      <Alert>{action.error}</Alert>
+    </section>
+  );
+}
+
+/** 入力欄のそばのスイッチ。初めてオンにする時だけ、何が起きるかを確かめる */
+export function AutoSwitch({ view, project }: { view: View; project: ProjectView }): ReactNode {
+  const action = useAction();
+  const [asking, setAsking] = useState(false);
+  const plain = view.places.some((p) => p.git === null);
+  const told = project.autoTold === 'plain' || (project.autoTold === 'git' && !plain);
+  const turn = async (on: boolean): Promise<void> => {
+    if ((await action.run('setAuto', { project: project.id, on })) !== null) setAsking(false);
+  };
+  const press = (): void => {
+    if (project.auto || told) void turn(!project.auto);
+    else setAsking(true);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={project.auto}
+        className="switch"
+        disabled={action.busy}
+        onClick={press}
+      >
+        <span className="knob" aria-hidden="true" />
+        自動承認
+        <span aria-hidden="true">{project.auto ? 'オン' : 'オフ'}</span>
+      </button>
+      {asking ? null : <Alert>{action.error}</Alert>}
+      {asking ? (
+        <ConfirmDialog
+          title={`「${project.name}」の自動承認をオンにしますか？`}
+          action="オンにする"
+          busy={action.busy}
+          onClose={() => setAsking(false)}
+          onYes={() => void turn(true)}
+        >
+          <p>
+            Kiroがコマンドの許可を求めた時に、確認を表示せず、自動で「今回だけ許可」を返します。
+          </p>
+          <dl>
+            <dt>オンでも確認</dt>
+            <dd>
+              ワークスペースの外を使う、削除する、外部と通信する、Gitの履歴を変えるコマンドと、内容を判断できないコマンド。作業の開始、質問、結果の承認。
+            </dd>
+            <dt>常に拒否</dt>
+            <dd>プッシュ。</dd>
+            <dt>オフに戻る時</dt>
+            <dd>スイッチを押した時と、アプリを終了した時。</dd>
+          </dl>
+          <Care>
+            テストやスクリプトの中で行われる操作は、事前に確認できません。ワークスペースの外への影響を、完全には防げません。
+          </Care>
+          {plain ? (
+            <Care>
+              Gitのないワークスペースがあります。コマンドによる変更は、元に戻せないことがあります。
+            </Care>
+          ) : null}
+          <Alert>{action.error}</Alert>
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}

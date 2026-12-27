@@ -1,7 +1,7 @@
 // @画面 のシナリオの手順。人が見るものと押すものだけを使って動かし、確かめる。
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import type { TaskView } from '../../../src/shared/types.ts';
-import { HOLD_MS } from '../../../src/ui/PermitCard.tsx';
+import { HOLD_MS } from '../../../src/ui/chat/PermitCard.tsx';
 import {
   ago,
   ask,
@@ -12,7 +12,7 @@ import {
   task,
   turn,
   view,
-} from '../../../src/ui/stories/fixtures.tsx';
+} from '../../support/fixtures.tsx';
 import type { Steps } from '../steps.ts';
 import { addAsk, addTask, now, said } from './screen-world.tsx';
 import type { ScreenWorld } from './screen-world.tsx';

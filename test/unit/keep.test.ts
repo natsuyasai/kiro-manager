@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { missing, survey } from '../../src/server/keep.ts';
-import type { Limits } from '../../src/server/keep.ts';
+import { missing, survey } from '../../src/server/changes/keep.ts';
+import type { Limits } from '../../src/server/changes/keep.ts';
 import { bench, edit, LIMITS, snapshot, write } from './bench.ts';
 import { content, fileName, relPath } from './arbitraries.ts';
 

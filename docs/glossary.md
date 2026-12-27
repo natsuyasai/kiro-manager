@@ -37,7 +37,7 @@
 | このアプリ | このツール自身 | 管理役、この道具 |
 | ビルド | ソースから `dist` を作ること | 組み立て |
 
-Kiroに渡す指示文（`src/server/prompts.ts` と `src/server/blocks.ts`）は、画面に出ないので、この表の対象にしていません。
+Kiroに渡す指示文（`src/server/kiro/prompts.ts` と `src/server/kiro/blocks.ts`）は、画面に出ないので、この表の対象にしていません。
 
 ## 主な操作と、画面の言葉
 

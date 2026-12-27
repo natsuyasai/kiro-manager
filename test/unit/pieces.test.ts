@@ -3,15 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { chooseOption, failureOf } from '../../src/server/acp.ts';
-import { Bad, Fail, found, must, reasonOf } from '../../src/server/errors.ts';
-import { parseNumstat } from '../../src/server/git.ts';
-import { dig } from '../../src/server/json.ts';
-import { countMcp, runningMcp } from '../../src/server/mcp.ts';
-import { descendants, parsePs, parseWinProcs, same } from '../../src/server/proc.ts';
-import type { Proc } from '../../src/server/proc.ts';
-import { Store } from '../../src/server/store.ts';
-import { cut, decodeOutput, LineReader } from '../../src/server/text.ts';
+import { chooseOption, failureOf } from '../../src/server/kiro/acp.ts';
+import { Bad, Fail, found, must, reasonOf } from '../../src/server/common/errors.ts';
+import { parseNumstat } from '../../src/server/changes/git.ts';
+import { dig } from '../../src/server/common/json.ts';
+import { countMcp, runningMcp } from '../../src/server/kiro/mcp.ts';
+import { descendants, parsePs, parseWinProcs, same } from '../../src/server/common/proc.ts';
+import type { Proc } from '../../src/server/common/proc.ts';
+import { Store } from '../../src/server/common/store.ts';
+import { cut, decodeOutput, LineReader } from '../../src/server/common/text.ts';
 import { text, words } from './arbitraries.ts';
 
 describe('文字', () => {

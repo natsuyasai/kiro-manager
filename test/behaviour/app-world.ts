@@ -13,8 +13,8 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
-import { fakeKiro, git, launch, PLAIN, TMP } from '../e2e/boot.ts';
-import type { BootOptions, Tool } from '../e2e/boot.ts';
+import { fakeKiro, git, launch, PLAIN, TMP } from '../support/boot.ts';
+import type { BootOptions, Tool } from '../support/boot.ts';
 
 /** 書かれないことや、変わらないことを確かめる時に待つ長さ */
 const A_WHILE = 700;

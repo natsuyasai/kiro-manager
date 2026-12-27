@@ -8,9 +8,9 @@ import type {
   SendKey,
   Theme,
 } from '../shared/types.ts';
-import { Bad } from './errors.ts';
-import { asJson } from './json.ts';
-import type { Json } from './json.ts';
+import { Bad } from './common/errors.ts';
+import { asJson } from './common/json.ts';
+import type { Json } from './common/json.ts';
 import type { Manager } from './manager.ts';
 
 const wrong = (field: string): Bad => new Bad(`届いた内容の形が違います（${field}）。`);

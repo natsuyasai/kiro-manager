@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
-import { fakeKiro, PLAIN, TMP, withTool } from './boot.ts';
+import { fakeKiro, PLAIN, TMP, withTool } from '../support/boot.ts';
 
 test('外へのリンクになっている名前は、プロジェクトにしない', async () => {
   await withTool({}, async (x) => {

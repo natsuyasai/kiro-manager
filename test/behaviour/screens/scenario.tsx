@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { within } from 'storybook/test';
 import { scenarios } from 'virtual:features';
 import { App } from '../../../src/ui/App.tsx';
-import { ClientContext } from '../../../src/ui/client.ts';
+import { ClientContext } from '../../../src/ui/common/client.ts';
 import { play } from '../steps.ts';
 import { ScreenWorld } from './screen-world.tsx';
 import { screenSteps } from './screen.steps.tsx';

@@ -1,7 +1,7 @@
 import type { Decorator, Preview } from '@storybook/react-vite';
 import { useEffect } from 'react';
 import { MINIMAL_VIEWPORTS } from 'storybook/viewport';
-import { dig } from '../src/server/json.ts';
+import { dig } from '../src/server/common/json.ts';
 import '../src/ui/app.css';
 
 // テストでは、同じ見本を明るい画面と暗い画面の両方で動かす

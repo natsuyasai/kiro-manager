@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import './app.css';
-import { ClientContext, httpClient } from './client.ts';
+import { ClientContext, httpClient } from './common/client.ts';
 
 const KEY = 'kiro-manager-key';
 

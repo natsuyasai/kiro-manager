@@ -4,9 +4,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Json } from '../server/json.ts';
-import { asJson, asList, asText, dig, parseJson } from '../server/json.ts';
-import { LineReader } from '../server/text.ts';
+import type { Json } from '../server/common/json.ts';
+import { asJson, asList, asText, dig, parseJson } from '../server/common/json.ts';
+import { LineReader } from '../server/common/text.ts';
 
 const BAD = new Set((process.env['KM_BAD'] ?? '').split(',').filter((x) => x !== ''));
 const bad = (name: string): boolean => BAD.has(name);

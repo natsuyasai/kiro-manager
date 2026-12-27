@@ -4,9 +4,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test as prop, fc } from '@fast-check/vitest';
 import { afterAll, describe, expect, test } from 'vitest';
-import type { Json } from '../../src/server/json.ts';
-import { inside } from '../../src/server/inside.ts';
-import { commandOf, filesOf, isCommand, judge } from '../../src/server/policy.ts';
+import type { Json } from '../../src/server/common/json.ts';
+import { inside } from '../../src/server/approvals/inside.ts';
+import { commandOf, filesOf, isCommand, judge } from '../../src/server/approvals/policy.ts';
 import { relPath } from './arbitraries.ts';
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kmp 日本-')));

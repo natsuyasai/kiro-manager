@@ -3,9 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { afterAll, describe, expect, test } from 'vitest';
-import { whyAsk } from '../../src/server/auto.ts';
-import { AUTO, judge } from '../../src/server/policy.ts';
-import { parseCommand } from '../../src/server/shell.ts';
+import { whyAsk } from '../../src/server/approvals/auto.ts';
+import { AUTO, judge } from '../../src/server/approvals/policy.ts';
+import { parseCommand } from '../../src/server/approvals/shell.ts';
 import { relPath } from './arbitraries.ts';
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kma 日本-')));

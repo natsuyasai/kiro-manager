@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import type { Keep } from '../../src/server/keep.ts';
-import { LIMITS as REAL, survey } from '../../src/server/keep.ts';
+import type { Keep } from '../../src/server/changes/keep.ts';
+import { LIMITS as REAL, survey } from '../../src/server/changes/keep.ts';
 import { bench, edit, write } from './bench.ts';
 
 describe('途中で道具が落ちても、記録だけで続けられる', () => {

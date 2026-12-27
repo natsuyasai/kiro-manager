@@ -5,8 +5,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { timeline } from '../../src/shared/timeline.ts';
 import type { View } from '../../src/shared/types.ts';
-import { fakeKiro, git, PLAIN, TMP } from '../e2e/boot.ts';
-import type { Tool } from '../e2e/boot.ts';
+import { fakeKiro, git, PLAIN, TMP } from '../support/boot.ts';
+import type { Tool } from '../support/boot.ts';
 import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
 

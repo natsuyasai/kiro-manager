@@ -3,8 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { realDir, refusal, suggestCommands, systemDirs, within } from '../../src/server/place.ts';
-import type { Grounds } from '../../src/server/place.ts';
+import {
+  realDir,
+  refusal,
+  suggestCommands,
+  systemDirs,
+  within,
+} from '../../src/server/projects/place.ts';
+import type { Grounds } from '../../src/server/projects/place.ts';
 import { fileName, relPath } from './arbitraries.ts';
 
 const win = path.win32;

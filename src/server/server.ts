@@ -5,8 +5,8 @@ import http from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { OpError } from '../shared/types.ts';
-import { Bad, messageOf } from './errors.ts';
-import { asJson, asText, parseJson } from './json.ts';
+import { Bad, messageOf } from './common/errors.ts';
+import { asJson, asText, parseJson } from './common/json.ts';
 import type { Manager } from './manager.ts';
 import { doOp, isDoable } from './ops.ts';
 

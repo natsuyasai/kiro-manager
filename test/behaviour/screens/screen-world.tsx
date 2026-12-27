@@ -20,7 +20,7 @@ import {
   task,
   turn,
   view,
-} from '../../../src/ui/stories/fixtures.tsx';
+} from '../../support/fixtures.tsx';
 
 export const now = (): string => new Date().toISOString();
 

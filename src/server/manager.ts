@@ -48,26 +48,26 @@ import type {
   UndoResult,
   View,
 } from '../shared/types.ts';
-import { Agent } from './acp.ts';
-import type { Session } from './acp.ts';
-import { again, managerRule, readManager, readReport, reportRule } from './blocks.ts';
-import type { Action, ReadReport, Unread } from './blocks.ts';
-import { Bad, Fail, found, messageOf, must, reasonOf } from './errors.ts';
-import * as Git from './git.ts';
-import { Keep } from './keep.ts';
-import { asList, asText, dig } from './json.ts';
-import type { Json } from './json.ts';
-import { countMcp } from './mcp.ts';
-import { homeDir, look, realDir, systemDirs, within } from './place.ts';
-import type { Grounds } from './place.ts';
-import { inside } from './inside.ts';
-import { AUTO, commandOf, filesOf, isCommand, judge } from './policy.ts';
-import type { Scope, Verdict } from './policy.ts';
-import { killTree, procs, same, WIN } from './proc.ts';
-import { agreementNote, mainHandover, mainIntro, taskHandover, taskIntro } from './prompts.ts';
-import type { Progress } from './prompts.ts';
-import type { ProcRecord, Store } from './store.ts';
-import { cut, decodeOutput } from './text.ts';
+import { Agent } from './kiro/acp.ts';
+import type { Session } from './kiro/acp.ts';
+import { again, managerRule, readManager, readReport, reportRule } from './kiro/blocks.ts';
+import type { Action, ReadReport, Unread } from './kiro/blocks.ts';
+import { Bad, Fail, found, messageOf, must, reasonOf } from './common/errors.ts';
+import * as Git from './changes/git.ts';
+import { Keep } from './changes/keep.ts';
+import { asList, asText, dig } from './common/json.ts';
+import type { Json } from './common/json.ts';
+import { countMcp } from './kiro/mcp.ts';
+import { homeDir, look, realDir, systemDirs, within } from './projects/place.ts';
+import type { Grounds } from './projects/place.ts';
+import { inside } from './approvals/inside.ts';
+import { AUTO, commandOf, filesOf, isCommand, judge } from './approvals/policy.ts';
+import type { Scope, Verdict } from './approvals/policy.ts';
+import { killTree, procs, same, WIN } from './common/proc.ts';
+import { agreementNote, mainHandover, mainIntro, taskHandover, taskIntro } from './kiro/prompts.ts';
+import type { Progress } from './kiro/prompts.ts';
+import type { ProcRecord, Store } from './common/store.ts';
+import { cut, decodeOutput } from './common/text.ts';
 
 const TEST_MS = Number(process.env['KM_TEST_MS'] ?? 15 * 60_000);
 const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);

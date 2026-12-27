@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import { ROOT, withTool } from './boot.ts';
+import { ROOT, withTool } from '../support/boot.ts';
 
 test('組み立てた形で、画面のファイルを返し、作業を最後まで進める', async () => {
   const app = path.join(ROOT, 'dist/app.js');

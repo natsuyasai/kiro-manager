@@ -5,14 +5,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { messageOf } from './errors.ts';
+import { messageOf } from './common/errors.ts';
 import { Manager } from './manager.ts';
 import type { Kiro } from './manager.ts';
-import { systemDirs, within } from './place.ts';
-import { WIN } from './proc.ts';
+import { systemDirs, within } from './projects/place.ts';
+import { WIN } from './common/proc.ts';
 import { makeSamples, sampleTexts } from './samples.ts';
 import { serve } from './server.ts';
-import { Store } from './store.ts';
+import { Store } from './common/store.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);

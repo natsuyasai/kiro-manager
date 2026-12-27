@@ -1,8 +1,8 @@
 import http from 'node:http';
 import os from 'node:os';
 import { describe, expect, test } from 'vitest';
-import { launch, withTool } from './boot.ts';
-import type { Tool } from './boot.ts';
+import { launch, withTool } from '../support/boot.ts';
+import type { Tool } from '../support/boot.ts';
 
 interface Answer {
   code: number;

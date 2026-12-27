@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll } from 'vitest';
-import { Keep } from '../../src/server/keep.ts';
-import type { Limits } from '../../src/server/keep.ts';
+import { Keep } from '../../src/server/changes/keep.ts';
+import type { Limits } from '../../src/server/changes/keep.ts';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kmk 日本-'));
 afterAll(() => {
