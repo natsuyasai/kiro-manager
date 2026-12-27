@@ -40,8 +40,10 @@ function jobs() {
 }
 
 // ── 許可の求め ──
+// 続けて押した時に、次の求めを読まずに許可しないよう、出てから1秒は押せなくする
+const HOLD = 1000, shownAt = new Map(); const fresh = id => { if (!shownAt.has(id)) { shownAt.set(id, Date.now()); setTimeout(() => draw(true), HOLD + 20); } return Date.now() - shownAt.get(id) < HOLD; };
 const askCard = a => h('div', { class: 'ask' }, h('h3', {}, `${a.label}が許可を求めています`), a.command ? h('pre', {}, a.command) : h('p', {}, a.title), a.files.length ? h('p', {}, '対象: ' + a.files.join('、')) : null, a.care.map(c => h('p', { class: 'care' }, c)), a.command && !a.care.length ? null : fold('ask-' + a.id, '中身を見る', h('pre', {}, a.detail)),
-  h('div', { class: 'row' }, btn('今回だけ許可', act('permit', { id: a.id, yes: true }), 'p'), a.canRemember && a.actor[0] === 't' ? btn('この作業の間、同じコマンドを許可', act('permit', { id: a.id, yes: true, remember: true })) : null, btn('断る', act('permit', { id: a.id, yes: false }))));
+  h('div', { class: 'row' }, btn('今回だけ許可', act('permit', { id: a.id, yes: true }), 'p', { disabled: fresh(a.id) }), a.canRemember && a.actor[0] === 't' ? btn('この作業の間、同じコマンドを許可', act('permit', { id: a.id, yes: true, remember: true }), '', { disabled: fresh(a.id) }) : null, btn('断る', act('permit', { id: a.id, yes: false }))));
 
 // ── 案件 ──
 function jobView() {
