@@ -1,0 +1,13 @@
+{
+  "name": "kiro-manager",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node app.mjs",
+    "practice": "node app.mjs --practice",
+    "test": "node test/run.mjs",
+    "test:checks": "cd checks/1-basic && node test.mjs && cd ../2-followup && node test.mjs",
+    "test:ui": "node test/ui.mjs light && node test/ui.mjs dark"
+  }
+}

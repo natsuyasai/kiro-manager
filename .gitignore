@@ -1,0 +1,33 @@
+# 秘匿情報になりうるもの
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*
+id_ed25519*
+credentials*
+.kiro/
+.aws/
+
+# 実行してできるもの
+kiro-check-result*.txt
+kiro-check-detail*.txt
+*.sqlite*
+*.db
+*.db-*
+*.log
+data/
+sample/
+kw/
+test-results/
+
+# 配る形、道具、OS
+*.zip
+node_modules/
+__pycache__/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
