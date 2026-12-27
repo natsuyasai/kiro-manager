@@ -86,7 +86,7 @@ const said = (id: string, who: string, text: string): Message => ({
   at: ago(60),
 });
 const twice = {
-  main: { live: reply, tools: [], quiet: 0, flow: false },
+  main: { live: reply, tools: [], quiet: 0 },
   msgs: [
     said('m1', 'main', reply),
     said('m2', 'manager', event),

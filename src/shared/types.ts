@@ -3,6 +3,7 @@ export type TaskState =
   | 'proposed'
   | 'preparing'
   | 'running'
+  | 'plan'
   | 'question'
   | 'blocked'
   | 'agree'
@@ -15,16 +16,63 @@ export type TaskState =
 
 /** agree: ほかの作業の前に決めておくこと / work: 変更する作業 / research: 調べるだけ */
 export type TaskKind = 'agree' | 'work' | 'research';
-export type ReportStatus = 'done' | 'question' | 'blocked';
+export type ReportStatus = 'done' | 'question' | 'blocked' | 'plan';
 
 /** worktree: Gitの写しで作業 / plain: その場で変更し、変更前の内容を保管 / read: 元のフォルダを読むだけ */
 export type AreaMode = 'worktree' | 'plain' | 'read';
+
+/** ワークフローの計画の1段 */
+export interface PlanStep {
+  /** ワークフローの中での段の番号。英数字 */
+  id: string;
+  title: string;
+  what: string;
+  /** ファイルを変更する */
+  changes: boolean;
+}
 
 export interface Report {
   status: ReportStatus;
   summary: string;
   question: string;
   options: string[];
+  /** 承認を求めている計画。statusがplanの時だけ */
+  plan?: PlanStep[];
+}
+
+export type FlowState = 'running' | 'paused' | 'completed' | 'failed' | 'aborted';
+
+/** 動き始めたワークフローの1段 */
+export interface FlowStep {
+  id: string;
+  /** 計画に書いた名前。計画にない段は、番号のまま */
+  title: string;
+  agent: string;
+  state: FlowState | 'pending' | 'skipped';
+  /** 承認した計画になかった段 */
+  extra?: boolean;
+}
+
+export interface FlowRun {
+  id: string;
+  name: string;
+  state: FlowState;
+  steps: FlowStep[];
+  /** 止まって返事を待っている段が聞いていること */
+  question: string;
+  /** その段のセッションの番号。段からの質問でなければ空 */
+  asker: string;
+  at: string;
+  /** 終わった時刻。終わるまでは空 */
+  ended: string;
+}
+
+/** ワークフローを使う作業だけにある */
+export interface Flow {
+  /** 計画を承認し、まだ始まっていない。始められるのは1回だけ */
+  approved: boolean;
+  /** いちばん新しいワークフロー */
+  run: FlowRun | null;
 }
 
 export interface ChangedFile {
@@ -158,6 +206,8 @@ export interface Task {
   halt: string | null;
   /** 実行中に利用者が書いた指示。今の応答が終わったら渡す。2.1までの記録にはない */
   queued?: string[];
+  /** 2.5までの記録と、ワークフローを使わない作業にはない */
+  flow?: Flow;
   /** この作業のフォルダを続けて使う */
   after: string | null;
   area: string | null;
@@ -317,7 +367,6 @@ export interface ActorView {
   tools: ToolView[];
   /** 最後の動きからの秒数。動いていなければ0 */
   quiet: number;
-  flow: boolean;
 }
 
 /** 入力の誤り。fieldがあれば、その欄のそばに出す */
@@ -432,6 +481,8 @@ export interface NewSession {
   done: string;
   /** 今は始めず、開始待ちとして残す */
   later: boolean;
+  /** Kiroのワークフローを使う */
+  flow?: boolean;
 }
 
 interface ById {
@@ -471,13 +522,23 @@ export interface Ops {
   setPane: { width: number };
   setAuto: { project: string; on: boolean };
   newSession: NewSession;
-  approveStart: { id: string; title: string; goal: string; done: string; place: PlaceInput | null };
+  approveStart: {
+    id: string;
+    title: string;
+    goal: string;
+    done: string;
+    place: PlaceInput | null;
+    /** Kiroのワークフローを使う */
+    flow?: boolean;
+  };
   dropTask: ById;
   answer: { id: string; text: string };
   /** 作業のセッションへ直接書く。実行中なら、今の応答が終わってから渡す */
   tell: { id: string; text: string };
   sendProposal: { id: string; text: string };
   dropProposal: ById;
+  /** ワークフローの計画への答え。yesでなければ、ワークフローを使わずに進める */
+  answerPlan: { id: string; yes: boolean };
   resume: ById;
   stop: ById;
   asDone: ById;

@@ -37,8 +37,10 @@ export class Overview {
     const a = this.#parts.actors.running.get(id);
     if (a === undefined) return null;
     const s = a.session;
-    const tools = s === null ? [] : [...s.tools.entries()].slice(-12);
-    const quiet = a.busy && s !== null && s.last > 0 && !s.asking;
+    const talks = s === null ? [] : [s, ...a.agent.steps];
+    const tools = talks.flatMap((x) => [...x.tools.entries()]).slice(-12);
+    const last = Math.max(0, a.flows.last, ...talks.map((x) => x.last));
+    const quiet = a.busy && last > 0 && !talks.some((x) => x.asking);
     return {
       live: a.live.slice(-6000),
       tools: tools.map(([key, t]) => {
@@ -46,8 +48,7 @@ export class Overview {
         const title = command ?? asText(t['title']);
         return { id: key, title: title.slice(0, 200), status: asText(t['status']) };
       }),
-      quiet: quiet ? Math.round((Date.now() - s.last) / 1000) : 0,
-      flow: a.flow,
+      quiet: quiet ? Math.round((Date.now() - last) / 1000) : 0,
     };
   }
 

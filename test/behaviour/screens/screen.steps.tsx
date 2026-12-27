@@ -164,6 +164,12 @@ const longView = (w: ScreenWorld): void => {
 
 const pages = { light: 'rgb(255, 255, 255)', dark: 'rgb(23, 25, 30)' };
 
+const PLAN = [
+  { id: 'read', title: '今の画面を調べる', what: '一覧の作りを読む。', changes: false },
+  { id: 'edit', title: '画面を直す', what: '配送日の列を足す。', changes: true },
+  { id: 'review', title: '見直す', what: '変更を読み直す。', changes: false },
+];
+
 const three = (w: ScreenWorld): void => {
   w.client.change((v) => ({ ...v, msgs: talk(60) }));
   for (const [i, name] of ['1つ目', '2つ目', '3つ目'].entries()) {
@@ -541,6 +547,23 @@ export const screenSteps: Steps<ScreenWorld> = {
       },
       true,
     ),
+  '作業「{}」のワークフローの計画が、承認を待っている': (w, title) => {
+    const report = { ...done, status: 'plan' as const, summary: '3段で進めます。', plan: PLAN };
+    const flow = { approved: false, run: null };
+    addTask(w.client, { title, state: 'plan', report: { ...report, options: [] }, flow }, true);
+  },
+  '作業「{}」のワークフローが、2つ目の段まで進んでいる': (w, title) => {
+    const states = ['completed', 'running', 'pending'] as const;
+    const steps = PLAN.map((p, i) => ({
+      id: p.id,
+      title: p.title,
+      agent: 'wf-coder',
+      state: states[i] ?? 'pending',
+    }));
+    const base = { id: 'wf1', name: 'x', question: '', asker: '', at: ago(60), ended: '' };
+    const run = { ...base, state: 'running' as const, steps };
+    addTask(w.client, { title, state: 'running', flow: { approved: false, run } });
+  },
   '作業「{}」が、「{}」という理由で停止している': (w, title, why) =>
     addTask(w.client, { title, state: 'stopped', why }, true),
   '作業「{}」が実行中': (w, title) =>
@@ -550,7 +573,6 @@ export const screenSteps: Steps<ScreenWorld> = {
         live: '',
         tools: [{ id: 'c1', title: 'node test.mjs', status: 'in_progress' }],
         quiet: 0,
-        flow: false,
       },
     }),
   '作業「{}」が実行中で、Kiroの返事「{}」と、許可したコマンド「{}」がある': (
@@ -601,7 +623,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       ),
     })),
   '作業「{}」が実行中で、3分以上Kiroから応答がない': (w, title) =>
-    addTask(w.client, { title, act: { live: '', tools: [], quiet: 200, flow: false } }),
+    addTask(w.client, { title, act: { live: '', tools: [], quiet: 200 } }),
   会話が長い: async (w) => {
     w.client.change((v) => ({ ...v, msgs: talk(60) }));
     await waitFor(() => expect(log().scrollHeight).toBeGreaterThan(log().clientHeight + 300));
@@ -956,6 +978,24 @@ export const screenSteps: Steps<ScreenWorld> = {
       setTimeout(next, HOLD_MS / 4);
     });
     await expect(sent('permit')).toEqual([{ id: 'a1', yes: true, remember: false }]);
+  },
+  'ワークフローを使って開始することが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('approveStart')).toEqual([expect.objectContaining({ flow: true })]),
+    ),
+  'ワークフローを使わずに開始することが、アプリに伝わる': async () => {
+    await waitFor(() => expect(sent('approveStart')).toHaveLength(1));
+    await expect(sent('approveStart')).not.toEqual([expect.objectContaining({ flow: true })]);
+  },
+  '計画のカードに、段「{}」と、ファイルを変更する印がある': async (w, step) => {
+    const list = within(await w.canvas.findByRole('list', { name: 'ワークフローの計画' }));
+    const item = list.getByText(step).closest('li');
+    await expect(item).toHaveTextContent('ファイルを変更');
+  },
+  '許可と安全のルールに、「{}」はあり、「{}」はない': async (w, one, other) => {
+    const rules = within(await w.canvas.findByRole('region', { name: '許可と安全のルール' }));
+    await expect(rules.getByText(one)).toBeVisible();
+    await expect(rules.queryByText(other)).toBeNull();
   },
   'メッセージ「{}」だけが送信される': async (_w, text) => {
     await waitFor(() => expect(sent('say')).toEqual([{ project: 'j1', text }]));

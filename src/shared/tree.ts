@@ -55,6 +55,7 @@ const SHORT: Record<TaskState, string> = {
   ...STATE_LABEL,
   proposed: '開始待ち',
   agree: '承認待ち',
+  plan: '承認待ち',
   unread: '報告なし',
   check: '確認待ち',
   done: '',

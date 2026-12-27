@@ -161,14 +161,14 @@ export class AppWorld {
   }
 
   /** 提案された作業を、表示されたままの内容で始める */
-  async start(title: string, change: Partial<PlaceInput> = {}): Promise<void> {
+  async start(title: string, change: Partial<PlaceInput> = {}, flow = false): Promise<void> {
     const t = await this.becomes(title, STATE_LABEL.proposed);
     const { look } = t;
     const place =
       look === null
         ? null
         : { ...PLAIN, name: look.name, base: look.git?.base ?? '', test: look.test, ...change };
-    const args = { id: t.id, title: t.title, goal: t.goal, done: t.done, place };
+    const args = { id: t.id, title: t.title, goal: t.goal, done: t.done, place, flow };
     await (await this.tool()).do('approveStart', args);
   }
 

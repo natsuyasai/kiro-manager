@@ -16,6 +16,7 @@ import type {
   ProjectView,
   View,
 } from '../../shared/types.ts';
+import { FlowChoice } from '../chat/FlowCard.tsx';
 import { useAction } from '../common/client.ts';
 import { FolderField, FolderPicker } from '../common/FolderField.tsx';
 import { Alert, Button, Care, Field, FormDialog, PathText } from '../common/parts.tsx';
@@ -243,6 +244,7 @@ export function NewSessionDialog({
   const [kind, setKind] = useState<NewSession['kind']>('work');
   const [goal, setGoal] = useState('');
   const [done, setDone] = useState('');
+  const [flow, setFlow] = useState(false);
   const place = view.places.find((p) => p.id === picked) ?? null;
   const where = place ?? look;
   const isNew = place === null;
@@ -258,7 +260,8 @@ export function NewSessionDialog({
   };
   const make = async (later: boolean): Promise<void> => {
     const folder = isNew && look !== null && input !== null ? { ...input, dir: look.dir } : null;
-    const args = { project: project.id, place: place?.id ?? null, folder, kind, goal, done, later };
+    const base = { project: project.id, place: place?.id ?? null, folder, kind, goal, done, later };
+    const args = { ...base, ...(flow ? { flow } : {}) };
     const r = await action.run('newSession', args);
     if (r !== null) onMade(r.id);
   };
@@ -373,6 +376,7 @@ export function NewSessionDialog({
         onSend={submit}
         sendMode="ctrl-enter"
       />
+      <FlowChoice checked={flow} onChange={setFlow} />
       <Alert>{action.general(['goal', 'name', 'base'])}</Alert>
     </FormDialog>
   );

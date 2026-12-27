@@ -13,6 +13,8 @@ import { LineReader } from '../common/text.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
+/** ワークフローを止める求めと、様子を聞く求めの答えを待つ長さ */
+const FLOW_CALL_MS = 10_000;
 
 type Child = ChildProcessByStdio<Writable, Readable, Readable>;
 
@@ -22,8 +24,10 @@ export interface AgentOptions {
   cwd: string;
   env: NodeJS.ProcessEnv;
   hooks: boolean;
-  onAsk: (tool: Json) => Promise<boolean>;
-  onFlow: (kind: string) => void;
+  /** sessionは、求めているセッションの番号。ワークフローの段は、自分の番号で求める */
+  onAsk: (tool: Json, session: string) => Promise<boolean>;
+  /** ワークフローの知らせ。段からの伝言は、kindがnotify */
+  onFlow: (kind: string, params: Json) => void;
   /** 道具の実行が終わった時 */
   onDone: (tool: Json) => void;
   onDead: (reason: Fail) => void;
@@ -63,6 +67,10 @@ export class Agent {
   readonly #child: Child;
   readonly #waiting = new Map<unknown, Waiter>();
   readonly #sessions = new Map<string, Session>();
+  /** ワークフローの段の会話。Kiroが自分で始めるので、知らせが届いた時に覚える */
+  readonly #steps = new Map<string, Session>();
+  /** ワークフローを有効にした会話の、様子が変わった時に呼ぶもの */
+  #onStep: (() => void) | null = null;
   #next = 1;
   #dead: Fail | null = null;
   #stopping: Promise<void> | null = null;
@@ -91,6 +99,13 @@ export class Agent {
   get dead(): boolean {
     return this.#dead !== null;
   }
+  /** 終わった理由 */
+  get reason(): Fail | null {
+    return this.#dead;
+  }
+  get steps(): Session[] {
+    return [...this.#steps.values()];
+  }
 
   async boot(): Promise<void> {
     const hooks = { _meta: { kiro: { hooks: { enabled: true, v2: true } } } };
@@ -109,9 +124,15 @@ export class Agent {
     );
   }
 
-  /** 会話を始める。ワークフローは有効にしない */
-  async open(cwd: string, onUpdate: (when: 'live' | 'late') => void): Promise<Session> {
-    const r = await this.call('session/new', { cwd, mcpServers: [] }, BOOT_MS);
+  /** 会話を始める。ワークフローは、使うことを選んだ作業だけで有効にする */
+  async open(
+    cwd: string,
+    onUpdate: (when: 'live' | 'late') => void,
+    flows = false,
+  ): Promise<Session> {
+    const meta = { kiro: { settings: { workflows: { enabled: flows } } } };
+    const r = await this.call('session/new', { cwd, mcpServers: [], _meta: meta }, BOOT_MS);
+    if (flows) this.#onStep = () => onUpdate('late');
     const session = new Session(this, asText(dig(r, 'sessionId')), onUpdate);
     this.#sessions.set(session.id, session);
     return session;
@@ -133,6 +154,35 @@ export class Agent {
       this.#waiting.set(id, { resolve, reject, timer });
       this.send({ jsonrpc: '2.0', id, method, params });
     });
+  }
+
+  async cancelFlow(workflowId: string): Promise<void> {
+    await this.call('_kiro/workflow/cancel', { workflowId }, FLOW_CALL_MS);
+  }
+  async resumeFlow(workflowId: string): Promise<void> {
+    await this.call('_kiro/workflow/resume', { workflowId }, FLOW_CALL_MS);
+  }
+  async inspectFlow(workflowId: string): Promise<unknown> {
+    return await this.call('_kiro/workflow/inspect', { workflowId }, FLOW_CALL_MS);
+  }
+  /** 質問して止まっている段の会話に、返事を送る */
+  async replyStep(sessionId: string, text: string): Promise<void> {
+    await this.call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
+  }
+
+  /** 続けられない時に、理由を付けて、生まれたものごとすぐに止める */
+  abort(reason: Fail): void {
+    this.#die(reason);
+    killTree(this.#child.pid);
+  }
+
+  #sessionOf(id: string): Session | undefined {
+    const known = this.#sessions.get(id) ?? this.#steps.get(id);
+    const onStep = this.#onStep;
+    if (known !== undefined || id === '' || onStep === null) return known;
+    const step = new Session(this, id, onStep);
+    this.#steps.set(id, step);
+    return step;
   }
 
   #die(reason: Fail): void {
@@ -157,13 +207,15 @@ export class Agent {
     }
     const up = runningMcp(method, m['params']);
     if (up.length > 0) {
-      this.#die(new Fail('MCPサーバーが起動したため、Kiroを停止した', up.join(', ')));
-      killTree(this.#child.pid);
+      const what = `このアプリはMCPを使いません。次の登録を無効にしてから、再開してください: ${up.join('、')}`;
+      this.abort(new Fail('MCPサーバーが起動したため、Kiroを停止した', what));
       return;
     }
-    if (method.includes('_kiro/workflow/')) this.#o.onFlow(method.split('/').at(-1) ?? '');
+    if (method.includes('_kiro/workflow/') || method === '_kiro/session/notify') {
+      this.#o.onFlow(method.split('/').at(-1) ?? '', asJson(m['params']));
+    }
     if (/(^|\/)session\/update$/.test(method)) {
-      const session = this.#sessions.get(asText(dig(m, 'params', 'sessionId')));
+      const session = this.#sessionOf(asText(dig(m, 'params', 'sessionId')));
       const done = session?.update(asJson(dig(m, 'params', 'update'))) ?? null;
       if (done !== null) this.#o.onDone(done);
     }
@@ -183,13 +235,14 @@ export class Agent {
       this.send({ jsonrpc: '2.0', id, error: { code: -32_601, message: 'Method not found' } });
       return;
     }
-    const session = this.#sessions.get(asText(params['sessionId']));
+    const from = asText(params['sessionId']);
+    const session = this.#sessionOf(from);
     const call = asJson(params['toolCall']);
     const known = session?.tools.get(asText(call['toolCallId'])) ?? {};
     let yes = false;
     session?.pause();
     try {
-      yes = await this.#o.onAsk({ ...known, ...call });
+      yes = await this.#o.onAsk({ ...known, ...call }, from);
     } catch {
       // 判断の途中で失敗したら、許可しない
     } finally {
@@ -241,6 +294,8 @@ export class Session {
   readonly #onUpdate: (when: 'live' | 'late') => void;
   text = '';
   turn = false;
+  /** Kiroが話している。応答の後に、自分から話し始めることもある */
+  talking = false;
   last = 0;
   #asking = 0;
 
@@ -270,6 +325,9 @@ export class Session {
     this.last = Date.now();
     let done: Json | null = null;
     const kind = u['sessionUpdate'];
+    const mark = dig(u, '_meta', 'kiro', 'kind');
+    if (mark === 'turn_start') this.talking = true;
+    if (mark === 'turn_end') this.talking = false;
     if (kind === 'agent_message_chunk') this.text += asText(dig(u, 'content', 'text'));
     if (kind === 'tool_call' || kind === 'tool_call_update') {
       const id = asText(u['toolCallId']);

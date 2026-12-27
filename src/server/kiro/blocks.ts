@@ -1,8 +1,9 @@
 // 返答の最後の「枠」の読み取りと、書き方の説明。
 import path from 'node:path';
-import type { Report, ReportStatus, TaskKind } from '../../shared/types.ts';
+import type { PlanStep, Report, ReportStatus, TaskKind } from '../../shared/types.ts';
 import { asList, isJson, isText, parseJson } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
+import { planRule } from './flow-prompts.ts';
 
 export type Action =
   | {
@@ -13,6 +14,7 @@ export type Action =
       goal: string;
       done: string;
       after: string | null;
+      flow: boolean;
     }
   | { type: 'send'; task: string; text: string }
   | { type: 'ask_user'; question: string; options: string[] }
@@ -70,17 +72,36 @@ function pick(
 
 const options = (v: unknown): string[] => asList(v).filter(isText).slice(0, MAX_OPTIONS);
 const isStatus = (v: unknown): v is ReportStatus =>
-  v === 'done' || v === 'question' || v === 'blocked';
+  v === 'done' || v === 'question' || v === 'blocked' || v === 'plan';
 
-export function readReport(text: string, key: string): Unread | ReadReport {
+const MAX_STEPS = 50;
+
+/** 計画の段。読めないものが1つでもあれば、全部を読めないことにする。見せていない段を承認させない */
+function planOf(v: unknown): PlanStep[] | null {
+  const raw = asList(v);
+  if (raw.length === 0 || raw.length > MAX_STEPS) return null;
+  const steps = raw.map((s): PlanStep | null => {
+    if (!isJson(s) || !isText(s['id']) || !isText(s['title']) || !isText(s['what'])) return null;
+    return { id: s['id'], title: s['title'], what: s['what'], changes: s['changes'] !== false };
+  });
+  const good = steps.filter((s) => s !== null);
+  return good.length === raw.length && new Set(good.map((s) => s.id)).size === raw.length
+    ? good
+    : null;
+}
+
+/** flowsは、ワークフローを使う作業か。使わない作業の計画は受け取らない */
+export function readReport(text: string, key: string, flows = false): Unread | ReadReport {
   const r = pick(text, 'report', key);
   if (!r.ok) return r;
   const { v, status, summary, question } = r.json;
   const miss: string[] = [];
   if (v !== 1) miss.push('v');
-  if (!isStatus(status)) miss.push('status');
+  if (!isStatus(status) || (status === 'plan' && !flows)) miss.push('status');
   if (!isText(summary)) miss.push('summary');
   if (status === 'question' && !isText(question)) miss.push('question');
+  const plan = status === 'plan' ? planOf(r.json['steps']) : null;
+  if (status === 'plan' && flows && plan === null) miss.push('steps');
   if (miss.length > 0 || !isStatus(status) || !isText(summary)) {
     return unread('項目が足りない', miss);
   }
@@ -89,6 +110,7 @@ export function readReport(text: string, key: string): Unread | ReadReport {
     summary,
     question: isText(question) ? question : '',
     options: options(r.json['options']),
+    ...(plan === null ? {} : { plan }),
   };
   return { ok: true, body: r.body, report };
 }
@@ -127,6 +149,7 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
         goal: need('goal'),
         done: need('done'),
         after: isText(a['continue']) ? oneOf('continue', known.closed) : null,
+        flow: a['workflow'] === true && a['kind'] !== 'agree',
       };
     case 'send':
       return { type: 'send', task: oneOf('task', known.open), text: need('text') };
@@ -165,10 +188,10 @@ function explain(r: Unread): string {
 export const again = (r: Unread, rule: string): string =>
   `先ほどの返答の枠を読み取れませんでした。理由: ${explain(r)}。作業はやり直さず、内容は先ほどの結果のまま、枠だけをもう一度書いてください。${rule}`;
 
-export const reportRule = (key: string): string => `
+export const reportRule = (key: string, flows = false): string => `
 
 ---
-返答のいちばん最後に、次の3つのうち当てはまる1つだけを、同じ形の枠で付けてください。枠の後には何も書かないでください。
+返答のいちばん最後に、次の${flows ? 4 : 3}つのうち当てはまる1つだけを、同じ形の枠で付けてください。枠の後には何も書かないでください。
 裏で動いているコマンドがある間は、終わるまで待ってから書いてください。
 
 終わった時:
@@ -182,7 +205,7 @@ ${FENCE}
 続行できない時:
 ${FENCE}report
 { "v": 1, "key": "${key}", "status": "blocked", "summary": "続行できない理由を1文" }
-${FENCE}
+${FENCE}${flows ? planRule(key) : ''}
 keyは上の値をそのまま写してください。`;
 
 export const managerRule = (key: string): string => `
@@ -191,10 +214,10 @@ export const managerRule = (key: string): string => `
 返答のいちばん最後に、次の形の枠を1つだけ付けてください。枠の後には何も書かないでください。頼むことがない時は "actions": [] にします。
 ${FENCE}manager
 { "v": 1, "key": "${key}", "actions": [
-  { "type": "start", "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "goal": "すること", "done": "完了の条件", "continue": "" },
+  { "type": "start", "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "goal": "すること", "done": "完了の条件", "continue": "", "workflow": false },
   { "type": "send", "task": "作業の番号（t1など）", "text": "作業への追加の指示か回答" },
   { "type": "ask_user", "question": "利用者への質問", "options": ["答え1", "答え2"] },
   { "type": "finish", "summary": "頼まれたことの結果を1文" }
 ] }
 ${FENCE}
-使えるtypeはこの4つだけです。要るものだけを書いてください。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。continueは、終わった作業の続きを同じ作業フォルダでする時だけ、その番号（t1など）を書きます。keyは上の値をそのまま写してください。`;
+使えるtypeはこの4つだけです。要るものだけを書いてください。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。continueは、終わった作業の続きを同じ作業フォルダでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ作業だけ true にします。keyは上の値をそのまま写してください。`;

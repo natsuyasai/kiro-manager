@@ -180,11 +180,24 @@ function judgeCommand(tool: Json, scope: Scope): Verdict {
   return { auto: null, care, canRemember };
 }
 
+/** ワークフローを始める道具か、動いているものの計画を変える道具。なければnull */
+export function flowTool(tool: Json): 'run' | 'update' | null {
+  const meta = asJson(dig(tool, '_meta', 'kiro'));
+  const names = [meta['toolId'], meta['toolName'], tool['title']].map(asText);
+  const hit = names
+    .map((n) => /^(run|update)[ _]workflow$/i.exec(n.trim())?.[1]?.toLowerCase())
+    .find((n) => n !== undefined);
+  return hit === 'run' || hit === 'update' ? hit : null;
+}
+
 const ask = (...care: string[]): Verdict => ({ auto: null, care, canRemember: false });
 
 export function judge(tool: Json, scope: Scope): Verdict {
   const { root, edits = 'free', reads = [] } = scope;
   if (isCommand(tool)) return judgeCommand(tool, scope);
+  const flow = flowTool(tool);
+  if (flow === 'run') return ask('ワークフローを開始しようとしています');
+  if (flow === 'update') return ask('実行中のワークフローの計画を変えようとしています');
   const files = filesOf(tool);
   const kind = tool['kind'];
   const reading = kind === 'read' || kind === 'search';

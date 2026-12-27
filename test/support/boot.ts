@@ -244,6 +244,7 @@ export async function launch(o: BootOptions = {}): Promise<Tool> {
       KM_SLOW: '10',
       KM_GRACE_MS: '600',
       KM_LATE_MS: '300',
+      KM_FLOW_MS: '600',
       KM_BAD: o.bad ?? '',
       ...o.env,
     },

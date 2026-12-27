@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
+import { FLOW_LABEL } from '../../src/shared/states.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import type { View } from '../../src/shared/types.ts';
@@ -36,6 +37,14 @@ const ACTS: Record<string, string> = {
   使えないフォルダの作業を提案し続ける: 'mainsystem',
   知らない名前のワークスペースの作業を提案する: 'mainunknown',
   終了の合図を無視する: 'stubborn,orphan',
+  すぐにワークフローを始めようとする: 'flowhasty',
+  すぐに始めたワークフローの停止を受け付けない: 'flowhasty,flowstuck',
+  'ワークフローの途中で、完了と報告する': 'flowearly',
+  'ワークフローが終わっても、自分からは報告しない': 'flowsilent',
+  ワークフローの終わりを知らせない: 'flowlost',
+  ワークフローを失敗で終える: 'flowfail',
+  ワークフローの途中で質問する: 'flowask',
+  計画にない段を足してワークフローを始める: 'flowextra',
 };
 
 const list = (text: string): string[] => text.split('、');
@@ -200,9 +209,84 @@ export const appSteps: Steps<AppWorld> = {
   'フォルダ「{}」に、セッション「{}」を直接追加する': async (w, name, goal) => {
     await w.session({ folder: await w.folder(name), goal });
   },
+  'フォルダ「{}」に、ワークフローを使うセッション「{}」を直接追加する': async (w, name, goal) => {
+    await w.session({ folder: await w.folder(name), goal, flow: true });
+  },
   '「{}」に、続けてセッション「{}」を追加する': async (w, name, goal) => {
     await w.session({ place: await placeId(w, name), goal });
   },
+
+  // ワークフロー
+  '作業「{}」を、ワークフローを使って開始する': async (w, title) => await w.start(title, {}, true),
+  '作業「{}」の計画に、段「{}」と「{}」がある': async (w, title, one, two) => {
+    expect((await w.task(title)).report?.plan?.map((p) => p.title)).toEqual([one, two]);
+  },
+  '作業「{}」の計画に、段「{}」が増える': async (w, title, added) => {
+    const x = await w.tool();
+    await x.until(
+      (v) =>
+        v.tasks.some(
+          (t) => t.title === title && t.state === 'plan' && t.report?.plan?.at(-1)?.title === added,
+        ),
+      '直した計画',
+    );
+  },
+  '作業「{}」の計画を承認する': async (w, title) => {
+    const { id } = await w.becomes(title, '計画の承認待ち');
+    await (await w.tool()).do('answerPlan', { id, yes: true });
+  },
+  '作業「{}」を、ワークフローを使わずに進める': async (w, title) => {
+    const { id } = await w.task(title);
+    await (await w.tool()).do('answerPlan', { id, yes: false });
+  },
+  '作業「{}」のワークフローは、まだ始まっていない': async (w, title) => {
+    expect((await w.task(title)).flow?.run ?? null).toBeNull();
+  },
+  '作業「{}」のワークフローは「{}」で、2つの段が済んでいる': async (w, title, label) => {
+    const run = (await w.task(title)).flow?.run;
+    expect(run && FLOW_LABEL[run.state]).toBe(label);
+    expect(run?.steps.map((s) => s.state)).toEqual(['completed', 'completed']);
+  },
+  '作業「{}」のワークフローは「{}」になっている': async (w, title, label) => {
+    const run = (await w.task(title)).flow?.run;
+    expect(run && FLOW_LABEL[run.state]).toBe(label);
+  },
+  '作業「{}」の検査は、ワークフローが終わった後に行っている': async (w, title) => {
+    const { check, flow, id } = await w.task(title);
+    const ended = flow?.run?.ended ?? '';
+    expect(ended).not.toBe('');
+    expect((check?.at ?? '') > ended).toBe(true);
+    const told = (await w.view()).msgs.filter((m) => m.task === id && m.text.includes('検査しま'));
+    expect(told).toHaveLength(1);
+  },
+  '作業「{}」に、注意点はない': async (w, title) => {
+    const notes = (await w.task(title)).check?.notes ?? [];
+    // サンプルのメモは、コマンドでも変えるので、その注意だけが出る
+    expect(notes.filter((n) => !n.includes('編集機能以外'))).toEqual([]);
+  },
+  'Kiroは、始めたワークフローの停止を受け取っている': async (w) => {
+    const { data } = await w.tool();
+    expect(fs.existsSync(path.join(data, 'practice-flowcancel'))).toBe(true);
+  },
+  '許可に、段「{}」の名前が付いている': async (w, step) => {
+    expect((await w.asked()).label).toContain(`段「${step}」`);
+  },
+  '許可に、実行するコマンドが書いてある': async (w) => {
+    expect((await w.asked()).command).toContain('node -e');
+  },
+  しばらく待つ: async (w) => await w.wait(),
+  '作業「{}」は、まだ実行中': async (w, title) => {
+    expect((await w.task(title)).state).toBe('running');
+  },
+  '作業「{}」の質問は「{}」になる': async (w, title, text) => {
+    expect((await w.task(title)).report).toMatchObject({ status: 'question', question: text });
+  },
+  '作業「{}」には、前のワークフローで済んだ段「{}」を伝えている': async (w, title, step) => {
+    const { id } = await w.task(title);
+    const sent = (await w.view()).msgs.filter((m) => m.to === id).at(-1)?.text ?? '';
+    expect(sent).toMatch(new RegExp(`前のワークフロー.*済んだ段: ${step}`, 'u'));
+  },
+
   メインセッションを再開する: async (w) => {
     const x = await w.tool();
     await x.do('resumeMain', { project: x.project });

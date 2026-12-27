@@ -4,6 +4,7 @@ import { KIND_LABEL } from '../../shared/states.ts';
 import type { AreaMode, Look, Place, PlaceInput, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Card, Care, Field, Fold, QuietEnterContext } from '../common/parts.tsx';
+import { FlowChoice } from './FlowCard.tsx';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
 
 const modeOf = (kind: Task['kind'], place: Look | Place): AreaMode => {
@@ -30,6 +31,7 @@ export function StartCard({ task, place, auto = false, onDone }: Props): ReactNo
   const [title, setTitle] = useState(task.title);
   const [goal, setGoal] = useState(task.goal);
   const [done, setDone] = useState(task.done);
+  const [flow, setFlow] = useState(task.flow !== undefined);
   const [editing, setEditing] = useState(false);
   const where = place ?? task.look;
   const isNew = place === null && task.look !== null;
@@ -39,7 +41,7 @@ export function StartCard({ task, place, auto = false, onDone }: Props): ReactNo
   const { field } = action;
   const open = editing || field === 'title' || field === 'goal' || field === 'done';
   const start = async (): Promise<void> => {
-    const args = { id: task.id, title, goal, done, place: input };
+    const args = { id: task.id, title, goal, done, place: input, ...(flow ? { flow } : {}) };
     if ((await action.run('approveStart', args)) !== null) onDone();
   };
   const drop = async (): Promise<void> => {
@@ -139,6 +141,7 @@ export function StartCard({ task, place, auto = false, onDone }: Props): ReactNo
               )}
             </div>
           )}
+          {task.kind === 'agree' ? null : <FlowChoice checked={flow} onChange={setFlow} />}
           <Alert>{action.general(['title', 'goal', 'done', 'name', 'base'])}</Alert>
           <div className="actions">
             <Button type="submit" tone="primary" disabled={action.busy}>

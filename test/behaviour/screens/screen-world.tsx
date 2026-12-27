@@ -110,6 +110,12 @@ class Acting extends FakeClient {
       this.#answered(args.id, 'running', (t) => `作業「${t}」の開始を許可しました。`);
     else if (op === 'answer')
       this.#answered(args.id, 'running', (t) => `作業「${t}」に送信しました: ${args.text}`);
+    else if (op === 'answerPlan')
+      this.#answered(args.id, 'running', (t) =>
+        args.yes
+          ? `作業「${t}」の計画を承認しました。`
+          : `作業「${t}」をワークフローを使わずに進めます。`,
+      );
     else if (op === 'accept')
       this.#answered(args.id, 'done', (t) => `作業「${t}」の変更を承認しました。`);
     else if (op === 'approveAgreement')

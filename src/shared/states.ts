@@ -1,10 +1,23 @@
 // 作業の状態についての決まり。画面とこのアプリで同じものを使う。
-import type { AreaMode, Check, Job, Project, Report, Task, TaskKind, TaskState } from './types.ts';
+import type {
+  AreaMode,
+  Check,
+  FlowRun,
+  FlowState,
+  FlowStep,
+  Job,
+  Project,
+  Report,
+  Task,
+  TaskKind,
+  TaskState,
+} from './types.ts';
 
 export const STATE_LABEL: Record<TaskState, string> = {
   proposed: '開始の許可待ち',
   preparing: '準備中',
   running: '実行中',
+  plan: '計画の承認待ち',
   question: '回答待ち',
   blocked: '続行できない',
   agree: '共通仕様の承認待ち',
@@ -26,6 +39,7 @@ const LIVE: ReadonlySet<TaskState> = new Set(['preparing', 'running']);
 const CLOSED: ReadonlySet<TaskState> = new Set(['proposed', 'done', 'dropped']);
 const WAITS_FOR_USER: ReadonlySet<TaskState> = new Set([
   'proposed',
+  'plan',
   'question',
   'blocked',
   'agree',
@@ -46,6 +60,8 @@ export const needsUser = (task: Pick<Task, 'state' | 'checking'>): boolean =>
 /** 報告を受けた後の状態。「完了」と書かれても、変更する作業はこのアプリが調べるまで確認中にする */
 export function stateAfterReport(kind: TaskKind, report: Pick<Report, 'status'>): TaskState {
   switch (report.status) {
+    case 'plan':
+      return 'plan';
     case 'question':
       return 'question';
     case 'blocked':
@@ -86,3 +102,28 @@ export function currentJob(
   const going = tasks.some((t) => t.job === last.id && (isOpen(t.state) || t.state === 'proposed'));
   return going || p.main === 'running' || p.question !== null ? last : null;
 }
+
+export const FLOW_LABEL: Record<FlowStep['state'], string> = {
+  pending: '待機中',
+  running: '実行中',
+  paused: '回答待ち',
+  completed: '完了',
+  failed: '失敗',
+  aborted: '停止',
+  skipped: '省略',
+};
+
+const FLOW_ENDS: ReadonlySet<FlowStep['state']> = new Set<FlowState>([
+  'completed',
+  'failed',
+  'aborted',
+]);
+export const flowEnded = (state: FlowState): boolean => FLOW_ENDS.has(state);
+/** 始まっていて、終わりの合図がまだない。回答を待って止まっている間も含む */
+export const flowActive = (run: Pick<FlowRun, 'state'> | null | undefined): boolean =>
+  run !== null && run !== undefined && !flowEnded(run.state);
+export const flowDone = (run: Pick<FlowRun, 'steps'>): number =>
+  run.steps.filter((s) => s.state === 'completed' || s.state === 'skipped').length;
+
+/** 質問で止まったワークフローへの、いつも選べる答え */
+export const END_FLOW = 'ワークフローを終わらせて、ここまでの結果を報告';

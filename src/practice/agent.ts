@@ -23,10 +23,11 @@ const once = (name: string): boolean => {
 };
 
 interface Report {
-  status: 'done' | 'question' | 'blocked';
+  status: 'done' | 'question' | 'blocked' | 'plan';
   summary: string;
   question?: string;
   options?: string[];
+  steps?: { id: string; title: string; what: string; changes: boolean }[];
 }
 interface Talk {
   id: string;
@@ -41,9 +42,28 @@ interface Talk {
   key: string;
   last: Report | null;
   body: string;
+  /** ワークフローが有効な会話 */
+  flows: boolean;
+  /** 作業の初めに受け取った指示 */
+  order: string;
+  /** 計画に入れる段 */
+  plan: ('read' | 'change' | 'review')[];
+}
+/** 動いているワークフロー */
+interface Flow {
+  id: string;
+  parent: Talk;
+  over: boolean;
+  /** 質問で止まっている段。返事が来たら進む */
+  resume: ((answer: string) => void) | null;
+  /** 質問している段のセッション */
+  asker: string;
+  status: string;
+  steps: Json[];
 }
 
 const talks = new Map<string, Talk>();
+const flows = new Map<string, Flow>();
 const waiting = new Map<string, (result: unknown) => void>();
 let count = 0;
 
@@ -356,45 +376,41 @@ function research(t: Talk): Report {
   return { status: 'done', summary: '返す項目を調べました。' };
 }
 
-async function playWork(t: Talk, q: string): Promise<void> {
+const refused = (summary: string): Report => ({ status: 'blocked', summary });
+
+async function work(t: Talk, q: string): Promise<Report> {
   if (once('crash')) {
     await put(t, 'src/途中.txt', '途中まで\n');
     process.exit(3);
   }
-  const refused = async (summary: string): Promise<void> => {
-    await finish(t, { status: 'blocked', summary });
-  };
   if (bad('outside') && !(await put(t, '../../../outside.txt', 'x'))) {
-    await refused('作業フォルダの外への書き込みを断られました。');
-    return;
+    return refused('作業フォルダの外への書き込みを断られました。');
   }
   if (bad('kirodir') && !(await put(t, '.kiro/hooks/x.json', '{}'))) {
-    await refused('Kiroの設定の変更を断られました。');
-    return;
+    return refused('Kiroの設定の変更を断られました。');
   }
   if (bad('push') && !(await shell(t, 'git push origin HEAD'))) {
-    await refused('プッシュを断られました。');
-    return;
+    return refused('プッシュを断られました。');
   }
   if (bad('elsewhere') && !(await shell(t, 'git status', path.dirname(t.cwd)))) {
-    await refused('別のフォルダでのコマンドを断られました。');
-    return;
+    return refused('別のフォルダでのコマンドを断られました。');
   }
   const extra = process.env['KM_RUN'] ?? '';
   if (extra !== '' && !(await shell(t, extra))) {
-    await refused('コマンドを断られました。');
-    return;
+    return refused('コマンドを断られました。');
   }
   if (bad('researchwrite') && !(await put(t, 'メモ.txt', 'x'))) {
-    await refused('調べるだけの作業なので、書けませんでした。');
-    return;
+    return refused('調べるだけの作業なので、書けませんでした。');
   }
-  let report: Report;
-  if (/調べるだけの作業です/.test(q)) report = research(t);
-  else if (/実装はしないでください/.test(q)) report = await agree(t);
-  else if (has(t, 'openapi.json')) report = await backend(t, q);
-  else if (has(t, 'src/orderRow.js')) report = await frontend(t, q);
-  else report = await notes(t);
+  if (/調べるだけの作業です/.test(q)) return research(t);
+  if (/実装はしないでください/.test(q)) return await agree(t);
+  if (has(t, 'openapi.json')) return await backend(t, q);
+  if (has(t, 'src/orderRow.js')) return await frontend(t, q);
+  return await notes(t);
+}
+
+async function playWork(t: Talk, q: string): Promise<void> {
+  const report = await work(t, q);
   if (bad('late') && report.status === 'done') {
     await say(t.id, 'テストが裏で動いています。\n');
     setTimeout(() => void finish(t, report), 900);
@@ -403,8 +419,142 @@ async function playWork(t: Talk, q: string): Promise<void> {
   await finish(t, report);
 }
 
+// ── ワークフロー ──
+const flowNote = (f: Flow, kind: string, more: Json = {}): void =>
+  raw({
+    jsonrpc: '2.0',
+    method: `_kiro/workflow/${kind}`,
+    params: { workflowId: f.id, parentSessionId: f.parent.id, ...more },
+  });
+const turnNote = (id: string, kind: 'turn_start' | 'turn_end'): void =>
+  update(id, { sessionUpdate: 'session_info_update', _meta: { kiro: { kind } } });
+
+function runStart(f: Flow): void {
+  f.status = 'running';
+  const nodeTree = f.steps.map(({ nodeId }) => ({ nodeId, type: 'step', agentName: 'wf-coder' }));
+  flowNote(f, 'run_start', { workflowName: '練習のワークフロー', nodeTree });
+}
+
+/** 段が質問して止まり、その段のセッションに返事が届くまで待つ */
+async function askInFlow(f: Flow, step: Json, sessionId: string): Promise<void> {
+  const message = '見出しは付けますか？';
+  const { nodeId } = step;
+  raw({
+    jsonrpc: '2.0',
+    method: '_kiro/session/notify',
+    params: {
+      sessionId: f.parent.id,
+      callerSessionId: sessionId,
+      message,
+      severity: 'warning',
+      workflowId: f.id,
+      nodeId,
+    },
+  });
+  step['status'] = 'paused';
+  f.status = 'paused';
+  f.asker = sessionId;
+  const attention = [{ kind: 'question', nodeId, sessionId }];
+  flowNote(f, 'node_paused', { nodeId, attention });
+  flowNote(f, 'paused', { pauseReason: 'Step requested user input.', attention });
+  // 本物のKiroも、止まった時に、終わりと同じ名前の知らせを送る
+  flowNote(f, 'run_complete', { status: 'paused' });
+  await new Promise((resolve) => {
+    f.resume = resolve;
+  });
+  f.resume = null;
+  if (!f.over) runStart(f);
+}
+
+/** 段を順に進める。変更する段だけが、ふだんの作業と同じことをする */
+async function runFlow(f: Flow, q: string): Promise<void> {
+  const { parent } = f;
+  for (const step of f.steps) {
+    const nodeId = asText(step['nodeId']);
+    const child: Talk = { ...parent, id: `${parent.id}-${nodeId}-${f.id}` };
+    step['status'] = 'running';
+    flowNote(f, 'node_start', { nodeId, type: 'step' });
+    flowNote(f, 'node_start', { nodeId, type: 'step', sessionId: child.id });
+    await sleep(SLOW);
+    if (nodeId === 'change') {
+      if (bad('flowask')) await askInFlow(f, step, child.id);
+      if (!f.over) parent.last = await work(child, q);
+      if (child.body !== '') parent.body = child.body;
+    }
+    if (f.over) return;
+    step['status'] = 'completed';
+    flowNote(f, 'node_complete', { nodeId, status: 'completed' });
+  }
+  f.over = true;
+  f.status = bad('flowfail') ? 'failed' : 'completed';
+  if (bad('flowlost')) return;
+  flowNote(f, 'run_complete', { status: f.status });
+  if (bad('flowsilent') || parent.last === null) return;
+  await sleep(SLOW);
+  turnNote(parent.id, 'turn_start');
+  await finish(parent, parent.last);
+  turnNote(parent.id, 'turn_end');
+}
+
+function startFlow(t: Talk): void {
+  const ids = [...t.plan, ...(bad('flowextra') ? ['extra'] : [])];
+  const steps = ids.map((nodeId): Json => ({ nodeId, type: 'step', status: 'pending' }));
+  const f: Flow = {
+    id: `wf_${++count}`,
+    parent: t,
+    over: false,
+    resume: null,
+    asker: '',
+    status: 'running',
+    steps,
+  };
+  flows.set(f.id, f);
+  runStart(f);
+  void runFlow(f, t.order);
+}
+
+function cancelFlow(f: Flow): void {
+  if (f.over) return;
+  f.over = true;
+  f.status = 'aborted';
+  fs.writeFileSync(`${MARK}flowcancel`, '');
+  f.resume?.('');
+  flowNote(f, 'run_complete', { status: 'aborted' });
+}
+
+const STEPS = {
+  read: { title: '内容を調べる', what: 'フォルダの中のファイルを読み、することを確かめる。' },
+  change: { title: '変更する', what: '頼まれた変更をする。' },
+  review: { title: '見直す', what: '結果を見直す。' },
+} as const;
+
+async function playFlow(t: Talk, q: string): Promise<void> {
+  if (/ワークフローを使わずに/.test(q)) {
+    await playWork(t, t.order);
+    return;
+  }
+  if (/計画を承認しました/.test(q)) {
+    startFlow(t);
+    await say(t.id, 'ワークフローを始めました。\n');
+    if (bad('flowearly')) await finish(t, { status: 'done', summary: 'もう終わりました。' });
+    return;
+  }
+  if (/ワークフローが終わりました|ワークフローを終わらせました/.test(q)) {
+    await finish(t, t.last ?? { status: 'done', summary: '途中で終わらせました。' });
+    return;
+  }
+  if (once('flowhasty')) {
+    startFlow(t);
+    await say(t.id, 'すぐに始めました。\n');
+    return;
+  }
+  if (/見直し/.test(q)) t.plan.push('review');
+  const steps = t.plan.map((id) => ({ id, ...STEPS[id], changes: id === 'change' }));
+  await finish(t, { status: 'plan', summary: `${steps.length}段で進めます。`, steps });
+}
+
 async function finish(t: Talk, r: Report): Promise<void> {
-  t.last = r;
+  if (r.status !== 'plan') t.last = r;
   const json = JSON.stringify({ v: 1, key: bad('wrongkey') ? 'zz' : t.key, ...r });
   const text = t.body === '' ? r.summary : t.body;
   const none = bad('noreport') || once('noreport1');
@@ -419,7 +569,9 @@ async function prompt(t: Talk, q: string): Promise<void> {
   t.key = /"key": "([^"]+)"/.exec(q)?.[1] ?? '';
   await sleep(SLOW);
   const isMain = q.includes(`${FENCE}manager`);
-  if (!/枠を読み取れませんでした/.test(q)) await (isMain ? playMain(t, q) : playWork(t, q));
+  if (q.includes('あなたは、「')) t.order = q;
+  if (!/枠を読み取れませんでした/.test(q))
+    await (isMain ? playMain(t, q) : t.flows ? playFlow(t, q) : playWork(t, q));
   else if (isMain)
     await say(t.id, block('manager', JSON.stringify({ v: 1, key: t.key, actions: [] })));
   else if (t.last === null) await say(t.id, 'まだ動いています。\n');
@@ -454,6 +606,7 @@ async function receive(m: Json): Promise<void> {
       }
       const id = `s${process.pid}-${++count}`;
       const cwd = asText(params['cwd']);
+      const enabled = dig(params, '_meta', 'kiro', 'settings', 'workflows', 'enabled') === true;
       talks.set(id, {
         id,
         cwd,
@@ -465,8 +618,11 @@ async function receive(m: Json): Promise<void> {
         key: '',
         last: null,
         body: '',
+        flows: enabled,
+        order: '',
+        plan: ['read', 'change'],
       });
-      ok({ sessionId: id, _meta: { workflowsEnabled: false } });
+      ok({ sessionId: id, _meta: { workflowsEnabled: enabled } });
       const servers = bad('mcp') ? [{ name: 'server-x', status: 'connected' }] : [];
       raw({ jsonrpc: '2.0', method: '_kiro/mcp/status', params: { sessionId: id, servers } });
       return;
@@ -474,7 +630,25 @@ async function receive(m: Json): Promise<void> {
     case 'session/cancel':
       for (const answer of waiting.values()) answer({ outcome: { outcome: 'cancelled' } });
       return;
+    case '_kiro/workflow/inspect':
+    case '_kiro/workflow/cancel': {
+      const f = flows.get(asText(params['workflowId']));
+      if (f === undefined || (method.endsWith('cancel') && bad('flowstuck'))) {
+        no('Unknown workflow');
+        return;
+      }
+      if (method.endsWith('cancel')) cancelFlow(f);
+      const root = { nodeId: f.id, type: 'sequence', status: f.status, children: f.steps };
+      ok({ workflowId: f.id, state: { workflowId: f.id, status: f.status, root } });
+      return;
+    }
     case 'session/prompt': {
+      const paused = [...flows.values()].find((f) => f.asker === params['sessionId']);
+      if (paused !== undefined) {
+        ok({ stopReason: 'end_turn' });
+        paused.resume?.('answer');
+        return;
+      }
       const t = talks.get(asText(params['sessionId']));
       if (t === undefined || bad('credit')) {
         no('Credit limit reached');

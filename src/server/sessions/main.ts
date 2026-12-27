@@ -18,13 +18,14 @@ const MAX_REFUSALS = 2;
 
 /** メインセッションの提案のうち、作業の記録にそのまま入れる分 */
 const pick = (
-  { kind, title, goal, done }: Action & { type: 'start' },
+  { kind, title, goal, done, flow }: Action & { type: 'start' },
   job: Job | undefined,
-): Pick<Task, 'kind' | 'title' | 'goal' | 'done'> & Pick<Partial<Task>, 'job'> => ({
+): Pick<Task, 'kind' | 'title' | 'goal' | 'done'> & Pick<Partial<Task>, 'job' | 'flow'> => ({
   kind,
   title,
   goal,
   done,
+  ...(flow ? { flow: { approved: false, run: null } } : {}),
   ...(job === undefined ? {} : { job: job.id }),
 });
 
@@ -199,17 +200,15 @@ export class MainSession {
     await this.#parts.actors.stopActor(id);
     if (!fs.existsSync(p.dir)) throw new Fail('プロジェクトのフォルダが見つからない', p.dir);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
-    const actor = await this.#parts.actors.startActor(
-      id,
-      p.dir,
-      async (tool) =>
+    const actor = await this.#parts.actors.startActor(id, p.dir, {
+      onAsk: async (tool) =>
         await this.#parts.permits.decide(
           who,
           { root: p.dir, edits: 'ask', noBackup: true },
           p.dir,
           tool,
         ),
-    );
+    });
     const head = p.started
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);

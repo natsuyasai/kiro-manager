@@ -41,6 +41,7 @@ import {
   TaskChip,
 } from '../common/parts.tsx';
 import { Changes } from './Changes.tsx';
+import { FlowSteps } from './FlowSteps.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { SessionList } from './SessionList.tsx';
 import { Structure } from '../common/Structure.tsx';
@@ -92,11 +93,6 @@ function Progress({ task }: { task: TaskView }): ReactNode {
         </Button>
       </div>
       <Quiet actor={act} />
-      {act?.flow === true ? (
-        <Care>
-          Kiroがワークフローを開始しました。このアプリはワークフローに対応していないため、停止してください。
-        </Care>
-      ) : null}
       {act === null || act.tools.length === 0 ? null : (
         <ul className="plain tools" aria-label="Kiroの操作">
           {act.tools.slice(-6).map((t) => {
@@ -335,6 +331,7 @@ function TaskPane({
         {task.warn === '' ? null : <Care>{task.warn}</Care>}
       </div>
       {live ? <Progress task={task} /> : null}
+      {task.flow?.run ? <FlowSteps run={task.flow.run} /> : null}
       <About task={task} place={place} area={area} />
       {task.prep === null || task.prep.ok ? null : (
         <Fold open title="準備コマンドの出力">

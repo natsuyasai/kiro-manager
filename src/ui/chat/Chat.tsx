@@ -21,6 +21,7 @@ import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, settingUp, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
+import { PlanCard } from './FlowCard.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
@@ -128,6 +129,8 @@ function TaskCard({
   switch (task.state) {
     case 'proposed':
       return <StartCard key={task.id} {...shared} place={place} auto={project.auto} />;
+    case 'plan':
+      return <PlanCard {...shared} place={name} />;
     case 'question':
       return <ReplyCard {...shared} place={name} thinking={project.main === 'running'} />;
     case 'blocked':
