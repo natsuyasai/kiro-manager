@@ -619,6 +619,72 @@ export const appSteps: Steps<AppWorld> = {
       }
     },
 
+  // 起動とインストール
+  アプリを終了する: async (w) => await w.close(),
+  'アプリを終了し、そのアドレスをほかのプログラムが使い始める': async (w) => {
+    await w.close();
+    await w.squat();
+  },
+  ほかのプログラムを止める: async (w) => await w.leave(),
+  アプリを起動する: async (w) => {
+    await w.restart();
+  },
+  '画面のアドレスは、前と同じ': async (w) => expect((await w.tool()).url).toBe(w.first?.url),
+  '画面のアドレスは、前と違う': async (w) => {
+    const { url } = await w.tool();
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(url).not.toBe(w.first?.url);
+  },
+  '前の鍵では、何もできない': async (w) => {
+    const x = await w.tool();
+    expect(x.key).not.toBe(w.first?.key);
+    const headers = { 'x-key': w.first?.key ?? '' };
+    expect((await x.fetch('/api/state', { headers })).status).toBe(401);
+    expect((await x.fetch('/api/hello', { headers })).status).toBe(401);
+  },
+  'コンソールウィンドウに「{}」とある': async (w, text) => {
+    const x = await w.tool();
+    // 知らせは、URLのすぐ後に届く
+    for (let i = 0; i < 40 && !x.output().includes(text); i++) await sleep(50);
+    expect(x.output()).toContain(text);
+  },
+  'この画面は、インストール{}': async (w, can) => {
+    const x = await w.tool();
+    const ok = can === 'できる';
+    for (const at of ['/manifest.webmanifest', '/sw.js', '/offline.html'])
+      expect((await fetch(x.url + at)).ok, at).toBe(ok);
+    expect((await x.view()).temporary).toBe(!ok);
+  },
+  'インストールする時の名前は「{}」になる': async (w, name) => {
+    const r = await fetch(`${(await w.tool()).url}/manifest.webmanifest`);
+    expect(r.headers.get('content-type')).toContain('application/manifest+json');
+    expect(await r.json()).toMatchObject({ name, start_url: '/', display: 'standalone' });
+  },
+  '前の版の画面から、自動承認をオンにしようとする': async (w) => {
+    const x = await w.tool();
+    const r = await x.fetch('/api/do', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-app': '2.3.0' },
+      body: JSON.stringify({ op: 'setAuto', project: x.project, on: true }),
+    });
+    w.refused = { status: r.status, error: ((await r.json()) as { error: string }).error };
+  },
+  '「{}」するように断られる': (w, what) => {
+    expect(w.refused.status).toBe(426);
+    expect(w.refused.error).toContain(what);
+  },
+  自動承認はオフのまま: async (w) => {
+    expect((await w.view()).projects.map((p) => p.auto)).toEqual([false]);
+  },
+  その画面をブラウザーで開いたことがある: async (w) => await w.visitor.first((await w.tool()).url),
+  'ブラウザーで開くと、「{}」で起動する案内が出る': async (w, how) => {
+    const page = await w.visitor.open();
+    expect(page).toContain('アプリが起動していません');
+    expect(page).toContain(how);
+  },
+  'ブラウザーで開くと、いつもの画面が出る': async (w) =>
+    expect(await w.visitor.open()).toBe('index.html'),
+
   // 起動し直す時
   'アプリを終了して、もう一度起動する': async (w) => {
     await w.restart();

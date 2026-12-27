@@ -1,5 +1,6 @@
 // このアプリとの通信。画面の部品は、このClientだけを知っていればよい。
 import { createContext, useCallback, useContext, useState } from 'react';
+import { VERSION } from '../../shared/version.ts';
 import type { Op, OpError, OpResult, Ops, View } from '../../shared/types.ts';
 
 export interface Client {
@@ -23,10 +24,12 @@ export class Refused extends Error {
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-export function httpClient(key: string): Client {
+/** keyは、呼ぶたびに今の鍵を返す。起動し直すと、鍵は変わる */
+export function httpClient(key: () => string): Client {
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const headers = new Headers(init.headers);
-    headers.set('x-key', key);
+    headers.set('x-key', key());
+    headers.set('x-app', VERSION);
     const r = await fetch(path, { ...init, headers });
     if (!r.ok) {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 失敗の時は、このアプリが必ずOpErrorを返す

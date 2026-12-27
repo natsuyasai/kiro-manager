@@ -21,6 +21,7 @@ import {
   turn,
   view,
 } from '../../support/fixtures.tsx';
+import { FakeBrowser, FakeShell } from '../../support/browser.ts';
 
 export const now = (): string => new Date().toISOString();
 
@@ -164,6 +165,10 @@ export function addAsk(client: FakeClient, a: Ask): void {
 }
 
 export class ScreenWorld {
+  readonly browser = new FakeBrowser();
+  readonly window = this.browser.window();
+  readonly notifier = this.window.notifier();
+  readonly shell = new FakeShell();
   readonly client = new Acting({
     view: view({
       projects: [project({ autoTold: 'git' }), project({ id: 'j2', name: '調べもの', jobs: [] })],

@@ -16,6 +16,7 @@ for (const [feature, all] of Map.groupBy(scenarios, (s) => s.feature)) {
         await world.saysNoNumbers();
       } finally {
         await world.close();
+        await world.leave();
       }
     });
   });

@@ -11,6 +11,9 @@ import type { Kiro } from './common/core.ts';
 import { systemDirs, within } from './projects/place.ts';
 import { WIN } from './common/proc.ts';
 import { makeSamples, sampleTexts } from './samples.ts';
+import { AddressBook } from './address.ts';
+import type { Mode } from './address.ts';
+import { manifestOf } from './manifest.ts';
 import { serve } from './server.ts';
 import { Store } from './common/store.ts';
 
@@ -94,7 +97,7 @@ function openStore(data: string): Store {
     const why = messageOf(e);
     return stop(
       /locked|busy/i.test(why)
-        ? 'このアプリはすでに起動しています。先に開いた画面を使ってください。'
+        ? 'このアプリはすでに起動しています。先に開いた画面か、インストールしたアプリを使ってください。'
         : `記録のファイルを開けません。別のプログラムが使っていないか確認してください: ${why}`,
     );
   }
@@ -156,7 +159,8 @@ async function main(): Promise<void> {
     : path.join(os.homedir(), '.local', 'share');
   // 前の版の記録とは形が違うので、別のフォルダに新しく作る
   const home = process.env['KM_HOME'] ?? path.join(local, 'kiro-manager', 'v2');
-  const data = path.join(home, practice ? 'practice' : sample ? 'sample' : 'data');
+  const mode: Mode = practice ? 'practice' : sample ? 'sample' : 'data';
+  const data = path.join(home, mode);
   const kiro = findKiro(practice);
   if (practice) resetPractice(data);
   fs.mkdirSync(data, { recursive: true });
@@ -200,9 +204,12 @@ async function main(): Promise<void> {
   };
   process.on('uncaughtException', crash);
   process.on('unhandledRejection', crash);
-  const { url } = await serve(manager, {
+  const port = option('--port');
+  const { url, address } = await serve(manager, {
     pages,
-    port: Number(option('--port') ?? 0),
+    book: new AddressBook(home, mode),
+    port: port === undefined ? undefined : Number(port),
+    manifest: manifestOf(mode),
     onQuit: () => void quit(),
   });
   const kind = practice
@@ -219,6 +226,12 @@ async function main(): Promise<void> {
   このウィンドウを閉じると、Kiroも停止します。終了する時は、画面の「アプリを終了」か Ctrl+C を使ってください。
   URLには今回だけ使える鍵が入っています。ほかの人に渡さないでください。
 `);
+  if (address.temporary && address.wanted !== null) {
+    say(`  注意: いつものアドレス（http://127.0.0.1:${address.wanted}）を、ほかのプログラムが使っているため、今回だけ別のアドレスで開きました。
+  インストールしたアプリからは開けません。ほかのプログラムを終了してから起動し直すと、元に戻ります。
+  戻らない時は、start.cmd --port 番号 で、いつものアドレスを変えられます。
+`);
+  }
   if (isUnpacked(path.dirname(manager.root))) {
     say(`  注意: プロジェクトが、このアプリを展開したフォルダの中にあります。
   そのフォルダを消すと、プロジェクトも消えます。移し方は、READMEの「新しい版に入れ替える」にあります。

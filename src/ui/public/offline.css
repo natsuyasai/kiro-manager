@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light dark;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: light-dark(#fff, #17191e);
+  color: light-dark(#1b1e25, #eceef2);
+  font:
+    14px/22px 'Segoe UI Variable Text',
+    'Segoe UI',
+    'Yu Gothic UI',
+    'Noto Sans JP',
+    sans-serif;
+}
+main {
+  max-width: 440px;
+  padding: 24px;
+  text-align: center;
+}
+h1 {
+  margin: 16px 0 8px;
+  font-size: 20px;
+  line-height: 28px;
+}
+p {
+  margin: 0 0 12px;
+}
+code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: light-dark(#eceef2, #2a2e36);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+.wait {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: light-dark(#f6f7f9, #23262d);
+}
+.hint {
+  color: light-dark(#5a6170, #a9b0be);
+}

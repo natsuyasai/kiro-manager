@@ -1,6 +1,8 @@
 // 起動したアプリで動かすシナリオの、途中の状態と道具。
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
@@ -15,6 +17,7 @@ import type {
 } from '../../src/shared/types.ts';
 import { fakeKiro, git, launch, PLAIN, TMP } from '../support/boot.ts';
 import type { BootOptions, Tool } from '../support/boot.ts';
+import { Visitor } from '../support/visitor.ts';
 
 /** 書かれないことや、変わらないことを確かめる時に待つ長さ */
 const A_WHILE = 700;
@@ -33,6 +36,12 @@ export class AppWorld {
   changed: string[] = [];
   /** 自分のフォルダで使っている時の、フォルダの場所 */
   own = '';
+  /** 初めに起動した時のアドレスと鍵 */
+  first: { url: string; key: string } | null = null;
+  /** 断られた時の、番号と文 */
+  refused = { status: 0, error: '' };
+  readonly visitor = new Visitor();
+  #squatter: net.Server | null = null;
   /** プロジェクトの番号。表示名で引く */
   readonly ids = new Map<string, string>();
   readonly #heads = new Map<string, string>();
@@ -46,6 +55,7 @@ export class AppWorld {
     if (this.#tool !== null) return this.#tool;
     const x = await launch(this.options);
     this.#tool = x;
+    this.first ??= { url: x.url, key: x.key };
     x.project = (await x.view()).projects[0]?.id ?? '';
     for (const name of ['backend', 'frontend']) {
       const dir = path.join(x.data, 'places', name);
@@ -71,6 +81,21 @@ export class AppWorld {
     this.#auto?.stop();
     this.#auto = null;
     await this.#tool?.quit();
+  }
+
+  /** ほかのプログラムが、いつものアドレスを使う */
+  async squat(): Promise<void> {
+    const server = net.createServer();
+    server.listen(Number(new URL(this.first?.url ?? '').port), '127.0.0.1');
+    await once(server, 'listening');
+    this.#squatter = server;
+  }
+  async leave(): Promise<void> {
+    const server = this.#squatter;
+    this.#squatter = null;
+    if (server === null) return;
+    server.close();
+    await once(server, 'close');
   }
 
   /** 終わるのを待ってから、同じ記録で起動し直す */

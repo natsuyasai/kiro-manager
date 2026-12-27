@@ -1,6 +1,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import { describe, expect, test } from 'vitest';
+import { VERSION } from '../../src/shared/version.ts';
 import { launch, withTool } from '../support/boot.ts';
 import type { Tool } from '../support/boot.ts';
 
@@ -27,7 +28,7 @@ async function send(x: Tool, options: http.RequestOptions): Promise<Answer> {
 describe('入口の守り', () => {
   test('鍵、接続先の名前、送り元を確かめる', async () => {
     await withTool({}, async (x) => {
-      const key = { 'x-key': x.key };
+      const key = { 'x-key': x.key, 'x-app': VERSION };
       expect((await send(x, {})).code).toBe(401);
       expect((await send(x, { headers: { 'x-key': 'a'.repeat(32) } })).code).toBe(401);
       expect((await send(x, { headers: { ...key, host: 'evil.example' } })).code).toBe(403);

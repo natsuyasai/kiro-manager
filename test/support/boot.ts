@@ -19,6 +19,7 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
+import { VERSION } from '../../src/shared/version.ts';
 
 export const ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** 空白と日本語の入った場所で試す */
@@ -27,7 +28,9 @@ const APP = path.join(ROOT, 'src/server/app.ts');
 export const AGENT = path.join(ROOT, 'src/practice/agent.ts');
 const PAGES = path.join(TMP, 'pages');
 fs.mkdirSync(PAGES);
-for (const f of ['index.html', 'app.js', 'app.css']) fs.writeFileSync(path.join(PAGES, f), f);
+for (const f of ['index.html', 'app.js', 'app.css', 'sw.js', 'offline.js'])
+  fs.writeFileSync(path.join(PAGES, f), f);
+fs.cpSync(path.join(ROOT, 'src/ui/public'), PAGES, { recursive: true });
 
 export const git = (dir: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: dir, encoding: 'utf8' });
@@ -75,7 +78,8 @@ export class Tool {
   }
 
   async fetch(where: string, init: RequestInit = {}): Promise<Response> {
-    const headers = { 'x-key': this.key, ...(init.headers as Record<string, string> | undefined) };
+    const own = { 'x-key': this.key, 'x-app': VERSION };
+    const headers = { ...own, ...(init.headers as Record<string, string> | undefined) };
     return await fetch(this.url + where, { ...init, headers });
   }
 

@@ -81,7 +81,7 @@ export class Overview {
     return out.toSorted((a, b) => (a.since < b.since ? -1 : 1));
   }
 
-  view(project: string): View {
+  view(project: string, temporary: boolean): View {
     const asks = [...this.#parts.permits.asks.values()].map((a) => a.view);
     const projects = this.#core.store
       .all('project', (p) => !p.hidden)
@@ -93,6 +93,8 @@ export class Overview {
       }));
     return {
       rev: this.#core.rev,
+      closing: this.#core.closing,
+      temporary,
       practice: this.#core.options.practice,
       sample: this.#core.options.sample,
       examples: this.#core.options.examples,
@@ -112,12 +114,13 @@ export class Overview {
         this.#core
           .tasksOf(p.id)
           .filter((t) => t.state !== 'dropped')
-          .map(({ id, project: of, title, state, checking, job, ...t }) => ({
+          .map(({ id, project: of, title, state, checking, since, job, ...t }) => ({
             id,
             project: of,
             title,
             state,
             checking,
+            since,
             ...(job === undefined ? {} : { job }),
             place: this.#core.store.get('place', t.place ?? '')?.name ?? t.look?.name ?? '',
           })),

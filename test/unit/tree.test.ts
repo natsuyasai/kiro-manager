@@ -45,6 +45,7 @@ const input: fc.Arbitrary<TreeInput> = fc
           state: t.state,
           checking: t.checking,
           ...(t.job === undefined ? {} : { job: `k${t.job}` }),
+          since: '',
           place: '',
         };
         tasks.push(one);
@@ -148,6 +149,7 @@ const task = (id: string, state: TaskState, more: Partial<TreeTask> = {}): TreeT
   id,
   project: 'j1',
   title: id,
+  since: '',
   state,
   checking: false,
   job: 'k1',

@@ -184,6 +184,8 @@ const treeOf = (o: Partial<View>): TreeTask[] =>
 export const view = (o: Partial<View> = {}): View => ({
   tree: treeOf(o),
   rev: 1,
+  closing: false,
+  temporary: false,
   practice: false,
   sample: false,
   examples: [],
@@ -264,6 +266,8 @@ export class FakeClient implements Client {
   #waiting: (() => void)[] = [];
   /** つながらない時の真似 */
   lost = false;
+  /** 鍵（401）か版（426）が違うと断る真似 */
+  refusal: number | null = null;
 
   constructor(o: FakeOptions = {}) {
     this.#o = o;
@@ -283,6 +287,7 @@ export class FakeClient implements Client {
       });
     }
     if (this.lost) throw new TypeError('Failed to fetch');
+    if (this.refusal !== null) throw new Refused('断りました', this.refusal);
     return this.#view;
   }
 

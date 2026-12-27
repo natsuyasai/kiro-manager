@@ -3,6 +3,8 @@ import type { ReactElement } from 'react';
 import { within } from 'storybook/test';
 import { scenarios } from 'virtual:features';
 import { App } from '../../../src/ui/App.tsx';
+import { NotifierContext } from '../../../src/ui/browser/notifier.ts';
+import { ShellContext } from '../../../src/ui/browser/shell.ts';
 import { ClientContext } from '../../../src/ui/common/client.ts';
 import { play } from '../steps.ts';
 import { ScreenWorld } from './screen-world.tsx';
@@ -20,9 +22,13 @@ let world = new ScreenWorld();
 
 export const meta = {
   render: (): ReactElement => (
-    <ClientContext value={world.client}>
-      <App />
-    </ClientContext>
+    <ShellContext value={world.shell}>
+      <NotifierContext value={world.notifier}>
+        <ClientContext value={world.client}>
+          <App />
+        </ClientContext>
+      </NotifierContext>
+    </ShellContext>
   ),
   beforeEach: (): void => {
     world = new ScreenWorld();

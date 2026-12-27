@@ -105,8 +105,9 @@ export class Manager {
   setRoot(root: string): void {
     this.#parts.settings.setRoot(root);
   }
-  view(project: string): View {
-    return this.#parts.overview.view(project);
+  /** temporaryは、今回だけのアドレスで開いているか */
+  view(project: string, temporary = false): View {
+    return this.#parts.overview.view(project, temporary);
   }
   async wait(rev: number, ms: number): Promise<void> {
     await this.#core.wait(rev, ms);

@@ -313,7 +313,10 @@ export interface Turn {
 }
 
 /** 横の一覧に出す作業。開いていないプロジェクトの分も届く */
-export type TreeTask = Pick<Task, 'id' | 'project' | 'title' | 'state' | 'checking' | 'job'> & {
+export type TreeTask = Pick<
+  Task,
+  'id' | 'project' | 'title' | 'state' | 'checking' | 'job' | 'since'
+> & {
   place: string;
 };
 
@@ -327,6 +330,10 @@ export type ProjectView = Omit<Project, 'inbox'> & {
 
 export interface View {
   rev: number;
+  /** アプリを終了している途中 */
+  closing: boolean;
+  /** いつものアドレスが使えず、今回だけ別のアドレスで開いている */
+  temporary: boolean;
   practice: boolean;
   sample: boolean;
   /** サンプルで最初に送る文の例 */

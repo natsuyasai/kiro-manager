@@ -3,7 +3,12 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { PANE } from '../shared/states.ts';
 import type { ProjectView, Theme, View } from '../shared/types.ts';
+import type { Target } from '../shared/notices.ts';
+import { EVERY, useNotices } from './browser/notifier.ts';
+import { ShellContext } from './browser/shell.ts';
 import { AutoBand } from './chat/Auto.tsx';
+import { BesideBand, LostBand } from './common/Bands.tsx';
+import type { Lost } from './common/Bands.tsx';
 import { ClientContext, Refused } from './common/client.ts';
 import { DraftContext } from './common/drafts.ts';
 import type { Client } from './common/client.ts';
@@ -22,13 +27,24 @@ import { Sidebar } from './tree/Sidebar.tsx';
 
 const RETRY_MS = 2000;
 
+const lostBy = (e: unknown): Lost => {
+  if (!(e instanceof Refused))
+    return {
+      why: 'cut',
+      text: 'アプリとの接続が切れました。コンソールウィンドウが閉じていれば、start.cmd で起動し直してください。',
+    };
+  if (e.status === 401) return { why: 'key', text: 'この画面には、今の鍵がありません。' };
+  if (e.status === 426) return { why: 'old', text: 'アプリが別の版に入れ替わりました。' };
+  return { why: 'refused', text: e.message };
+};
+
 /** このアプリから知らせを受け取り続ける。切れたら、つながるまで試す */
 function useView(
   client: Client,
   project: string,
-): { view: View | null; lost: string | null; refresh: () => void } {
+): { view: View | null; lost: Lost | null; refresh: () => void } {
   const [view, setView] = useState<View | null>(null);
-  const [lost, setLost] = useState<string | null>(null);
+  const [lost, setLost] = useState<Lost | null>(null);
   const [turn, setTurn] = useState(0);
   useEffect(() => {
     const stop = new AbortController();
@@ -42,12 +58,8 @@ function useView(
         void loop(next.rev);
       } catch (e) {
         if (stop.signal.aborted) return;
-        setLost(
-          e instanceof Refused
-            ? e.message
-            : 'アプリとの接続が切れました。コンソールウィンドウが閉じていれば、start.cmd で起動し直してください。',
-        );
-        // 鍵が違う時は、待っても直らない
+        setLost(lostBy(e));
+        // 鍵や版が違う時は、待っても直らない
         if (!(e instanceof Refused)) timer = setTimeout(() => void loop(), RETRY_MS);
       }
     };
@@ -57,7 +69,10 @@ function useView(
       clearTimeout(timer);
     };
   }, [client, project, turn]);
-  return { view, lost, refresh: useCallback(() => setTurn((n) => n + 1), []) };
+  const refresh = useCallback(() => setTurn((n) => n + 1), []);
+  const shell = useContext(ShellContext);
+  useEffect(() => shell.onKey(refresh), [shell, refresh]);
+  return { view, lost, refresh };
 }
 
 /** 詳細の幅を、並べ方の決まり（app.css）に渡す */
@@ -180,6 +195,29 @@ function Announcer({ count }: { count: number }): ReactNode {
   return <output className="sr">{count > 0 ? `確認が必要なものが${count}件あります` : ''}</output>;
 }
 
+/** 終了した後の画面。もう一度起動したら、いつもの画面に戻る */
+function Over(): ReactNode {
+  const shell = useContext(ShellContext);
+  useEffect(() => {
+    const stop = new AbortController();
+    const wait = async (): Promise<void> => {
+      await shell.restarted(stop.signal);
+      if (!stop.signal.aborted) shell.reload();
+    };
+    void wait();
+    return () => stop.abort();
+  }, [shell]);
+  return (
+    <main className="page">
+      <h1>アプリを終了しました</h1>
+      <p>
+        この画面は閉じてかまいません。もう一度使う時は、start.cmd
+        で起動します。開いたままなら、自動で元の画面に戻ります。
+      </p>
+    </main>
+  );
+}
+
 export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const client = useContext(ClientContext);
   const [page, setPage] = useState<Page>(start);
@@ -223,6 +261,11 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     if (pick !== null && pick !== MAIN && (waits !== true || matchMedia(WIDE).matches))
       setPaned(true);
   };
+  const at = page === 'work' ? (project?.id ?? null) : page === 'home' ? EVERY : null;
+  useNotices(view, over ? null : at, (target: Target | null) => {
+    if (target === null) setPage('home');
+    else open(target.project, target.task ?? MAIN);
+  });
   const request = (): void => {
     setPage('work');
     setListed(false);
@@ -233,14 +276,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     await client.do('quit', {}).catch(() => undefined);
     setOver(true);
   };
-  if (over) {
-    return (
-      <main className="page">
-        <h1>アプリを終了しました</h1>
-        <p>このタブは閉じてかまいません。もう一度使う時は、start.cmd で起動します。</p>
-      </main>
-    );
-  }
+  if (over) return <Over />;
   // 別のプロジェクトを開いた直後は、前のプロジェクトの内容を見せない
   const ready =
     view !== null &&
@@ -325,16 +361,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
             </Button>
           </header>
           <Announcer count={view?.turns.length ?? 0} />
-          {lost === null ? null : (
-            <div className="lost" role="alert">
-              <p>
-                <b>{lost}</b> 入力中の文は、この画面に残っています。
-              </p>
-              <Button small onClick={refresh}>
-                再接続
-              </Button>
-            </div>
-          )}
+          {lost === null ? null : <LostBand lost={lost} onRetry={refresh} />}
+          <BesideBand />
           {view === null ? null : <AutoBand projects={view.projects} />}
           {view === null ? (
             <p className="page mut">{lost === null ? '読み込んでいます…' : ''}</p>

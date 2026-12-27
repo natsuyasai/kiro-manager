@@ -5,6 +5,9 @@ import http from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { OpError } from '../shared/types.ts';
+import { VERSION } from '../shared/version.ts';
+import { openAt } from './address.ts';
+import type { Address, AddressBook } from './address.ts';
 import { Bad, messageOf } from './common/errors.ts';
 import { asJson, asText, parseJson } from './common/json.ts';
 import type { Manager } from './manager.ts';
@@ -14,10 +17,22 @@ const FILES: Readonly<Record<string, readonly [string, string]>> = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/app.css': ['app.css', 'text/css'],
+  '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
+  '/icon-maskable-512.png': ['icon-maskable-512.png', 'image/png'],
 };
+/** インストールのためのもの。いつものアドレスで開いた時だけ渡す */
+const INSTALL: typeof FILES = {
+  '/sw.js': ['sw.js', 'text/javascript'],
+  '/offline.html': ['offline.html', 'text/html'],
+  '/offline.css': ['offline.css', 'text/css'],
+  '/offline.js': ['offline.js', 'text/javascript'],
+};
+const MANIFEST = '/manifest.webmanifest';
 const HEAD = {
   'Content-Security-Policy':
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
@@ -29,18 +44,26 @@ const MAX_BODY = 1_000_000;
 
 export interface Serving {
   url: string;
+  address: Address;
   close: () => void;
 }
 
 export interface ServeOptions {
   /** 画面のファイルを置いたフォルダ */
   pages: string;
-  port: number;
+  book: AddressBook;
+  /** --portで指定された番号 */
+  port: number | undefined;
+  /** インストールする時の名前とアイコン */
+  manifest: object;
   onQuit: () => void;
 }
 
 function reply(res: ServerResponse, code: number, body: Buffer | string, type: string): void {
-  res.writeHead(code, { ...HEAD, 'Content-Type': `${type}; charset=utf-8` });
+  res.writeHead(code, {
+    ...HEAD,
+    'Content-Type': type.startsWith('image/') ? type : `${type}; charset=utf-8`,
+  });
   res.end(body);
 }
 const json = (res: ServerResponse, code: number, body: unknown): void =>
@@ -66,6 +89,13 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
   const key = randomBytes(24).toString('base64url');
   const want = Buffer.from(key);
   let me = '';
+  let fixed = false;
+
+  /** 鍵のない相手にも渡す、中身の決まったファイル */
+  const pageAt = (at: string): readonly [string, string] | undefined => {
+    if (Object.hasOwn(FILES, at)) return FILES[at];
+    return fixed && Object.hasOwn(INSTALL, at) ? INSTALL[at] : undefined;
+  };
 
   const isMine = (req: IncomingMessage): boolean => {
     const got = Buffer.from(String(req.headers['x-key'] ?? ''));
@@ -98,16 +128,20 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
     }
     const url = new URL(req.url ?? '/', `http://${me}`);
     const at = url.pathname;
-    const page = Object.hasOwn(FILES, at) ? FILES[at] : undefined;
+    const page = pageAt(at);
     if (req.method === 'GET' && page !== undefined) {
       reply(res, 200, fs.readFileSync(path.join(o.pages, page[0])), page[1]);
+      return;
+    }
+    if (req.method === 'GET' && at === MANIFEST && fixed) {
+      reply(res, 200, JSON.stringify(o.manifest), 'application/manifest+json');
       return;
     }
     if (!isMine(req)) {
       no(
         res,
         401,
-        'この画面は古くなっています。コンソールウィンドウに表示されたURLを開き直してください。',
+        'この画面には、今の鍵がありません。コンソールウィンドウに表示されたURLを開き直してください。',
       );
       return;
     }
@@ -115,10 +149,16 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       no(res, 403, 'ほかのページからは操作できません。');
       return;
     }
+    if (req.headers['x-app'] !== VERSION) {
+      no(res, 426, 'アプリが別の版に入れ替わりました。画面を再読み込みしてください。');
+      return;
+    }
     const param = (name: string): string => url.searchParams.get(name) ?? '';
     if (req.method === 'GET' && at === '/api/state') {
       if (url.searchParams.has('rev')) await m.wait(Number(param('rev')), WAIT_MS);
-      json(res, 200, m.view(param('project')));
+      json(res, 200, m.view(param('project'), !fixed));
+    } else if (req.method === 'GET' && at === '/api/hello') {
+      json(res, 200, {});
     } else if (req.method === 'GET' && at === '/api/diff') {
       json(res, 200, { text: await m.diff(param('id'), param('file')) });
     } else if (req.method === 'POST' && at === '/api/do') await operate(req, res);
@@ -141,12 +181,8 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
 
   const server = http.createServer((req, res) => void handle(req, res));
   server.keepAliveTimeout = 30_000;
-  await new Promise<void>((resolve, reject) => {
-    server.on('error', reject);
-    server.listen(o.port, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('入口を開けませんでした。');
+  const address = await openAt(server, o.book, o.port);
   me = `127.0.0.1:${address.port}`;
-  return { url: `http://${me}/#k=${key}`, close: () => server.close() };
+  fixed = !address.temporary;
+  return { url: `http://${me}/#k=${key}`, address, close: () => server.close() };
 }

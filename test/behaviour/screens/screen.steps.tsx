@@ -1,5 +1,8 @@
 // @画面 のシナリオの手順。人が見るものと押すものだけを使って動かし、確かめる。
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
+import { newNotices, seenIn } from '../../../src/shared/notices.ts';
+import type { Shown } from '../../../src/shared/notices.ts';
+import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
 import type { TaskView } from '../../../src/shared/types.ts';
 import { HOLD_MS } from '../../../src/ui/chat/PermitCard.tsx';
 import {
@@ -164,7 +167,171 @@ const three = (w: ScreenWorld): void => {
   }
 };
 
+const openSettings = async (w: ScreenWorld): Promise<void> => {
+  await press(w, 'アプリ設定');
+  await w.canvas.findByRole('heading', { level: 1, name: 'アプリ設定' });
+};
+/** 前に許可して、オンにしてある */
+const notifying = (w: ScreenWorld): void => {
+  w.browser.permission = 'granted';
+  w.browser.stored.set('kiro-manager-notify', 'on');
+  w.window.move(true);
+};
+const newAsk = (w: ScreenWorld, command: string): void => {
+  addTask(w.client, { asking: true });
+  addAsk(w.client, ask({ command, title: command, at: now() }));
+};
+const finishOther = (w: ScreenWorld): void => {
+  const finish = turn({
+    id: 'j2-finish',
+    project: 'j2',
+    projectName: '調べもの',
+    task: null,
+    label: '依頼の完了',
+    title: '調べ終わりました。',
+  });
+  w.client.change((v) => ({
+    ...v,
+    projects: v.projects.map((p) => (p.id === 'j2' ? { ...p, finish: '調べ終わりました。' } : p)),
+    turns: [...v.turns, finish],
+  }));
+};
+const stopped = (w: ScreenWorld, id: string, title: string, why: string): void => {
+  addTask(w.client, { id, title, state: 'stopped', why, since: now() });
+  const card = turn({ id, task: id, label: '停止中', title: `backend: ${title}`, since: now() });
+  w.client.change((v) => ({ ...v, turns: [...v.turns, card] }));
+};
+const last = (w: ScreenWorld): Shown => {
+  const shown = w.browser.arrived.at(-1);
+  if (shown === undefined) throw new Error('通知が届いていません');
+  return shown;
+};
+/** 届かないことを確かめるために待つ */
+const aWhile = async (): Promise<void> => {
+  await new Promise((next) => {
+    setTimeout(next, 300);
+  });
+};
+
 export const screenSteps: Steps<ScreenWorld> = {
+  // インストールと接続
+  アプリ設定を開いている: openSettings,
+  'インストールできるブラウザーで、アプリ設定を開いている': async (w) => {
+    w.shell.become('ready');
+    await openSettings(w);
+  },
+  '今回だけのアドレスで、アプリ設定を開いている': async (w) => {
+    w.client.change((v) => ({ ...v, temporary: true }));
+    await openSettings(w);
+  },
+  'ブラウザーのインストールの確認が、1回だけ開く': async (w) =>
+    await waitFor(() => expect(w.shell.installs).toBe(1)),
+  '前に起動した時の鍵のまま、画面を開いている': async (w) => {
+    await w.canvas.findByRole('button', { name: 'アプリ設定' });
+    w.client.refusal = 401;
+    w.shell.onTaken = () => {
+      w.client.refusal = null;
+    };
+    w.client.change((v) => v);
+  },
+  '正しいURLを貼り付けて、「{}」を押す': async (w, name) => {
+    const box = await w.canvas.findByLabelText('コンソールウィンドウに表示されたURL');
+    await userEvent.clear(box);
+    await userEvent.type(box, `${ORIGIN}/#k=${GOOD_KEY}`);
+    await press(w, name);
+  },
+  '別の画面が、新しい鍵を受け取る': (w) => {
+    w.client.refusal = null;
+    w.shell.newKey();
+  },
+  '「{}」のページが使える': async (w, name) => {
+    await waitFor(() => expect(document.querySelector('.lost')).toBeNull(), SLOW);
+    await press(w, name);
+    await expect(button(w, name)).toHaveAttribute('aria-current', 'page');
+  },
+  アプリが新しい版に入れ替わる: (w) => {
+    w.client.refusal = 426;
+    w.client.change((v) => v);
+  },
+  画面が読み込み直される: async (w) => await expect(w.shell.reloads).toBe(1),
+  'インストールしたウィンドウを開いたまま、タブでもアプリを開いている': (w) => w.shell.openWindow(),
+  タブが閉じられる: async (w) => await expect(w.shell.closes).toBe(1),
+  '「{}」のボタンがある': async (w, name) =>
+    await expect(await w.canvas.findByRole('button', { name })).toBeVisible(),
+  '「{}」のボタンはない': async (w, name) =>
+    await expect(w.canvas.queryByRole('button', { name })).toBeNull(),
+
+  // デスクトップ通知
+  'ブラウザーに、通知の許可をまだ求めていない': async (w) => await expect(w.browser.asked).toBe(0),
+  'ブラウザーに、通知の許可を1回だけ求めている': async (w) =>
+    await waitFor(() => expect(w.browser.asked).toBe(1)),
+  'ブラウザーで通知がブロックされていて、アプリ設定を開いている': async (w) => {
+    w.browser.permission = 'denied';
+    w.window.move(true);
+    await openSettings(w);
+  },
+  '通知がオンで、プロジェクト「{}」を開いている': async (w, name) => {
+    notifying(w);
+    await open(w, name);
+  },
+  '通知がオンで、アプリ設定を開いている': async (w) => {
+    notifying(w);
+    await openSettings(w);
+  },
+  'もう1つのタブでも、同じアプリを開いている': async (w) => {
+    const other = w.browser.window();
+    other.front = false;
+    const notifier = other.notifier();
+    let before = await w.client.view('');
+    void (async () => {
+      const next = await w.client.view('', before.rev);
+      await notifier.announce(newNotices(seenIn(before), next));
+      before = next;
+    })();
+  },
+  '利用者が、ほかのウィンドウへ移る': (w) => w.window.move(false),
+  '見ていない会話に、コマンド「{}」の許可が届く': (w, command) => newAsk(w, command),
+  '「調べもの」の依頼が完了する': finishOther,
+  '作業「{}」が、報告まで終わる': async (w, title) => {
+    // 実行中の様子が、画面に届いてから終わる
+    await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }, SLOW);
+    w.client.change((v) => ({
+      ...v,
+      tasks: v.tasks.map((t) => (t.title === title ? { ...t, state: 'done' as const } : t)),
+      tree: v.tree.map((t) => (t.title === title ? { ...t, state: 'done' as const } : t)),
+    }));
+  },
+  '作業「{}」が、「{}」という理由で停止する': (w, title, why) => stopped(w, 't2', title, why),
+  '3つの作業が、同時に止まる': (w) => {
+    for (const n of [1, 2, 3]) stopped(w, `t${n}`, `${n}つ目の作業`, '途中で終了しました');
+  },
+  'アプリの終了で、作業が止まる': (w) => {
+    w.client.change((v) => ({ ...v, closing: true }));
+    stopped(w, 't1', '一覧を直す', 'アプリを終了しました');
+  },
+  'その許可に、ほかの画面で答える': (w) => w.client.change((v) => ({ ...v, asks: [], turns: [] })),
+  その通知を押す: (w) => w.window.press(last(w)),
+  '「{}」にチェックを入れる': async (w, name) => {
+    await userEvent.click(await w.canvas.findByRole('checkbox', { name }));
+  },
+  '通知「{}」が届く': async (w, title) =>
+    await waitFor(() => expect(last(w).title).toBe(title), SLOW),
+  '通知の文は「{}」だけ': async (w, text) => {
+    const { title, body } = last(w);
+    await expect({ title, body }).toEqual({ title: '許可待ち', body: text });
+  },
+  '通知の文に、作業の名前もある': async (w) =>
+    await expect(last(w).body).toBe('ECサイト: 注文APIに配送日を足す'),
+  '届いた通知は、全部で1つだけ': async (w) => {
+    await aWhile();
+    await expect(w.browser.arrived).toHaveLength(1);
+  },
+  通知は届かない: async (w) => {
+    await aWhile();
+    await expect(w.browser.arrived).toEqual([]);
+  },
+  出ている通知はない: async (w) => await waitFor(() => expect(w.browser.out).toEqual([]), SLOW),
+
   // 開く
   'プロジェクト「{}」を開いている': async (w, name) => await open(w, name),
   '自動承認がオンのプロジェクト「{}」を開いている': async (w, name) => {
@@ -196,19 +363,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「ECサイト」と「調べもの」に、確認が必要なものが1つずつある': (w) => {
     addTask(w.client, { ...proposal({ title: '一覧を直す' }), state: 'stopped' }, true);
-    const finish = turn({
-      id: 'j2-finish',
-      project: 'j2',
-      projectName: '調べもの',
-      task: null,
-      label: '依頼の完了',
-      title: '調べ終わりました。',
-    });
-    w.client.change((v) => ({
-      ...v,
-      projects: v.projects.map((p) => (p.id === 'j2' ? { ...p, finish: '調べ終わりました。' } : p)),
-      turns: [...v.turns, finish],
-    }));
+    finishOther(w);
   },
   'ツリーも会話も詳細も長いプロジェクト「{}」を開いている': async (w, name) => {
     longView(w);
@@ -232,8 +387,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => cardOf(command));
   },
   'コマンド「{}」の許可が届く': async (w, command) => {
-    addTask(w.client, { asking: true });
-    addAsk(w.client, ask({ command, title: command, at: now() }));
+    newAsk(w, command);
     await waitFor(() => cardOf(command));
   },
   '答えると、すぐに次のコマンド「{}」の許可が届く': (w, command) => {
@@ -653,8 +807,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await expect(main.contains(document.elementFromPoint(box.x + 5, box.y + 5))).toBe(true);
   },
   'プロジェクト「{}」の会話が開き、そのカードが出ている': async (w, name) => {
+    await waitFor(() => expect(shows(one('.talk-top'), name)).toBe(true), SLOW);
     await expect(await w.canvas.findByRole('main', { name: 'メインセッション' })).toBeVisible();
-    await expect(shows(one('.talk-top'), name)).toBe(true);
     await waitFor(() => cardOf('依頼が完了したと報告しました'));
   },
   ツリーは出ていない: async () => await expect(seen(one('[role="tree"]'))).toBe(false),

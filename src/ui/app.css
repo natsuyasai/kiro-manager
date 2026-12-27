@@ -509,6 +509,27 @@ select {
   background: var(--del);
 }
 
+.key-form {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.key-form .field {
+  flex: 1 1 320px;
+  max-width: 640px;
+}
+.note-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--soft);
+  background: var(--zone);
+}
+
 /* ボタン */
 .button {
   display: inline-flex;

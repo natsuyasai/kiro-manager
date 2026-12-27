@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import type { SendKey, View } from '../../shared/types.ts';
+import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Checkbox, Field, megabytes } from '../common/parts.tsx';
 
@@ -98,6 +99,8 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
           <output>{saved ? '保存しました。' : ''}</output>
         </div>
       </form>
+      <NotifySection />
+      <InstallSection temporary={view.temporary} />
       <section className="stack" aria-label="許可と安全のルール">
         <h2>許可と安全のルール</h2>
         <dl>
