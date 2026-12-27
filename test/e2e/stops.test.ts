@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'vitest';
-import { AGENT, git, launch, withTool } from './boot.ts';
+import { fakeKiro, git, launch, withTool } from './boot.ts';
 
 describe.concurrent('止まった時と、読めない時', () => {
   test('許可は答えるまで待ち、止めれば許可にならない', async () => {
@@ -75,13 +75,7 @@ describe.concurrent('止まった時と、読めない時', () => {
     await x.kill();
     // 練習は毎回消えるので、記録を見本の場所に移して開き直す
     fs.renameSync(x.data, path.join(x.home, 'sample'));
-    const fake = path.join(x.home, 'kiro-cli');
-    const lines = [
-      '#!/bin/sh',
-      '[ "$1" = --version ] && { echo kiro-cli 9.9.9; exit; }',
-      `KM_PRACTICE="${x.home}/p-" exec "${process.execPath}" "${AGENT}"`,
-    ];
-    fs.writeFileSync(fake, `${lines.join('\n')}\n`, { mode: 0o755 });
+    const fake = fakeKiro(x.home);
     await withTool({ home: x.home, args: ['--sample', '--kiro', fake] }, async (y) => {
       y.project = x.project;
       const t = await y.task(id, 'stopped');

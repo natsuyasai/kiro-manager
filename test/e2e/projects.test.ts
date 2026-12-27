@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'vitest';
-import { git, PLAIN, withTool } from './boot.ts';
+import { fakeKiro, git, PLAIN, TMP, withTool } from './boot.ts';
 
 describe.concurrent('プロジェクトと場所', () => {
   test('名前のフォルダがルートに作られ、外しても消えない', async () => {
@@ -126,6 +127,88 @@ describe.concurrent('プロジェクトと場所', () => {
       await x.ask(2);
       await x.task(await x.start('research'), 'done');
       expect((await x.view()).places).toHaveLength(1);
+    });
+  });
+
+  test('置き場所ごと動かしても、続きから使える', async () => {
+    const home = path.join(TMP, randomBytes(4).toString('hex'));
+    const old = path.join(home, 'old', 'projects');
+    fs.mkdirSync(path.join(old, 'メモ'), { recursive: true });
+    fs.writeFileSync(path.join(old, 'メモ', 'a.txt'), '- 決まったこと\n');
+    fs.mkdirSync(path.join(old, '店', 'api'), { recursive: true });
+    const api = path.join(old, '店', 'api');
+    fs.writeFileSync(path.join(api, 'a.txt'), '- 決まったこと\n');
+    git(api, 'init', '-q', '-b', 'main');
+    git(api, 'add', '-A');
+    git(api, '-c', 'user.name=a', '-c', 'user.email=a@example.invalid', 'commit', '-qm', '初め');
+    const kiro = ['--kiro', fakeKiro(home)];
+    let ids: string[] = [];
+    let work = '';
+    await withTool({ home, args: [...kiro, '--root', old] }, async (x) => {
+      const memo = await x.do('newProject', { name: 'メモ', folder: 'メモ' });
+      const shop = await x.do('newProject', { name: '店', folder: '店' });
+      ids = [memo.id, shop.id];
+      const auto = x.auto();
+      x.project = shop.id;
+      await x.do('say', { project: shop.id, text: `「${api}」のメモをまとめて。` });
+      await x.task(await x.start('work'), 'check');
+      x.project = memo.id;
+      await x.do('say', {
+        project: memo.id,
+        text: `「${path.join(old, 'メモ')}」のメモをまとめて。`,
+      });
+      work = await x.start('work');
+      await x.task(work, 'check');
+      auto.stop();
+    });
+    // 何も動かしていなければ、別の場所から開いても同じ所を使う
+    await withTool({ home, args: kiro }, async (x) => {
+      expect((await x.view()).settings.root).toBe(old);
+    });
+    const next = path.join(home, 'kiro-projects');
+    fs.renameSync(old, next);
+    fs.rmSync(path.join(home, 'old'), { recursive: true });
+    await withTool({ home, args: [...kiro, '--root', next] }, async (x) => {
+      const v = await x.view();
+      expect(v.projects.map((p) => [p.name, p.dir])).toEqual([
+        ['既定', path.join(next, '既定')],
+        ['メモ', path.join(next, 'メモ')],
+        ['店', path.join(next, '店')],
+      ]);
+      const [memo = '', shop = ''] = ids;
+      x.project = memo;
+      expect((await x.view()).msgs.some((m) => m.who === 'user')).toBe(true);
+      expect((await x.view()).places[0]?.dir).toBe(path.join(next, 'メモ'));
+      // 前の版で変えたファイルも、動かした先で戻せる
+      const undone = await x.do('undo', { id: work, files: ['まとめ.md'], force: false });
+      expect(undone.done).toEqual(['まとめ.md']);
+      expect(fs.existsSync(path.join(next, 'メモ', 'まとめ.md'))).toBe(false);
+      // Gitの写しと、動かしたリポジトリとのつながりも直っている
+      x.project = shop;
+      const [area] = (await x.view()).areas;
+      const list = git(path.join(next, '店', 'api'), 'worktree', 'list', '--porcelain');
+      expect(list).toContain(area?.dir);
+      expect(git(area?.dir ?? '', 'status', '--short')).toContain('?? まとめ.md');
+    });
+  });
+
+  test('フォルダ名を変えると、その中の場所の記録も付いていく', async () => {
+    await withTool({}, async (x) => {
+      const { id } = await x.do('newProject', { name: '店', folder: '店' });
+      const root = path.join(x.data, 'projects');
+      x.project = id;
+      await x.do('addPlace', { project: id, dir: path.join(root, '店'), ...PLAIN, name: '店' });
+      await x.do('moveProject', { id, folder: 'shop' });
+      expect((await x.view()).places[0]?.dir).toBe(path.join(root, 'shop'));
+    });
+  });
+
+  test('返答が終わったら、途中の文を残さない', async () => {
+    await withTool({}, async (x) => {
+      await x.ask(2);
+      await x.until((v) => v.tasks[0]?.state === 'proposed', '案');
+      await sleep(400);
+      expect((await x.view()).main?.live).toBe('');
     });
   });
 });

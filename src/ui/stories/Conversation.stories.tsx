@@ -73,3 +73,45 @@ export const 前を読んでいる間は動かさない: Story = {
     await expect(box.scrollTop).toBe(0);
   },
 };
+
+const reply = '確かめました。次の依頼をどうぞ。';
+const event = 'テストに合格しました。';
+const said = (id: string, who: string, text: string): Message => ({
+  id,
+  project: 'j1',
+  who,
+  to: who === 'main' ? 'user' : 'main',
+  text,
+  bad: '',
+  at: ago(60),
+});
+const twice = {
+  main: { live: reply, tools: [], quiet: 0, flow: false },
+  msgs: [
+    said('m1', 'main', reply),
+    said('m2', 'manager', event),
+    said('m3', 'manager', '2件あります。\n1件目\n2件目'),
+  ],
+};
+
+/** 返答が終わった後に、途中の文がまだ残っていても、同じ文を2回見せない */
+export const 終わった返答は1回だけ: Story = {
+  render: () => <Conversation view={view(twice)} project={project()} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByText(reply)).toHaveLength(1);
+    // 1行の出来事はそのまま出す。2行以上なら、残りだけをたたむ
+    await expect(canvas.getAllByText(event)).toHaveLength(1);
+    await userEvent.click(canvas.getByText('2件あります。'));
+    await expect(canvas.getByText(/1件目/)).toBeVisible();
+    await expect(canvas.getAllByText(/2件あります/)).toHaveLength(1);
+  },
+};
+
+export const 考えている間は途中の文を見せる: Story = {
+  render: () => (
+    <Conversation view={view({ ...twice, msgs: [] })} project={project({ main: 'running' })} />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(reply)).toBeVisible();
+  },
+};

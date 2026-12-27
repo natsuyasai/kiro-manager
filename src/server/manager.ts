@@ -275,8 +275,59 @@ export class Manager {
     this.#stopAll(INTERRUPTED);
     // 初めの置き場所を記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#store.get('kv', 'settings') === undefined) this.#store.put('kv', this.#settings());
+    await this.#findMoved();
     if (this.#store.all('project').length === 0)
       this.#makeProject(DEFAULT_PROJECT, DEFAULT_PROJECT);
+  }
+
+  /** 利用者が動かしたプロジェクトのフォルダを、今の置き場所から見つけて記録を直す。フォルダには触らない */
+  async #findMoved(): Promise<void> {
+    const old = this.#settings();
+    // 置き場所ごと動かされていて、初めの値の場所にフォルダがあれば、そちらを使う
+    if (!fs.existsSync(old.root) && fs.existsSync(this.#o.root)) this.setRoot(this.#o.root);
+    const { root } = this.#settings();
+    const all = this.#store.all('project');
+    for (const p of all) {
+      if (fs.existsSync(p.dir)) continue;
+      const dir = realDir(path.join(root, folderOf(p.dir)));
+      if (dir === null || path.dirname(dir) !== realDir(root)) continue;
+      if (all.some((x) => foldName(x.dir) === foldName(dir))) continue;
+      await this.#relocate(p, dir);
+    }
+  }
+
+  /** プロジェクトのフォルダの場所が変わった後に、その中を指していた記録もそろえて直す */
+  async #relocate(p: Project, dir: string): Promise<void> {
+    const from = p.dir;
+    const moved = (at: string): string =>
+      within(from, at) ? path.join(dir, path.relative(from, at)) : at;
+    const gitMoved = (g: Place['git']): Place['git'] =>
+      g === null ? null : { ...g, top: moved(g.top) };
+    for (const x of this.#store.all('place', (y) => within(from, y.dir))) {
+      const place = { ...x, dir: moved(x.dir), git: gitMoved(x.git) };
+      this.#store.put('place', place);
+      // 作業用の写しは別の場所に残っているので、元のリポジトリとのつながりだけを直す
+      const copies = this.#store.all(
+        'area',
+        (a) => a.place === x.id && a.mode === 'worktree' && !a.gone && fs.existsSync(a.dir),
+      );
+      if (place.git !== null && copies.length > 0) {
+        await Git.tryGit(place.git.top, ['worktree', 'repair', ...copies.map((a) => a.dir)]);
+      }
+    }
+    for (const a of this.#store.all('area', (y) => y.mode !== 'worktree')) {
+      if (within(from, a.dir)) {
+        this.#keeps.delete(a.id);
+        this.#store.put('area', { ...a, dir: moved(a.dir), cwd: moved(a.cwd) });
+      }
+    }
+    for (const t of this.#store.all('task')) {
+      if (t.look !== null && within(from, t.look.dir)) {
+        const look = { ...t.look, dir: moved(t.look.dir), git: gitMoved(t.look.git) };
+        this.#setTask(t, { look });
+      }
+    }
+    this.#setProject(p, { dir });
   }
 
   #stopAll(why: string): void {
@@ -359,8 +410,9 @@ export class Manager {
     try {
       await agent.boot();
       actor.session = await agent.open(cwd, (when) => {
+        // 応答の後に届いた知らせで、済んだ返答をもう一度「途中」として見せない
         if (when === 'late') this.#late(actor);
-        actor.live = actor.session?.text ?? '';
+        else actor.live = actor.session?.text ?? '';
         this.#touch();
       });
       actor.procs = (await agent.tree()).map((p) =>
@@ -795,6 +847,7 @@ export class Manager {
     const dir = path.join(path.dirname(p.dir), folder);
     const same = foldName(dir) === foldName(p.dir);
     must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');
+    await Promise.all(this.#tasks(id).map(async (t) => await this.#stopActor(t.id)));
     await this.#stopActor(mainId(id));
     try {
       fs.renameSync(p.dir, dir);
@@ -804,7 +857,7 @@ export class Manager {
         'folder',
       );
     }
-    this.#setProject(p, { dir });
+    await this.#relocate(p, dir);
   }
 
   /** 一覧から外すだけ。フォルダも記録も残り、同じフォルダ名で作ると戻る */

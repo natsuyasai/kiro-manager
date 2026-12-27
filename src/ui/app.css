@@ -151,6 +151,7 @@ h2:focus-visible {
   display: flex;
   flex-direction: column;
 }
+/* 見えない文字も場所を取る。スクロールする区画には必ず position: relative を付け、区画の外へはみ出させない */
 .sr {
   position: absolute;
   width: 1px;
@@ -709,6 +710,7 @@ legend {
   align-content: start;
 }
 .messages {
+  position: relative;
   max-height: 50vh;
   overflow-y: auto;
   border-radius: var(--round);
@@ -781,6 +783,7 @@ legend {
     height: 100vh;
   }
   .app > main {
+    position: relative;
     flex: 1;
     overflow-y: auto;
   }
@@ -789,6 +792,7 @@ legend {
     min-height: 0;
   }
   .columns > * {
+    position: relative;
     overflow-y: auto;
     min-height: 0;
   }
@@ -831,6 +835,7 @@ legend {
   overflow-wrap: anywhere;
 }
 .diff {
+  position: relative;
   overflow-x: auto;
   max-height: 480px;
   overflow-y: auto;

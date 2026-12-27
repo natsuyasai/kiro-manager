@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { messageOf } from './errors.ts';
 import { Manager } from './manager.ts';
 import type { Kiro } from './manager.ts';
+import { systemDirs, within } from './place.ts';
 import { WIN } from './proc.ts';
 import { makeSamples, sampleTexts } from './samples.ts';
 import { serve } from './server.ts';
@@ -132,6 +133,17 @@ function pagesDir(): string {
   return pages;
 }
 
+/** この道具を展開したフォルダか。新しい版に入れ替えると、消されることがある */
+const isUnpacked = (dir: string): boolean =>
+  fs.existsSync(path.join(dir, 'start.cmd')) && fs.existsSync(path.join(dir, 'dist'));
+
+/** プロジェクトの置き場所の初めの値。起動した場所の中か、そこが向かなければ利用者のフォルダの中 */
+function firstRoot(): string {
+  const here = process.cwd();
+  const unfit = isUnpacked(here) || systemDirs().some((d) => within(d, here));
+  return unfit ? path.join(os.homedir(), 'kiro-projects') : path.join(here, 'projects');
+}
+
 async function main(): Promise<void> {
   checkTools();
   const pages = pagesDir();
@@ -158,7 +170,7 @@ async function main(): Promise<void> {
     sample,
     examples,
     wtRoot: sample ? path.join(data, 'kw') : path.join(os.homedir(), 'kw'),
-    root: path.resolve(sample ? path.join(data, 'projects') : (given ?? 'projects')),
+    root: path.resolve(sample ? path.join(data, 'projects') : (given ?? firstRoot())),
   });
   if (given !== undefined && !sample) manager.setRoot(path.resolve(given));
   await manager.recover();
@@ -194,6 +206,11 @@ async function main(): Promise<void> {
   この黒い画面を閉じると、Kiroも止まります。終わる時は Ctrl+C か、画面の「終了」を押してください。
   URLには今回だけの鍵が入っています。ほかの人に渡さないでください。
 `);
+  if (isUnpacked(path.dirname(manager.root))) {
+    say(`  注意: プロジェクトが、この道具を展開したフォルダの中にあります。
+  そのフォルダを消すと、プロジェクトも消えます。移し方は、READMEの「新しい版に入れ替える」にあります。
+`);
+  }
   if (!flag('--no-open')) openBrowser(url);
 }
 

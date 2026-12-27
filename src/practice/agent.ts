@@ -475,6 +475,8 @@ async function receive(m: Json): Promise<void> {
       }
       await prompt(t, asText(dig(asList(params['prompt'])[0], 'text')));
       ok({ stopReason: 'end_turn' });
+      // 本物のKiroも、応答の後に知らせを送ることがある
+      update(t.id, { sessionUpdate: 'session_info_update' });
       return;
     }
     default:

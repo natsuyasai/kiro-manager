@@ -1,5 +1,6 @@
 import type { Decorator, Preview } from '@storybook/react-vite';
 import { useEffect } from 'react';
+import { MINIMAL_VIEWPORTS } from 'storybook/viewport';
 import { dig } from '../src/server/json.ts';
 import '../src/ui/app.css';
 
@@ -17,6 +18,18 @@ const WithTheme: Decorator = (Story, context) => {
 const preview: Preview = {
   parameters: {
     layout: 'fullscreen',
+    viewport: {
+      options: {
+        ...MINIMAL_VIEWPORTS,
+        low: { name: '低い窓', styles: { width: '1280px', height: '560px' }, type: 'desktop' },
+        tall: { name: '高い窓', styles: { width: '1440px', height: '1000px' }, type: 'desktop' },
+        middle: {
+          name: '中くらいの窓',
+          styles: { width: '900px', height: '700px' },
+          type: 'tablet',
+        },
+      },
+    },
     a11y: {
       test: 'error',
       // 部品だけの見本には、画面全体の見出しや区画がない

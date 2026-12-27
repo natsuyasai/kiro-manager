@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import type { View } from '../../shared/types.ts';
+import type { Message, View } from '../../shared/types.ts';
 import { App } from '../App.tsx';
 import { ClientContext } from '../client.ts';
 import { ago, ask, calls, check, FakeClient, project, task, turn, view } from './fixtures.tsx';
@@ -250,4 +250,96 @@ export const 狭い画面: Story = {
       await expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(28);
     }
   },
+};
+
+/** 長い差分、長い原文、長い会話。開くものは全部開く */
+const long = (): View => {
+  const text = Array.from({ length: 60 }, (_, i) => `${i + 1}行目の文です。`).join('\n');
+  const msgs = Array.from({ length: 40 }, (_, i): Message => {
+    const [who, to] = i % 2 === 0 ? ['main', 'user'] : ['t1', 'manager'];
+    return { id: `m${i}`, project: 'j1', who, to, text, bad: '', at: ago(600 - i) };
+  });
+  const files = ['a.js', 'b.js', 'c.js'].map((file) => ({
+    file,
+    add: 1,
+    del: 1,
+    origin: 'kiro' as const,
+    undone: false,
+  }));
+  const jobs = Array.from({ length: 30 }, (_, i) => ({ id: `k${i + 1}`, title: `${i + 1}つ目` }));
+  const work = jobs.map((j, i) =>
+    task({ id: `t${i + 1}`, job: j.id, state: 'check', check: check({ files }), result: text }),
+  );
+  return view({ msgs, tasks: work, projects: [project({ jobs })], turns: [turn()] });
+};
+const LONG_DIFF = `@@ -1,80 +1,80 @@\n${Array.from({ length: 80 }, (_, i) => `${i % 2 === 0 ? '-' : '+'}行 ${i}`).join('\n')}\n`;
+
+const openAll = async (canvas: Canvas): Promise<HTMLElement> => {
+  await openProject(canvas);
+  await userEvent.click(canvas.getByRole('treeitem', { name: /ECサイト/ }));
+  const [first] = canvas.getAllByRole('treeitem', { name: /注文APIに/ });
+  if (first !== undefined) await userEvent.click(first);
+  await canvas.findByRole('button', { name: '差し戻す' });
+  for (const d of document.querySelectorAll('details')) d.open = true;
+  await waitFor(() => expect(canvas.getAllByRole('table')).toHaveLength(3));
+  const app = document.querySelector<HTMLElement>('.app');
+  if (app === null) throw new Error('画面がありません');
+  return app;
+};
+
+const manyLines = (): void => {
+  client = new FakeClient({ view: long(), diff: LONG_DIFF });
+};
+
+const eachPaneScrolls: Story['play'] = async ({ canvas }) => {
+  const app = await openAll(canvas);
+  const page = document.documentElement;
+  await expect(app.getBoundingClientRect().height).toBe(window.innerHeight);
+  await expect(page.scrollHeight).toBe(page.clientHeight);
+  // 区画の中は、それぞれ終わりまで送れる
+  for (const name of ['.list', '.stage', '.messages']) {
+    const pane = document.querySelector<HTMLElement>(name);
+    if (pane === null) throw new Error(`${name}がありません`);
+    await expect(pane.scrollHeight).toBeGreaterThan(pane.clientHeight);
+    pane.scrollTop = pane.scrollHeight;
+    await waitFor(() => expect(pane.scrollTop).toBeGreaterThan(0));
+    // 終わりの余白は、最後の中身の下の分だけにする
+    const [last] = [...pane.children].slice(-1);
+    const gap = pane.getBoundingClientRect().bottom - (last?.getBoundingClientRect().bottom ?? 0);
+    await expect(gap).toBeLessThan(40);
+  }
+  await expect(page.scrollTop).toBe(0);
+  await expect(canvas.getByRole('button', { name: '送る' })).toBeVisible();
+};
+
+export const 低い窓でも区画ごとに送る: Story = {
+  beforeEach: manyLines,
+  globals: { viewport: { value: 'low', isRotated: false } },
+  play: eachPaneScrolls,
+};
+
+export const 高い窓でも区画ごとに送る: Story = {
+  beforeEach: manyLines,
+  globals: { viewport: { value: 'tall', isRotated: false } },
+  play: eachPaneScrolls,
+};
+
+/** 狭い画面では全体を送る。中身より下に余白を作らない */
+const pageScrolls: Story['play'] = async ({ canvas }) => {
+  const app = await openAll(canvas);
+  const page = document.documentElement;
+  await expect(page.scrollHeight).toBeGreaterThan(page.clientHeight);
+  await expect(Math.abs(page.scrollHeight - app.getBoundingClientRect().height)).toBeLessThan(2);
+};
+
+export const 中くらいの窓は中身で終わる: Story = {
+  beforeEach: manyLines,
+  globals: { viewport: { value: 'middle', isRotated: false } },
+  play: pageScrolls,
+};
+
+export const 狭い画面は中身で終わる: Story = {
+  beforeEach: manyLines,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: pageScrolls,
 };

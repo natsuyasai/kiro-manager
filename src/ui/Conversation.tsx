@@ -37,11 +37,17 @@ function Bubble({ m }: { m: Message }): ReactNode {
   const [first = '', ...rest] = m.text.split('\n');
   return (
     <li className="event">
-      <Fold title={first.slice(0, 80)}>
+      {rest.length === 0 ? (
         <p className="lines">
-          <Prose>{rest.length === 0 ? m.text : rest.join('\n')}</Prose>
+          <Prose>{first}</Prose>
         </p>
-      </Fold>
+      ) : (
+        <Fold title={first}>
+          <p className="lines">
+            <Prose>{rest.join('\n')}</Prose>
+          </p>
+        </Fold>
+      )}
     </li>
   );
 }
@@ -61,7 +67,8 @@ export function Conversation({ view, project }: { view: View; project: ProjectVi
     hand.current = performance.now();
   };
   const messages = view.msgs.filter((m) => m.who === 'main' || m.to === 'main');
-  const live = withoutBlock(view.main?.live ?? '');
+  // 途中の文は、メインが考えている間だけ見せる。終わった返答は会話の記録に入っている
+  const live = project.main === 'running' ? withoutBlock(view.main?.live ?? '') : '';
   const last = messages.at(-1)?.id;
   useLayoutEffect(() => {
     const box = end.current;

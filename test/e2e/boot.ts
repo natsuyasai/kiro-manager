@@ -34,6 +34,18 @@ export const git = (dir: string, ...args: string[]): string =>
 
 export const PLAIN: PlaceInput = { name: '', base: '', about: '', prepare: '', test: '' };
 
+/** 本物のKiro CLIのふりをする、模擬の相手の入口を作る */
+export function fakeKiro(home: string): string {
+  const file = path.join(home, 'kiro-cli');
+  const lines = [
+    '#!/bin/sh',
+    '[ "$1" = --version ] && { echo kiro-cli 9.9.9; exit; }',
+    `KM_PRACTICE="${home}/p-" exec "${process.execPath}" "${AGENT}"`,
+  ];
+  fs.writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o755 });
+  return file;
+}
+
 interface BootOptions {
   /** 模擬の相手にさせる失敗 */
   bad?: string;
