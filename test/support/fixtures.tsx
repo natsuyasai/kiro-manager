@@ -6,6 +6,8 @@ import type {
   Area,
   Ask,
   Check,
+  GuideKind,
+  GuideView,
   Look,
   Op,
   OpResult,
@@ -17,6 +19,7 @@ import type {
   Turn,
   View,
 } from '../../src/shared/types.ts';
+import { GUIDE_MAX } from '../../src/shared/guides.ts';
 import { dig } from '../../src/server/common/json.ts';
 import { ClientContext, Refused } from '../../src/ui/common/client.ts';
 import type { Client } from '../../src/ui/common/client.ts';
@@ -259,6 +262,58 @@ export const refuse = (error: string, field?: string): never => {
   throw new Refused(error, 409, field);
 };
 
+/** 前の版で書き換えた時の、初めの内容 */
+const OLD = '- 前の決まり。\n';
+
+/** 指示の保存と読み出しを、本物と同じ決まりで真似る */
+export class FakeGuides {
+  readonly #first = { main: '1つだけ頼む。', task: '推測しない。' };
+  readonly saved: Record<GuideKind, { base: string | null; from: string; extra: string }> = {
+    main: { base: null, from: '', extra: '' },
+    task: { base: null, from: '', extra: '' },
+  };
+
+  rewrite(base: string, old = false): void {
+    this.saved.main = { base, from: old ? OLD : this.#first.main, extra: '' };
+  }
+
+  #view(kind: GuideKind): GuideView {
+    const { base, from, extra } = this.saved[kind];
+    const first = this.#first[kind];
+    const parts = [
+      { text: `${kind}として働く。` },
+      { slot: 'base' as const, head: '進め方:' },
+      { slot: 'extra' as const, head: '追加:' },
+      { text: '枠の形で報告する。' },
+    ];
+    return {
+      base: base ?? first,
+      extra,
+      first,
+      own: base !== null,
+      before: base !== null && from !== first ? from : null,
+      samples:
+        kind === 'main'
+          ? [{ name: 'メインセッション', parts }]
+          : [
+              { name: 'Gitあり', parts: [...parts, { text: 'コミットする。' }] },
+              { name: '調査だけ', parts: [...parts, { text: '何も変えない。' }] },
+            ],
+    };
+  }
+
+  readonly answers: NonNullable<FakeOptions['answers']> = {
+    guides: () => ({ main: this.#view('main'), task: this.#view('task') }),
+    setGuide: ({ kind, base, extra }) => {
+      for (const [field, text] of Object.entries({ base, extra }))
+        if (text.length > GUIDE_MAX) refuse('4,000文字までにしてください。', field);
+      const first = this.#first[kind];
+      this.saved[kind] = { base: base === first ? null : base, from: first, extra };
+      return {};
+    },
+  };
+}
+
 /** 頼まれたことを覚え、決めたとおりに答える。viewを変えると、待っている画面に届く */
 export class FakeClient implements Client {
   #view: View;
@@ -270,7 +325,7 @@ export class FakeClient implements Client {
   refusal: number | null = null;
 
   constructor(o: FakeOptions = {}) {
-    this.#o = o;
+    this.#o = { ...o, answers: { ...new FakeGuides().answers, ...o.answers } };
     this.#view = o.view ?? view();
   }
 

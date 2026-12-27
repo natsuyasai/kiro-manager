@@ -1,5 +1,6 @@
 // 画面から届いた操作の引数を、型どおりかどうか確かめてからこのアプリに渡す。
 import type {
+  GuideKind,
   NewSession,
   Op,
   OpResults,
@@ -42,6 +43,11 @@ function sendKey(a: Json): SendKey {
 function theme(a: Json): Theme {
   const v = text(a, 'theme');
   if (v !== 'light' && v !== 'dark' && v !== 'system') throw wrong('theme');
+  return v;
+}
+function guideKind(a: Json): GuideKind {
+  const v = text(a, 'kind');
+  if (v !== 'main' && v !== 'task') throw wrong('kind');
   return v;
 }
 function sessionKind(a: Json): NewSession['kind'] {
@@ -94,6 +100,8 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     root: text(a, 'root'),
     sendKey: sendKey(a),
   }),
+  guides: byProject,
+  setGuide: (a) => ({ kind: guideKind(a), base: text(a, 'base'), extra: text(a, 'extra') }),
   setTheme: (a) => ({ theme: theme(a) }),
   setPane: (a) => ({ width: whole(a, 'width') }),
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),

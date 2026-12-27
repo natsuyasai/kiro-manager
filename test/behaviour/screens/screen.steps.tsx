@@ -213,7 +213,53 @@ const aWhile = async (): Promise<void> => {
   });
 };
 
+/** 送信する全文のうち、その文のある部分 */
+const partOf = (text: string): HTMLElement => {
+  const part = [...document.querySelectorAll<HTMLElement>('.whole > li')].find((e) =>
+    e.textContent.includes(text),
+  );
+  if (part === undefined) throw new Error(`「${text}」が全文にありません`);
+  return part;
+};
+
 export const screenSteps: Steps<ScreenWorld> = {
+  // Kiroへの指示
+  '基本の指示を「{}」に書き換えてあり、アプリ設定を開いている': async (w, text) => {
+    w.guides.rewrite(text);
+    await openSettings(w);
+  },
+  '前の版で基本の指示を「{}」に書き換えてあり、アプリ設定を開いている': async (w, text) => {
+    w.guides.rewrite(text, true);
+    await openSettings(w);
+  },
+  '「{}」を開く': async (w, name) => await userEvent.click(await w.canvas.findByText(name)),
+  '「{}」は、変更できない部分にある': async (_w, text) =>
+    await expect(partOf(text)).toHaveTextContent('変更できません'),
+  '「{}」は、変更できる部分にある': async (_w, text) =>
+    await expect(partOf(text)).not.toHaveTextContent('変更できません'),
+  'メインセッションの指示として、基本「{}」、追加「短く答える。」が、アプリに伝わる': async (
+    _w,
+    base,
+  ) => await expect(sent('setGuide')).toEqual([{ kind: 'main', base, extra: '短く答える。' }]),
+  'メインセッションの指示として、基本「{}」だけが、アプリに伝わる': async (_w, base) =>
+    await expect(sent('setGuide')).toEqual([{ kind: 'main', base, extra: '' }]),
+  '全文の「{}」を「{}」にする': async (w, label, name) =>
+    await userEvent.selectOptions(await w.canvas.findByLabelText(label), name),
+  '「{}」の指示を選ぶ': async (w, name) =>
+    await userEvent.click(await w.canvas.findByRole('radio', { name })),
+  '「{}」は空': async (w, label) =>
+    await expect(await w.canvas.findByLabelText(label)).toHaveValue(''),
+  '「{}」に、{}文字を貼り付ける': async (w, label, count) => {
+    const box = await w.canvas.findByLabelText(label);
+    box.focus();
+    await userEvent.paste('長'.repeat(Number(count)));
+  },
+  '「{}」の誤りとして「{}」と分かる': async (w, label, why) => {
+    const box = await w.canvas.findByLabelText(label);
+    await waitFor(() => expect(box).toHaveAccessibleDescription(new RegExp(why)), SLOW);
+    await expect(box).toBeInvalid();
+  },
+
   // インストールと接続
   アプリ設定を開いている: openSettings,
   'インストールできるブラウザーで、アプリ設定を開いている': async (w) => {

@@ -290,6 +290,27 @@ export interface Settings {
   pane: number;
 }
 
+/** main: メインセッション / task: 作業のセッション */
+export type GuideKind = 'main' | 'task';
+/** base: 基本の指示 / extra: 追加の指示 */
+export type GuideSlot = 'base' | 'extra';
+/** Kiroに渡す指示の一部。slotがあれば、利用者の書いた文が見出しの下に入る */
+export type GuidePart = { text: string } | { slot: GuideSlot; head: string };
+
+/** 今の指示と、設定で見せるもの */
+export interface GuideView {
+  base: string;
+  extra: string;
+  /** 今の版の、基本の指示の初めの内容 */
+  first: string;
+  /** 基本の指示を書き換えている */
+  own: boolean;
+  /** 書き換えた時の初めの内容。その後の版で変わっていなければnull */
+  before: string | null;
+  /** 渡す全文の例。場合ごとに1つ */
+  samples: { name: string; parts: GuidePart[] }[];
+}
+
 export interface Ask {
   id: string;
   actor: string;
@@ -450,6 +471,10 @@ export interface Ops {
   savePlace: PlaceInput & ById;
   removePlace: ById;
   setSettings: Omit<Settings, 'id' | 'theme' | 'pane'>;
+  /** Kiroへの指示を読む。全文の例には、そのプロジェクトの内容を使う */
+  guides: ByProject;
+  /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
+  setGuide: { kind: GuideKind; base: string; extra: string };
   setTheme: { theme: Theme };
   setPane: { width: number };
   setAuto: { project: string; on: boolean };
@@ -493,6 +518,7 @@ export interface OpResults {
   look: Look;
   addPlace: { id: string };
   newSession: { id: string };
+  guides: Record<GuideKind, GuideView>;
   undo: UndoResult;
   redo: UndoResult;
   /** 片付けた後はnull */

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 const ROOT = path.join(import.meta.dirname, '../..');
 const read = (f: string): string => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
-/** Kiroに渡す指示文は、画面に出ない */
+/** Kiroが読む文。画面の言葉ではない */
 const HIDDEN = new Set(['src/server/kiro/prompts.ts', 'src/server/kiro/blocks.ts']);
 
 const sources = fs

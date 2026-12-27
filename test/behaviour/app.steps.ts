@@ -1,11 +1,13 @@
 // @アプリ のシナリオの手順。文は features/ にあり、ここには、その動かし方と確かめ方だけを書く。
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
+import { compose } from '../../src/shared/guides.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
-import type { View } from '../../src/shared/types.ts';
+import type { GuideKind, GuideView, View } from '../../src/shared/types.ts';
 import { fakeKiro, git, PLAIN, TMP } from '../support/boot.ts';
 import type { Tool } from '../support/boot.ts';
 import type { AppWorld } from './app-world.ts';
@@ -36,6 +38,7 @@ const ACTS: Record<string, string> = {
   使えないフォルダの作業を提案し続ける: 'mainsystem',
   知らない名前のワークスペースの作業を提案する: 'mainunknown',
   終了の合図を無視する: 'stubborn,orphan',
+  受け取った文を書き残す: 'record',
 };
 
 const list = (text: string): string[] => text.split('、');
@@ -89,6 +92,35 @@ const cannotLook = async (x: Tool, dir: string): Promise<void> => {
 };
 
 const FIRST = '- 決まったこと\n';
+
+// Kiroへの指示
+const guideOf = async (w: AppWorld, kind: GuideKind): Promise<GuideView> => {
+  const x = await w.tool();
+  return (await x.do('guides', { project: x.project }))[kind];
+};
+/** 書いた欄だけを変える。ほかの欄は、今のまま */
+const guide = async (
+  w: AppWorld,
+  kind: GuideKind,
+  change: Partial<Pick<GuideView, 'base' | 'extra'>>,
+): Promise<void> => {
+  const { base, extra } = await guideOf(w, kind);
+  await (await w.tool()).do('setGuide', { kind, base, extra, ...change });
+};
+/** 作業に最後に渡した指示の全文 */
+const given = async (w: AppWorld, title: string): Promise<string> => {
+  const { id } = await w.task(title);
+  const x = await w.tool();
+  const m = await x.until((v) => v.msgs.findLast((n) => n.to === id), '渡した文');
+  return m.text;
+};
+const replies = (v: View): number => v.msgs.filter((m) => m.who === 'main').length;
+/** 模擬のメインセッションが受け取った文。古い順 */
+const received = async (w: AppWorld): Promise<string[]> => {
+  const file = path.join((await w.tool()).data, 'practice-record');
+  const all = fs.readFileSync(file, 'utf8').trim().split('\n');
+  return all.map((l) => JSON.parse(l) as string).filter((q) => q.includes('```manager'));
+};
 
 export const appSteps: Steps<AppWorld> = {
   // 前提
@@ -858,6 +890,75 @@ export const appSteps: Steps<AppWorld> = {
         expect(look.notes[0]).toContain(why);
       }
     },
+
+  // Kiroへの指示
+  '作業のセッションの基本の指示を「{}」に変える': async (w, base) =>
+    await guide(w, 'task', { base }),
+  '作業のセッションの追加の指示を「{}」に変える': async (w, extra) =>
+    await guide(w, 'task', { extra }),
+  'メインセッションの基本の指示を「{}」に変える': async (w, base) =>
+    await guide(w, 'main', { base }),
+  'メインセッションの追加の指示を「{}」に変える': async (w, extra) =>
+    await guide(w, 'main', { extra }),
+  メインセッションの基本の指示を空にする: async (w) => await guide(w, 'main', { base: ' \n' }),
+  作業のセッションの基本の指示を空にする: async (w) => await guide(w, 'task', { base: ' \n' }),
+  '作業のセッションの基本の指示を、初めの内容に戻す': async (w) =>
+    await guide(w, 'task', { base: (await guideOf(w, 'task')).first }),
+  '作業のセッションの基本の指示は「{}」になっている': async (w, base) =>
+    expect(await guideOf(w, 'task')).toMatchObject({ base, own: true }),
+  '作業のセッションの基本の指示は、アプリの初めの内容に従う': async (w) => {
+    const g = await guideOf(w, 'task');
+    expect(g).toMatchObject({ base: g.first, own: false, before: null });
+    expect(g.first).not.toBe('');
+  },
+  '作業「{}」に渡した文に「{}」とある': async (w, title, text) => {
+    const { id } = await w.task(title);
+    const x = await w.tool();
+    // 再開した作業には、Kiroの準備ができてから渡る
+    await x.until((v) => v.msgs.findLast((n) => n.to === id)?.text.includes(text), text);
+  },
+  '作業「{}」に渡した文に「{}」とはない': async (w, title, text) =>
+    expect(await given(w, title)).not.toContain(text),
+  'メインセッションに「{}」と送り、返事を待つ': async (w, text) => {
+    const x = await w.tool();
+    const before = replies(await x.view());
+    await x.do('say', { project: x.project, text });
+    await x.until((v) => replies(v) > before && v.projects[0]?.main === 'idle', '返事');
+  },
+  'メインセッションが受け取った文のうち、「{}」があるのは{}つ目だけ': async (w, text, n) => {
+    const hits = (await received(w)).flatMap((q, i) => (q.includes(text) ? [i + 1] : []));
+    expect(hits).toEqual([Number(n)]);
+  },
+  '会話に「{}」と残っている': async (w, text) =>
+    expect((await w.view()).msgs.filter((m) => m.text.includes(text))).toHaveLength(1),
+  'メインセッションの会話は、設定で見える全文で始まっている': async (w) => {
+    const g = await guideOf(w, 'main');
+    const [first = ''] = await received(w);
+    const [seen = ''] = compose(g.samples[0]?.parts ?? [], g).split('（ここに');
+    expect(seen).toContain('短く答える。');
+    expect(first.startsWith(seen)).toBe(true);
+  },
+  '初めの内容が違う前の版で書き換えたことにして、起動し直す': async (w) => {
+    const { data } = await w.tool();
+    await w.close();
+    const [file = ''] = fs.readdirSync(data).filter((f) => /\.(?:db|sqlite)$/.test(f));
+    const db = new DatabaseSync(path.join(data, file));
+    db.exec("UPDATE doc SET json=json_set(json,'$.from','前の版の指示。') WHERE kind='guide'");
+    db.close();
+    await w.restart();
+  },
+  '作業のセッションの初めの内容が、書き換えた後に変わったと分かる': async (w) =>
+    expect((await guideOf(w, 'task')).before).toBe('前の版の指示。'),
+  作業のセッションの初めの内容が変わったという知らせはない: async (w) =>
+    expect((await guideOf(w, 'task')).before).toBeNull(),
+  '作業のセッションの基本の指示と追加の指示は、{}文字まで保存できる': async (w, max) => {
+    const most = '長'.repeat(Number(max));
+    for (const field of ['base', 'extra'] as const) {
+      await guide(w, 'task', { [field]: most });
+      await expect(guide(w, 'task', { [field]: `${most}い` })).rejects.toThrow(`[${field}]`);
+      expect((await guideOf(w, 'task'))[field]).toBe(most);
+    }
+  },
 
   // 起動とインストール
   アプリを終了する: async (w) => await w.close(),

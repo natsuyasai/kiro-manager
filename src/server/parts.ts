@@ -1,6 +1,7 @@
 // このアプリを作る部分の一覧。部分どうしは、これを通して呼び合う。
 import type { Core } from './common/core.ts';
 import type { Actors } from './kiro/actors.ts';
+import type { Guides } from './kiro/guides.ts';
 import type { Permits } from './approvals/permits.ts';
 import type { Projects } from './projects/projects.ts';
 import type { Places } from './projects/places.ts';
@@ -21,6 +22,7 @@ export interface Parts {
   projects: Projects;
   places: Places;
   settings: SettingsKeeper;
+  guides: Guides;
   main: MainSession;
   starts: Starts;
   tasks: Tasks;

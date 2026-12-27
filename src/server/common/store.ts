@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type {
   Area,
+  GuideKind,
   Message,
   Permission,
   Place,
@@ -17,6 +18,16 @@ import type { Proc } from './proc.ts';
 
 export type ProcRecord = Proc & { id: string };
 
+/** 利用者が書いた、Kiroへの指示 */
+export interface GuideRecord {
+  id: GuideKind;
+  /** 書き換えた基本の指示。nullなら、アプリの初めの内容に従う */
+  base: string | null;
+  /** 書き換えた時の、初めの内容 */
+  from: string;
+  extra: string;
+}
+
 export interface Docs {
   task: Task;
   project: Project;
@@ -26,6 +37,7 @@ export interface Docs {
   perm: Permission;
   proc: ProcRecord;
   kv: Settings;
+  guide: GuideRecord;
 }
 export type Kind = keyof Docs;
 
@@ -50,6 +62,7 @@ export class Store {
     perm: new Map(),
     proc: new Map(),
     kv: new Map(),
+    guide: new Map(),
   };
 
   constructor(file: string) {

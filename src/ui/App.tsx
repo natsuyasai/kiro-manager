@@ -423,7 +423,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               ) : (
                 <main>
                   {page === 'settings' ? (
-                    <SettingsPage view={view} />
+                    <SettingsPage view={view} project={project?.id ?? ''} />
                   ) : page === 'project-settings' && project !== undefined ? (
                     <ProjectSettings
                       key={project.id}

@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { foldName, jobTitle } from '../../shared/names.ts';
 import { currentJob, isOpen, lastJob } from '../../shared/states.ts';
-import type { Job, Look, Ops, Project, Task } from '../../shared/types.ts';
+import type { GuidePart, Job, Look, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Fail, must, reasonOf } from '../common/errors.ts';
 import { mainId, now } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
-import { mainHandover, mainIntro } from '../kiro/prompts.ts';
+import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
 
 /** 使えない場所を続けて頼まれた時に、メインセッションへすぐ返す回数 */
@@ -61,14 +61,22 @@ export class MainSession {
   /** 応答が終わったら、続けて文を渡すプロジェクト */
   readonly #awake = new Set<string>();
 
+  /** それぞれの会話に、最後に渡した利用者の指示 */
+  readonly #told = new WeakMap<Actor, string>();
+
   constructor(parts: Parts) {
     this.#core = parts.core;
     this.#parts = parts;
   }
 
-  #intro(p: Project): string {
+  /** 会話の初めに渡す文の部分 */
+  parts(p: Project): GuidePart[] {
     const places = this.#core.placesOf(p.id).map((place) => ({ place, docs: listDocs(place.dir) }));
-    return mainIntro(p, places, this.#core.settings().max);
+    return mainParts(p, places, this.#core.settings().max);
+  }
+
+  #intro(p: Project): string {
+    return this.#parts.guides.fill('main', this.parts(p));
   }
 
   #handover(p: Project): string {
@@ -195,7 +203,14 @@ export class MainSession {
   async #mainActor(p: Project, text: string): Promise<{ actor: Actor; text: string }> {
     const id = mainId(p.id);
     const old = this.#parts.actors.running.get(id);
-    if (old !== undefined && !old.agent.dead) return { actor: old, text };
+    const own = this.#parts.guides.fill('main', OWN_PARTS);
+    if (old !== undefined && !old.agent.dead) {
+      if (this.#told.get(old) === own) return { actor: old, text };
+      this.#told.set(old, own);
+      const shown = '変更した指示を、メインセッションに渡しました。';
+      this.#core.log(p.id, 'manager', 'main', shown);
+      return { actor: old, text: `${mainChange(own)}\n\n${text}` };
+    }
     await this.#parts.actors.stopActor(id);
     if (!fs.existsSync(p.dir)) throw new Fail('プロジェクトのフォルダが見つからない', p.dir);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
@@ -213,6 +228,7 @@ export class MainSession {
     const head = p.started
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);
+    this.#told.set(actor, own);
     this.#core.setProject(p, { started: true });
     return { actor, text: `${head}\n\n${text}` };
   }

@@ -14,6 +14,7 @@ import {
   ago,
   DIFF,
   FakeClient,
+  FakeGuides,
   look,
   place,
   plainPlace,
@@ -220,8 +221,9 @@ export class ScreenWorld {
   readonly window = this.browser.window();
   readonly notifier = this.window.notifier();
   readonly shell = new FakeShell();
+  readonly guides = new FakeGuides();
   readonly client = new Acting({
-    answers: FOLDERS,
+    answers: { ...FOLDERS, ...this.guides.answers },
     view: view({
       projects: [project({ autoTold: 'git' }), project({ id: 'j2', name: '調べもの', jobs: [] })],
       running: 0,

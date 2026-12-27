@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import type { SendKey, View } from '../../shared/types.ts';
+import { GuideSection } from './Guides.tsx';
 import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
 import { FolderField } from '../common/FolderField.tsx';
@@ -28,7 +29,14 @@ const RULES: readonly [string, string][] = [
 const KEYS: readonly SendKey[] = ['enter', 'ctrl-enter'];
 const COUNTS = [1, 2, 3, 4];
 
-export function SettingsPage({ view }: { view: View }): ReactNode {
+export function SettingsPage({
+  view,
+  project = '',
+}: {
+  view: View;
+  /** Kiroに送信する全文の例に使うプロジェクト */
+  project?: string;
+}): ReactNode {
   const action = useAction();
   const s = view.settings;
   const [max, setMax] = useState(s.max);
@@ -109,6 +117,7 @@ export function SettingsPage({ view }: { view: View }): ReactNode {
           <output>{saved ? '保存しました。' : ''}</output>
         </div>
       </form>
+      <GuideSection project={project} />
       <NotifySection />
       <InstallSection temporary={view.temporary} />
       <section className="stack" aria-label="許可と安全のルール">

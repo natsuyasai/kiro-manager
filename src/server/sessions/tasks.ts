@@ -11,7 +11,7 @@ import { placesIn } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { readReport, reportRule } from '../kiro/blocks.ts';
 import type { ReadReport, Unread } from '../kiro/blocks.ts';
-import { taskHandover, taskIntro } from '../kiro/prompts.ts';
+import { taskHandover, taskParts } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
 
 const MAX_RESULT = 8000;
@@ -26,7 +26,7 @@ export class Tasks {
   }
 
   async #taskText(t: Task, a: Area): Promise<string> {
-    const intro = taskIntro({
+    const parts = taskParts({
       task: t,
       project: this.#core.projectOf(t.project),
       place: this.#core.placeOf(t.place),
@@ -34,6 +34,7 @@ export class Tasks {
       agreement: this.#parts.agreements.giveAgreement(t, a),
       windows: WIN,
     });
+    const intro = `${this.#parts.guides.fill('task', parts)}\n`;
     if (!t.begun) return intro;
     const mine = (m: Message): boolean =>
       m.project === t.project && (m.who === t.id || m.to === t.id);

@@ -416,7 +416,9 @@ async function finish(t: Talk, r: Report): Promise<void> {
 
 // ── 通信 ──
 async function prompt(t: Talk, q: string): Promise<void> {
-  t.key = /"key": "([^"]+)"/.exec(q)?.[1] ?? '';
+  // 利用者の書いた指示にも同じ形が入りうる。決まりは終わりにあるので、最後のものを使う
+  t.key = [...q.matchAll(/"key": "([^"]+)"/g)].at(-1)?.[1] ?? '';
+  if (bad('record')) fs.appendFileSync(`${MARK}record`, `${JSON.stringify(q)}\n`);
   await sleep(SLOW);
   const isMain = q.includes(`${FENCE}manager`);
   if (!/枠を読み取れませんでした/.test(q)) await (isMain ? playMain(t, q) : playWork(t, q));

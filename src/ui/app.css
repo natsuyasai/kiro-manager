@@ -761,6 +761,27 @@ legend {
   background: var(--you-bg);
 }
 
+/* Kiroに送信する全文。変えられる部分だけ、色の帯を付ける */
+.whole {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.whole > li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-inline-start: 4px solid var(--soft);
+  background: var(--zone);
+}
+.whole > .own {
+  border-color: var(--act);
+  background: var(--raise);
+}
+.whole > .fixed > h3 {
+  color: var(--mut);
+}
+
 /* 3つの区画 */
 .columns {
   --pane: 420px;
