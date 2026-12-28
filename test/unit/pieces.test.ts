@@ -301,6 +301,7 @@ describe('台帳', () => {
       sendKey: 'enter',
       theme: 'system',
       pane: 420,
+      pick: { model: 'auto', effort: 'medium' },
     } as const;
     s.put('kv', settings);
     s.put('proc', { id: 'p', pid: 1, ppid: 0, start: '1', name: '日本' });

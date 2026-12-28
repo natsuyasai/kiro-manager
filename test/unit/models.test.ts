@@ -1,12 +1,26 @@
 // モデルとエフォート。Kiroの返事がどんな順でも、選んだもの以外では始めないこと。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { changeAhead, modelLabel, pickProblem, usageText } from '../../src/shared/models.ts';
+import {
+  changeAhead,
+  EFFORTS,
+  effortLabel,
+  FIRST_PICK,
+  fitEffort,
+  FOLLOW,
+  modelLabel,
+  modelName,
+  NO_PICK,
+  pickProblem,
+  resolvePick,
+  standardProblem,
+  usageText,
+} from '../../src/shared/models.ts';
 import type { KiroPick, ModelItem } from '../../src/shared/types.ts';
 import type { Parts } from '../../src/server/parts.ts';
 import { Models } from '../../src/server/kiro/models.ts';
 import { nowUsing, readOffer, Tuner } from '../../src/server/kiro/offer.ts';
-import type { Chooser, Offer, OptionId } from '../../src/server/kiro/offer.ts';
+import type { Choice, Chooser, Offer, OptionId } from '../../src/server/kiro/offer.ts';
 
 const item = (id: string, levels: string[] = [], standard = ''): ModelItem => ({
   id,
@@ -20,6 +34,11 @@ const A = item('a', ['low', 'medium', 'high'], 'medium');
 const B = item('b', ['low', 'high', 'max'], 'high');
 const C = item('c');
 const ALL = [AUTO, A, B, C];
+
+/** 既定も、何も指定しない */
+const NONE: KiroPick = { model: FOLLOW, effort: '' };
+/** 個別に選んだものだけで決める。空なら、Kiroの設定に従う */
+const only = (own: KiroPick): Choice => ({ own, standard: NONE });
 
 /** 本物と同じように、知らない値は誤りにせず無視し、エフォートは次のモデルにあれば残る */
 class FakeChat implements Chooser {
@@ -59,7 +78,7 @@ describe('会話を、選んだものに合わせる', () => {
     const first = nowUsing(chat.offer);
     const tuner = new Tuner(chat);
     for (const pick of all) {
-      await tuner.apply(pick);
+      await tuner.apply(only(pick));
       const now = chat.offer;
       if (pick.model === '') expect(nowUsing(now)).toEqual(first);
       else {
@@ -67,33 +86,33 @@ describe('会話を、選んだものに合わせる', () => {
         if (pick.effort !== '') expect(now?.effort).toBe(pick.effort);
       }
       const before = chat.calls.length;
-      await tuner.apply(pick);
+      await tuner.apply(only(pick));
       expect(chat.calls.length, '同じものは、指定し直さない').toBe(before);
     }
   });
   test('何も選ばなければ、Kiroが自分で変えても、戻さない', async () => {
     const chat = new FakeChat();
     const tuner = new Tuner(chat);
-    await tuner.apply({ model: '', effort: '' });
+    await tuner.apply(only({ model: '', effort: '' }));
     await chat.choose('model', 'b');
-    await tuner.apply({ model: '', effort: '' });
+    await tuner.apply(only({ model: '', effort: '' }));
     expect(chat.calls).toEqual(['model=b']);
   });
   test('エフォートを指定しない時は、前に指定した値を残さない', async () => {
     const chat = new FakeChat();
     const tuner = new Tuner(chat);
-    await tuner.apply({ model: 'b', effort: 'low' });
-    await tuner.apply({ model: 'a', effort: '' });
+    await tuner.apply(only({ model: 'b', effort: 'low' }));
+    await tuner.apply(only({ model: 'a', effort: '' }));
     expect(chat.offer?.effort).toBe('medium');
-    await tuner.apply({ model: 'b', effort: '' });
+    await tuner.apply(only({ model: 'b', effort: '' }));
     expect(chat.offer?.effort).toBe('high');
   });
   test('途中でKiroが別のモデルに変えたら、次の応答の前に戻す', async () => {
     const chat = new FakeChat();
     const tuner = new Tuner(chat);
-    await tuner.apply({ model: 'a', effort: 'low' });
+    await tuner.apply(only({ model: 'a', effort: 'low' }));
     await chat.choose('model', 'b');
-    await tuner.apply({ model: 'a', effort: 'low' });
+    await tuner.apply(only({ model: 'a', effort: 'low' }));
     expect(nowUsing(chat.offer)).toEqual({ model: 'a', name: 'A', effort: 'low' });
   });
   test('切り替えの知らせが遅れて届いても、待ってから進む', async () => {
@@ -107,13 +126,13 @@ describe('会話を、選んだものに合わせる', () => {
         await Promise.resolve();
       },
     };
-    await new Tuner(slow).apply({ model: 'b', effort: 'low' });
+    await new Tuner(slow).apply(only({ model: 'b', effort: 'low' }));
     expect(nowUsing(chat.offer)).toEqual({ model: 'b', name: 'B', effort: 'low' });
   });
   test('今のモデルだけの一覧なら、全部が届くまで待つ', async () => {
     const chat = new FakeChat('auto', [AUTO]);
     setTimeout(() => (chat.offer = new FakeChat().offer), 60);
-    await new Tuner(chat).apply({ model: 'a', effort: '' });
+    await new Tuner(chat).apply(only({ model: 'a', effort: '' }));
     expect(chat.offer?.model).toBe('a');
   });
   test.concurrent.each([
@@ -126,7 +145,7 @@ describe('会話を、選んだものに合わせる', () => {
       offer: now === null ? null : offer,
       choose: async () => await Promise.resolve(),
     };
-    await expect(new Tuner(deaf).apply(pick)).rejects.toMatchObject({
+    await expect(new Tuner(deaf).apply(only(pick))).rejects.toMatchObject({
       kind: expect.stringContaining(why) as string,
       message: expect.stringContaining('選び直してから') as string,
     });
@@ -136,7 +155,7 @@ describe('会話を、選んだものに合わせる', () => {
     ['ないエフォート', new FakeChat(), { model: 'a', effort: 'max' }, 'エフォート「max」'],
     ['エフォートのないモデル', new FakeChat(), { model: 'c', effort: 'low' }, '「low」'],
   ])('%sでは、始めない', async (_, chat, pick, why) => {
-    await expect(new Tuner(chat).apply(pick)).rejects.toMatchObject({
+    await expect(new Tuner(chat).apply(only(pick))).rejects.toMatchObject({
       kind: expect.stringContaining(why) as string,
     });
   });
@@ -207,6 +226,77 @@ describe('一覧を覚える', () => {
   });
 });
 
+const rank = (e: string): number => EFFORTS.findIndex((x) => x === e);
+const levels = fc.uniqueArray(fc.constantFrom(...EFFORTS));
+
+describe('既定を使う', () => {
+  prop.prop([levels, fc.constantFrom(...EFFORTS)])(
+    '既定のエフォートは、モデルにある値に合わせ、低い値があるのに高くしない',
+    (all, want) => {
+      const got = fitEffort(want, item('m', all));
+      if (all.length === 0) expect(got).toBe('');
+      else expect(all).toContain(got);
+      if (all.some((e) => rank(e) <= rank(want))) expect(rank(got)).toBeLessThanOrEqual(rank(want));
+      if (all.includes(want)) expect(got).toBe(want);
+    },
+  );
+  prop.prop([picks, picks])('個別に選んだモデルは、既定が何でも変わらない', (own, standard) => {
+    const got = resolvePick(own, standard, ALL);
+    expect(got.model).toBe(own.model);
+    if (own.effort !== '') expect(got.effort).toBe(own.effort);
+  });
+  prop.prop([picks])('何も選ばなければ、既定のモデルになる', (standard) => {
+    expect(resolvePick(NO_PICK, standard, ALL).model).toBe(standard.model);
+  });
+  test('既定がAutoの間もエフォートを持ち、モデルを選んだ所で使う', () => {
+    expect(resolvePick(NO_PICK, FIRST_PICK, ALL)).toEqual({ model: 'auto', effort: '' });
+    expect(resolvePick({ model: 'a', effort: '' }, FIRST_PICK, ALL).effort).toBe('medium');
+    expect(resolvePick({ model: 'b', effort: '' }, FIRST_PICK, ALL).effort).toBe('low');
+  });
+  test('何も指定しない時', () => {
+    const own = { model: FOLLOW, effort: '' };
+    expect(resolvePick(own, FIRST_PICK, ALL)).toEqual(NO_PICK);
+    expect(resolvePick(NO_PICK, { model: FOLLOW, effort: 'medium' }, ALL)).toEqual(NO_PICK);
+    expect(resolvePick(NO_PICK, FIRST_PICK, [A])).toEqual(NO_PICK);
+    expect(resolvePick(NO_PICK, FIRST_PICK, null)).toEqual(NO_PICK);
+  });
+  test('なくなったモデルは、既定でも個別でも、別のものに変えない', () => {
+    const gone = { model: 'z', effort: '' };
+    expect(resolvePick(NO_PICK, { model: 'z', effort: 'low' }, ALL)).toEqual(gone);
+    expect(resolvePick(gone, FIRST_PICK, ALL)).toEqual(gone);
+    expect(resolvePick({ model: 'auto', effort: '' }, FIRST_PICK, [A]).model).toBe('auto');
+  });
+  test('Autoのない1つだけの一覧は、1回だけ待つ', async () => {
+    const chat = new FakeChat('a', [A]);
+    const tuner = new Tuner(chat);
+    const choice = { own: NO_PICK, standard: FIRST_PICK };
+    await tuner.apply(choice);
+    const start = Date.now();
+    await tuner.apply(choice);
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(chat.calls).toEqual([]);
+  });
+  test('既定にできるもの', () => {
+    expect(standardProblem(FIRST_PICK, null)).toBeNull();
+    expect(standardProblem({ model: FOLLOW, effort: 'max' }, null)).toBeNull();
+    expect(standardProblem({ model: 'c', effort: 'high' }, ALL)).toBeNull();
+    expect(standardProblem({ model: 'a', effort: 'low' }, null)).toContain('読み込んでから');
+    expect(standardProblem({ model: 'z', effort: 'low' }, ALL)).toContain('一覧にありません');
+    expect(standardProblem({ model: '', effort: 'low' }, ALL)).toContain('選んでください');
+    expect(standardProblem({ model: 'auto', effort: '' }, ALL)).toContain('既定にできません');
+    const own = [item('x', ['none'])];
+    expect(standardProblem({ model: 'auto', effort: 'none' }, own)).toBeNull();
+  });
+  test('名前', () => {
+    expect(modelName('auto', null)).toBe('Auto');
+    expect(modelName(FOLLOW, null)).toBe('Kiroの設定に従う');
+    expect(modelName('a', ALL)).toBe('A');
+    expect(modelName('z', ALL)).toBe('z');
+    expect(effortLabel('medium')).toBe('medium（中）');
+    expect(effortLabel('none')).toBe('none');
+  });
+});
+
 describe('選べるかどうか', () => {
   prop.prop([picks])('一覧にある組み合わせは、選べる', (pick) => {
     expect(pickProblem(pick, ALL)).toBeNull();
@@ -226,12 +316,12 @@ describe('選べるかどうか', () => {
   });
   test('次の応答で変わることを知らせるのは、変わる時だけ', () => {
     const used = { model: 'a', name: 'A', effort: 'medium' };
-    expect(changeAhead(used, { model: '', effort: '' }, ALL)).toBeNull();
-    expect(changeAhead(used, { model: 'a', effort: '' }, ALL)).toBeNull();
-    expect(changeAhead(used, { model: 'a', effort: 'medium' }, ALL)).toBeNull();
-    expect(changeAhead(used, { model: 'a', effort: 'high' }, ALL)).toContain('high');
-    expect(changeAhead(used, { model: 'b', effort: '' }, ALL)).toContain('Bに変わります');
-    expect(changeAhead(used, { model: 'z', effort: '' }, ALL)).toBeNull();
-    expect(changeAhead(used, { model: 'b', effort: '' }, null)).toBeNull();
+    expect(changeAhead(used, { model: '', effort: '' }, NONE, ALL)).toBeNull();
+    expect(changeAhead(used, { model: 'a', effort: '' }, NONE, ALL)).toBeNull();
+    expect(changeAhead(used, { model: 'a', effort: 'medium' }, NONE, ALL)).toBeNull();
+    expect(changeAhead(used, { model: 'a', effort: 'high' }, NONE, ALL)).toContain('high');
+    expect(changeAhead(used, { model: 'b', effort: '' }, NONE, ALL)).toContain('Bに変わります');
+    expect(changeAhead(used, { model: 'z', effort: '' }, NONE, ALL)).toBeNull();
+    expect(changeAhead(used, { model: 'b', effort: '' }, NONE, null)).toBeNull();
   });
 });

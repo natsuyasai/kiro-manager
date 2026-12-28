@@ -281,6 +281,18 @@ export const screenSteps: Steps<ScreenWorld> = {
     const model = MODELS.find((m) => m.name === name)?.id ?? '';
     addTask(w.client, { title, state: 'question', used: { model, name, effort } });
   },
+  'モデルの一覧があり、アプリ設定を開いている': async (w) => {
+    w.client.change((v) => ({ ...v, models: MODELS }));
+    await openSettings(w);
+  },
+  'モデルの一覧にAutoがなく、アプリ設定を開いている': async (w) => {
+    w.client.change((v) => ({ ...v, models: MODELS.filter((m) => m.id !== 'auto') }));
+    await openSettings(w);
+  },
+  '「{}」に「{}」と出ている': async (w, label, text) =>
+    await waitFor(() => expect(w.canvas.getByLabelText(label)).toHaveDisplayValue(text), SLOW),
+  '既定として、モデル「{}」とエフォート「{}」が、アプリに伝わる': async (_w, model, effort) =>
+    await waitFor(() => expect(sent('setStandard').at(-1)).toEqual({ model, effort }), SLOW),
   '「{}」の選択を「{}」に変える': async (w, label, name) => {
     const box = await w.canvas.findByLabelText(label);
     await waitFor(() => expect(box).toBeEnabled(), SLOW);

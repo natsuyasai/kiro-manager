@@ -87,7 +87,7 @@ export interface ModelItem {
   standard: string;
 }
 
-/** 利用者が選んだモデルとエフォート。空なら、Kiroの設定に従う */
+/** 利用者が選んだモデルとエフォート。空なら、既定を使う */
 export interface KiroPick {
   model: string;
   effort: string;
@@ -389,6 +389,8 @@ export interface Settings {
   theme: Theme;
   /** 右の詳細パネルの幅 */
   pane: number;
+  /** 選んでいない所で使う、既定のモデルとエフォート */
+  pick: KiroPick;
 }
 
 /** main: メインセッション / task: 作業のセッション */
@@ -662,7 +664,7 @@ export interface Ops {
   addPlace: PlaceInput & { project: string; dir: string };
   savePlace: PlaceInput & ById;
   removePlace: ById;
-  setSettings: Omit<Settings, 'id' | 'theme' | 'pane'>;
+  setSettings: Omit<Settings, 'id' | 'theme' | 'pane' | 'pick'>;
   /** Kiroへの指示を読む。全文の例には、そのプロジェクトの内容を使う */
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
@@ -671,6 +673,8 @@ export interface Ops {
   loadModels: Nothing;
   /** placeがnullなら、メインセッション */
   setPick: KiroPick & { project: string; place: string | null };
+  /** 既定。モデルがAutoの間も、エフォートは残す */
+  setStandard: KiroPick;
   setTheme: { theme: Theme };
   setPane: { width: number };
   setAuto: { project: string; on: boolean };

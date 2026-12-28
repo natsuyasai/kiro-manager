@@ -1,5 +1,6 @@
 // Kiroが知らせる、選べるモデルとエフォート。選んだものを、会話に指定する。
 import { setTimeout as sleep } from 'node:timers/promises';
+import { FOLLOW, resolvePick } from '../../shared/models.ts';
 import type { KiroPick, KiroUse, ModelItem } from '../../shared/types.ts';
 import { Fail } from '../common/errors.ts';
 import { asList, asText, dig } from '../common/json.ts';
@@ -11,6 +12,12 @@ export interface Offer {
   /** 今のモデルにエフォートがなければ空 */
   effort: string;
   levels: string[];
+}
+
+/** 個別に選んだものと、選んでいない時に使う既定 */
+export interface Choice {
+  own: KiroPick;
+  standard: KiroPick;
 }
 
 export type OptionId = 'model' | 'effortLevel';
@@ -91,19 +98,26 @@ export class Tuner {
   /** エフォートを指定する前の、モデルごとの値 */
   readonly #natural = new Map<string, string>();
   #forced = false;
+  /** 全部の一覧を待った。1つしか選べないKiroで、応答のたびに待たない */
+  #waited = false;
 
   constructor(chat: Chooser) {
     this.#chat = chat;
   }
 
-  async apply({ model, effort }: KiroPick): Promise<void> {
+  async apply({ own, standard }: Choice): Promise<void> {
+    const wanted = own.model === '' ? standard.model : own.model;
+    const has = (): boolean => this.#chat.offer?.items.some((m) => m.id === wanted) ?? false;
+    if (wanted !== FOLLOW && this.#chat.offer !== null && !this.#waited) {
+      await until(() => has() || (this.#chat.offer?.items.length ?? 0) > 1);
+      this.#waited = true;
+    }
+    const { offer } = this.#chat;
+    const { model, effort } = resolvePick(own, standard, offer?.items ?? null);
     if (model === '') {
       await this.#release();
       return;
     }
-    const has = (): boolean => this.#chat.offer?.items.some((m) => m.id === model) ?? false;
-    await until(() => has() || (this.#chat.offer?.items.length ?? 0) > 1);
-    const { offer } = this.#chat;
     if (offer === null) throw new Fail('このKiroでは、モデルを選べません', AGAIN);
     if (!has()) throw new Fail(`選んだモデル「${model}」が、今のKiroの一覧にありません`, AGAIN);
     this.#own ??= { model: offer.model, effort: offer.effort };

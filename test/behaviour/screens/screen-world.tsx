@@ -159,6 +159,7 @@ class Acting extends FakeClient {
       this.#line('依頼の完了を確認済みにしました: 終わりました。', ago(30));
     } else if (op === 'setAuto') this.#project(args.project, { auto: args.on, autoTold: 'plain' });
     else if (op === 'setTheme') this.#settings(args);
+    else if (op === 'setStandard') this.#settings({ pick: args });
     else if (op === 'setPane') this.#settings({ pane: args.width });
     else if (op === 'setSettings') this.#settings(args);
     else if (op === 'newProject') {

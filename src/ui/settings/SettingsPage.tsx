@@ -5,6 +5,7 @@ import type { SendKey, View } from '../../shared/types.ts';
 import { GuideSection } from './Guides.tsx';
 import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
+import { StandardSection } from '../common/Models.tsx';
 import { FolderField } from '../common/FolderField.tsx';
 import { Alert, Button, Checkbox, megabytes } from '../common/parts.tsx';
 
@@ -119,6 +120,7 @@ export function SettingsPage({
           <output>{saved ? '保存しました。' : ''}</output>
         </div>
       </form>
+      <StandardSection pick={s.pick} models={view.models} />
       <GuideSection project={project} />
       <NotifySection />
       <InstallSection temporary={view.temporary} />

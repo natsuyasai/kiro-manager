@@ -1,27 +1,86 @@
 // モデルとエフォートの選び方。画面の選択肢と、アプリの確かめ方で、同じ決まりを使う。
 import type { KiroPick, KiroUse, ModelItem } from './types.ts';
 
-/** 何も選ばず、Kiroの設定に従う */
+/** 何も選んでいない。既定を使う */
 export const NO_PICK: KiroPick = { model: '', effort: '' };
+/** モデルの代わりに選ぶ、「Kiroの設定に従う」 */
+export const FOLLOW = '@kiro';
+export const FOLLOW_TEXT = 'Kiroの設定に従う';
+/** 依頼ごとに、Kiroがモデルを選ぶ。Kiroの一覧での番号 */
+export const AUTO = 'auto';
+/** 初めの既定。Autoの間はエフォートを使わないが、ほかのモデルを選んだ時のために持っておく */
+export const FIRST_PICK: KiroPick = { model: AUTO, effort: 'medium' };
+
+/** Kiroのエフォート。低い順 */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+const EFFORT_TEXT: Record<string, string> = {
+  low: 'low（低）',
+  medium: 'medium（中）',
+  high: 'high（高）',
+  xhigh: 'xhigh（さらに高）',
+  max: 'max（最大）',
+};
+export const effortLabel = (effort: string): string => EFFORT_TEXT[effort] ?? effort;
+
+type Items = readonly ModelItem[] | null;
+const itemOf = (id: string, items: Items): ModelItem | undefined => items?.find((m) => m.id === id);
+const rank = (effort: string): number => EFFORTS.findIndex((e) => e === effort);
+
+/**
+ * 既定のエフォートを、モデルにあるものに合わせる。なければ、それより低い中でいちばん高いもの。
+ * それもなければ、いちばん低いもの。黙って高くしない。並びの分からない値なら、指定しない
+ */
+export function fitEffort(effort: string, { levels }: ModelItem): string {
+  if (levels.includes(effort)) return effort;
+  const want = rank(effort);
+  const known = EFFORTS.filter((e) => levels.includes(e));
+  if (want === -1) return '';
+  return known.findLast((e) => rank(e) < want) ?? known[0] ?? '';
+}
+
+/** 実際にKiroへ指定するもの。モデルが空なら、何も指定しない */
+export function resolvePick(pick: KiroPick, standard: KiroPick, items: Items): KiroPick {
+  const own = pick.model !== '';
+  const model = own ? pick.model : standard.model;
+  if (model === FOLLOW) return NO_PICK;
+  const item = itemOf(model, items);
+  // 既定のAutoは、管理者が外していることがある。その時は、Kiroの側の既定に任せる
+  if (!own && model === AUTO && item === undefined) return NO_PICK;
+  if (own && pick.effort !== '') return pick;
+  return { model, effort: item === undefined ? '' : fitEffort(standard.effort, item) };
+}
 
 /** 選べない理由。itemsは、Kiroから受け取った一覧。まだなければnull */
-export function pickProblem(
-  { model, effort }: KiroPick,
-  items: readonly ModelItem[] | null,
-): string | null {
-  if (model === '') {
+export function pickProblem({ model, effort }: KiroPick, items: Items): string | null {
+  if (model === '' || model === FOLLOW) {
     return effort === '' ? null : 'エフォートだけでは使えません。先にモデルを選んでください。';
   }
   if (items === null) return 'モデルの一覧を読み込んでから選んでください。';
-  const item = items.find((m) => m.id === model);
+  const item = itemOf(model, items);
   if (item === undefined) return `選んだモデル「${model}」は、今のKiroの一覧にありません。`;
   if (effort === '' || item.levels.includes(effort)) return null;
   return `エフォート「${effort}」は、${item.name}では使えません。`;
 }
 
+/** 既定にできない理由。エフォートは、モデルになくても持っておける */
+export function standardProblem({ model, effort }: KiroPick, items: Items): string | null {
+  const known = EFFORTS.some((e) => e === effort);
+  if (!known && items?.some((m) => m.levels.includes(effort)) !== true) {
+    return `エフォート「${effort}」は、既定にできません。`;
+  }
+  if (model === '') return '既定のモデルを選んでください。';
+  return model === AUTO ? null : pickProblem({ model, effort: '' }, items);
+}
+
 /** 選択肢に出す名前 */
 export const modelLabel = ({ name, rate }: ModelItem): string =>
   rate === null ? name : `${name}（クレジット ${rate}倍）`;
+
+/** 番号から、短い名前にする */
+export const modelName = (model: string, items: Items): string =>
+  model === FOLLOW
+    ? FOLLOW_TEXT
+    : (itemOf(model, items)?.name ?? (model === AUTO ? 'Auto' : model));
 
 export const usageText = ({ name, effort }: KiroUse): string =>
   effort === '' ? name : `${name}（エフォート: ${effort}）`;
@@ -29,14 +88,13 @@ export const usageText = ({ name, effort }: KiroUse): string =>
 /** 前の応答で使ったものと、次の応答で使うものが違う時の知らせ */
 export function changeAhead(
   used: KiroUse,
-  { model, effort }: KiroPick,
-  items: readonly ModelItem[] | null,
+  pick: KiroPick,
+  standard: KiroPick,
+  items: Items,
 ): string | null {
+  const { model, effort } = resolvePick(pick, standard, items);
   if (model === '' || pickProblem({ model, effort }, items ?? []) !== null) return null;
-  if (model !== used.model) {
-    const name = items?.find((m) => m.id === model)?.name ?? model;
-    return `次の応答から、${name}に変わります。`;
-  }
+  if (model !== used.model) return `次の応答から、${modelName(model, items)}に変わります。`;
   return effort === '' || effort === used.effort
     ? null
     : `次の応答から、エフォートが ${effort} に変わります。`;

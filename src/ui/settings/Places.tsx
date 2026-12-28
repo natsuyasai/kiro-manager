@@ -282,14 +282,13 @@ function ModelTable({ view, project }: { view: View; project: ProjectView }): Re
     <section className="stack" aria-label="モデルとエフォート">
       <h2>モデルとエフォート</h2>
       <p className="mut">
-        メインセッションと、ワークスペースの作業で、Kiroが使うモデルです。選ばなければ、Kiroの設定（ワークスペースの
-        .kiro の設定も含む）に従います。
+        メインセッションと、ワークスペースの作業で、Kiroが使うモデルです。選ばなければ、アプリ設定の既定を使います。
       </p>
       <ul className="plain">
         {targets.map((t) => (
           <li key={t.place ?? ''} className="box stack">
             <b>{t.name}</b>
-            <ModelPicker target={t} models={view.models} />
+            <ModelPicker target={t} models={view.models} standard={view.settings.pick} />
           </li>
         ))}
       </ul>

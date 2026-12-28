@@ -7,7 +7,7 @@ import type { Core } from '../common/core.ts';
 import { Fail, found } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
-import type { KiroPick, KiroUse } from '../../shared/types.ts';
+import type { KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import { Agent } from './acp.ts';
@@ -19,6 +19,7 @@ import type { FlowsOptions } from './flows.ts';
 import { countMcp } from './mcp.ts';
 import { LISTER } from './models.ts';
 import { Tuner, nowUsing } from './offer.ts';
+import type { Choice } from './offer.ts';
 
 const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
 
@@ -56,7 +57,7 @@ export interface ActorOptions {
   /** ワークフローを使う作業だけ。なければ有効にせず、それでも始まったら止める */
   flow?: Pick<FlowsOptions, 'admit' | 'onChange'>;
   /** 今選んでいるモデルとエフォート。応答のたびに見る */
-  pick: () => KiroPick;
+  pick: () => Choice;
   onUse?: (use: KiroUse) => void;
   /** falseなら、アプリ設定にかかわらずhooksを使わない */
   hooks?: boolean;

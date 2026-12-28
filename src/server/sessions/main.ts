@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { foldName, jobTitle } from '../../shared/names.ts';
-import { NO_PICK } from '../../shared/models.ts';
 import { currentJob, isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Look, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
@@ -218,7 +217,7 @@ export class MainSession {
     if (!fs.existsSync(p.dir)) throw new Fail('プロジェクトのフォルダが見つからない', p.dir);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
     const actor = await this.#parts.actors.startActor(id, p.dir, {
-      pick: () => this.#core.projectOf(p.id).pick ?? NO_PICK,
+      pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),
       onUse: (used) => this.#core.setProject(p, { used }),
       onAsk: async (tool) =>
         await this.#parts.permits.decide(

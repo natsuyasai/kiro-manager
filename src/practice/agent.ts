@@ -130,7 +130,9 @@ const MODELS = [
     standard: 'high',
   },
   { value: 'practice-c', name: '練習用C', rate: 0.3, levels: [], standard: '' },
-].filter((m) => m.value !== 'practice-b' || !bad('nomodelb'));
+].filter((m) => !bad(m.value === 'practice-b' ? 'nomodelb' : `no${m.value}`));
+/** 利用者のKiroの設定で決まるモデル */
+const OWN_MODEL = bad('ownmodel') || bad('noauto') ? 'practice-b' : 'auto';
 
 const modelOf = (t: Talk): (typeof MODELS)[number] | undefined =>
   MODELS.find((m) => m.value === t.model);
@@ -697,7 +699,7 @@ async function receive(m: Json): Promise<void> {
         flows: enabled,
         order: '',
         plan: ['read', 'change'],
-        model: 'auto',
+        model: OWN_MODEL,
         effort: '',
       };
       talks.set(id, talk);

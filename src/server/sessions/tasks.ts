@@ -1,6 +1,5 @@
 // 始まった作業のセッション。指示を渡し、報告を受け取る。
 import path from 'node:path';
-import { NO_PICK } from '../../shared/models.ts';
 import { isLive, isOpen, stateAfterReport } from '../../shared/states.ts';
 import type { Area, Message, Ops, Task } from '../../shared/types.ts';
 import { flowTool } from '../approvals/policy.ts';
@@ -88,7 +87,7 @@ export class Tasks {
     const keep = this.#parts.areas.keepOf(w);
     const agreements = path.join(this.#core.options.data, 'agreements');
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
-      pick: () => this.#core.placeOf(t.place).pick ?? NO_PICK,
+      pick: () => this.#parts.models.choice(this.#core.placeOf(t.place).pick),
       onUse: (used) => this.#core.setTask(t, { used }),
       onAsk: async (tool, session) => {
         const { remember, flow } = this.#core.taskOf(t.id);

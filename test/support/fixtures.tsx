@@ -154,6 +154,7 @@ export const ask = (o: Partial<Ask> = {}): Ask => ({
 
 /** Kiroから受け取った、モデルの一覧 */
 export const MODELS: ModelItem[] = [
+  { id: 'auto', name: 'Auto', rate: 1, levels: [], standard: '' },
   { id: 'a', name: 'モデルA', rate: 1, levels: ['low', 'medium', 'high'], standard: 'medium' },
   { id: 'b', name: 'モデルB', rate: 2.2, levels: ['low', 'high', 'max'], standard: 'high' },
   { id: 'c', name: 'モデルC', rate: 0.3, levels: [], standard: '' },
@@ -219,6 +220,7 @@ export const view = (o: Partial<View> = {}): View => ({
     root: 'C:\\Users\\me\\kiro-projects',
     sendKey: 'enter',
     pane: 420,
+    pick: { model: 'auto', effort: 'medium' },
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
   models: null,

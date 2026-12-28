@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { compose } from '../../src/shared/guides.ts';
+import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { FLOW_LABEL } from '../../src/shared/states.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
@@ -216,7 +217,8 @@ const received = async (w: AppWorld): Promise<string[]> => {
 };
 
 // モデルとエフォート
-const picked = (text: string): string => (text === '指定しない' ? '' : text);
+const picked = (text: string): string =>
+  text === '指定しない' ? '' : text === FOLLOW_TEXT ? FOLLOW : text;
 const setPick = async (
   w: AppWorld,
   place: string | null,
@@ -242,8 +244,24 @@ export const appSteps: Steps<AppWorld> = {
   },
   'メインセッションのモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) =>
     await setPick(w, null, model, effort),
-  'メインセッションのモデルを、Kiroの設定に従うように戻す': async (w) =>
-    await setPick(w, null, '', ''),
+  'Kiroの設定で、モデルが「practice-b」になっている': (w) => {
+    w.options = { bad: 'setlog,ownmodel' };
+  },
+  'Kiroの一覧に、Autoがない': (w) => {
+    w.options = { bad: 'setlog,noauto' };
+  },
+  '既定のモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) => {
+    await (await w.tool()).do('setStandard', { model: picked(model), effort });
+  },
+  '既定のモデルは「{}」、エフォートは「{}」': async (w, model, effort) =>
+    expect((await w.view()).settings.pick).toEqual({ model, effort }),
+  '同時に実行する作業の数を「{}」にして保存する': async (w, max) => {
+    const { hooks, wtRoot, root, sendKey } = (await w.view()).settings;
+    const args = { max: Number(max), hooks, wtRoot, root, sendKey };
+    await (await w.tool()).do('setSettings', args);
+    expect((await w.view()).settings.max).toBe(Number(max));
+  },
+  'メインセッションのモデルを、既定に従うように戻す': async (w) => await setPick(w, null, '', ''),
   'ワークスペース「{}」のモデルを「{}」、エフォートを「{}」にする': async (
     w,
     name,

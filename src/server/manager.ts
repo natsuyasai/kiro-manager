@@ -85,6 +85,7 @@ const doerOf = (p: Parts): Doer => ({
   setGuide: (a) => p.guides.setGuide(a),
   loadModels: async () => await p.models.load(),
   setPick: (a) => p.models.setPick(a),
+  setStandard: (a) => p.models.setStandard(a),
   setTheme: (a) => p.settings.setTheme(a),
   setPane: (a) => p.settings.setPane(a),
   newSession: async (a) => await p.starts.newSession(a),

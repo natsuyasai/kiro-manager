@@ -18,7 +18,6 @@ import type {
   KiroPick,
   KiroUse,
   Message,
-  ModelItem,
   Place,
   ProjectView,
   TaskView,
@@ -122,13 +121,16 @@ function Progress({ task }: { task: TaskView }): ReactNode {
 function Used({
   use,
   pick = NO_PICK,
-  models,
+  view,
+  over = false,
 }: {
   use: KiroUse;
   pick: KiroPick | undefined;
-  models: readonly ModelItem[] | null;
+  view: View;
+  /** もう続きのない作業 */
+  over?: boolean;
 }): ReactNode {
-  const next = changeAhead(use, pick, models);
+  const next = over ? null : changeAhead(use, pick, view.settings.pick, view.models);
   return (
     <>
       <p>
@@ -357,11 +359,7 @@ function TaskPane({
         </p>
         {turnOf(view, project.id, task.id) === undefined ? null : <Waiting onShow={onShow} />}
         {use === undefined ? null : (
-          <Used
-            use={use}
-            pick={isOpen(task.state) ? place?.pick : undefined}
-            models={view.models}
-          />
+          <Used use={use} pick={place?.pick} view={view} over={!isOpen(task.state)} />
         )}
         {task.warn === '' ? null : <Care>{task.warn}</Care>}
       </div>
@@ -477,8 +475,9 @@ function Overview({
           pick: project.pick,
         }}
         models={view.models}
+        standard={view.settings.pick}
       >
-        {use === undefined ? null : <Used use={use} pick={project.pick} models={view.models} />}
+        {use === undefined ? null : <Used use={use} pick={project.pick} view={view} />}
       </ModelSection>
       {agreement === null ? null : (
         <section className="stack" aria-label="共通仕様">
@@ -614,6 +613,7 @@ export function Pane({
           <PlacePane
             place={place}
             models={view.models}
+            standard={view.settings.pick}
             tasks={view.tasks.filter((t) => t.place === place.id && visible(t))}
             onOpen={onPick}
             onSession={() => onSession(place.id)}

@@ -115,6 +115,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     model: text(a, 'model'),
     effort: text(a, 'effort'),
   }),
+  setStandard: (a) => ({ model: text(a, 'model'), effort: text(a, 'effort') }),
   setTheme: (a) => ({ theme: theme(a) }),
   setPane: (a) => ({ width: whole(a, 'width') }),
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),

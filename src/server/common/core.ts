@@ -1,4 +1,5 @@
 // 記録と、画面への知らせ。ほかの部分は、これを通して記録を読み書きする。
+import { FIRST_PICK } from '../../shared/models.ts';
 import { PANE } from '../../shared/states.ts';
 import type { Area, Message, Place, Project, Settings, Task } from '../../shared/types.ts';
 import { found } from './errors.ts';
@@ -96,6 +97,7 @@ export class Core {
       sendKey: 'enter',
       theme: 'system',
       pane: PANE.first,
+      pick: FIRST_PICK,
       ...this.store.get('kv', 'settings'),
     };
   }

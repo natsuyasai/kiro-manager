@@ -1,13 +1,13 @@
 // 選べるモデルの一覧と、選んだものの記録。一覧は、起動している間だけ覚える。
 import fs from 'node:fs';
 import path from 'node:path';
-import { NO_PICK, pickProblem } from '../../shared/models.ts';
+import { FOLLOW, NO_PICK, pickProblem, standardProblem } from '../../shared/models.ts';
 import type { KiroPick, ModelItem, Ops } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, must, reasonOf } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
 import { until } from './offer.ts';
-import type { Offer } from './offer.ts';
+import type { Choice, Offer } from './offer.ts';
 
 /** 一覧を読むためだけに起動するKiroの名前 */
 export const LISTER = 'models';
@@ -46,7 +46,8 @@ export class Models {
       const { session } = await this.#parts.actors.startActor(LISTER, dir, {
         // 文を送らないので、許可の求めは来ない
         onAsk: async () => await Promise.resolve(false),
-        pick: () => NO_PICK,
+        // 利用者のKiroの設定のままで読む
+        pick: () => ({ own: { ...NO_PICK, model: FOLLOW }, standard: NO_PICK }),
         hooks: false,
       });
       await until(() => (session?.offer?.items.length ?? 0) > 1);
@@ -61,6 +62,19 @@ export class Models {
       await this.#parts.actors.stopActor(LISTER);
       this.#core.touch();
     }
+  }
+
+  setStandard({ model, effort }: Ops['setStandard']): void {
+    const pick: KiroPick = { model, effort };
+    const problem = standardProblem(pick, this.items);
+    if (problem !== null) throw new Bad(problem);
+    this.#core.store.put('kv', { ...this.#core.settings(), pick });
+    this.#core.touch();
+  }
+
+  /** 個別に選んだものと、今の既定 */
+  choice(own: KiroPick | undefined): Choice {
+    return { own: own ?? NO_PICK, standard: this.#core.settings().pick };
   }
 
   setPick({ project, place, model, effort }: Ops['setPick']): void {
