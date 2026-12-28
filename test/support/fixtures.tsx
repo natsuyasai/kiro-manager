@@ -9,6 +9,7 @@ import type {
   GuideKind,
   GuideView,
   Look,
+  ModelItem,
   Op,
   OpResult,
   Ops,
@@ -150,6 +151,13 @@ export const ask = (o: Partial<Ask> = {}): Ask => ({
   ...o,
 });
 
+/** Kiroから受け取った、モデルの一覧 */
+export const MODELS: ModelItem[] = [
+  { id: 'a', name: 'モデルA', rate: 1, levels: ['low', 'medium', 'high'], standard: 'medium' },
+  { id: 'b', name: 'モデルB', rate: 2.2, levels: ['low', 'high', 'max'], standard: 'high' },
+  { id: 'c', name: 'モデルC', rate: 0.3, levels: [], standard: '' },
+];
+
 export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   id: 'j1',
   name: 'ECサイト',
@@ -212,6 +220,7 @@ export const view = (o: Partial<View> = {}): View => ({
     pane: 420,
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
+  models: null,
   riskyDir: null,
   projects: [project()],
   turns: [],

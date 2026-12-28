@@ -2,7 +2,8 @@
 import { Check, CircleSlash, Hourglass, LoaderCircle, MessageCircleQuestion } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FLOW_LABEL, flowDone } from '../../shared/states.ts';
-import type { FlowRun, FlowStep } from '../../shared/types.ts';
+import { usageText } from '../../shared/models.ts';
+import type { ActorView, FlowRun, FlowStep } from '../../shared/types.ts';
 
 const ICON: Record<FlowStep['state'], typeof Check> = {
   pending: Hourglass,
@@ -21,7 +22,14 @@ const LOOK: Partial<Record<FlowStep['state'], string>> = {
   aborted: 'failed',
 };
 
-export function FlowSteps({ run }: { run: FlowRun }): ReactNode {
+export function FlowSteps({
+  run,
+  uses,
+}: {
+  run: FlowRun;
+  /** 段ごとに使ったモデル。Kiroが知らせた段だけ */
+  uses: ActorView['stepUses'];
+}): ReactNode {
   const { steps } = run;
   return (
     <section className="stack" aria-label="ワークフロー">
@@ -32,11 +40,13 @@ export function FlowSteps({ run }: { run: FlowRun }): ReactNode {
       <ol className="plain tools">
         {steps.map((s) => {
           const Icon = ICON[s.state];
+          const use = uses.find((u) => u.title === s.title)?.use;
           return (
             <li key={s.id} className={LOOK[s.state]}>
               <Icon size={16} aria-hidden="true" />
               <span>
                 {s.title}
+                {use === undefined ? null : <span className="mut">（{usageText(use)}）</span>}
                 {s.extra === true ? <span className="mut">（計画にない段）</span> : null}
               </span>
               <span className="far" />

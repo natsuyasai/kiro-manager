@@ -10,6 +10,8 @@ import { runningMcp } from './mcp.ts';
 import { descendants, killTree, procs, same } from '../common/proc.ts';
 import type { Proc } from '../common/proc.ts';
 import { LineReader } from '../common/text.ts';
+import { readOffer } from './offer.ts';
+import type { Offer, OptionId } from './offer.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
@@ -27,6 +29,8 @@ export interface AgentOptions {
   /** sessionは、求めているセッションの番号。ワークフローの段は、自分の番号で求める */
   onAsk: (tool: Json, session: string) => Promise<boolean>;
   /** ワークフローの知らせ。段からの伝言は、kindがnotify */
+  /** 選べるモデルの一覧が届いた時 */
+  onOffer: (offer: Offer) => void;
   onFlow: (kind: string, params: Json) => void;
   /** 道具の実行が終わった時 */
   onDone: (tool: Json) => void;
@@ -69,6 +73,8 @@ export class Agent {
   readonly #sessions = new Map<string, Session>();
   /** ワークフローの段の会話。Kiroが自分で始めるので、知らせが届いた時に覚える */
   readonly #steps = new Map<string, Session>();
+  /** 会話を始めた返事と同時に届き、まだ渡す相手のいない、設定の知らせ */
+  readonly #early = new Map<string, unknown>();
   /** ワークフローを有効にした会話の、様子が変わった時に呼ぶもの */
   #onStep: (() => void) | null = null;
   #next = 1;
@@ -135,7 +141,25 @@ export class Agent {
     if (flows) this.#onStep = () => onUpdate('late');
     const session = new Session(this, asText(dig(r, 'sessionId')), onUpdate);
     this.#sessions.set(session.id, session);
+    // 知らせのほうが後に届いている
+    this.setOptions(session, dig(r, 'configOptions'));
+    this.setOptions(session, this.#early.get(session.id));
+    this.#early.clear();
     return session;
+  }
+
+  /** Kiroが知らせた設定を、会話に覚えさせる */
+  setOptions(session: Session, options: unknown): void {
+    const offer = readOffer(options);
+    if (offer === null) return;
+    session.offer = offer;
+    this.#o.onOffer(offer);
+  }
+
+  async choose(session: Session, configId: OptionId, value: string): Promise<void> {
+    const params = { sessionId: session.id, configId, value };
+    const r = await this.call('session/set_config_option', params, BOOT_MS);
+    this.setOptions(session, dig(r, 'configOptions'));
   }
 
   send(message: Json): void {
@@ -215,8 +239,14 @@ export class Agent {
       this.#o.onFlow(method.split('/').at(-1) ?? '', asJson(m['params']));
     }
     if (/(^|\/)session\/update$/.test(method)) {
-      const session = this.#sessionOf(asText(dig(m, 'params', 'sessionId')));
-      const done = session?.update(asJson(dig(m, 'params', 'update'))) ?? null;
+      const id = asText(dig(m, 'params', 'sessionId'));
+      const session = this.#sessionOf(id);
+      const u = asJson(dig(m, 'params', 'update'));
+      if (u['sessionUpdate'] === 'config_option_update') {
+        if (session === undefined) this.#early.set(id, u['configOptions']);
+        else this.setOptions(session, u['configOptions']);
+      }
+      const done = session?.update(u) ?? null;
       if (done !== null) this.#o.onDone(done);
     }
   }
@@ -293,6 +323,8 @@ export class Session {
   readonly #agent: Agent;
   readonly #onUpdate: (when: 'live' | 'late') => void;
   text = '';
+  /** 使っているモデルと、選べるもの。Kiroが知らせなければnull */
+  offer: Offer | null = null;
   turn = false;
   /** Kiroが話している。応答の後に、自分から話し始めることもある */
   talking = false;
@@ -359,6 +391,10 @@ export class Session {
     } finally {
       this.turn = false;
     }
+  }
+
+  async choose(id: OptionId, value: string): Promise<void> {
+    await this.#agent.choose(this, id, value);
   }
 
   cancel(): void {

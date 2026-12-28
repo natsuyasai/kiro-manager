@@ -6,6 +6,7 @@ import type { ActorView, Disk, Message, Turn as Waiting, View } from '../shared/
 import { commandOf } from './approvals/policy.ts';
 import type { Core } from './common/core.ts';
 import { asText } from './common/json.ts';
+import { nowUsing } from './kiro/offer.ts';
 import { mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
@@ -49,6 +50,12 @@ export class Overview {
         return { id: key, title: title.slice(0, 200), status: asText(t['status']) };
       }),
       quiet: quiet ? Math.round((Date.now() - last) / 1000) : 0,
+      use: nowUsing(s?.offer ?? null),
+      stepUses: a.agent.steps.flatMap((x) => {
+        const use = nowUsing(x.offer);
+        const title = a.flows.nameOf(x.id);
+        return use === null || title === '' ? [] : [{ title, use }];
+      }),
     };
   }
 
@@ -130,6 +137,7 @@ export class Overview {
       examples: this.#core.options.examples,
       version: this.#core.options.kiro.version,
       settings: this.#core.settings(),
+      models: this.#parts.models.items,
       riskyDir: this.riskyDir(),
       projects,
       turns: this.#turns(),

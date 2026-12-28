@@ -40,6 +40,10 @@ const ACTS: Record<string, string> = {
   知らない名前のワークスペースの作業を提案する: 'mainunknown',
   終了の合図を無視する: 'stubborn,orphan',
   受け取った文を書き残す: 'record',
+  受け取った指定を書き残す: 'setlog',
+  モデルの一覧を後から送る: 'latelist',
+  モデルの一覧を送らない: 'nomodels',
+  指定を受け付けない: 'setignored',
   すぐにワークフローを始めようとする: 'flowhasty',
   すぐに始めたワークフローの停止を受け付けない: 'flowhasty,flowstuck',
   'ワークフローの途中で、完了と報告する': 'flowearly',
@@ -131,7 +135,139 @@ const received = async (w: AppWorld): Promise<string[]> => {
   return all.map((l) => JSON.parse(l) as string).filter((q) => q.includes('```manager'));
 };
 
+// モデルとエフォート
+const picked = (text: string): string => (text === '指定しない' ? '' : text);
+const setPick = async (
+  w: AppWorld,
+  place: string | null,
+  model: string,
+  effort: string,
+): Promise<void> => {
+  const x = await w.tool();
+  const args = { model: picked(model), effort: picked(effort) };
+  await x.do('setPick', { project: x.project, place, ...args });
+};
+/** 模擬のKiroが受け取った指定。「model=…」の形 */
+const sets = async (w: AppWorld): Promise<string[]> =>
+  fs
+    .readFileSync(path.join((await w.tool()).data, 'practice-sets'), 'utf8')
+    .trim()
+    .split('\n');
+const effortOf = (text: string): string => (text === 'なし' ? '' : text);
+
 export const appSteps: Steps<AppWorld> = {
+  // モデルとエフォート
+  モデルの一覧を読み込む: async (w) => {
+    await (await w.tool()).do('loadModels', {});
+  },
+  'メインセッションのモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) =>
+    await setPick(w, null, model, effort),
+  'メインセッションのモデルを、Kiroの設定に従うように戻す': async (w) =>
+    await setPick(w, null, '', ''),
+  'ワークスペース「{}」のモデルを「{}」、エフォートを「{}」にする': async (
+    w,
+    name,
+    model,
+    effort,
+  ) => await setPick(w, await placeId(w, name), model, effort),
+  'ワークスペース「{}」と「{}」を追加してある': async (w, ...names) => {
+    const x = await w.tool();
+    for (const name of names)
+      await x.do('addPlace', { project: x.project, ...(await w.folder(name)), base: 'main' });
+  },
+  '「{}」と「{}」に、セッション「{}」と「{}」を直接追加する': async (w, a, b, one, two) => {
+    await w.session({ place: await placeId(w, a), goal: one });
+    await w.session({ place: await placeId(w, b), goal: two });
+  },
+  'メインセッションが使ったモデルは「{}」、エフォートは「{}」と分かる': async (w, name, effort) => {
+    const want = { name, effort: effortOf(effort) };
+    await (
+      await w.tool()
+    ).until((v) => {
+      const p = v.projects[0];
+      return p?.main === 'idle' && p.used?.name === name && p.used.effort === want.effort;
+    }, `モデル ${name} ${effort}`);
+    expect((await w.view()).main?.use).toMatchObject(want);
+  },
+  '作業「{}」が使ったモデルは「{}」、エフォートは「{}」と分かる': async (
+    w,
+    title,
+    name,
+    effort,
+  ) => {
+    const { id } = await w.task(title);
+    await (
+      await w.tool()
+    ).until((v) => {
+      const used = v.tasks.find((t) => t.id === id)?.used;
+      return used?.name === name && used.effort === effortOf(effort);
+    }, `モデル ${name} ${effort}`);
+  },
+  '作業「{}」の段「{}」が使ったモデルは「{}」と分かる': async (w, title, step, name) => {
+    const { id } = await w.task(title);
+    await (
+      await w.tool()
+    ).until(
+      (v) =>
+        v.tasks
+          .find((t) => t.id === id)
+          ?.act?.stepUses.some((s) => s.title === step && s.use.name === name),
+      `段 ${step} のモデル`,
+    );
+  },
+  メインセッションが使ったモデルは分からない: async (w) => {
+    const v = await w.view();
+    expect([v.main?.use, v.projects[0]?.used]).toEqual([null, undefined]);
+  },
+  'モデルの一覧は、理由を付けて読み込めないと分かる': async (w) => {
+    await expect((await w.tool()).do('loadModels', {})).rejects.toThrow(
+      'モデルの一覧を受け取れませんでした',
+    );
+    expect((await w.view()).models).toBeNull();
+  },
+  'Kiroは、モデルもエフォートも指定されていない': async (w) =>
+    expect((await sets(w)).filter((l) => !l.startsWith('new '))).toEqual([]),
+  'Kiroが受け取った指定は「{}」だけ': async (w, all) =>
+    expect((await sets(w)).filter((l) => !l.startsWith('new '))).toEqual(list(all)),
+  'メインセッションの会話は、1回しか始まっていない': async (w) => {
+    const dir = (await w.view()).projects[0]?.dir;
+    expect((await sets(w)).filter((l) => l === `new ${dir}`)).toHaveLength(1);
+  },
+  '「practice-b」のないKiroで、アプリを起動し直す': async (w) => {
+    await w.restart({ bad: 'nomodelb' });
+  },
+  'メインセッションに「{}」と送る': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text });
+  },
+  'メインセッションが「{}」という理由で止まる': async (w, why) => {
+    const x = await w.tool();
+    const p = await x.until(
+      (v) => v.projects[0]?.main === 'stopped' && v.projects[0],
+      'メインセッションの停止',
+    );
+    expect(p.mainWhy).toContain(why);
+    // 送った文は、再開した時に渡せるよう残っている
+    expect(p.waiting).toBe(1);
+  },
+  'フォルダ「{}」で、3つの作業が質問で待つまで進める': async (w, name) => {
+    const x = await w.tool();
+    for (const goal of ['配送日を出す', '配送日の列を足す', '配送日を並べる']) {
+      const place = await placeId(w, name);
+      const where =
+        place === '' ? { folder: { ...(await w.folder(name)), base: 'main' } } : { place };
+      const id = await w.session({ ...where, goal });
+      await x.task(id, 'question');
+    }
+  },
+  '動いているKiroは{}つ': async (w, n) => expect((await w.view()).running).toBe(Number(n)),
+  '一覧を読み込む前は、「{}」と「{}」を選べない': async (w, model, effort) =>
+    await expect(setPick(w, null, model, effort)).rejects.toThrow('一覧を読み込んでから'),
+  '「{}」と「{}」は選べない': async (w, model, effort) => {
+    await expect(setPick(w, null, model, effort)).rejects.toThrow(/一覧にありません|使えません/);
+    expect((await w.view()).projects[0]?.pick).toBeUndefined();
+  },
+
   // 前提
   サンプルのフォルダでアプリを開いている: async (w) => {
     // 日本語の1文字の途中で切れて届いても、読めること

@@ -4,6 +4,7 @@
     "src/shared/diff.ts",
     "src/shared/guides.ts",
     "src/shared/keys.ts",
+    "src/shared/models.ts",
     "src/shared/names.ts",
     "src/shared/notices.ts",
     "src/shared/states.ts",
@@ -17,6 +18,7 @@
     "src/server/changes/keep.ts",
     "src/server/kiro/flows.ts",
     "src/server/kiro/mcp.ts",
+    "src/server/kiro/offer.ts",
     "src/server/approvals/policy.ts",
     "src/server/approvals/shell.ts",
     "src/server/common/text.ts"

@@ -15,6 +15,7 @@ import { killTree, procs, same } from './common/proc.ts';
 import { now } from './common/values.ts';
 import { Actors } from './kiro/actors.ts';
 import { Guides } from './kiro/guides.ts';
+import { Models } from './kiro/models.ts';
 import type { Doer } from './ops.ts';
 import { Overview } from './overview.ts';
 import type { Parts } from './parts.ts';
@@ -42,6 +43,7 @@ function build(o: ManagerOptions): Parts {
     places: new Places(parts),
     settings: new SettingsKeeper(parts),
     guides: new Guides(parts),
+    models: new Models(parts),
     main: new MainSession(parts),
     starts: new Starts(parts),
     tasks: new Tasks(parts),
@@ -76,6 +78,8 @@ const doerOf = (p: Parts): Doer => ({
   setSettings: (a) => p.settings.setSettings(a),
   guides: (a) => p.guides.guides(a),
   setGuide: (a) => p.guides.setGuide(a),
+  loadModels: async () => await p.models.load(),
+  setPick: (a) => p.models.setPick(a),
   setTheme: (a) => p.settings.setTheme(a),
   setPane: (a) => p.settings.setPane(a),
   newSession: async (a) => await p.starts.newSession(a),

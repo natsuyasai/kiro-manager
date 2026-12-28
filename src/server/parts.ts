@@ -2,6 +2,7 @@
 import type { Core } from './common/core.ts';
 import type { Actors } from './kiro/actors.ts';
 import type { Guides } from './kiro/guides.ts';
+import type { Models } from './kiro/models.ts';
 import type { Permits } from './approvals/permits.ts';
 import type { Projects } from './projects/projects.ts';
 import type { Places } from './projects/places.ts';
@@ -23,6 +24,7 @@ export interface Parts {
   places: Places;
   settings: SettingsKeeper;
   guides: Guides;
+  models: Models;
   main: MainSession;
   starts: Starts;
   tasks: Tasks;

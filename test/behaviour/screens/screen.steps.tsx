@@ -11,6 +11,7 @@ import {
   calls,
   check,
   look,
+  MODELS,
   place,
   project,
   task,
@@ -233,7 +234,56 @@ const partOf = (text: string): HTMLElement => {
   return part;
 };
 
+/** 最後に選んだものが、そのまま届く */
+const told = async (place: string | null, model: string, effort: string): Promise<void> =>
+  await waitFor(
+    () => expect(sent('setPick').at(-1)).toEqual({ project: 'j1', place, model, effort }),
+    SLOW,
+  );
+
 export const screenSteps: Steps<ScreenWorld> = {
+  // モデルとエフォート
+  'モデルの一覧があるプロジェクト「{}」を開いている': async (w, name) => {
+    w.client.change((v) => ({ ...v, models: MODELS }));
+    await open(w, name);
+  },
+  'モデルの一覧を読み込めないプロジェクト「{}」を開いている': async (w, name) => {
+    w.noModels = 'モデルの一覧を受け取れませんでした';
+    await open(w, name);
+  },
+  '選んだモデル「{}」が一覧にないプロジェクト「{}」を開いている': async (w, model, name) => {
+    w.client.change((v) => ({
+      ...v,
+      models: MODELS,
+      projects: v.projects.map((p) => ({ ...p, pick: { model, effort: '' } })),
+    }));
+    await open(w, name);
+  },
+  '「{}」のエフォート「{}」で動いた作業「{}」がある': (w, name, effort, title) => {
+    const model = MODELS.find((m) => m.name === name)?.id ?? '';
+    addTask(w.client, { title, state: 'question', used: { model, name, effort } });
+  },
+  '「{}」の選択を「{}」に変える': async (w, label, name) => {
+    const box = await w.canvas.findByLabelText(label);
+    await waitFor(() => expect(box).toBeEnabled(), SLOW);
+    await userEvent.selectOptions(box, name);
+  },
+  '「{}」は選べない': async (w, label) =>
+    await waitFor(() => expect(w.canvas.getByLabelText(label)).toBeDisabled(), SLOW),
+  '「{}」を選べるようになる': async (w, label) =>
+    await waitFor(() => expect(w.canvas.getByLabelText(label)).toBeEnabled(), SLOW),
+  'メインセッションのモデル「{}」とエフォート「」が、アプリに伝わる': async (_w, model) =>
+    await told(null, model, ''),
+  'メインセッションのモデル「b」とエフォート「low」が、アプリに伝わる': async () =>
+    await told(null, 'b', 'low'),
+  'ワークスペース「{}」のモデル「{}」とエフォート「」が、アプリに伝わる': async (_w, at, model) =>
+    await told(at, model, ''),
+  '「モデルとエフォート」に、{}、{}、{}が並ぶ': async (w, ...names) => {
+    const list = within(await w.canvas.findByRole('region', { name: 'モデルとエフォート' }));
+    for (const name of names) await expect(list.getByLabelText(`${name}のモデル`)).toBeVisible();
+    await expect(list.getAllByRole('combobox')).toHaveLength(names.length * 2);
+  },
+
   // Kiroへの指示
   '基本の指示を「{}」に書き換えてあり、アプリ設定を開いている': async (w, text) => {
     w.guides.rewrite(text);
@@ -619,6 +669,8 @@ export const screenSteps: Steps<ScreenWorld> = {
         live: '',
         tools: [{ id: 'c1', title: 'node test.mjs', status: 'in_progress' }],
         quiet: 0,
+        use: null,
+        stepUses: [],
       },
     }),
   '作業「{}」が実行中で、Kiroの返事「{}」と、許可したコマンド「{}」がある': (
@@ -669,7 +721,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       ),
     })),
   '作業「{}」が実行中で、3分以上Kiroから応答がない': (w, title) =>
-    addTask(w.client, { title, act: { live: '', tools: [], quiet: 200 } }),
+    addTask(w.client, { title, act: { live: '', tools: [], quiet: 200, use: null, stepUses: [] } }),
   会話が長い: async (w) => {
     w.client.change((v) => ({ ...v, msgs: talk(60) }));
     await waitFor(() => expect(log().scrollHeight).toBeGreaterThan(log().clientHeight + 300));

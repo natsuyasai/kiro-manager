@@ -26,6 +26,7 @@ import {
 } from '../common/parts.tsx';
 import { HideDialog } from '../tree/Sidebar.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
+import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
 
 function PlaceRow({ place, onSession }: { place: Place; onSession: () => void }): ReactNode {
@@ -271,6 +272,33 @@ function ProjectName({ view, project }: { view: View; project: ProjectView }): R
   );
 }
 
+/** メインセッションと、すべてのワークスペースのモデルを並べる */
+function ModelTable({ view, project }: { view: View; project: ProjectView }): ReactNode {
+  const targets = [
+    { name: 'メインセッション', project: project.id, place: null, pick: project.pick },
+    ...view.places.map((p) => ({ name: p.name, project: project.id, place: p.id, pick: p.pick })),
+  ];
+  return (
+    <section className="stack" aria-label="モデルとエフォート">
+      <h2>モデルとエフォート</h2>
+      <p className="mut">
+        メインセッションと、ワークスペースの作業で、Kiroが使うモデルです。選ばなければ、Kiroの設定（ワークスペースの
+        .kiro の設定も含む）に従います。
+      </p>
+      <ul className="plain">
+        {targets.map((t) => (
+          <li key={t.place ?? ''} className="box stack">
+            <b>{t.name}</b>
+            <ModelPicker target={t} models={view.models} />
+          </li>
+        ))}
+      </ul>
+      <LoadModels again={view.models !== null} />
+      <p className="hint">{MODEL_HINT}</p>
+    </section>
+  );
+}
+
 /** 使わなくなった時に外す */
 function Leave({ project, onGone }: { project: ProjectView; onGone: () => void }): ReactNode {
   const [hiding, setHiding] = useState(false);
@@ -335,6 +363,7 @@ export function ProjectSettings({
           <AddPlacesDialog view={view} project={project} onClose={() => setAdding(false)} />
         ) : null}
       </section>
+      <ModelTable view={view} project={project} />
       {areas.length === 0 ? null : (
         <section className="stack" aria-label="不要なデータの削除">
           <h2>不要なデータの削除</h2>

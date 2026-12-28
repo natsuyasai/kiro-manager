@@ -16,6 +16,7 @@ import {
   FakeClient,
   FakeGuides,
   look,
+  MODELS,
   place,
   plainPlace,
   project,
@@ -153,6 +154,17 @@ class Acting extends FakeClient {
           treePlaces: [...v.treePlaces, made],
         };
       });
+    } else if (op === 'setPick') {
+      const { project: of, place: at, model, effort } = args;
+      const pick = { model, effort };
+      if (at === null) this.#project(of, { pick });
+      else
+        this.change((v) => ({
+          ...v,
+          places: v.places.map((p) => (p.id === at ? { ...p, pick } : p)),
+        }));
+    } else if (op === 'loadModels') {
+      this.change((v) => ({ ...v, models: MODELS }));
     } else if (op === 'hideProject') {
       this.change((v) => ({ ...v, projects: v.projects.filter((p) => p.id !== args.id) }));
     }
@@ -247,8 +259,14 @@ export class ScreenWorld {
   readonly notifier = this.window.notifier();
   readonly shell = new FakeShell();
   readonly guides = new FakeGuides();
+  /** モデルの一覧を読み込めない理由 */
+  noModels = '';
   readonly client = new Acting({
-    answers: { ...FOLDERS, ...this.guides.answers },
+    answers: {
+      ...FOLDERS,
+      ...this.guides.answers,
+      loadModels: () => (this.noModels === '' ? {} : refuse(this.noModels)),
+    },
     view: view({
       projects: [project({ autoTold: 'git' }), project({ id: 'j2', name: '調べもの', jobs: [] })],
       running: 0,

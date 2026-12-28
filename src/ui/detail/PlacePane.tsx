@@ -1,7 +1,8 @@
 // 詳細の、ワークスペースを選んだ時の中身。
 import type { ReactNode } from 'react';
-import type { PlaceView, TaskView } from '../../shared/types.ts';
+import type { ModelItem, PlaceView, TaskView } from '../../shared/types.ts';
 import { Button, Care, PathText } from '../common/parts.tsx';
+import { ModelSection } from '../common/Models.tsx';
 import { gitText } from '../common/Structure.tsx';
 import { SessionList } from './SessionList.tsx';
 
@@ -9,12 +10,14 @@ const command = (text: string): ReactNode => (text === '' ? 'なし' : <code>{te
 
 export function PlacePane({
   place,
+  models,
   tasks,
   onOpen,
   onSession,
   onSettings,
 }: {
   place: PlaceView;
+  models: readonly ModelItem[] | null;
   tasks: readonly TaskView[];
   onOpen: (task: string) => void;
   onSession: () => void;
@@ -65,6 +68,11 @@ export function PlacePane({
           </Button>
         </div>
       </section>
+      <ModelSection
+        key={place.id}
+        target={{ name: place.name, project: place.project, place: place.id, pick: place.pick }}
+        models={models}
+      />
       <section className="stack" aria-label="このワークスペースの作業">
         <h3>作業</h3>
         {tasks.length === 0 ? <p className="mut">まだありません。</p> : null}

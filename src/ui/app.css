@@ -295,6 +295,25 @@ select {
   background: var(--raise);
   color: var(--ink);
 }
+/* モデルとエフォート。狭い所では縦に並ぶ */
+.model-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.model-pick > div {
+  display: grid;
+  flex: 1 1 160px;
+  gap: 4px;
+  min-width: 0;
+}
+.model-pick label {
+  color: var(--mut);
+}
+.model-pick select {
+  width: 100%;
+  min-height: 32px;
+}
 /* 自動承認がオンの間、どのページでも見える帯 */
 .band {
   display: flex;

@@ -102,6 +102,13 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   }),
   guides: byProject,
   setGuide: (a) => ({ kind: guideKind(a), base: text(a, 'base'), extra: text(a, 'extra') }),
+  loadModels: () => ({}),
+  setPick: (a) => ({
+    ...byProject(a),
+    place: a['place'] === null ? null : text(a, 'place'),
+    model: text(a, 'model'),
+    effort: text(a, 'effort'),
+  }),
   setTheme: (a) => ({ theme: theme(a) }),
   setPane: (a) => ({ width: whole(a, 'width') }),
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),

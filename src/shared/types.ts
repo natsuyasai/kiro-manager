@@ -75,6 +75,32 @@ export interface Flow {
   run: FlowRun | null;
 }
 
+/** Kiroが選べるモデル。一覧は、Kiroから受け取ったもの */
+export interface ModelItem {
+  id: string;
+  name: string;
+  /** クレジットの消費の倍率。Kiroが知らせなければnull */
+  rate: number | null;
+  /** 選べるエフォート。低い順。なければ空 */
+  levels: string[];
+  /** 指定しない時のエフォート */
+  standard: string;
+}
+
+/** 利用者が選んだモデルとエフォート。空なら、Kiroの設定に従う */
+export interface KiroPick {
+  model: string;
+  effort: string;
+}
+
+/** Kiroが、使っていると知らせたもの */
+export interface KiroUse {
+  model: string;
+  name: string;
+  /** エフォートのないモデルでは空 */
+  effort: string;
+}
+
 export interface ChangedFile {
   file: string;
   /** 文字のファイルでなければnull */
@@ -172,6 +198,8 @@ export interface Place {
   prepare: string;
   test: string;
   notes: string[];
+  /** この中の作業が使うモデル。2.8までの記録と、選んでいない時はない */
+  pick?: KiroPick;
 }
 
 export interface Task {
@@ -208,6 +236,8 @@ export interface Task {
   queued?: string[];
   /** 2.5までの記録と、ワークフローを使わない作業にはない */
   flow?: Flow;
+  /** いちばん新しい応答が使ったモデル。2.8までの記録にはない */
+  used?: KiroUse;
   /** この作業のフォルダを続けて使う */
   after: string | null;
   area: string | null;
@@ -265,6 +295,10 @@ export interface Project {
   free?: boolean;
   /** 自動承認の説明を見せた時の種類。plain: Gitのないワークスペースの注意も見せた。2.1までの記録にはない */
   autoTold?: 'git' | 'plain';
+  /** メインセッションが使うモデル。2.8までの記録と、選んでいない時はない */
+  pick?: KiroPick;
+  /** メインセッションの、いちばん新しい応答が使ったモデル */
+  used?: KiroUse;
   at: string;
 }
 
@@ -388,6 +422,10 @@ export interface ActorView {
   tools: ToolView[];
   /** 最後の動きからの秒数。動いていなければ0 */
   quiet: number;
+  /** 今使っているモデル。Kiroが知らせていなければnull */
+  use: KiroUse | null;
+  /** ワークフローの段が使ったモデル。Kiroが知らせた段だけ */
+  stepUses: { title: string; use: KiroUse }[];
 }
 
 /** 入力の誤り。fieldがあれば、その欄のそばに出す */
@@ -452,6 +490,8 @@ export interface View {
   examples: string[];
   version: string;
   settings: Settings;
+  /** 選べるモデル。起動してから、まだKiroから受け取っていなければnull */
+  models: ModelItem[] | null;
   /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト。なければnull */
   riskyDir: string | null;
   projects: ProjectView[];
@@ -543,6 +583,10 @@ export interface Ops {
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
   setGuide: { kind: GuideKind; base: string; extra: string };
+  /** モデルの一覧をKiroから受け取る */
+  loadModels: Nothing;
+  /** placeがnullなら、メインセッション */
+  setPick: KiroPick & { project: string; place: string | null };
   setTheme: { theme: Theme };
   setPane: { width: number };
   setAuto: { project: string; on: boolean };

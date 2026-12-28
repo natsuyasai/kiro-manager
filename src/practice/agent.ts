@@ -48,6 +48,9 @@ interface Talk {
   order: string;
   /** 計画に入れる段 */
   plan: ('read' | 'change' | 'review')[];
+  model: string;
+  /** 指定されたエフォート。空なら、モデルの標準 */
+  effort: string;
 }
 /** 動いているワークフロー */
 interface Flow {
@@ -107,6 +110,74 @@ async function permit(id: string, toolCallId: string): Promise<boolean> {
   // 「常に許可」を選ばれたら印を残す。このアプリは選んではいけない
   if (picked === 'always') fs.writeFileSync(`${MARK}ALWAYS`, '');
   return picked === 'o';
+}
+
+// ── モデルとエフォート ──
+const MODELS = [
+  { value: 'auto', name: 'Auto', rate: 1, levels: [], standard: '' },
+  {
+    value: 'practice-a',
+    name: '練習用A',
+    rate: 1,
+    levels: ['low', 'medium', 'high'],
+    standard: 'medium',
+  },
+  {
+    value: 'practice-b',
+    name: '練習用B',
+    rate: 2.2,
+    levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+    standard: 'high',
+  },
+  { value: 'practice-c', name: '練習用C', rate: 0.3, levels: [], standard: '' },
+].filter((m) => m.value !== 'practice-b' || !bad('nomodelb'));
+
+const modelOf = (t: Talk): (typeof MODELS)[number] | undefined =>
+  MODELS.find((m) => m.value === t.model);
+
+/** 本物と同じように、エフォートの項目は、今のモデルにある時だけ入れる */
+function optionsOf(t: Talk, all = true): Json[] {
+  const now = modelOf(t);
+  const listed = all ? MODELS : MODELS.filter((m) => m === now);
+  const options = listed.map(({ value, name, rate, levels, standard }) => ({
+    value,
+    name,
+    _meta: {
+      kiro: {
+        rateMultiplier: rate,
+        hasEffort: levels.length > 0,
+        ...(levels.length > 0 ? { effortLevels: levels, defaultEffortLevel: standard } : {}),
+      },
+    },
+  }));
+  const model = { type: 'select', id: 'model', category: 'model', currentValue: t.model, options };
+  if (now === undefined || now.levels.length === 0) return [model];
+  const effort = {
+    type: 'select',
+    id: 'effortLevel',
+    category: 'thought_level',
+    currentValue: t.effort === '' ? now.standard : t.effort,
+    options: now.levels.map((value) => ({ value, name: value })),
+  };
+  return [model, effort];
+}
+const tellOptions = (t: Talk): void =>
+  update(t.id, { sessionUpdate: 'config_option_update', configOptions: optionsOf(t) });
+
+const setLog = (line: string): void => {
+  if (bad('setlog')) fs.appendFileSync(`${MARK}sets`, `${line}\n`);
+};
+
+/** 知らない値は、本物と同じように、誤りにせず無視する */
+function setOption(t: Talk, id: string, value: string): void {
+  setLog(`${id}=${value}`);
+  if (bad('setignored')) return;
+  if (id === 'model' && MODELS.some((m) => m.value === value)) {
+    t.model = value;
+    // 前のエフォートは、次のモデルにもあれば残る
+    if (modelOf(t)?.levels.includes(t.effort) !== true) t.effort = '';
+  }
+  if (id === 'effortLevel' && modelOf(t)?.levels.includes(value) === true) t.effort = value;
 }
 
 const toolId = (): string => `c${++count}`;
@@ -475,6 +546,8 @@ async function runFlow(f: Flow, q: string): Promise<void> {
     step['status'] = 'running';
     flowNote(f, 'node_start', { nodeId, type: 'step' });
     flowNote(f, 'node_start', { nodeId, type: 'step', sessionId: child.id });
+    // 段のモデルは、Kiroが決める
+    tellOptions({ ...child, model: 'practice-a', effort: '' });
     await sleep(SLOW);
     if (nodeId === 'change') {
       if (bad('flowask')) await askInFlow(f, step, child.id);
@@ -609,7 +682,8 @@ async function receive(m: Json): Promise<void> {
       const id = `s${process.pid}-${++count}`;
       const cwd = asText(params['cwd']);
       const enabled = dig(params, '_meta', 'kiro', 'settings', 'workflows', 'enabled') === true;
-      talks.set(id, {
+      setLog(`new ${cwd}`);
+      const talk: Talk = {
         id,
         cwd,
         began: false,
@@ -623,10 +697,25 @@ async function receive(m: Json): Promise<void> {
         flows: enabled,
         order: '',
         plan: ['read', 'change'],
-      });
-      ok({ sessionId: id, _meta: { workflowsEnabled: enabled } });
+        model: 'auto',
+        effort: '',
+      };
+      talks.set(id, talk);
+      const known = bad('nomodels') ? {} : { configOptions: optionsOf(talk, !bad('latelist')) };
+      ok({ sessionId: id, ...known, _meta: { workflowsEnabled: enabled } });
+      if (bad('latelist')) tellOptions(talk);
       const servers = bad('mcp') ? [{ name: 'server-x', status: 'connected' }] : [];
       raw({ jsonrpc: '2.0', method: '_kiro/mcp/status', params: { sessionId: id, servers } });
+      return;
+    }
+    case 'session/set_config_option': {
+      const t = talks.get(asText(params['sessionId']));
+      if (t === undefined) {
+        no('Unknown session');
+        return;
+      }
+      setOption(t, asText(params['configId']), asText(params['value']));
+      ok({ configOptions: optionsOf(t) });
       return;
     }
     case 'session/cancel':

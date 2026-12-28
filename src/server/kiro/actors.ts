@@ -7,6 +7,7 @@ import type { Core } from '../common/core.ts';
 import { Fail, found } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
+import type { KiroPick, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import { Agent } from './acp.ts';
@@ -16,6 +17,8 @@ import type { ReadReport, Unread } from './blocks.ts';
 import { Flows } from './flows.ts';
 import type { FlowsOptions } from './flows.ts';
 import { countMcp } from './mcp.ts';
+import { LISTER } from './models.ts';
+import { Tuner, nowUsing } from './offer.ts';
 
 const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
 
@@ -26,6 +29,10 @@ export interface Actor {
   id: string;
   agent: Agent;
   session: Session | null;
+  /** 応答の前に、選んだモデルとエフォートに合わせる */
+  tune: () => Promise<void>;
+  /** 使ったモデルを記録に残す */
+  onUse: (use: KiroUse) => void;
   busy: boolean;
   key: string;
   live: string;
@@ -48,6 +55,11 @@ export interface ActorOptions {
   onDone?: (tool: Json) => void;
   /** ワークフローを使う作業だけ。なければ有効にせず、それでも始まったら止める */
   flow?: Pick<FlowsOptions, 'admit' | 'onChange'>;
+  /** 今選んでいるモデルとエフォート。応答のたびに見る */
+  pick: () => KiroPick;
+  onUse?: (use: KiroUse) => void;
+  /** falseなら、アプリ設定にかかわらずhooksを使わない */
+  hooks?: boolean;
 }
 
 /** フォルダの中のファイルの名前と中身の印 */
@@ -89,9 +101,16 @@ export class Actors {
   async startActor(
     id: string,
     cwd: string,
-    { onAsk, onDone = () => undefined, flow }: ActorOptions,
+    {
+      onAsk,
+      onDone = () => undefined,
+      flow,
+      pick,
+      onUse = () => undefined,
+      hooks = true,
+    }: ActorOptions,
   ): Promise<Actor> {
-    await this.#coolDown(id);
+    if (id !== LISTER) await this.#coolDown(id);
     const bad = this.#mcpFiles(cwd);
     if (bad.length > 0) {
       const where = `次のファイルの登録を無効にしてから、再開してください: ${bad.join('、')}`;
@@ -105,7 +124,7 @@ export class Actors {
       cmd: this.#core.options.kiro.cmd,
       args: [...this.#core.options.kiro.pre, 'acp', '--agent-engine=v3'],
       cwd,
-      hooks: this.#core.settings().hooks,
+      hooks: hooks && this.#core.settings().hooks,
       env: {
         ...process.env,
         KIRO_AGENT_CONFIG_DIR: path.join(this.#core.options.data, 'agents'),
@@ -115,6 +134,7 @@ export class Actors {
       },
       onAsk,
       onDone,
+      onOffer: (offer) => this.#parts.models.note(offer),
       onFlow: (kind, params) => {
         actor.flows.take(kind, params, actor.session?.id ?? '');
         this.#core.touch();
@@ -128,6 +148,8 @@ export class Actors {
       id,
       agent,
       session: null,
+      tune: async () => await Promise.resolve(),
+      onUse,
       busy: false,
       key: '',
       live: '',
@@ -157,7 +179,10 @@ export class Actors {
         else actor.live = actor.session?.text ?? '';
         this.#core.touch();
       };
-      actor.session = await agent.open(cwd, onUpdate, flow !== undefined);
+      const session = await agent.open(cwd, onUpdate, flow !== undefined);
+      const tuner = new Tuner(session);
+      actor.session = session;
+      actor.tune = async () => await tuner.apply(pick());
       actor.procs = (await agent.tree()).map((p) =>
         this.#core.store.put('proc', { id: `${p.pid}-${p.start}`, ...p }),
       );
@@ -192,7 +217,14 @@ export class Actors {
   /** 手の空いたKiroが多すぎたら、長く使っていない順に止める。次は記録から始め直す */
   async #coolDown(next: string): Promise<void> {
     const idle = [...this.running.values()]
-      .filter((a) => !a.busy && !a.flows.active && a.id !== next && isMain(a.id) === isMain(next))
+      .filter(
+        (a) =>
+          !a.busy &&
+          !a.flows.active &&
+          a.id !== next &&
+          a.id !== LISTER &&
+          isMain(a.id) === isMain(next),
+      )
       .toSorted((a, b) => a.used - b.used);
     const extra = idle.slice(0, Math.max(0, idle.length - WARM + 1));
     await Promise.all(extra.map(async (a) => await this.stopActor(a.id)));
@@ -208,12 +240,18 @@ export class Actors {
     const session = found(actor.session, 'Kiroとの会話が始まっていません。');
     actor.busy = true;
     actor.live = '';
+    const used = (): void => {
+      const use = nowUsing(session.offer);
+      if (use !== null) actor.onUse(use);
+    };
     const once = async (question: string): Promise<{ text: string; open: number }> => {
       const r = await session.prompt(question);
       if (r.cancelled) throw new Fail('応答が取り消された');
       return r;
     };
     try {
+      await actor.tune();
+      used();
       actor.key = random();
       const first = await once(text + rule(actor.key));
       const result = read(first.text, actor.key);
@@ -229,6 +267,7 @@ export class Actors {
       actor.busy = false;
       actor.used = Date.now();
       actor.live = '';
+      used();
       this.#core.touch();
     }
   }

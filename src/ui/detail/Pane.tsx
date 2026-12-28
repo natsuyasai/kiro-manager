@@ -15,7 +15,10 @@ import { isLive, isOpen, KIND_LABEL, PANE, paneWidth } from '../../shared/states
 import type {
   ActorView,
   Area,
+  KiroPick,
+  KiroUse,
   Message,
+  ModelItem,
   Place,
   ProjectView,
   TaskView,
@@ -40,6 +43,8 @@ import {
   StatusChip,
   TaskChip,
 } from '../common/parts.tsx';
+import { changeAhead, NO_PICK, usageText } from '../../shared/models.ts';
+import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
 import { FlowSteps } from './FlowSteps.tsx';
 import { PlacePane } from './PlacePane.tsx';
@@ -110,6 +115,28 @@ function Progress({ task }: { task: TaskView }): ReactNode {
       {live === '' ? null : <p className="lines box">{live}</p>}
       <Alert>{action.error}</Alert>
     </section>
+  );
+}
+
+/** Kiroが知らせた、実際に使ったモデル */
+function Used({
+  use,
+  pick = NO_PICK,
+  models,
+}: {
+  use: KiroUse;
+  pick: KiroPick | undefined;
+  models: readonly ModelItem[] | null;
+}): ReactNode {
+  const next = changeAhead(use, pick, models);
+  return (
+    <>
+      <p>
+        <span className="mut">使ったモデル: </span>
+        {usageText(use)}
+      </p>
+      {next === null ? null : <p className="mut">{next}</p>}
+    </>
   );
 }
 
@@ -314,6 +341,7 @@ function TaskPane({
   const talk = view.msgs.filter((m) => m.who === task.id || m.to === task.id);
   const perms = view.perms.filter((p) => p.actor === task.id);
   const live = isLive(task.state) || task.checking;
+  const use = task.act?.use ?? task.used;
   return (
     <>
       <div className="stack">
@@ -328,10 +356,17 @@ function TaskPane({
           ) : null}
         </p>
         {turnOf(view, project.id, task.id) === undefined ? null : <Waiting onShow={onShow} />}
+        {use === undefined ? null : (
+          <Used
+            use={use}
+            pick={isOpen(task.state) ? place?.pick : undefined}
+            models={view.models}
+          />
+        )}
         {task.warn === '' ? null : <Care>{task.warn}</Care>}
       </div>
       {live ? <Progress task={task} /> : null}
-      {task.flow?.run ? <FlowSteps run={task.flow.run} /> : null}
+      {task.flow?.run ? <FlowSteps run={task.flow.run} uses={task.act?.stepUses ?? []} /> : null}
       <About task={task} place={place} area={area} />
       {task.prep === null || task.prep.ok ? null : (
         <Fold open title="準備コマンドの出力">
@@ -421,6 +456,7 @@ function Overview({
 }): ReactNode {
   const groups = byRequest(project, view.tasks.filter(visible));
   const { agreement } = project;
+  const use = view.main?.use ?? project.used;
   return (
     <>
       <Structure
@@ -433,6 +469,17 @@ function Overview({
         onPick={onOpen}
         onAdd={onAddPlace}
       />
+      <ModelSection
+        target={{
+          name: 'メインセッション',
+          project: project.id,
+          place: null,
+          pick: project.pick,
+        }}
+        models={view.models}
+      >
+        {use === undefined ? null : <Used use={use} pick={project.pick} models={view.models} />}
+      </ModelSection>
       {agreement === null ? null : (
         <section className="stack" aria-label="共通仕様">
           <h3>共通仕様</h3>
@@ -566,6 +613,7 @@ export function Pane({
         {place !== undefined ? (
           <PlacePane
             place={place}
+            models={view.models}
             tasks={view.tasks.filter((t) => t.place === place.id && visible(t))}
             onOpen={onPick}
             onSession={() => onSession(place.id)}
