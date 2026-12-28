@@ -10,6 +10,7 @@ import type {
   Place,
   Plan,
   Project,
+  RuleSet,
   Settings,
   Task,
 } from '../../shared/types.ts';
@@ -40,6 +41,8 @@ export interface Docs {
   proc: ProcRecord;
   kv: Settings;
   guide: GuideRecord;
+  /** アプリ全体の、許可のルール。1つだけ */
+  rules: RuleSet & { id: 'app' };
 }
 export type Kind = keyof Docs;
 
@@ -71,6 +74,7 @@ export class Store {
     proc: new Map(),
     kv: new Map(),
     guide: new Map(),
+    rules: new Map(),
   };
 
   constructor(file: string) {

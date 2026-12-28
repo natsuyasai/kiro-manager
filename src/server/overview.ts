@@ -176,6 +176,7 @@ export class Overview {
       examples: this.#core.options.examples,
       version: this.#core.options.kiro.version,
       settings: this.#core.settings(),
+      ruleSet: this.#parts.book.setOf(null),
       models: this.#parts.models.items,
       riskyDir: this.riskyDir(),
       projects,

@@ -8,6 +8,7 @@
     "src/shared/names.ts",
     "src/shared/notices.ts",
     "src/shared/replies.ts",
+    "src/shared/rules.ts",
     "src/shared/states.ts",
     "src/shared/timeline.ts",
     "src/shared/tree.ts",
@@ -20,7 +21,10 @@
     "src/server/kiro/flows.ts",
     "src/server/kiro/mcp.ts",
     "src/server/kiro/offer.ts",
+    "src/server/approvals/kiro-file.ts",
+    "src/server/approvals/patterns.ts",
     "src/server/approvals/policy.ts",
+    "src/server/approvals/rules.ts",
     "src/server/approvals/shell.ts",
     "src/server/common/text.ts"
   ],

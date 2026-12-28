@@ -118,6 +118,7 @@ export class Tasks {
         }
         return yes;
       },
+      onPassed: (tool) => this.#parts.permits.passed(who, w.dir, w.cwd, tool),
       onDone: (tool) => {
         if (keep === null || tool['kind'] !== 'edit') return;
         for (const f of placesIn(w.dir, tool)) keep.edited(f);

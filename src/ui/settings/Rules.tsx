@@ -1,0 +1,530 @@
+// 許可のルール。アプリ設定では全体の、プロジェクト設定ではそのプロジェクトだけのルールを決める。
+import { useCallback, useEffect, useId, useState } from 'react';
+import type { ReactNode } from 'react';
+import {
+  EFFECT_LABEL,
+  FILE_LABEL,
+  isTarget,
+  NO_RULES,
+  patternsOf,
+  ruleName,
+  ruleProblem,
+  TARGET_LABEL,
+} from '../../shared/rules.ts';
+import type {
+  Rule,
+  RuleBody,
+  RuleEffect,
+  RuleFile,
+  RulePreview,
+  RuleTarget,
+  RuleTrial,
+  View,
+} from '../../shared/types.ts';
+import { useAction } from '../common/client.ts';
+import { Alert, Button, Care, Field, FormDialog, PathText, StatusChip } from '../common/parts.tsx';
+import type { ChipTone } from '../common/parts.tsx';
+
+type Home = string | null;
+
+const EFFECTS: readonly [RuleEffect, string][] = [
+  ['allow', '確認せずに実行します。自動承認がオフでも通します。'],
+  ['ask', '自動承認がオンでも、毎回確認します。'],
+  ['deny', '確認せずに拒否します。ほかのどのルールより強く効きます。'],
+];
+const TONE: Record<RuleEffect, ChipTone> = { allow: 'ok', ask: 'you', deny: 'ng' };
+const TARGETS = Object.keys(TARGET_LABEL).filter(isTarget);
+/** 1つずつ試せる操作 */
+const TRIABLE: readonly [RuleTarget, string][] = [
+  ['shell', '試すコマンド'],
+  ['fs_read', '読み取るファイル'],
+  ['fs_write', '書き込むファイル'],
+  ['web_fetch', '取得するURL'],
+];
+/** 長い一覧は、初めはここまで出す */
+const FIRST = 30;
+
+const HINT: Partial<Record<RuleTarget, string>> = {
+  shell:
+    '1行に1つ書きます。「*」は、何文字にでも合います。例: npm test、git log *。つないだコマンドは、1つずつ当てはめます。',
+  fs_read: '1行に1つ書きます。例: docs/**、*.md、~/メモ/**。',
+  fs_write: '1行に1つ書きます。例: src/**、*.env、**/*.pem。',
+};
+const COMMON_HINT = '1行に1つ書きます。';
+const EMPTY_HINT = '空にすると、その操作のすべてに当てはまります。';
+
+function TargetSelect({
+  value,
+  targets,
+  onChange,
+}: {
+  value: RuleTarget;
+  targets: readonly RuleTarget[];
+  onChange: (target: RuleTarget) => void;
+}): ReactNode {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>操作の種類</label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => {
+          if (isTarget(e.target.value)) onChange(e.target.value);
+        }}
+      >
+        {targets.map((t) => (
+          <option key={t} value={t}>
+            {TARGET_LABEL[t]}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** 広すぎる許可で、何が起きるか */
+function Wide({ examples }: { examples: readonly string[] }): ReactNode {
+  return (
+    <div className="stack">
+      <Care>
+        次のコマンドも、確認せずに動くようになります。スクリプトの中で行われる操作は、事前に確認できません。
+      </Care>
+      <ul className="notes">
+        {examples.map((e) => (
+          <li key={e}>
+            <code>{e}</code>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RuleDialog({
+  project,
+  rule,
+  onClose,
+}: {
+  project: Home;
+  /** なければ、新しく足す */
+  rule: Rule | null;
+  onClose: () => void;
+}): ReactNode {
+  const action = useAction();
+  const name = useId();
+  const [target, setTarget] = useState<RuleTarget>(rule?.capability ?? 'shell');
+  const [effect, setEffect] = useState<RuleEffect>(rule?.effect ?? 'ask');
+  const [match, setMatch] = useState(rule?.match.join('\n') ?? '');
+  const [exclude, setExclude] = useState(rule?.exclude.join('\n') ?? '');
+  const [wide, setWide] = useState<string[]>([]);
+  const body: RuleBody = {
+    capability: target,
+    effect,
+    match: patternsOf(match),
+    exclude: patternsOf(exclude),
+  };
+  const problem = ruleProblem(body);
+  const same = rule !== null && ruleName(rule) === ruleName(body);
+  /** 書き換えたら、広すぎないかを確かめ直す */
+  const change =
+    <T,>(set: (value: T) => void) =>
+    (value: T): void => {
+      set(value);
+      setWide([]);
+    };
+  const save = async (): Promise<void> => {
+    const args = { project, id: rule?.id ?? null, rule: body, sure: wide.length > 0 };
+    const done = await action.run('saveRule', args);
+    if (done === null) return;
+    if (done.saved) onClose();
+    else setWide(done.wide);
+  };
+  return (
+    <FormDialog
+      title={rule === null ? 'ルールを追加' : 'ルールを直す'}
+      action={wide.length > 0 ? 'それでも保存' : 'ルールを保存'}
+      busy={action.busy}
+      ready={problem === null && !same}
+      dirty={!same && (rule !== null || match !== '' || exclude !== '')}
+      quietEnter
+      onClose={onClose}
+      onSubmit={() => void save()}
+    >
+      <fieldset className="choices">
+        <legend>効果</legend>
+        {EFFECTS.map(([e, text]) => (
+          <label key={e}>
+            <input
+              type="radio"
+              name={name}
+              aria-label={EFFECT_LABEL[e]}
+              checked={effect === e}
+              onChange={() => change(setEffect)(e)}
+            />
+            <span>
+              {EFFECT_LABEL[e]}
+              <span className="mut"> {text}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <TargetSelect value={target} targets={TARGETS} onChange={change(setTarget)} />
+      <Field
+        label="パターン"
+        rows={3}
+        value={match}
+        onChange={change(setMatch)}
+        hint={`${HINT[target] ?? COMMON_HINT}${EMPTY_HINT}`}
+        error={problem ?? action.errorOf('match')}
+      />
+      <Field
+        label="除くパターン（省略可）"
+        rows={2}
+        value={exclude}
+        onChange={change(setExclude)}
+        hint="上のパターンに合っていても、このルールを当てはめないものです。"
+      />
+      {wide.length === 0 ? null : <Wide examples={wide} />}
+      <Alert>{action.general(['match'])}</Alert>
+    </FormDialog>
+  );
+}
+
+function RuleRow({
+  project,
+  rule,
+  onEdit,
+}: {
+  project: Home;
+  rule: Rule;
+  onEdit: () => void;
+}): ReactNode {
+  const action = useAction();
+  const { effect, capability, match, exclude, source } = rule;
+  return (
+    <li className="box note-row">
+      <div>
+        <p className="row">
+          <StatusChip tone={TONE[effect]}>{EFFECT_LABEL[effect]}</StatusChip>
+          <span>{TARGET_LABEL[capability]}</span>
+        </p>
+        <p className="lines">
+          {match.length === 0 ? 'すべて' : <code>{match.join('\n')}</code>}
+          {exclude.length === 0 ? null : (
+            <>
+              {'\n除く: '}
+              <code>{exclude.join('、')}</code>
+            </>
+          )}
+        </p>
+        {source === undefined ? null : <p className="mut">permissions.yamlから取り込み</p>}
+        <Alert>{action.error}</Alert>
+      </div>
+      <div className="actions">
+        <Button small label={`直す: ${ruleName(rule)}`} disabled={action.busy} onClick={onEdit}>
+          直す
+        </Button>
+        <Button
+          small
+          label={`消す: ${ruleName(rule)}`}
+          disabled={action.busy}
+          onClick={() => void action.run('dropRule', { project, id: rule.id })}
+        >
+          消す
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** 取り込む前に、中身と、使えない項目を見せる */
+function ImportDialog({
+  project,
+  file,
+  onClose,
+}: {
+  project: Home;
+  file: string;
+  onClose: () => void;
+}): ReactNode {
+  const { run, busy, error } = useAction();
+  const [seen, setSeen] = useState<RulePreview | null>(null);
+  const [moved, setMoved] = useState(false);
+  const load = useCallback(async (): Promise<RulePreview | null> => {
+    return await run('readRules', { project, file });
+  }, [run, project, file]);
+  useEffect(() => {
+    let left = false;
+    const first = async (): Promise<void> => {
+      const p = await load();
+      if (!left) setSeen(p);
+    };
+    void first();
+    return () => {
+      left = true;
+    };
+  }, [load]);
+  const count = seen?.rules.length ?? 0;
+  const take = async (): Promise<void> => {
+    if (seen === null) return;
+    const done = await run('importRules', { project, file: seen.file, stamp: seen.stamp });
+    if (done === null) return;
+    if (!done.changed) onClose();
+    else {
+      setMoved(true);
+      setSeen(await load());
+    }
+  };
+  return (
+    <FormDialog
+      title="permissions.yamlの取り込み"
+      action={count === 0 ? null : `${count}件を取り込む`}
+      busy={busy}
+      ready={count > 0}
+      dirty={false}
+      onClose={onClose}
+      onSubmit={() => void take()}
+    >
+      <p>
+        <PathText>{file}</PathText>
+      </p>
+      {moved ? <Care>内容が変わったため、読み直しました。もう一度確かめてください。</Care> : null}
+      <Alert>{error}</Alert>
+      {seen === null ? null : seen.bad === '' ? (
+        <>
+          <p className="mut">
+            {project === null ? 'アプリ全体の' : 'このプロジェクトだけの'}
+            ルールとしてコピーします。元のファイルは変えません。後で元のファイルが変わっても、もう一度取り込むまで、ルールは変わりません。
+          </p>
+          {seen.replaces === 0 ? null : (
+            <p>前にこのファイルから取り込んだ{seen.replaces}件と入れ替えます。</p>
+          )}
+          {count === 0 ? <p>取り込めるルールはありません。</p> : null}
+          <ul className="plain">
+            {seen.rules.map((r) => (
+              <li key={ruleName(r)}>
+                <code>{ruleName(r)}</code>
+              </li>
+            ))}
+          </ul>
+          {seen.unusable.length === 0 ? null : (
+            <div className="stack">
+              <h3>このアプリで使えない項目（{seen.unusable.length}件）</h3>
+              <ul className="notes">
+                {seen.unusable.map((u) => (
+                  <li key={u.text}>
+                    <code>{u.text}</code> <span className="mut">{u.why}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {seen.wide.length === 0 ? null : <Wide examples={seen.wide} />}
+        </>
+      ) : (
+        <Alert>
+          {`${seen.bad}。拒否だけが抜け落ちないよう、読めない所のあるファイルは、全体を取り込みません。`}
+        </Alert>
+      )}
+    </FormDialog>
+  );
+}
+
+const STOP_PUSH = `  - capability: shell
+    match: ["git push*"]
+    effect: deny`;
+
+function FileRow({ file, onOpen }: { file: RuleFile; onOpen: () => void }): ReactNode {
+  return (
+    <li className="box stack">
+      <p>
+        <PathText>{file.file}</PathText>
+      </p>
+      <p className="mut">{FILE_LABEL[file.state]}</p>
+      {file.pushes ? (
+        <>
+          <Care>
+            Kiroの設定で、プッシュが許可されています。このアプリに確認が届かないので、プッシュを止められません。止めるには、このファイルの
+            rules: に次を足してください。
+          </Care>
+          <pre>{STOP_PUSH}</pre>
+        </>
+      ) : null}
+      {file.state === 'gone' ? null : (
+        <div className="actions">
+          <Button small label={`内容を見る: ${file.file}`} onClick={onOpen}>
+            内容を見る
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Kiroの標準の設定。見つけたものと、パスを書いたもの */
+function KiroFiles({ project, mark }: { project: Home; mark: string }): ReactNode {
+  const { run, error } = useAction();
+  const [files, setFiles] = useState<RuleFile[]>([]);
+  const [typed, setTyped] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    let left = false;
+    const find = async (): Promise<void> => {
+      const r = await run('findRules', { project });
+      if (!left && r !== null) setFiles(r.files);
+    };
+    void find();
+    return () => {
+      left = true;
+    };
+  }, [run, project, mark, open]);
+  return (
+    <section className="stack" aria-label="Kiroのpermissions.yaml">
+      <h3>Kiroのpermissions.yaml</h3>
+      <p className="mut">
+        Kiroの標準の設定です。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、このアプリのルールとして、作業用コピーでも使えます。
+      </p>
+      <Alert>{error}</Alert>
+      {files.length === 0 ? (
+        <p>見つかりませんでした。</p>
+      ) : (
+        <ul className="plain">
+          {files.map((f) => (
+            <FileRow key={f.file} file={f} onOpen={() => setOpen(f.file)} />
+          ))}
+        </ul>
+      )}
+      <Field
+        label="ほかのファイルのパス"
+        value={typed}
+        onChange={setTyped}
+        onEnter={() => {
+          if (typed.trim() !== '') setOpen(typed);
+        }}
+        beside={
+          <Button disabled={typed.trim() === ''} onClick={() => setOpen(typed)}>
+            ファイルを読む
+          </Button>
+        }
+      />
+      {open === null ? null : (
+        <ImportDialog project={project} file={open} onClose={() => setOpen(null)} />
+      )}
+    </section>
+  );
+}
+
+/** 実行せずに、どう判定されるかを見る */
+function TryRule({ project }: { project: string }): ReactNode {
+  const action = useAction();
+  const [target, setTarget] = useState<RuleTarget>('shell');
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<RuleTrial | null>(null);
+  const label = TRIABLE.find(([t]) => t === target)?.[1] ?? '';
+  const look = async (): Promise<void> => {
+    if (text.trim() !== '') setResult(await action.run('tryRule', { project, target, text }));
+  };
+  return (
+    <section className="stack" aria-label="ルールを試す">
+      <h3>ルールを試す</h3>
+      <p className="mut">
+        実行はしません。このプロジェクトのフォルダで求められた時に、どう判定するかを表示します。
+      </p>
+      <TargetSelect
+        value={target}
+        targets={TRIABLE.map(([t]) => t)}
+        onChange={(t) => {
+          setTarget(t);
+          setResult(null);
+        }}
+      />
+      <Field
+        label={label}
+        value={text}
+        onChange={(t) => {
+          setText(t);
+          setResult(null);
+        }}
+        onEnter={() => void look()}
+        error={action.errorOf('text')}
+        beside={
+          <Button disabled={action.busy || text.trim() === ''} onClick={() => void look()}>
+            判定を見る
+          </Button>
+        }
+      />
+      <Alert>{action.general(['text'])}</Alert>
+      <output className="stack">
+        {result === null ? null : (
+          <>
+            <StatusChip tone={TONE[result.effect]}>{EFFECT_LABEL[result.effect]}</StatusChip>
+            <ul className="notes">
+              {result.why.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </output>
+    </section>
+  );
+}
+
+export function RuleSection({
+  view,
+  project,
+  tryIn,
+}: {
+  view: View;
+  /** nullなら、アプリ全体 */
+  project: Home;
+  /** 試す時に使うプロジェクト。まだなければ空 */
+  tryIn: string;
+}): ReactNode {
+  /** 直しているルール。新しく足す時はnull */
+  const [editing, setEditing] = useState<Rule | null | undefined>(undefined);
+  const [whole, setWhole] = useState(false);
+  const set =
+    project === null
+      ? view.ruleSet
+      : (view.projects.find((p) => p.id === project)?.ruleSet ?? NO_RULES);
+  const { rules } = set;
+  const shown = whole ? rules : rules.slice(0, FIRST);
+  return (
+    <section className="stack" aria-label="許可のルール">
+      <h2>許可のルール</h2>
+      <p className="mut">
+        {project === null
+          ? 'どのプロジェクトでも使います。'
+          : `このプロジェクトだけで使います。アプリ設定のルール（${view.ruleSet.rules.length}件）と合わせて当てはめます。`}
+        合うものがいくつもある時は、拒否、確認、許可の順に強く効きます。
+      </p>
+      <p className="mut">
+        プッシュの拒否と、GitとKiroの設定フォルダを使う時の確認は、ルールでは外れません。Kiroが自分で許可した操作は、このアプリに届かないので、ここのルールは効きません。
+      </p>
+      {rules.length === 0 ? (
+        <p>まだありません。</p>
+      ) : (
+        <ul className="plain">
+          {shown.map((r) => (
+            <RuleRow key={r.id} project={project} rule={r} onEdit={() => setEditing(r)} />
+          ))}
+        </ul>
+      )}
+      <div className="actions">
+        <Button onClick={() => setEditing(null)}>ルールを追加</Button>
+        {shown.length === rules.length ? null : (
+          <Button tone="quiet" onClick={() => setWhole(true)}>
+            残りの{rules.length - shown.length}件も表示
+          </Button>
+        )}
+      </div>
+      {tryIn === '' ? null : <TryRule project={tryIn} />}
+      <KiroFiles project={project} mark={set.sources.map((s) => s.stamp).join()} />
+      {editing === undefined ? null : (
+        <RuleDialog project={project} rule={editing} onClose={() => setEditing(undefined)} />
+      )}
+    </section>
+  );
+}

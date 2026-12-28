@@ -28,6 +28,7 @@ import {
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
+import { RuleSection } from './Rules.tsx';
 import { FewerChecks } from './Ease.tsx';
 import { ProjectMemory } from './Memory.tsx';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
@@ -391,6 +392,7 @@ export function ProjectSettings({
       <ProjectName view={view} project={project} />
       <PaceChoice project={project} />
       <FewerChecks project={project} />
+      <RuleSection view={view} project={project.id} tryIn={project.id} />
       <ProjectMemory project={project} />
       <section className="stack" aria-label="ワークスペース">
         <h2>ワークスペース</h2>

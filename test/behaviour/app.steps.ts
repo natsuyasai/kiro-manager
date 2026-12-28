@@ -7,6 +7,7 @@ import { expect } from 'vitest';
 import { compose } from '../../src/shared/guides.ts';
 import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
+import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
 import { FLOW_LABEL } from '../../src/shared/states.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
@@ -23,9 +24,13 @@ import type {
   GuideView,
   Job,
   Note,
+  Permission,
   Plan,
   Project,
   Question,
+  RuleBody,
+  RuleFile,
+  RulePreview,
   ShelfProject,
   TaskView,
   View,
@@ -37,6 +42,59 @@ import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
 
 const AGREE = '配送日のAPI契約を決める';
+
+/** 読めないpermissions.yaml */
+const BROKEN: Record<string, string> = {
+  YAMLとして読めない: 'rules:\n  - capability: "shell\n',
+  効果の名前を書き誤った: 'rules:\n  - { capability: shell, effect: alow }\n',
+  項目の名前を書き誤った: 'rules:\n  - { capability: shell, efect: deny }\n',
+  ルールの一覧がない: '# まだ何もない\n',
+};
+
+/** 「許可 コマンド node *」の形で書いたルール */
+function ruleOf(text: string): RuleBody {
+  const [, effect = '', target = '', pattern = ''] = /^(\S+) (\S+) (.+)$/.exec(text) ?? [];
+  const nameOf = <K extends string>(labels: Record<K, string>, label: string): K => {
+    const hit = (Object.keys(labels) as K[]).find((k) => labels[k] === label);
+    if (hit === undefined) throw new Error(`ルールを読めません: ${text}`);
+    return hit;
+  };
+  return {
+    effect: nameOf(EFFECT_LABEL, effect),
+    capability: nameOf(TARGET_LABEL, target),
+    match: [pattern],
+    exclude: [],
+  };
+}
+async function addRule(w: AppWorld, where: 'app' | 'project', text: string): Promise<void> {
+  const x = await w.tool();
+  const project = where === 'app' ? null : x.project;
+  const { saved } = await x.do('saveRule', { project, id: null, rule: ruleOf(text), sure: true });
+  expect(saved).toBe(true);
+}
+const quoted = (text: string): string[] =>
+  [...text.matchAll(/「([^」]+)」/g)].map((m) => m[1] ?? '');
+/** Kiroの設定のフォルダを、このシナリオだけのものにして、permissions.yamlを置く */
+function kiroSettings(w: AppWorld, text: string): void {
+  const home = fs.mkdtempSync(path.join(TMP, 'kiro-home-'));
+  fs.mkdirSync(path.join(home, 'settings'));
+  w.kiro = path.join(home, 'settings', 'permissions.yaml');
+  fs.writeFileSync(w.kiro, text);
+  w.options = { ...w.options, env: { ...w.options.env, KIRO_HOME: home } };
+}
+const yamlRule = (effect: string, pattern: string): string =>
+  `  - capability: shell\n    match: ["${pattern}"]\n    effect: ${effect}\n`;
+async function oneFile(w: AppWorld): Promise<RuleFile> {
+  const { files } = await (await w.tool()).do('findRules', { project: null });
+  expect(files.map((f) => f.file)).toEqual([w.kiro]);
+  return files[0] as RuleFile;
+}
+const preview = async (w: AppWorld): Promise<RulePreview> =>
+  await (await w.tool()).do('readRules', { project: null, file: w.kiro });
+/** 履歴の、いちばん新しいものを待つ */
+const permitted = async (w: AppWorld, want: (p: Permission) => boolean): Promise<void> => {
+  await (await w.tool()).until((v) => v.perms.find(want), '許可の履歴', 40_000);
+};
 
 /** 模擬のKiroにさせること */
 const ACTS: Record<string, string> = {
@@ -1436,6 +1494,126 @@ export const appSteps: Steps<AppWorld> = {
   },
   自動承認はオフになっている: async (w) => {
     expect((await w.view()).projects.map((p) => p.auto)).toEqual([false]);
+  },
+
+  // 許可のルール
+  'アプリ全体に、ルール「{}」を足す': async (w, rule) => await addRule(w, 'app', rule),
+  '開いているプロジェクトに、ルール「{}」を足す': async (w, rule) =>
+    await addRule(w, 'project', rule),
+  '許可の履歴に、「{}」が、ルール「{}（{}）」による「{}」と残る': async (
+    w,
+    what,
+    rule,
+    of,
+    answer,
+  ) =>
+    await permitted(
+      w,
+      (p) =>
+        p.what === what && p.by === `ルール: ${rule}（${of}）` && p.yes === (answer === '許可'),
+    ),
+  '許可の履歴に「{}」という理由の「{}」が、いつか残る': async (w, why, answer) =>
+    await permitted(w, (p) => p.by.includes(why) && p.yes === (answer === '許可')),
+  '確かめずに、アプリ全体に、ルール「{}」を足そうとする': async (w, rule) => {
+    const args = { project: null, id: null, rule: ruleOf(rule), sure: false };
+    w.wide = await (await w.tool()).do('saveRule', args);
+  },
+  'ルールは保存されず、「{}」も確認なしで動くと伝わる': async (w, command) => {
+    expect(w.wide.saved).toBe(false);
+    expect(w.wide.wide).toContain(command);
+    expect((await w.view()).ruleSet.rules).toEqual([]);
+  },
+  'アプリ全体のルールは「{}」になっている': async (w, names) => {
+    const { rules } = (await w.view()).ruleSet;
+    expect(rules.map(ruleName)).toEqual(quoted(`「${names}」`));
+  },
+  '開いているプロジェクトのルールは「{}」になっている': async (w, names) => {
+    const { projects } = await w.view();
+    const { project } = await w.tool();
+    const rules = projects.find((p) => p.id === project)?.ruleSet?.rules ?? [];
+    expect(rules.map(ruleName)).toEqual(quoted(`「${names}」`));
+  },
+  'アプリ全体のルールは、まだない': async (w) => {
+    expect((await w.view()).ruleSet).toEqual({ rules: [], sources: [] });
+  },
+  'コマンド「{}」を試すと、「{}」になり、理由に「{}」とある': async (w, text, effect, why) => {
+    const x = await w.tool();
+    const tried = await x.do('tryRule', { project: x.project, target: 'shell', text });
+    expect(EFFECT_LABEL[tried.effect]).toBe(effect);
+    expect(tried.why.join('\n')).toContain(why);
+  },
+  'Kiroの設定で許可されたコマンド「{}」を、Kiroが確認を求めずに実行する': (w, command) => {
+    w.options = { env: { KM_FREE: command } };
+  },
+
+  // permissions.yamlの取り込み
+  'Kiroの設定に、許可「{}」と拒否「{}」を書いたpermissions.yamlがある': (w, yes, no) =>
+    kiroSettings(w, `rules:\n${yamlRule('allow', yes)}${yamlRule('deny', no)}`),
+  'Kiroの設定に、許可「{}」だけを書いたpermissions.yamlがある': (w, yes) =>
+    kiroSettings(w, `rules:\n${yamlRule('allow', yes)}`),
+  'Kiroの設定に、MCPの許可と、コマンドの許可「{}」を書いたpermissions.yamlがある': (w, yes) =>
+    kiroSettings(
+      w,
+      `rules:\n  - { capability: mcp, match: ["a/*"], effect: allow }\n${yamlRule('allow', yes)}`,
+    ),
+  'Kiroの設定に、読めないpermissions.yaml（{}）がある': (w, how) => {
+    const text = BROKEN[how];
+    if (text === undefined) throw new Error(`知らない様子です: ${how}`);
+    kiroSettings(w, text);
+  },
+  '作業のKiroは、コマンド「{}」を実行しようとする': (w, command) => {
+    w.options = { ...w.options, env: { ...w.options.env, KM_RUN: command } };
+  },
+  'permissions.yamlが1つ見つかり、「{}」と分かる': async (w, label) => {
+    expect(FILE_LABEL[(await oneFile(w)).state]).toBe(label);
+  },
+  'permissions.yamlを、アプリ全体に取り込む': async (w) => {
+    w.yaml = fs.readFileSync(w.kiro, 'utf8');
+    const { stamp } = await preview(w);
+    const args = { project: null, file: w.kiro, stamp };
+    expect(await (await w.tool()).do('importRules', args)).toEqual({ changed: false });
+  },
+  'permissions.yamlは、元のまま': (w) => {
+    expect(fs.readFileSync(w.kiro, 'utf8')).toBe(w.yaml);
+  },
+  '取り込む前の内容に、使えない項目として「{}」が出る': async (w, name) => {
+    const { unusable, bad } = await preview(w);
+    expect(bad).toBe('');
+    expect(unusable.map((u) => u.text).join('\n')).toContain(name);
+  },
+  '取り込む前の内容は、「{}」という理由で読めない': async (w, why) => {
+    const read = await preview(w);
+    expect(read.bad).toContain(why);
+    expect(read.rules).toEqual([]);
+  },
+  'permissions.yamlを取り込もうとしても断られ、ルールはまだない': async (w) => {
+    const { stamp } = await preview(w);
+    const args = { project: null, file: w.kiro, stamp };
+    await expect((await w.tool()).do('importRules', args)).rejects.toThrow('取り込めません');
+    expect((await w.view()).ruleSet.rules).toEqual([]);
+  },
+  'permissions.yamlを、許可「{}」だけに書き換える': (w, yes) =>
+    fs.writeFileSync(w.kiro, `rules:\n${yamlRule('allow', yes)}`),
+  '内容を見た後に、permissions.yamlを、許可「{}」だけに書き換えて取り込もうとする': async (
+    w,
+    yes,
+  ) => {
+    const { stamp } = await preview(w);
+    fs.writeFileSync(w.kiro, `rules:\n${yamlRule('allow', yes)}`);
+    const args = { project: null, file: w.kiro, stamp };
+    w.changedFile = (await (await w.tool()).do('importRules', args)).changed;
+  },
+  '内容が変わったと伝わり、ルールはまだない': async (w) => {
+    expect(w.changedFile).toBe(true);
+    expect((await w.view()).ruleSet.rules).toEqual([]);
+  },
+  'permissions.yamlの許可で、プッシュが確認なしに動くと分かる': async (w) => {
+    expect((await oneFile(w)).pushes).toBe(true);
+  },
+  'permissions.yamlに、拒否「{}」を足す': (w, no) =>
+    fs.appendFileSync(w.kiro, yamlRule('deny', no)),
+  'permissions.yamlの許可では、プッシュは動かないと分かる': async (w) => {
+    expect((await oneFile(w)).pushes).toBe(false);
   },
 
   // フォルダとファイル

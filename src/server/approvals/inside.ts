@@ -14,6 +14,10 @@ function linkExists(p: string): boolean {
   }
 }
 
+/** 名前だけで見て、dirか、その中か。まだないフォルダにも使える */
+export const isUnder = (dir: string, full: string): boolean =>
+  foldPath(full) === foldPath(dir) || foldPath(full).startsWith(foldPath(dir + path.sep));
+
 /** rootの中なら、rootからの場所。外か、分からない時はnull */
 export function inside(root: string, file: string): string | null {
   try {

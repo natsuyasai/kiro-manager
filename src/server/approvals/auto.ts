@@ -3,7 +3,7 @@
 // 中身を閉じ込める仕組みではない。通したテストやスクリプトが中で何をするかまでは見ていない。
 import fs from 'node:fs';
 import path from 'node:path';
-import { inside } from './inside.ts';
+import { inside, isUnder } from './inside.ts';
 import { realDir } from '../projects/place.ts';
 import { dig, parseJson } from '../common/json.ts';
 import { foldPath, WIN } from '../common/proc.ts';
@@ -20,6 +20,8 @@ export interface Ground {
   reading: boolean;
   /** バックアップがなく、上書きすると元に戻せない */
   lossy?: boolean;
+  /** このアプリの記録のフォルダ */
+  own?: string;
 }
 
 /** 確認が必要な理由。自動で通してよければnull */
@@ -35,6 +37,10 @@ export const HISTORY = 'Gitの履歴か、コミットしていない変更が�
 const OPTION = '確認していないオプションが付いていて、別のプログラムが動くことがあります';
 const INLINE = 'コマンドの中に書かれたプログラムを実行します';
 export const CHANGES = '調査だけの作業ですが、ファイルを変更することがあるコマンドです';
+const TOO_WIDE = 'ワークスペースの全体か、その外を削除するコマンドです';
+const UNSEEN = '何を削除するかが、書き方から分からないコマンドです';
+const ALIAS = 'Gitの別名か設定で、別のことをするかもしれないコマンドです';
+const RECORDS = 'このアプリの記録を使うコマンドです';
 const RISKY = '公開、削除、導入などをしそうな名前のスクリプトです';
 const stranger = (name: string): string =>
   `「${name.slice(0, 40)}」は、このアプリが知らないコマンドです。何をするかを確かめてから許可してください`;
@@ -53,6 +59,8 @@ const MAKES =
 const TOOLS = set(
   `tsc eslint prettier vitest jest mocha oxlint oxfmt pytest mypy black rspec phpunit ctest`,
 );
+/** 見つけたものや受け取ったものを、ほかのコマンドに渡す */
+const HANDS = set('find xargs foreach-object foreach %');
 const DELETERS = set('rm del erase rmdir rd remove-item ri unlink shred rimraf clear-content clc');
 const FETCHERS =
   set(`curl wget iwr irm invoke-webrequest invoke-restmethod npx bunx uvx pip pip3 winget choco scoop
@@ -106,6 +114,10 @@ const GIT_READS = set(
 const GIT_LOSES = set(
   'reset clean checkout switch restore stash rebase merge cherry-pick revert am apply rm gc prune reflog filter-branch update-ref worktree tag',
 );
+/** 別名を使わずに書いたと分かる、Gitのほかの操作。別名は、中でプッシュしているかもしれない */
+const GIT_OTHERS = set(
+  'add mv commit branch config init bisect archive show-ref for-each-ref rev-list symbolic-ref sparse-checkout version help',
+);
 const GIT_ADDS = set('-A --all -u --update -v --verbose -n --dry-run -N --intent-to-add -k --');
 const GIT_NETWORK = set('fetch pull clone remote submodule ls-remote send-email');
 const BRANCH_LIST = set('-a -r -v -vv --all --list --show-current --remotes --verbose');
@@ -125,10 +137,22 @@ const isKnown = (name: string): boolean =>
   [TALKS, READS, MAKES, TOOLS, DELETERS, FETCHERS, PACKAGERS].some((s) => s.has(name)) ||
   TABLES.some((t) => Object.hasOwn(t, name));
 const isOption = (w: Word): boolean => w.text.startsWith('-');
+/** 初めの言葉が、Gitがもともと持つ操作か */
+function isPlainGit(args: readonly Word[]): boolean {
+  const at = args.findIndex((w, i) => !isOption(w) && args[i - 1]?.text !== '-C');
+  const sub = args[at]?.text ?? '';
+  const known = [GIT_READS, GIT_LOSES, GIT_NETWORK, GIT_OTHERS].some((s) => s.has(sub));
+  // 「-c 名前=値」は、別名も、動かすプログラムも決められる
+  const sets = args.slice(0, at).some((w) => /^(-c|--config-env|--exec-path)/.test(w.text));
+  return (known || args.length === 0) && !sets;
+}
 
 /** .gitと.kiroの中。Windowsは終わりの点と空白を無視する */
 const isHidden = (rel: string): boolean =>
   rel.split('/').some((part) => /^\.(git|kiro)$/i.test(part.replace(/[. ]+$/, '')));
+
+const isMove = (c: Command): boolean =>
+  /^(cd|set-location)$/.test(plainName(c.words[0]?.text ?? ''));
 
 class Judge {
   readonly #g: Ground;
@@ -359,6 +383,44 @@ class Judge {
     return this.#tool(name, rest.slice(0, cut)) ?? this.args(rest.slice(cut));
   }
 
+  /** 許可のルールに合っていても、確認が残る理由。ルールでは、パスの先が安全かまでは決められない */
+  protects(c: Command, next: Command | undefined): Reason {
+    const [program, ...args] = c.words;
+    if (program === undefined || program.quoted) return UNKNOWN;
+    if (this.#g.reading) return this.command(c, next);
+    for (const { text } of [...c.words, ...c.writes]) {
+      if (text.split(/[\\/"'=:,;\s]/).some(isHidden)) return HIDDEN;
+      if (this.#g.own !== undefined && this.#onlyIn(this.#g.own, text)) return RECORDS;
+    }
+    for (const w of c.writes) {
+      const why = /[*?]/.test(w.text) ? UNKNOWN : this.#place(w.text);
+      if (why !== null) return why;
+    }
+    if (baseName(program.text) === 'git' && !isPlainGit(args)) return ALIAS;
+    const name = baseName(program.text);
+    // 「find . -delete」や「xargs rm」は、削除するものが実行するまで決まらない
+    if (HANDS.has(name) && args.some((w) => w.text === '-delete' || DELETERS.has(baseName(w.text))))
+      return UNSEEN;
+    if (!DELETERS.has(name)) return null;
+    // 「一覧 | Remove-Item」のように、前のコマンドから受け取る
+    if (!args.some((w) => !isOption(w))) return UNSEEN;
+    if (this.args(args, { slash: true }) !== null) return TOO_WIDE;
+    const whole = ({ text }: Word): boolean =>
+      /^[*.\\/]+$/.test(text) ||
+      this.#at.some((dir) => inside(this.#g.root, path.resolve(dir, text)) === null);
+    return args.some((w) => !isOption(w) && !/^\/[a-z]{1,2}$/i.test(w.text) && whole(w))
+      ? TOO_WIDE
+      : null;
+  }
+
+  /** dirの中で、ワークスペースの外か。サンプルのワークスペースは、記録のフォルダの中にある */
+  #onlyIn(dir: string, text: string): boolean {
+    return this.#at.some((cwd) => {
+      const full = path.resolve(cwd, text.replaceAll('\\', path.sep));
+      return isUnder(dir, full) && !isUnder(this.#g.root, full);
+    });
+  }
+
   command(c: Command, next: Command | undefined): Reason {
     const [program, ...args] = c.words;
     if (program === undefined || program.quoted) return UNKNOWN;
@@ -385,12 +447,43 @@ class Judge {
   }
 }
 
-/** 安全と言い切れない理由。つないだコマンドは、1つずつ見る。空なら安全とみなす */
-export function doubtsAbout(command: string, ground: Ground): string[] {
+export interface Weighed {
+  /** 安全と言い切れない理由。空なら安全とみなす */
+  doubts: string[];
+  /** 合った許可のルール */
+  used: string[];
+  /** つないだコマンドのすべてが、許可のルールに合う。フォルダの移動だけは、ルールがなくてよい */
+  whole: boolean;
+}
+
+/** つないだコマンドを、1つずつ見る。allowsは、そのコマンドを許可するルール */
+export function weigh(
+  command: string,
+  ground: Ground,
+  allows: (c: Command) => string | null,
+): Weighed {
   const parsed = parseCommand(command);
-  if (!parsed.ok) return [parsed.why];
+  if (!parsed.ok) return { doubts: [parsed.why], used: [], whole: false };
   const judge = new Judge(ground);
   const all = parsed.commands;
-  const found = all.map((c, i) => judge.command(c, all[i + 1]));
-  return [...new Set(found.filter((why) => why !== null))];
+  const used: string[] = [];
+  const doubts: string[] = [];
+  let whole = true;
+  for (const [i, c] of all.entries()) {
+    const move = isMove(c);
+    const by = move ? null : allows(c);
+    if (by !== null) used.push(by);
+    else if (!move) whole = false;
+    const why = by === null ? judge.command(c, all[i + 1]) : judge.protects(c, all[i + 1]);
+    if (why !== null) doubts.push(why);
+  }
+  return {
+    doubts: [...new Set(doubts)],
+    used: [...new Set(used)],
+    whole: whole && used.length > 0,
+  };
 }
+
+/** ルールを使わない時の、安全と言い切れない理由 */
+export const doubtsAbout = (command: string, ground: Ground): string[] =>
+  weigh(command, ground, () => null).doubts;

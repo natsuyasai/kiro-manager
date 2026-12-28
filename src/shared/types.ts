@@ -367,6 +367,74 @@ export interface Note {
   at: string;
 }
 
+/** 強い順。拒否は、ほかのどのルールよりも強い */
+export type RuleEffect = 'deny' | 'ask' | 'allow';
+/** ルールの対象の操作。名前は、Kiroのpermissions.yamlと同じ。builtinとallは、どの操作にも当たる */
+export type RuleTarget =
+  | 'shell'
+  | 'fs_read'
+  | 'fs_write'
+  | 'filesystem'
+  | 'web_fetch'
+  | 'web_search'
+  | 'builtin'
+  | 'all';
+
+/** 利用者が決めた、許可、確認、拒否のルール。形は、Kiroのpermissions.yamlの1項目と同じ */
+export interface RuleBody {
+  capability: RuleTarget;
+  /** 当てはまるパターン。空なら、その操作のすべて */
+  match: string[];
+  /** 当てはめないパターン */
+  exclude: string[];
+  effect: RuleEffect;
+}
+export interface Rule extends RuleBody {
+  id: string;
+  /** 取り込んだ元のファイル。自分で書いたルールにはない */
+  source?: string;
+}
+/** 取り込んだpermissions.yaml。取り込んだ時の内容の印と比べて、変わったかどうかを見る */
+export interface RuleSource {
+  file: string;
+  stamp: string;
+  at: string;
+}
+export interface RuleSet {
+  rules: Rule[];
+  sources: RuleSource[];
+}
+
+/** new: まだ取り込んでいない / same: 取り込んだ時のまま / changed: 取り込んだ後に変わった / gone: 元のファイルがない */
+export type RuleFileState = 'new' | 'same' | 'changed' | 'gone';
+export interface RuleFile {
+  file: string;
+  state: RuleFileState;
+  /** Kiroが自分でこのファイルを使うと、プッシュが、このアプリに確認の届かないまま動く */
+  pushes: boolean;
+}
+
+/** 取り込む前に見せる内容 */
+export interface RulePreview {
+  file: string;
+  stamp: string;
+  /** 読めない理由。あれば、1つも取り込まない */
+  bad: string;
+  rules: RuleBody[];
+  /** このアプリでは使えない項目と、その理由 */
+  unusable: { text: string; why: string }[];
+  /** 取り込むと、確認なしで動くようになる、注意が要るコマンドの例 */
+  wide: string[];
+  /** 前に同じファイルから取り込んでいて、入れ替わるルールの数 */
+  replaces: number;
+}
+
+/** 試した結果 */
+export interface RuleTrial {
+  effect: RuleEffect;
+  why: string[];
+}
+
 export interface Project {
   id: string;
   /** 表示名。フォルダ名はdirの最後の部分で、表示名とは別に決められる */
@@ -413,6 +481,8 @@ export interface Project {
   autoLast?: boolean;
   /** 計画の承認を省く。初めはオフ */
   skipPlan?: boolean;
+  /** このプロジェクトだけの、許可のルール。2.18までの記録と、決めていない時はない */
+  ruleSet?: RuleSet;
   /** メインセッションが使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
   /** メインセッションの、いちばん新しい応答が使ったモデル */
@@ -634,6 +704,8 @@ export interface View {
   examples: string[];
   version: string;
   settings: Settings;
+  /** アプリ全体の、許可のルール */
+  ruleSet: RuleSet;
   /** 選べるモデル。起動してから、まだKiroから受け取っていなければnull */
   models: ModelItem[] | null;
   /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト。なければnull */
@@ -791,6 +863,17 @@ export interface Ops {
   setPace: { project: string; pace: Pace };
   setAutoKeep: { project: string; on: boolean };
   setSkipPlan: { project: string; on: boolean };
+  /** projectがnullなら、アプリ全体。idがなければ、新しく足す。広すぎる許可は、sureでなければ保存しない */
+  saveRule: { project: string | null; id: string | null; rule: RuleBody; sure: boolean };
+  dropRule: { project: string | null; id: string };
+  /** 取り込めるpermissions.yamlを探す。中身は変えない */
+  findRules: { project: string | null };
+  /** 取り込む前に、中身を読む */
+  readRules: { project: string | null; file: string };
+  /** stampは、見せた時の内容の印。変わっていれば取り込まない */
+  importRules: { project: string | null; file: string; stamp: string };
+  /** 実行せずに、どう判定されるかだけを調べる */
+  tryRule: { project: string; target: RuleTarget; text: string };
   resumeMain: ByProject;
   stopMain: ByProject;
   /** 完了の報告を確認済みにする。jobは依頼 */
@@ -880,6 +963,12 @@ export interface OpResults {
   /** 削除した後はnull。changedなら、見せた後に変わったため、まだ何も消していない */
   deleteProject: { preview: DeletePreview | null; changed: boolean; left: Leftover[] };
   lookProject: ProjectLook;
+  /** 保存しなかった時は、確認なしで動くようになるコマンドの例を返す */
+  saveRule: { saved: boolean; wide: string[] };
+  findRules: { files: RuleFile[] };
+  readRules: RulePreview;
+  importRules: { changed: boolean };
+  tryRule: RuleTrial;
   browse: Folders;
   nearby: { items: FolderItem[] };
   look: Look;

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { FIRST_PROJECT } from '../shared/names.ts';
 import { flowActive, isLive } from '../shared/states.ts';
 import type { View } from '../shared/types.ts';
+import { RuleBook } from './approvals/book.ts';
 import { Permits } from './approvals/permits.ts';
 import { Agreements } from './changes/agreements.ts';
 import { Areas } from './changes/areas.ts';
@@ -49,6 +50,7 @@ function build(o: ManagerOptions): Parts {
   const rest: Omit<Parts, 'core'> = {
     actors: new Actors(parts),
     permits: new Permits(parts),
+    book: new RuleBook(parts),
     projects: new Projects(parts),
     removal: new Removal(parts),
     memory: new Memory(parts),
@@ -89,6 +91,12 @@ const doerOf = (p: Parts): Doer => ({
   setPace: (a) => p.plans.setPace(a),
   setAutoKeep: (a) => p.permits.setAutoKeep(a),
   setSkipPlan: (a) => p.plans.setSkipPlan(a),
+  saveRule: (a) => p.book.saveRule(a),
+  dropRule: (a) => p.book.dropRule(a),
+  findRules: (a) => p.book.findRules(a),
+  readRules: (a) => p.book.readRules(a),
+  importRules: (a) => p.book.importRules(a),
+  tryRule: (a) => p.book.tryRule(a),
   keepGoing: (a) => p.jobs.keepGoing(a),
   newProject: (a) => p.projects.newProject(a),
   lookProject: async (a) => await p.projects.lookProject(a),

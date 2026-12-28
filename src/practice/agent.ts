@@ -1,5 +1,5 @@
 // 練習用の「模擬の相手」。Kiroではありません。ネットワークもAIも使わず、サンプルの依頼の筋書きだけを演じます。
-// KM_BAD で、わざと失敗させられます（試験用）。KM_RUN のコマンドは、作業の初めに実行しようとします（試験用）。
+// KM_BAD で、わざと失敗させられます（試験用）。KM_RUN のコマンドは、作業の初めに実行しようとします（試験用）。KM_FREE のコマンドは、許可を求めずに実行します（試験用）。
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -230,7 +230,8 @@ async function shell(t: Talk, command: string, cwd?: string): Promise<boolean> {
     status: 'pending',
     rawInput: cwd === undefined ? { command } : { command, cwd },
   });
-  if (!(await permit(t.id, id))) {
+  // 本物は、自分の設定で許可されたコマンドについて、許可を求めない
+  if (command !== process.env['KM_FREE'] && !(await permit(t.id, id))) {
     progress(t, id, 'failed');
     return false;
   }
@@ -953,7 +954,7 @@ async function work(t: Talk, q: string): Promise<Report> {
   if (bad('elsewhere') && !(await shell(t, 'git status', path.dirname(t.cwd)))) {
     return refused('別のフォルダでのコマンドを断られました。');
   }
-  const extra = process.env['KM_RUN'] ?? '';
+  const extra = process.env['KM_RUN'] ?? process.env['KM_FREE'] ?? '';
   if (extra !== '' && !(await shell(t, extra))) {
     return refused('コマンドを断られました。');
   }

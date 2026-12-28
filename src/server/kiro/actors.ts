@@ -1,6 +1,5 @@
 // Kiroの起動と停止、1回ごとのやり取り。
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import * as Git from '../changes/git.ts';
 import type { Core } from '../common/core.ts';
@@ -14,6 +13,7 @@ import { Agent } from './acp.ts';
 import type { Session } from './acp.ts';
 import { again, readReport } from './blocks.ts';
 import type { ReadReport, Unread } from './blocks.ts';
+import { kiroHome } from './home.ts';
 import { Flows } from './flows.ts';
 import type { FlowsOptions } from './flows.ts';
 import { countMcp } from './mcp.ts';
@@ -54,6 +54,7 @@ type Turn<T> = { read: T | Unread; raw: string; open: number };
 export interface ActorOptions {
   onAsk: (tool: Json, session: string) => Promise<boolean>;
   onDone?: (tool: Json) => void;
+  onPassed?: (tool: Json) => void;
   /** ワークフローを使う作業だけ。なければ有効にせず、それでも始まったら止める */
   flow?: Pick<FlowsOptions, 'admit' | 'onChange'>;
   /** 今選んでいるモデルとエフォート。応答のたびに見る */
@@ -86,8 +87,7 @@ export class Actors {
   }
 
   #mcpFiles(cwd: string): string[] {
-    const own = process.env['KIRO_HOME'] ?? '';
-    const home = path.isAbsolute(own) ? own : path.join(os.homedir(), '.kiro');
+    const home = kiroHome();
     const files = [path.join(cwd, '.kiro', 'settings', 'mcp.json')];
     if (!this.#core.options.practice) files.push(path.join(home, 'settings', 'mcp.json'));
     return files.filter((f) => {
@@ -105,6 +105,7 @@ export class Actors {
     {
       onAsk,
       onDone = () => undefined,
+      onPassed = () => undefined,
       flow,
       pick,
       onUse = () => undefined,
@@ -135,6 +136,7 @@ export class Actors {
       },
       onAsk,
       onDone,
+      onPassed,
       onOffer: (offer) => this.#parts.models.note(offer),
       onFlow: (kind, params) => {
         actor.flows.take(kind, params, actor.session?.id ?? '');

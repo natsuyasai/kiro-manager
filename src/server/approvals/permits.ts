@@ -8,7 +8,8 @@ import type { Json } from '../common/json.ts';
 import { cut } from '../common/text.ts';
 import { MAX_SHOWN, now, placesIn, random } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
-import { AUTO, commandOf, filesOf, isCommand, judge, settingOf } from './policy.ts';
+import { doubtsAbout } from './auto.ts';
+import { commandOf, filesOf, isCommand, judge, settingOf } from './policy.ts';
 import type { Scope, Verdict } from './policy.ts';
 
 interface PendingAsk {
@@ -33,14 +34,19 @@ function detailOf(tool: Json): string {
   return edits === '' ? JSON.stringify(tool['rawInput'] ?? {}, null, 2) : edits;
 }
 
+/** Kiroが自分の設定で許可し、このアプリに確認を求めなかったもの */
+const KIRO_OWN = 'Kiroの設定（このアプリに確認は届いていません）';
+
 export class Permits {
   readonly #core: Core;
+  readonly #parts: Parts;
   readonly asks = new Map<string, PendingAsk>();
   /** 自動承認がオンのプロジェクト。残す設定でなければ、起動し直すとオフに戻る */
   readonly autoOn = new Set<string>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
+    this.#parts = parts;
   }
 
   async #ask(
@@ -98,7 +104,14 @@ export class Permits {
     // 求めが届いたその時のスイッチだけを見る。すでに画面で待っているものは、オンにしても通さない
     const auto = this.autoOn.has(who.project);
     const noBackup = keep?.mode === 'edits' || scope.noBackup === true;
-    const v = judge(tool, { ...scope, cwd, auto, noBackup });
+    const v = judge(tool, {
+      ...scope,
+      cwd,
+      auto,
+      noBackup,
+      rules: this.#parts.book.rulesFor(who.project),
+      own: this.#core.options.data,
+    });
     const { at } = settingOf(tool, scope.root, cwd);
     const files = keep === null || isCommand(tool) ? [] : placesIn(scope.root, tool);
     const hold = (): void => {
@@ -120,11 +133,27 @@ export class Permits {
         );
       }
     }
-    if (isCommand(tool) || v.auto === 'reject' || v.note === AUTO) {
+    if (isCommand(tool) || v.auto === 'reject' || v.note !== '自動') {
       const what = commandOf(tool) ?? asText(tool['title']);
       this.#record(who, what, filesOf(tool), v.auto === 'allow', v.note);
     }
     return v.auto === 'allow';
+  }
+
+  /**
+   * 確認を求めないまま、実行が終わったコマンド。Kiroのpermissions.yamlの許可は、このアプリより先に効く。
+   * 止められなかったことを、後からでも分かるように残す
+   */
+  passed(who: Who, root: string, cwd: string, tool: Json): void {
+    const command = commandOf(tool);
+    if (!isCommand(tool) || command === null || command === '') return;
+    // 何も変えないと分かるコマンドは、Kiroがいつも確認なしで動かす
+    if (doubtsAbout(command, { root, cwd, reading: true }).length === 0) return;
+    this.#record(who, command, [], true, KIRO_OWN);
+    const v = judge(tool, { root, cwd, rules: this.#parts.book.rulesFor(who.project) });
+    if (v.auto !== 'reject') return;
+    const text = `Kiroが、確認を求めずに「${cut(command, 200)}」を実行しました。このアプリでは拒否する操作ですが、Kiroの設定で許可されているため、止められませんでした。「許可のルール」で、Kiroの設定を確認してください。`;
+    this.#core.log(who.project, 'manager', 'main', text);
   }
 
   permit({ id, yes, remember }: Ops['permit']): void {

@@ -34,6 +34,8 @@ export interface AgentOptions {
   onFlow: (kind: string, params: Json) => void;
   /** 道具の実行が終わった時 */
   onDone: (tool: Json) => void;
+  /** 許可を求めないまま、道具の実行が終わった時 */
+  onPassed: (tool: Json) => void;
   onDead: (reason: Fail) => void;
 }
 
@@ -252,8 +254,12 @@ export class Agent {
         if (session === undefined) this.#early.set(id, u['configOptions']);
         else this.setOptions(session, u['configOptions']);
       }
+      const old = session?.tools.get(asText(u['toolCallId']))?.['status'];
       const done = session?.update(u) ?? null;
-      if (done !== null) this.#o.onDone(done);
+      if (done === null) return;
+      this.#o.onDone(done);
+      if (old !== 'completed' && session?.asked.has(asText(done['toolCallId'])) === false)
+        this.#o.onPassed(done);
     }
   }
 
@@ -276,6 +282,7 @@ export class Agent {
     const call = asJson(params['toolCall']);
     const known = session?.tools.get(asText(call['toolCallId'])) ?? {};
     let yes = false;
+    session?.asked.add(asText(call['toolCallId']));
     session?.pause();
     try {
       yes = await this.#o.onAsk({ ...known, ...call }, from);
@@ -326,6 +333,8 @@ export interface Reply {
 export class Session {
   readonly id: string;
   readonly tools = new Map<string, Json>();
+  /** 許可を求めてきた道具の番号 */
+  readonly asked = new Set<string>();
   readonly #agent: Agent;
   readonly #onUpdate: (when: 'live' | 'late') => void;
   text = '';
@@ -387,6 +396,7 @@ export class Session {
     if (this.turn) throw new Fail('前の応答が続いている');
     this.text = '';
     this.tools.clear();
+    this.asked.clear();
     this.turn = true;
     this.last = Date.now();
     try {

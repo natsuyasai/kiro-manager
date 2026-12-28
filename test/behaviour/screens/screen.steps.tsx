@@ -1,6 +1,6 @@
 // @画面 のシナリオの手順。人が見るものと押すものだけを使って動かし、確かめる。
 import { homeId } from '../../../src/shared/places.ts';
-import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
 import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
@@ -33,7 +33,7 @@ import {
   view,
 } from '../../support/fixtures.tsx';
 import type { Steps } from '../steps.ts';
-import { addAsk, addTask, now, said } from './screen-world.tsx';
+import { addAsk, addTask, now, RESET, said, YAML } from './screen-world.tsx';
 import type { ScreenWorld } from './screen-world.tsx';
 
 const COMPOSER = 'メインセッションに依頼や指示を入力';
@@ -687,6 +687,63 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.click(await within(pane()).findByRole('button', { name }, SLOW)),
   '進め方「{}」が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('setPace')).toEqual([{ project: 'j1', pace: 'each' }])),
+
+  // 許可のルール
+  'アプリ全体に、ルール「許可 コマンド {}」がある': async (w, pattern) => {
+    const rule = { ...RESET, id: 'r1', effect: 'allow' as const, match: [pattern] };
+    w.client.change((v) => ({ ...v, ruleSet: { rules: [rule], sources: [] } }));
+    await openSettings(w);
+  },
+  '効果「{}」を選ぶ': async (_w, name) =>
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('radio', { name })),
+  'プロジェクト「{}」のルール「拒否 コマンド {}」が、アプリに伝わる': async (_w, _name, pattern) =>
+    await waitFor(() =>
+      expect(sent('saveRule')).toEqual([
+        {
+          project: 'j1',
+          id: null,
+          rule: { capability: 'shell', effect: 'deny', match: [pattern], exclude: [] },
+          sure: false,
+        },
+      ]),
+    ),
+  'アプリ全体の、確かめたルール「許可 コマンド {}」が、アプリに伝わる': async (_w, pattern) =>
+    await waitFor(() =>
+      expect(sent('saveRule').at(-1)).toEqual({
+        project: null,
+        id: null,
+        rule: { capability: 'shell', effect: 'allow', match: [pattern], exclude: [] },
+        sure: true,
+      }),
+    ),
+  '「{}」とルールの欄に表示される': async (w, text) =>
+    await waitFor(
+      () => expect(w.canvas.getByRole('region', { name: '許可のルール' })).toHaveTextContent(text),
+      SLOW,
+    ),
+  'permissions.yamlが見つかる': (w) => {
+    w.found = { file: YAML, state: 'new', pushes: false };
+  },
+  '読めないpermissions.yamlが見つかる': (w) => {
+    w.found = { file: YAML, state: 'new', pushes: false };
+    w.preview = {
+      ...w.preview,
+      bad: '2番目のルールに、知らない項目「efect」があります',
+      rules: [],
+    };
+  },
+  'プッシュを許しているpermissions.yamlが見つかる': (w) => {
+    w.found = { file: YAML, state: 'same', pushes: true };
+  },
+  まだ取り込んでいない: async () => await expect(sent('importRules')).toEqual([]),
+  '取り込みが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('importRules')).toEqual([{ project: null, file: YAML, stamp: 's1' }]),
+    ),
+  取り込むボタンはない: async () =>
+    await expect(
+      within(await screen.findByRole('dialog')).queryByRole('button', { name: /取り込む/ }),
+    ).toBeNull(),
 
   // モデルとエフォート
   'モデルの一覧があるプロジェクト「{}」を開いている': async (w, name) => {

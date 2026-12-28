@@ -60,6 +60,12 @@ export class AppWorld {
   first: { url: string; key: string } | null = null;
   /** 断られた時の、番号と文 */
   refused = { status: 0, error: '' };
+  /** このシナリオのpermissions.yamlと、取り込む前の内容 */
+  kiro = '';
+  yaml = '';
+  changedFile = false;
+  /** 広すぎる許可を足そうとした結果 */
+  wide = { saved: true, wide: [] as string[] };
   readonly visitor = new Visitor();
   #squatter: net.Server | null = null;
   /** プロジェクトの番号。表示名で引く */

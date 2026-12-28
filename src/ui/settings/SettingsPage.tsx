@@ -4,6 +4,7 @@ import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
 import type { SendKey, View } from '../../shared/types.ts';
 import { GuideSection } from './Guides.tsx';
+import { RuleSection } from './Rules.tsx';
 import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
 import { StandardSection } from '../common/Models.tsx';
@@ -25,13 +26,17 @@ const RULES: readonly [string, string][] = [
   ],
   [
     'コマンド',
-    '毎回確認し、回答するまで待ちます。許可したコマンドがワークスペースの外で行う操作は、防げません。',
+    '許可のルールに合うもののほかは、毎回確認し、回答するまで待ちます。許可したコマンドがワークスペースの外で行う操作は、防げません。',
   ],
   [
     '自動承認',
     'プロジェクトごとにオンにできます。知っているコマンドを、ワークスペースの中だけで使う時に限り、確認せずに許可します。',
   ],
-  ['プッシュとマージ', '行いません。Kiroがプッシュしようとした時は、自動で拒否します。'],
+  [
+    '許可のルール',
+    '許可、確認、拒否を、自分で決められます。ルールがあっても、つないだコマンドの一部だけが合う時と、内容を読み取れない時は確認します。',
+  ],
+  ['プッシュとマージ', '行いません。Kiroがプッシュの確認を求めた時は、自動で拒否します。'],
 ];
 
 const KEYS: readonly SendKey[] = ['enter', 'ctrl-enter'];
@@ -129,6 +134,7 @@ export function SettingsPage({
         </div>
       </form>
       <StandardSection pick={s.pick} models={view.models} />
+      <RuleSection view={view} project={null} tryIn={project} />
       <GuideSection project={project} />
       <NotifySection />
       <InstallSection temporary={view.temporary} />

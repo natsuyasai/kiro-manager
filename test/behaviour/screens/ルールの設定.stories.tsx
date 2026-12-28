@@ -1,0 +1,14 @@
+import { meta, scenario } from './scenario.tsx';
+
+export default { ...meta, title: 'ふるまい/ルールの設定' };
+
+export const ルールを足す = scenario('ルールの設定', 'ルールを足す');
+export const 広すぎる許可は_何が起きるかを読んでから保存する = scenario(
+  'ルールの設定',
+  '広すぎる許可は、何が起きるかを読んでから保存する',
+);
+export const コマンドがどう判定されるかを試す = scenario(
+  'ルールの設定',
+  'コマンドがどう判定されるかを試す',
+);
+export const ルールを消す = scenario('ルールの設定', 'ルールを消す');

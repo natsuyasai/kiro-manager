@@ -8,6 +8,11 @@ import type {
   OpResult,
   Ops,
   ProjectView,
+  Rule,
+  RuleBody,
+  RuleFile,
+  RulePreview,
+  RuleSet,
   TaskView,
   View,
 } from '../../../src/shared/types.ts';
@@ -128,6 +133,25 @@ class Acting extends FakeClient {
     }));
   }
 
+  #rules(project: string | null, next: (rules: Rule[]) => Rule[]): void {
+    const change = (set: RuleSet = { rules: [], sources: [] }): RuleSet => ({
+      ...set,
+      rules: next(set.rules),
+    });
+    if (project === null) this.change((v) => ({ ...v, ruleSet: change(v.ruleSet) }));
+    else
+      this.change((v) => ({
+        ...v,
+        projects: v.projects.map((p) =>
+          p.id === project ? { ...p, ruleSet: change(p.ruleSet) } : p,
+        ),
+      }));
+  }
+  #rule({ project, rule, sure }: Ops['saveRule']): void {
+    if (rule.effect === 'allow' && !sure) return;
+    this.#rules(project, (rules) => [...rules, { ...rule, id: `r${rules.length + 1}` }]);
+  }
+
   #react(did: { [P in Op]: { op: P; args: Ops[P] } }[Op]): void {
     const { op, args } = did;
     if (op === 'permit') this.#permit(args);
@@ -170,6 +194,9 @@ class Acting extends FakeClient {
         plans: v.plans.map((p) => (p.id === args.id ? { ...p, state: 'active' as const } : p)),
         turns: v.turns.filter((t) => t.id !== args.id),
       }));
+    else if (op === 'saveRule') this.#rule(args);
+    else if (op === 'dropRule')
+      this.#rules(args.project, (rules) => rules.filter((r) => r.id !== args.id));
     else if (op === 'setTheme') this.#settings(args);
     else if (op === 'setStandard') this.#settings({ pick: args });
     else if (op === 'setPane') this.#settings({ pane: args.width });
@@ -294,6 +321,14 @@ const FOLDERS: NonNullable<FakeOptions['answers']> = {
       : { dir, isNew: false, notes: ['今あるフォルダを、中身を変えずに使います。'] },
 };
 
+export const YAML = 'C:\\Users\\me\\.kiro\\settings\\permissions.yaml';
+export const RESET: RuleBody = {
+  capability: 'shell',
+  effect: 'ask',
+  match: ['git reset *'],
+  exclude: [],
+};
+
 export class ScreenWorld {
   readonly browser = new FakeBrowser();
   readonly window = this.browser.window();
@@ -302,8 +337,27 @@ export class ScreenWorld {
   readonly guides = new FakeGuides();
   /** モデルの一覧を読み込めない理由 */
   noModels = '';
+  /** 見つかるpermissions.yamlと、その内容 */
+  found: RuleFile | null = null;
+  preview: RulePreview = {
+    file: YAML,
+    stamp: 's1',
+    bad: '',
+    rules: [{ ...RESET, effect: 'allow', match: ['node *'] }, RESET],
+    unusable: [{ text: 'mcp allow a/*', why: 'このアプリでは使わない操作です' }],
+    wide: ['node -e 1'],
+    replaces: 0,
+  };
   readonly client = new Acting({
     answers: {
+      saveRule: ({ rule, sure }) =>
+        rule.effect === 'allow' && !sure
+          ? { saved: false, wide: ['rm -r src'] }
+          : { saved: true, wide: [] },
+      findRules: () => ({ files: this.found === null ? [] : [this.found] }),
+      readRules: () => this.preview,
+      importRules: () => ({ changed: false }),
+      tryRule: () => ({ effect: 'ask', why: ['ルール: 確認「git reset *」（アプリ全体）'] }),
       ...FOLDERS,
       ...this.guides.answers,
       loadModels: () => (this.noModels === '' ? {} : refuse(this.noModels)),

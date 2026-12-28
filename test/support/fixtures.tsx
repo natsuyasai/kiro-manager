@@ -224,6 +224,7 @@ export const view = (o: Partial<View> = {}): View => ({
     pick: { model: 'auto', effort: 'medium' },
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
+  ruleSet: { rules: [], sources: [] },
   models: null,
   riskyDir: null,
   projects: [project()],
@@ -365,7 +366,10 @@ export class FakeClient implements Client {
   refusal: number | null = null;
 
   constructor(o: FakeOptions = {}) {
-    this.#o = { ...o, answers: { ...new FakeGuides().answers, ...o.answers } };
+    this.#o = {
+      ...o,
+      answers: { ...new FakeGuides().answers, findRules: () => ({ files: [] }), ...o.answers },
+    };
     this.#view = o.view ?? view();
   }
 
@@ -391,7 +395,8 @@ export class FakeClient implements Client {
   }
 
   async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
-    calls(op, args);
+    // 設定のページを開くだけで届く、読むだけの操作は数えない
+    if (op !== 'findRules') calls(op, args);
     const answer: Answers[K] | undefined = this.#o.answers?.[op];
     const result = answer === undefined ? ({} as OpResult<K>) : answer(args);
     return await Promise.resolve(result);

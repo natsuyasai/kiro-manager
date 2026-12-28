@@ -3,6 +3,7 @@ import type { Core } from './common/core.ts';
 import type { Actors } from './kiro/actors.ts';
 import type { Guides } from './kiro/guides.ts';
 import type { Models } from './kiro/models.ts';
+import type { RuleBook } from './approvals/book.ts';
 import type { Permits } from './approvals/permits.ts';
 import type { Memory } from './projects/memory.ts';
 import type { Projects } from './projects/projects.ts';
@@ -28,6 +29,7 @@ export interface Parts {
   core: Core;
   actors: Actors;
   permits: Permits;
+  book: RuleBook;
   projects: Projects;
   removal: Removal;
   memory: Memory;

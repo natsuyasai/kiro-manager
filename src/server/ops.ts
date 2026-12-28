@@ -7,9 +7,11 @@ import type {
   Ops,
   Pace,
   PlaceInput,
+  RuleBody,
   SendKey,
   Theme,
 } from '../shared/types.ts';
+import { isEffect, isTarget } from '../shared/rules.ts';
 import { Bad } from './common/errors.ts';
 import { asJson } from './common/json.ts';
 import type { Json } from './common/json.ts';
@@ -73,6 +75,21 @@ const place = (a: Json): PlaceInput => ({
   prepare: text(a, 'prepare'),
   test: text(a, 'test'),
 });
+/** nullなら、アプリ全体 */
+const ruleHome = (a: Json): { project: string | null } => ({
+  project: a['project'] === null ? null : text(a, 'project'),
+});
+function rule(a: Json): RuleBody {
+  const [capability, effect] = [text(a, 'capability'), text(a, 'effect')];
+  if (!isTarget(capability)) throw wrong('capability');
+  if (!isEffect(effect)) throw wrong('effect');
+  return { capability, effect, match: texts(a, 'match'), exclude: texts(a, 'exclude') };
+}
+function target(a: Json): RuleBody['capability'] {
+  const v = text(a, 'target');
+  if (!isTarget(v)) throw wrong('target');
+  return v;
+}
 const byId = (a: Json): { id: string } => ({ id: text(a, 'id') });
 const byProject = (a: Json): { project: string } => ({ project: text(a, 'project') });
 const byRequest = (a: Json): { project: string; job: string } => ({
@@ -160,6 +177,17 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
   setAutoKeep: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
   setSkipPlan: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
+  saveRule: (a) => ({
+    ...ruleHome(a),
+    id: a['id'] === null ? null : text(a, 'id'),
+    rule: rule(asJson(a['rule'])),
+    sure: yes(a, 'sure'),
+  }),
+  dropRule: (a) => ({ ...ruleHome(a), ...byId(a) }),
+  findRules: ruleHome,
+  readRules: (a) => ({ ...ruleHome(a), file: text(a, 'file') }),
+  importRules: (a) => ({ ...ruleHome(a), file: text(a, 'file'), stamp: text(a, 'stamp') }),
+  tryRule: (a) => ({ ...byProject(a), target: target(a), text: text(a, 'text') }),
   newSession: (a) => ({
     ...byProject(a),
     place: a['place'] === null ? null : text(a, 'place'),

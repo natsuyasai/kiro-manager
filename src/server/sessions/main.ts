@@ -358,6 +358,7 @@ export class MainSession {
         } as const;
         return await this.#parts.permits.decide(who, scope, p.dir, tool, keep);
       },
+      onPassed: (tool) => this.#parts.permits.passed(who, p.dir, p.dir, tool),
       onDone: (tool) => this.#parts.own.wrote(p, tool),
     });
     const head = p.started
