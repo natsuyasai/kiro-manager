@@ -13,6 +13,7 @@ import { LineReader } from '../common/text.ts';
 import { readOffer } from './offer.ts';
 import type { Line } from './trace.ts';
 import type { Offer, OptionId } from './offer.ts';
+import type { CutShort } from '../../shared/types.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
@@ -49,6 +50,8 @@ export interface AgentOptions {
   /** 許可を求めないまま、道具の実行が終わった時 */
   onPassed: (tool: Json) => void;
   onDead: (reason: Fail) => void;
+  /** 応答が、Kiroの都合で途中で終わった時 */
+  onCutShort: (why: CutShort) => void;
   /** やり取りの種類と時刻の記録 */
   trace: Line;
 }
@@ -141,7 +144,7 @@ export class Agent {
   }
 
   async boot(): Promise<void> {
-    const hooks = { _meta: { kiro: { hooks: { enabled: true, v2: true } } } };
+    const hooks = { hooks: { enabled: true, v2: true } };
     await this.call(
       'initialize',
       {
@@ -150,7 +153,8 @@ export class Agent {
         clientCapabilities: {
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
-          ...(this.#o.hooks ? hooks : {}),
+          // 会話を短くまとめた知らせは、受け取ると伝えた時だけ届く
+          _meta: { kiro: { compactionUpdates: true, ...(this.#o.hooks ? hooks : {}) } },
         },
       },
       BOOT_MS,
@@ -221,6 +225,10 @@ export class Agent {
       this.#waiting.set(id, { resolve, reject, timer });
       this.send({ jsonrpc: '2.0', id, method, params });
     });
+  }
+
+  cutShort(why: CutShort): void {
+    this.#o.onCutShort(why);
   }
 
   async cancelFlow(workflowId: string): Promise<void> {
@@ -396,6 +404,18 @@ interface Steer {
   onRead: () => void;
 }
 
+const isCutShort = (v: unknown): v is CutShort =>
+  v === 'max_tokens' || v === 'max_turn_requests' || v === 'refusal';
+
+/** 応答1回分のクレジット。知らせの形が違うか、クレジットがなければnull */
+export function creditsIn(kiro: unknown): number | null {
+  const used = asList(dig(kiro, 'promptTurnSummaries'))
+    .filter((s) => dig(s, 'unit') === 'credit')
+    .map((s) => dig(s, 'usage'))
+    .filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+  return used.length === 0 ? null : used.reduce((a, b) => a + b, 0);
+}
+
 export interface Reply {
   cancelled: boolean;
   text: string;
@@ -421,6 +441,13 @@ export class Session {
   last = 0;
   /** Kiroが知らせた、コンテキスト使用量（%）。知らせが届くまではnull */
   filled: number | null = null;
+  /** このセッションで使ったクレジットと、そのうち前回の応答の分。知らせが届くまではnull */
+  credits: number | null = null;
+  lately = 0;
+  /** Kiroが、古い会話を短くまとめた回数 */
+  compacted = 0;
+  /** 数え終わった知らせの番号。同じ応答を2回足さない */
+  readonly #counted = new Set<string>();
   #asking = 0;
   /** 応答の途中にあったことを、起きた順に */
   events: Event[] = [];
@@ -493,6 +520,12 @@ export class Session {
       const used = dig(u, '_meta', 'kiro', 'usagePercentage');
       if (typeof used === 'number' && Number.isFinite(used) && used >= 0) this.filled = used;
     }
+    if (mark === 'turn_completion') this.#count(dig(u, '_meta', 'kiro'));
+    if (kind === 'compaction_update' && u['status'] === 'completed') {
+      const id = `compaction ${asText(u['compactionId'])}`;
+      if (!this.#counted.has(id)) this.compacted++;
+      this.#counted.add(id);
+    }
     if (mark === 'steering_injected') {
       const kiro = dig(u, '_meta', 'kiro');
       this.#read(asText(dig(kiro, 'messageId')), asText(dig(kiro, 'content')));
@@ -507,6 +540,15 @@ export class Session {
     }
     this.#onUpdate(this.turn ? 'live' : 'late');
     return done;
+  }
+
+  #count(kiro: unknown): void {
+    const used = creditsIn(kiro);
+    const id = asText(dig(kiro, 'executionId'));
+    if (used === null || (id !== '' && this.#counted.has(id))) return;
+    if (id !== '') this.#counted.add(id);
+    this.credits = (this.credits ?? 0) + used;
+    this.lately = used;
   }
 
   /** 記録に残した分を忘れ、次の返事を初めから集める */
@@ -531,8 +573,10 @@ export class Session {
       const open = [...this.tools.values()].filter(
         (t) => t['status'] === 'in_progress' || t['status'] === 'pending',
       );
+      const stop = dig(r, 'stopReason');
+      if (isCutShort(stop)) this.#agent.cutShort(stop);
       return {
-        cancelled: dig(r, 'stopReason') === 'cancelled',
+        cancelled: stop === 'cancelled',
         text: this.text,
         open: open.length,
       };

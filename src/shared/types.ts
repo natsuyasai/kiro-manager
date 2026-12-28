@@ -109,7 +109,18 @@ export interface KiroChat {
   id: string;
   /** コンテキスト使用量（%）。Kiroがまだ知らせていなければnull。0とは違う */
   filled: number | null;
+  /** 使ったクレジットの合計。新しいセッションに替わっても、足し続ける。2.28までの記録と、Kiroが知らせない時はない */
+  credits?: number;
+  /** creditsのうち、前のセッションまでの分 */
+  earlier?: number;
+  /** 前回の応答で使ったクレジット */
+  lately?: number;
+  /** Kiroが、このセッションの古い会話を短くまとめた回数。なければ0 */
+  compacted?: number;
 }
+
+/** 応答が、Kiroの都合で途中で終わった理由 */
+export type CutShort = 'max_tokens' | 'max_turn_requests' | 'refusal';
 
 export interface ChangedFile {
   file: string;

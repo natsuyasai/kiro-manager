@@ -1044,8 +1044,16 @@ const flowNote = (f: Flow, kind: string, more: Json = {}): void =>
     method: `_kiro/workflow/${kind}`,
     params: { workflowId: f.id, parentSessionId: f.parent.id, ...more },
   });
-/** コンテキスト使用量を知らせる */
+/** 応答の終わりに、クレジットとコンテキスト使用量を知らせる */
 function tellFilled(t: Talk, turns: number): void {
+  if (!bad('nocredit')) {
+    const usage = { unit: 'credit', unitPlural: 'credits', usage: 0.04, usedTools: [] };
+    const more = { executionId: `e${++count}`, elapsedTime: SLOW, status: 'success' };
+    info(t.id, { kind: 'turn_completion', promptTurnSummaries: [usage], ...more });
+  }
+  if (once('compact'))
+    for (const status of ['in_progress', 'completed'])
+      update(t.id, { sessionUpdate: 'compaction_update', compactionId: 'c1', status });
   if (FILLED === 'none' || (bad('fillonce') && !once('fillonce'))) return;
   const usagePercentage = FILLED === undefined ? Math.min(60, 5 + turns * 3.4) : Number(FILLED);
   info(t.id, { kind: 'context_usage', usagePercentage });
@@ -1397,7 +1405,7 @@ async function receive(m: Json): Promise<void> {
         return;
       }
       tellFilled(t, ++t.said);
-      ok({ stopReason: 'end_turn' });
+      ok({ stopReason: once('toolong') ? 'max_tokens' : 'end_turn' });
       // 本物のKiroも、応答の後に知らせを送ることがある
       update(t.id, { sessionUpdate: 'session_info_update' });
       return;

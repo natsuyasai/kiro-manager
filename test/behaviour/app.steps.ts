@@ -1654,6 +1654,34 @@ export const appSteps: Steps<AppWorld> = {
     w.useOwn(name);
     w.options.env = { KM_FILLED: percent };
   },
+  クレジットを知らせないKiroを使っている: (w) => {
+    w.options = { bad: 'nocredit' };
+  },
+  '会話の途中で、古い会話を短くまとめるKiroを使っている': (w) => {
+    w.options = { bad: 'compact' };
+  },
+  '1回だけ、応答が長さの上限で途中で終わるKiroを使っている': (w) => {
+    w.options = { bad: 'toolong' };
+  },
+  'メインセッションのクレジットは「{}」、前回の応答は「{}」': async (w, all, last) =>
+    await (
+      await w.tool()
+    ).until((v) => {
+      const { credits, lately } = v.projects[0]?.chat ?? {};
+      return credits?.toFixed(2) === all && lately?.toFixed(2) === last;
+    }, `クレジット ${all}`),
+  メインセッションのクレジットは分からない: async (w) => {
+    const { chat } = (await w.view()).projects[0] ?? {};
+    expect([typeof chat?.id, chat?.credits, chat?.lately]).toEqual([
+      'string',
+      undefined,
+      undefined,
+    ]);
+  },
+  'メインセッションが会話を短くまとめた回数は{}回': async (w, n) =>
+    await (
+      await w.tool()
+    ).until((v) => v.projects[0]?.chat?.compacted === Number(n), '短くまとめた回数'),
   使用量を知らせないKiroを使っている: (w) => {
     w.options = { env: { KM_FILLED: 'none' } };
   },

@@ -10,6 +10,7 @@ import type {
   DeletePreview,
   Finish,
   Job,
+  KiroChat,
   LeadStep,
   Leftover,
   Mark,
@@ -221,12 +222,17 @@ const acting = (session: string): ActorView => ({
   stepUses: [],
   session,
 });
-const mainChat = (w: ScreenWorld, id: string, filled: number | null): void => {
+const mainChat = (
+  w: ScreenWorld,
+  id: string,
+  filled: number | null,
+  more: Partial<KiroChat> = {},
+): void => {
   if (w.copying) clipboard(async (copied) => await Promise.resolve(void w.copied.push(copied)));
   w.client.change((v) => ({
     ...v,
     main: acting(id),
-    projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, chat: { id, filled } } : p)),
+    projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, chat: { id, filled, ...more } } : p)),
   }));
 };
 const modelId = (name: string): string => MODELS.find((m) => m.name === name)?.id ?? '?';
@@ -2539,6 +2545,20 @@ export const screenSteps: Steps<ScreenWorld> = {
   // セッションIDと使用量
   'メインセッションのIDが「{}」で、使用量が{}%': (w, id, filled) => mainChat(w, id, Number(filled)),
   'メインセッションのIDが「{}」で、使用量はまだ届いていない': (w, id) => mainChat(w, id, null),
+  'メインセッションのIDが「{}」で、クレジットが{}、前回の応答が{}': (w, id, all, last) =>
+    mainChat(w, id, 42, { credits: Number(all), lately: Number(last) }),
+  '完了した作業「{}」で、クレジットを{}使っている': (w, title, credits) =>
+    addTask(w.client, {
+      title,
+      state: 'done',
+      chat: { id: 'old', filled: 10, credits: Number(credits) },
+    }),
+  '作業「{}」のKiroが、古い会話を{}回、短くまとめている': (w, title, n) =>
+    addTask(w.client, {
+      title,
+      act: acting('9b1d44c0-work'),
+      chat: { id: '9b1d44c0-work', filled: 30, compacted: Number(n) },
+    }),
   '作業「{}」のIDが「{}」で、使用量が{}%': (w, title, id, filled) =>
     addTask(w.client, { title, chat: { id, filled: Number(filled) }, act: acting(id) }),
   '停止した作業「{}」に、ID「{}」と使用量{}%の記録がある': (w, title, id, filled) =>

@@ -6,12 +6,13 @@ import type { Core } from '../common/core.ts';
 import { Fail, found } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
-import type { KiroChat, KiroStage, KiroUse } from '../../shared/types.ts';
+import type { CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
 import { Agent } from './acp.ts';
 import type { Session } from './acp.ts';
+import type { ChatNow } from '../../shared/usage.ts';
 import { again, readReport } from './blocks.ts';
 import type { ReadReport, Unread } from './blocks.ts';
 import { kiroHome } from './home.ts';
@@ -54,7 +55,7 @@ export interface Actor {
   onUse: (use: KiroUse) => void;
   /** 前に記録したセッションの様子。同じなら、もう書かない */
   noted: Map<string, string>;
-  onChat: (chat: KiroChat, step: string) => void;
+  onChat: (chat: ChatNow, step: string) => void;
   busy: boolean;
   /** 今、Kiroの何を待っているか。待っていなければnull */
   stage: KiroStage | null;
@@ -106,8 +107,10 @@ export interface ActorOptions {
   /** 今選んでいるモデルとエフォート。応答のたびに見る */
   pick: () => Choice;
   onUse?: (use: KiroUse) => void;
-  /** セッションが始まったか、使用量が変わった時。stepは、ワークフローの段の番号。段でなければ空 */
-  onChat?: (chat: KiroChat, step: string) => void;
+  /** セッションが始まったか、使用量かクレジットが変わった時。stepは、ワークフローの段の番号。段でなければ空 */
+  onChat?: (chat: ChatNow, step: string) => void;
+  /** 応答が、Kiroの都合で途中で終わった時 */
+  onCutShort?: (why: CutShort) => void;
   /** falseなら、アプリ設定にかかわらずhooksを使わない */
   hooks?: boolean;
 }
@@ -127,8 +130,9 @@ function noteChats(actor: Actor): void {
   if (session === null) return;
   // 同じ段を繰り返した時は、新しいほうを残す
   const steps = agent.steps.map((s) => [flows.idOf(s.id), s] as const).filter(([id]) => id !== '');
-  for (const [step, { id, filled }] of new Map([['', session], ...steps])) {
-    const chat = { id, filled: rounded(filled) };
+  for (const [step, s] of new Map([['', session], ...steps])) {
+    const { id, credits, lately, compacted } = s;
+    const chat = { id, filled: rounded(s.filled), credits, lately, compacted };
     const mark = JSON.stringify(chat);
     if (actor.noted.get(step) === mark) continue;
     actor.noted.set(step, mark);
@@ -184,6 +188,7 @@ export class Actors {
       pick,
       onUse = () => undefined,
       onChat = () => undefined,
+      onCutShort = () => undefined,
       hooks = true,
     }: ActorOptions,
   ): Promise<Actor> {
@@ -216,6 +221,7 @@ export class Actors {
       onAsk,
       onDone,
       onPassed,
+      onCutShort,
       onOffer: (offer) => this.#parts.models.note(offer),
       onFlow: (kind, params) => {
         actor.flows.take(kind, params, actor.session?.id ?? '');

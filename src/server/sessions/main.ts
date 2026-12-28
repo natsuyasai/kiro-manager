@@ -4,7 +4,7 @@ import path from 'node:path';
 import { notesOf, projectParts } from '../../shared/memory.ts';
 import { HOME_NAME } from '../../shared/places.ts';
 import { questionsOf, requestsIn } from '../../shared/requests.ts';
-import { FULL } from '../../shared/usage.ts';
+import { cutShortText, follow, FULL } from '../../shared/usage.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
@@ -431,7 +431,9 @@ export class MainSession {
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),
       onUse: (used) => this.#core.setProject(p, { used }),
-      onChat: (chat) => this.#core.setProject(p, { chat }),
+      onChat: (chat) => this.#core.setProject(p, { chat: follow(p.chat, chat) }),
+      onCutShort: (why) =>
+        void this.#core.log(p.id, 'manager', 'main', `メインセッションの${cutShortText(why)}`),
       onAsk: async (tool) => {
         const { own } = this.#parts;
         const talk = this.#turns.get(p.id);

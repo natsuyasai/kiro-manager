@@ -1,6 +1,7 @@
 // 始まった作業のセッション。指示を渡し、報告を受け取る。
 import path from 'node:path';
 import { isLive, isOpen, stateAfterReport } from '../../shared/states.ts';
+import { cutShortText, follow } from '../../shared/usage.ts';
 import { isHome } from '../../shared/places.ts';
 import type { Area, Message, Ops, Task } from '../../shared/types.ts';
 import { flowTool } from '../approvals/policy.ts';
@@ -110,7 +111,17 @@ export class Tasks {
       onChat: (chat, step) =>
         this.#core.setTask(
           t,
-          step === '' ? { chat } : { stepChats: { ...t.stepChats, [step]: chat } },
+          step === ''
+            ? { chat: follow(t.chat, chat) }
+            : { stepChats: { ...t.stepChats, [step]: follow(t.stepChats?.[step], chat) } },
+        ),
+      onCutShort: (why) =>
+        void this.#core.log(
+          t.project,
+          'manager',
+          'main',
+          `作業「${t.title}」の${cutShortText(why)}`,
+          { task: t.id },
         ),
       onAsk: async (tool, session) => {
         const { remember, flow } = this.#core.taskOf(t.id);

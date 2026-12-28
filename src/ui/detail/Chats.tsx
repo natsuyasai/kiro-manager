@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isOpen } from '../../shared/states.ts';
 import type { KiroChat, ProjectView, TaskView, View } from '../../shared/types.ts';
-import { chatNote, filledText, FULL } from '../../shared/usage.ts';
+import { chatNote, creditText, filledText, FULL, totalCredits } from '../../shared/usage.ts';
 import type { ChatState } from '../../shared/usage.ts';
 import { Button } from '../common/parts.tsx';
 import { isOwn } from '../common/select.ts';
@@ -30,7 +30,7 @@ export function ChatFacts({
       setTold('コピーできませんでした。IDを選択してコピーしてください');
     }
   };
-  const { filled } = chat;
+  const { filled, credits, lately, compacted = 0 } = chat;
   const note = chatNote(chat, state, main);
   return (
     <div className="chat-facts">
@@ -60,6 +60,21 @@ export function ChatFacts({
         </Button>
         <output className="mut">{told}</output>
       </p>
+      {credits === undefined ? null : (
+        <p>
+          <span className="mut">クレジット</span>
+          <span className="num">{creditText(credits)}</span>
+          {lately === undefined ? null : (
+            <span className="mut">（前回の応答 {creditText(lately)}）</span>
+          )}
+        </p>
+      )}
+      {compacted === 0 ? null : (
+        <p className="mut">
+          Kiroが、古い会話を短くまとめました（{compacted}
+          回）。細かい内容を忘れていることがあります。
+        </p>
+      )}
       {note === '' ? null : <p className="mut">{note}</p>}
     </div>
   );
@@ -92,10 +107,18 @@ export function ChatList({
 }): ReactNode {
   const { chat } = project;
   const tasks = view.tasks.filter((t) => t.chat !== undefined && isOpen(t.state) && !isOwn(t));
-  if (chat === undefined && tasks.length === 0) return null;
+  // 段の分は、作業の分に入っているか分からないので、足さない
+  const total = totalCredits([chat, ...view.tasks.map((t) => t.chat)]);
+  if (chat === undefined && tasks.length === 0 && total === null) return null;
   return (
     <section className="stack" aria-label="Kiroのセッション">
       <h3>Kiroのセッション</h3>
+      {total === null ? null : (
+        <p>
+          <span className="mut">このプロジェクトで使ったクレジット: </span>
+          <b>{creditText(total)}</b>
+        </p>
+      )}
       <ul className="plain chats">
         {chat === undefined ? null : (
           <li>

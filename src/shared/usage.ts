@@ -1,5 +1,5 @@
-// コンテキスト使用量の見せ方と、メインセッションを新しくする決まり。
-import type { KiroChat } from './types.ts';
+// コンテキスト使用量とクレジットの見せ方と、メインセッションを新しくする決まり。
+import type { CutShort, KiroChat } from './types.ts';
 
 /** メインセッションの使用量がここまで来たら、次の文は新しいセッションに渡す。Kiroは80%で、古い部分を短くまとめ始める */
 export const FULL = 70;
@@ -26,3 +26,46 @@ export function chatNote({ filled }: KiroChat, state: ChatState, main: boolean):
     ? `${FULL}%を超えたので、次の応答から、記録を引き継いだ新しいセッションに切り替わります。`
     : `${FULL}%になると、記録を引き継いだ新しいセッションに切り替わります。`;
 }
+
+/** 動いているセッションの、今の様子。クレジットは、このセッションの分だけ */
+export interface ChatNow {
+  id: string;
+  filled: number | null;
+  credits: number | null;
+  lately: number;
+  compacted: number;
+}
+
+/** 記録に、今の様子を重ねる。セッションが替わっていれば、前のセッションまでのクレジットに足す */
+export function follow(
+  old: KiroChat | undefined,
+  { id, filled, credits, lately, compacted }: ChatNow,
+): KiroChat {
+  const earlier = (old?.id === id ? old.earlier : old?.credits) ?? 0;
+  const known = credits !== null || earlier > 0;
+  return {
+    id,
+    filled,
+    ...(known ? { credits: earlier + (credits ?? 0) } : {}),
+    ...(earlier > 0 ? { earlier } : {}),
+    ...(credits === null ? {} : { lately }),
+    ...(compacted > 0 ? { compacted } : {}),
+  };
+}
+
+/** クレジットの数。使っているのに0.00とは書かない */
+export const creditText = (credits: number): string =>
+  credits > 0 && credits < 0.01 ? '0.01未満' : credits.toFixed(2);
+
+/** 並んだセッションの合計。1つも届いていなければnull */
+export function totalCredits(chats: readonly (KiroChat | undefined)[]): number | null {
+  const known = chats.flatMap((c) => c?.credits ?? []);
+  return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
+}
+
+const CUT_SHORT: Record<CutShort, string> = {
+  max_tokens: '返答が、Kiroの長さの上限に達して、途中で終わりました。',
+  max_turn_requests: '応答が、1回にできる処理の回数の上限に達して、途中で終わりました。',
+  refusal: '応答を、Kiroが途中で拒否しました。依頼の書き方を変えると、進むことがあります。',
+};
+export const cutShortText = (why: CutShort): string => CUT_SHORT[why];
