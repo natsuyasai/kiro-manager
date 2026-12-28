@@ -1,11 +1,12 @@
 // 始まった作業のセッション。指示を渡し、報告を受け取る。
 import path from 'node:path';
 import { isLive, isOpen, stateAfterReport } from '../../shared/states.ts';
+import { isHome } from '../../shared/places.ts';
 import type { Area, Message, Ops, Task } from '../../shared/types.ts';
 import { flowTool } from '../approvals/policy.ts';
 import { noCheck } from '../changes/checks.ts';
 import type { Core } from '../common/core.ts';
-import { Fail, found, must, reasonOf } from '../common/errors.ts';
+import { AGAIN, Fail, found, isPassing, must, reasonOf } from '../common/errors.ts';
 import { WIN, killTree } from '../common/proc.ts';
 import { cut } from '../common/text.ts';
 import { placesIn } from '../common/values.ts';
@@ -19,6 +20,7 @@ import { talkWithFlow } from './flow-talk.ts';
 import type { Talked } from './flow-talk.ts';
 
 const MAX_RESULT = 8000;
+const GO_ON = '続きから進めてください。';
 
 export class Tasks {
   readonly #core: Core;
@@ -36,6 +38,7 @@ export class Tasks {
       place: this.#core.placeOf(t.place),
       mode: a.mode,
       agreement: this.#parts.agreements.giveAgreement(t, a),
+      handed: t.handed === undefined ? null : this.#parts.handed.dirOf(t.id),
       windows: WIN,
     });
     const flows = t.flow === undefined ? [] : [{ text: flowIntro().trim() }];
@@ -86,7 +89,10 @@ export class Tasks {
     await this.#parts.actors.stopActor(t.id);
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
     const keep = this.#parts.areas.keepOf(w);
-    const agreements = path.join(this.#core.options.data, 'agreements');
+    const reads = [
+      path.join(this.#core.options.data, 'agreements'),
+      this.#parts.handed.dirOf(t.id),
+    ];
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
       pick: () => this.#parts.models.choice(this.#core.placeOf(t.place).pick),
       onUse: (used) => this.#core.setTask(t, { used }),
@@ -96,10 +102,13 @@ export class Tasks {
         // 計画は、もう利用者が承認している。同じことを2回は聞かない
         if (starts && flow?.approved === true) return true;
         const edits = w.mode === 'read' ? 'read' : 'free';
+        const fences = isHome(w.place)
+          ? this.#parts.own.fences(this.#core.projectOf(t.project))
+          : [];
         const step = actor.flows.nameOf(session);
         const yes = await this.#parts.permits.decide(
           step === '' ? who : { ...who, label: `${who.label}、段「${step}」` },
-          { root: w.dir, remember, edits, reads: [agreements] },
+          { root: w.dir, remember, edits, reads, fences, noBackup: fences.length > 0 },
           w.cwd,
           tool,
           keep,
@@ -192,6 +201,14 @@ export class Tasks {
       if (t.state === 'dropped') return;
       this.#core.setTask(t, { state: 'stopped', why });
       if (this.#core.closing) return;
+      if (halt === null && isPassing(e) && this.#parts.lead.mayRetry(t)) {
+        this.#core.setTask(t, { retried: true });
+        this.#core.log(t.project, 'manager', 'main', `作業「${t.title}」は、${AGAIN}`, {
+          task: t.id,
+        });
+        this.#parts.queue.add(t, GO_ON);
+        return;
+      }
       const text = `作業 ${t.id} が停止しました。理由: ${why}。再開は利用者が行います。`;
       this.#parts.main.report(t, text, `作業「${t.title}」が停止しました。理由: ${why}`, {
         hold: halt !== null,
@@ -214,6 +231,7 @@ export class Tasks {
       return;
     }
     const { report } = r;
+    this.#core.setTask(t, { retried: undefined });
     const why = report.status === 'blocked' ? report.summary : '';
     const state = stateAfterReport(t.kind, report);
     if (state === 'check') {
@@ -323,7 +341,8 @@ export class Tasks {
     const t = this.#core.taskOf(id);
     must(t.state === 'stopped', 'この作業は停止していません。');
     const { since } = t;
-    this.begin(t, '続きから進めてください。');
+    this.#core.setTask(t, { retried: undefined });
+    this.begin(t, GO_ON);
     this.#core.chose(t, since, 'を再開しました。');
   }
 

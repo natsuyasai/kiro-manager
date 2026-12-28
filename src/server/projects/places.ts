@@ -1,6 +1,7 @@
 // ワークスペースの確認と登録。
 import path from 'node:path';
 import { foldName } from '../../shared/names.ts';
+import { HOME_NAME, homeId } from '../../shared/places.ts';
 import { isOpen } from '../../shared/states.ts';
 import type { FolderItem, Look, Ops, Place, PlaceInput, Project } from '../../shared/types.ts';
 import * as Git from '../changes/git.ts';
@@ -31,7 +32,7 @@ export class Places {
       home: realOr(homeDir()),
       system: systemDirs(),
       // サンプルのワークスペースは記録のフォルダの中に作るので、そこだけは使えるようにする
-      own: (this.#core.options.sample ? ['keep', 'agreements', 'agents'] : ['.'])
+      own: (this.#core.options.sample ? ['keep', 'agreements', 'agents', 'handed'] : ['.'])
         .map((d) => path.join(realOr(this.#core.options.data), d))
         .concat(realOr(wtRoot)),
       root: realOr(root),
@@ -64,6 +65,11 @@ export class Places {
     const places = this.#core.placesOf(p.id);
     const known = places.find((x) => x.name === asked);
     if (known !== undefined) return { place: known.id, look: null };
+    // プロジェクトのフォルダは、メインセッションが初めから使える所。登録や許可は要らない
+    if (asked === HOME_NAME || foldName(realOr(path.resolve(asked))) === foldName(realOr(p.dir))) {
+      const same = places.find((x) => foldName(realOr(x.dir)) === foldName(realOr(p.dir)));
+      return { place: same?.id ?? homeId(p.id), look: null };
+    }
     const seen = await this.lookAt(p, asked);
     if (typeof seen === 'string') return seen;
     const same = places.find((x) => foldName(x.dir) === foldName(seen.dir));

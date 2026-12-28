@@ -53,11 +53,14 @@ const ACTS: Record<string, string> = {
   Kiroの設定を変えようとする: 'kirodir',
   調査だけの作業でファイルを書こうとする: 'researchwrite',
   作業の途中で一度落ちる: 'crash',
+  作業のたびに落ちる: 'crashes',
+  作業を始める時に利用上限に達している: 'workcredit',
   サインインしていない: 'signedout',
   ワークスペースの外のフォルダでコマンドを実行しようとする: 'elsewhere',
   利用上限に達している: 'credit',
   MCPサーバーを起動する: 'mcp',
   メインセッションの途中で一度落ちる: 'maincrash',
+  メインセッションの途中で毎回落ちる: 'maincrashes',
   使えないフォルダの作業を提案し続ける: 'mainsystem',
   知らない名前のワークスペースの作業を提案する: 'mainunknown',
   終了の合図を無視する: 'stubborn,orphan',
@@ -200,6 +203,7 @@ const run = async (w: AppWorld, step: string): Promise<void> => {
   await appSteps[step]?.(w);
 };
 
+const readOr = (at: string): string => (fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : '');
 const undo = async (w: AppWorld, title: string, file: string, force: boolean): Promise<void> => {
   const { id } = await w.task(title);
   w.changed = (await (await w.tool()).do('undo', { id, files: [file], force })).changed;
@@ -824,9 +828,9 @@ export const appSteps: Steps<AppWorld> = {
     await x.until((v) => v.projects[0]?.main === 'idle', '返事の終わり');
     expect((await x.view()).main?.live).toBe('');
   },
-  '会話に「{}」という知らせが、3回だけ表示される': async (w, text) => {
+  '会話に「{}」という知らせが、{}回だけ表示される': async (w, text, n) => {
     const count = (v: View): number => v.msgs.filter((m) => m.text.includes(text)).length;
-    await (await w.tool()).until((v) => count(v) === 3, '3回の知らせ');
+    await (await w.tool()).until((v) => count(v) === Number(n), `${n}回の知らせ`);
   },
   'しばらく待っても、知らせは増えない': async (w) => {
     await w.wait();
@@ -856,6 +860,48 @@ export const appSteps: Steps<AppWorld> = {
   '会話とカードは、終了する前と同じ順に並んでいる': async (w) => {
     expect(w.before).toContain('［カード］');
     expect(order(await w.view())).toBe(w.before);
+  },
+
+  // 作業に任せる成果物
+  '作業のKiroが、コマンド「{}」を実行しようとする': async (w, command) => {
+    w.pace = 'plan';
+    w.options = { env: { KM_RUN: command } };
+    await w.tool();
+  },
+  '記録の残るサンプルで、作業のKiroが、コマンド「{}」を実行しようとする': async (w, command) => {
+    w.pace = 'plan';
+    const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
+    const args = ['--sample', '--kiro', fakeKiro(home)];
+    w.options = { home, args, env: { KM_RUN: command } };
+    await w.tool();
+  },
+  'プロジェクトのフォルダに、作業が作った「{}」がある': async (w, file) => {
+    const at = await w.inProject(file);
+    await (await w.tool()).until(() => readOr(at).includes('作業が作った成果物'), at, 40_000);
+  },
+  'プロジェクトのフォルダの「{}」に、「{}」の内容が入っている': async (w, made, given) => {
+    const [at, from] = [await w.inProject(made), await w.inProject(given)];
+    const body = fs.readFileSync(from, 'utf8');
+    await (await w.tool()).until(() => readOr(at).includes(body), at, 40_000);
+  },
+  'プロジェクトのフォルダの「{}」は、外のフォルダへのリンクで、中に「{}」がある': async (
+    w,
+    link,
+    file,
+  ) => {
+    const at = await w.inProject(link);
+    const out = fs.mkdtempSync(path.join(TMP, 'out-'));
+    fs.writeFileSync(path.join(out, file), MINE);
+    fs.symlinkSync(out, at, 'junction');
+  },
+  '作業「{}」のワークスペースは「{}」と分かる': async (w, title, name) => {
+    const t = (await w.view()).tree.find((x) => x.title === title);
+    expect(t?.place).toBe(name);
+  },
+  '作業「{}」には、{}回だけ指示を渡している': async (w, title, n) => {
+    const { id } = await w.task(title);
+    const given = (await w.view()).msgs.filter((m) => m.who === 'manager' && m.to === id);
+    expect(given).toHaveLength(Number(n));
   },
 
   // メインセッションの成果物
@@ -2191,7 +2237,7 @@ export const appSteps: Steps<AppWorld> = {
     (await w.tool()).project = await projectId(w, name);
     const v = await w.view();
     expect(v.msgs.some((m) => m.who === 'user')).toBe(true);
-    expect(v.places[0]?.dir).toBe(path.join(w.own, name));
+    expect(v.projects.find((p) => p.name === name)?.dir).toBe(path.join(w.own, name));
   },
   'プロジェクト「{}」の変更を、移動先で元に戻せる': async (w, name) => {
     (await w.tool()).project = await projectId(w, name);

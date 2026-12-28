@@ -74,7 +74,15 @@ export class Guides {
           const flow = type === 'flow';
           const mode = flow ? 'worktree' : type;
           const task = { ...work, kind: mode === 'read' ? 'research' : 'work' } as const;
-          const o = { task, project: { name }, place, mode, agreement: '', windows: true };
+          const o = {
+            task,
+            project: { name },
+            place,
+            mode,
+            agreement: '',
+            handed: null,
+            windows: true,
+          };
           return {
             name: label,
             parts: [

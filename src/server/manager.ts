@@ -28,6 +28,7 @@ import { Projects } from './projects/projects.ts';
 import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
 import { Memory } from './projects/memory.ts';
+import { HandedFiles } from './sessions/handed.ts';
 import { Jobs } from './sessions/jobs.ts';
 import { Lead } from './sessions/lead.ts';
 import { MainSession } from './sessions/main.ts';
@@ -60,6 +61,7 @@ function build(o: ManagerOptions): Parts {
     lead: new Lead(parts),
     plans: new Plans(parts),
     own: new Own(parts),
+    handed: new HandedFiles(parts),
     queue: new Queue(parts),
     starts: new Starts(parts),
     tasks: new Tasks(parts),

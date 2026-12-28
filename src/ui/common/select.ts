@@ -1,4 +1,5 @@
 // どの作業を開くかの決まり。
+import { HOME_NAME, homePlace, isHome } from '../../shared/places.ts';
 import { isGoing } from '../../shared/plan.ts';
 import { byState, isRunning, requestsIn, requestState } from '../../shared/requests.ts';
 import type { RequestState } from '../../shared/requests.ts';
@@ -9,7 +10,12 @@ export const MAIN = 'main';
 export type Selected = string;
 
 export const placeName = (t: TaskView, places: readonly Place[]): string =>
-  places.find((p) => p.id === t.place)?.name ?? t.look?.name ?? '';
+  (isHome(t.place) ? HOME_NAME : places.find((p) => p.id === t.place)?.name) ?? t.look?.name ?? '';
+/** 作業の場所になる所。登録したワークスペースと、プロジェクトのフォルダ */
+export const spots = (view: Pick<View, 'places' | 'projects'>): Place[] => [
+  ...view.places,
+  ...view.projects.map(homePlace),
+];
 
 export const turnsOf = (view: View, project: string): Turn[] =>
   view.turns.filter((t) => t.project === project);

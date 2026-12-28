@@ -59,6 +59,7 @@ import {
   openRequests,
   placeName,
   requestRows,
+  spots,
   turnOf,
   visible,
 } from '../common/select.ts';
@@ -350,7 +351,7 @@ function TaskPane({
   task: TaskView;
   onShow: () => void;
 }): ReactNode {
-  const place = view.places.find((p) => p.id === task.place) ?? null;
+  const place = spots(view).find((p) => p.id === task.place) ?? null;
   const area = view.areas.find((a) => a.id === task.area) ?? null;
   const talk = view.msgs.filter((m) => m.who === task.id || m.to === task.id);
   const perms = view.perms.filter((p) => p.actor === task.id);
@@ -504,7 +505,7 @@ function RequestBox({
             {countSteps(plan.steps.map((s) => stepMark(s, view.tasks)))}。続けて動いた回数は、
             {plan.max}回のうち{plan.used}回です。
           </p>
-          <PlanSteps plan={plan} places={view.places} tasks={view.tasks} onOpen={onOpen} />
+          <PlanSteps plan={plan} places={spots(view)} tasks={view.tasks} onOpen={onOpen} />
         </>
       )}
       {others.length === 0 ? null : (

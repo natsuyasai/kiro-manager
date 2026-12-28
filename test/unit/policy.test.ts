@@ -322,6 +322,16 @@ describe('許可の判断', () => {
     expect(judge(file('edit', path.join(root, 'website')), scope).auto).toBe('allow');
     expect(judge(file('edit', path.join(root, 'a.md')), scope).auto).toBe('allow');
   });
+  test('作業が変えている間のフォルダは、編集だけを確認する', () => {
+    const scope = { root, busy: true };
+    expect(judge(file('edit', 'a.md'), scope)).toMatchObject({
+      auto: null,
+      care: [expect.stringContaining('作業が変更しているフォルダ')],
+    });
+    expect(judge(file('read', 'a.md'), scope).auto).toBe('allow');
+    const auto = { ...scope, auto: { cwd: root } };
+    expect(judge(file('edit', 'a.md'), auto).auto).toBeNull();
+  });
 });
 
 describe('調べるだけの作業と、メインセッション', () => {

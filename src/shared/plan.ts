@@ -4,6 +4,8 @@ import type { Plan, LeadStep, Task } from './types.ts';
 
 /** 計画を承認する前に、確認なしで始められる調査の数。依頼1つごと */
 export const MAX_SCOUTS = 3;
+/** 同時に動かせる作業の数の上限。設定で選ぶ */
+export const MAX_AT_ONCE = 8;
 
 /** 続けて進められる回数。手順が多いほど増やすが、際限なくは動かさない */
 export const turnsFor = (steps: number): number => 10 + 8 * steps;

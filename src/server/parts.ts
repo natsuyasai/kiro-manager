@@ -9,6 +9,7 @@ import type { Projects } from './projects/projects.ts';
 import type { Removal } from './projects/removal.ts';
 import type { Places } from './projects/places.ts';
 import type { SettingsKeeper } from './projects/settings.ts';
+import type { HandedFiles } from './sessions/handed.ts';
 import type { Jobs } from './sessions/jobs.ts';
 import type { Lead } from './sessions/lead.ts';
 import type { MainSession } from './sessions/main.ts';
@@ -39,6 +40,7 @@ export interface Parts {
   lead: Lead;
   plans: Plans;
   own: Own;
+  handed: HandedFiles;
   queue: Queue;
   starts: Starts;
   tasks: Tasks;

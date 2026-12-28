@@ -252,6 +252,10 @@ export interface Task {
   flow?: Flow;
   /** いちばん新しい応答が使ったモデル。2.8までの記録にはない */
   used?: KiroUse;
+  /** 渡したファイルの写しの名前。2.16までの記録と、渡していない作業にはない */
+  handed?: string[];
+  /** Kiroが途中で終了した後、自動で再開した。報告が届いたら消す */
+  retried?: boolean | undefined;
   /** この作業のフォルダを続けて使う */
   after: string | null;
   area: string | null;
@@ -383,7 +387,7 @@ export interface Project {
   finish: string | null;
   finishes?: Finish[];
   /** メインセッションが自分で書いている依頼と、変更前の内容を残した記録。openは、まだまとめていない */
-  own?: { job: string; area: string; open: boolean } | null;
+  own?: { job: string; area: string; open: boolean; at?: string } | null;
   /** 進め方。なければplan */
   pace?: Pace;
   /** このプロジェクトだけの指示。2.15までの記録と、書いていない時はない */

@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Area, ChangedFile, Check, Job, Project, Task } from '../../shared/types.ts';
+import { homeId, isHome } from '../../shared/places.ts';
+import { isOpen } from '../../shared/states.ts';
 import type { Core } from '../common/core.ts';
 import { found, messageOf } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
@@ -59,21 +61,41 @@ export class Own {
     }
   }
 
+  /** プロジェクトのフォルダを変えている作業 */
+  #works(p: Project): Task[] {
+    return this.#core.store.all(
+      'task',
+      (t) => t.place === homeId(p.id) && t.kind !== 'research' && t.area !== null,
+    );
+  }
+  /** 終わっていない作業がある間は、メインセッションが同じフォルダを変えると、変更が混ざる */
+  busy(p: Project): boolean {
+    return this.#works(p).some((t) => isOpen(t.state) && t.state !== 'proposed');
+  }
+  /** 変更前の内容を残した後に、作業も同じフォルダを変えた。続けて使うと、作業の変更まで成果物に見える */
+  #shared(p: Project): boolean {
+    const { at = '' } = p.own ?? {};
+    return this.#works(p).some((t) => t.at >= at);
+  }
+
   #keep(p: Project, job: Job | undefined): Keep {
     const id = job?.id ?? '';
     const old = this.#core.store.get('area', p.own?.area ?? '');
-    if (p.own?.job === id && old !== undefined && !old.gone) {
+    if (p.own?.job === id && old !== undefined && !old.gone && !this.#shared(p)) {
       if (!p.own.open) this.#core.setProject(p, { own: { ...p.own, open: true } });
       return found(this.#parts.areas.keepOf(old), 'バックアップがありません。');
     }
+    this.settle(p);
     const area = this.#parts.areas.ownArea(p, this.skipped({ place: '', dir: p.dir }));
-    this.#core.setProject(p, { own: { job: id, area: area.id, open: true } });
+    this.#core.setProject(p, {
+      own: { job: id, area: area.id, open: true, at: now() },
+    });
     return found(this.#parts.areas.keepOf(area), 'バックアップがありません。');
   }
 
   /** プロジェクトのフォルダの中にあるワークスペース。そこの変更は、作業の側で記録する */
   skipped(a: Pick<Area, 'place' | 'dir'>): string[] {
-    if (a.place !== '') return [];
+    if (a.place !== '' && !isHome(a.place)) return [];
     const root = realOr(a.dir);
     return this.fences(a)
       .map((dir) => path.relative(root, dir).replaceAll('\\', '/'))
@@ -101,7 +123,9 @@ export class Own {
     const keep = area === undefined || area.gone ? null : this.#parts.areas.keepOf(area);
     this.#core.setProject(p, { own: { ...own, open: false } });
     if (area === undefined || keep === null || !fs.existsSync(p.dir)) return;
-    const files = keep.scan(this.skipped(area));
+    const all = keep.scan(this.skipped(area));
+    // 作業も書いている間は、編集機能で書いたと分かるものだけを、メインセッションの成果物にする
+    const files = this.busy(p) ? all.filter((f) => f.origin === 'kiro') : all;
     this.#core.store.put('area', Object.assign(area, { bytes: keep.bytes }));
     const old = this.#core.store.all('task', (t) => t.own === true && t.area === area.id)[0];
     if (old === undefined && files.length === 0) {

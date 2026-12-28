@@ -1,5 +1,6 @@
 // アプリ設定。
 import path from 'node:path';
+import { MAX_AT_ONCE } from '../../shared/plan.ts';
 import { paneWidth } from '../../shared/states.ts';
 import type { Ops } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
@@ -49,8 +50,8 @@ export class SettingsKeeper {
 
   #save({ max, hooks, wtRoot, root, sendKey }: Ops['setSettings']): void {
     must(
-      Number.isInteger(max) && max >= 1 && max <= 4,
-      '同時に実行する作業の数は、1から4までです。',
+      Number.isInteger(max) && max >= 1 && max <= MAX_AT_ONCE,
+      `同時に実行する作業の数は、1から${MAX_AT_ONCE}までです。`,
       'max',
     );
     const full = 'C:\\ から始まるパスを入力してください。';

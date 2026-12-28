@@ -230,6 +230,12 @@ describe('ツリーの見え方', () => {
       '以前のワークスペース|none||true',
     ]);
   });
+  test('プロジェクトのフォルダの作業は、その名前の下に並ぶ', () => {
+    const tasks = [task('手順書', 'running', { placeId: 'home-j1' })];
+    const rows = one({ tasks });
+    expect(rows.map((r) => r.title)).toContain('プロジェクトのフォルダ');
+    expect(rows.map((r) => r.title)).not.toContain('以前のワークスペース');
+  });
   test('長い状態は、1行に収まる言葉にする', () => {
     const states = ['question', 'unread', 'agree', 'proposed'] as const;
     const tasks = states.map((s) => task(s, s));

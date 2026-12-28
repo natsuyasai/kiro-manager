@@ -8,6 +8,11 @@ export class Fail extends Error {
   }
 }
 
+const PASSING = new Set(['Kiroが途中で終了した', 'Kiroから応答がない']);
+/** 始め直せば続けられるかもしれない失敗。利用上限、サインイン、設定の誤りは、始め直しても直らない */
+export const isPassing = (e: unknown): boolean => e instanceof Fail && PASSING.has(e.kind);
+export const AGAIN = 'Kiroが途中で終了したため、1回だけ自動で再開します。';
+
 /** 今はできない操作や、入力の誤り。文をそのまま画面に出す */
 export class Bad extends Error {
   override name = 'Bad';

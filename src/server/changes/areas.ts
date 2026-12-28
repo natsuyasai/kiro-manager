@@ -14,10 +14,12 @@ import { Keep, LIMITS } from './keep.ts';
 
 export class Areas {
   readonly #core: Core;
+  readonly #parts: Parts;
   readonly keeps = new Map<string, Keep>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
+    this.#parts = parts;
   }
 
   /** 始める前に、作業のフォルダを用意する。Gitなら写しを作り、なければ変更前の内容を保管する */
@@ -40,7 +42,8 @@ export class Areas {
       const here = { dir: place.dir, cwd: place.dir, branch: '', base: '', prepared: true };
       let bytes = 0;
       if (mode === 'plain') {
-        const keep = Keep.take(place.dir, this.#keepDir(id));
+        const skip = this.#parts.own.skipped({ place: place.id, dir: place.dir });
+        const keep = Keep.take(place.dir, this.#keepDir(id), LIMITS, skip);
         this.keeps.set(id, keep);
         ({ bytes } = keep);
       }
@@ -59,8 +62,7 @@ export class Areas {
     return area;
   }
 
-  /** メインセッションが自分で書く時の、プロジェクトのフォルダの記録 */
-  /** skipは、別に記録するフォルダ（プロジェクトのフォルダからの場所） */
+  /** メインセッションが自分で書く時の、プロジェクトのフォルダの記録。skipは、別に記録するフォルダ */
   ownArea(p: Project, skip: readonly string[]): Area {
     const id = `f${this.#core.store.next('area')}`;
     const dir = this.#keepDir(id);
@@ -112,7 +114,7 @@ export class Areas {
       const s = await Git.summary(a);
       return { log: s.log.map((c) => `${c.hash} ${c.subject}`), changed: s.dirty };
     }
-    const files = this.keepOf(a)?.scan() ?? [];
+    const files = this.keepOf(a)?.scan(this.#parts.own.skipped(a)) ?? [];
     return { log: [], changed: files.filter((f) => !f.undone).map((f) => f.file) };
   }
 

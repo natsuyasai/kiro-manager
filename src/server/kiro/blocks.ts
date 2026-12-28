@@ -23,6 +23,8 @@ export type Action =
       done: string;
       after: string | null;
       flow: boolean;
+      /** 写しを渡すファイル */
+      files: string[];
     }
   | {
       type: 'plan';
@@ -70,6 +72,7 @@ const MAX_ACTIONS = 20;
 const MAX_OPTIONS = 6;
 const MAX_TITLE = 120;
 const MAX_LEAD = 12;
+const MAX_FILES = 10;
 
 const unread = (why: string, miss: string[] = []): Unread => ({ ok: false, why, miss });
 
@@ -240,6 +243,7 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
         done: need('done'),
         after: isText(a['continue']) ? oneOf('continue', known.closed) : null,
         flow: a['workflow'] === true && a['kind'] !== 'agree',
+        files: asList(a['files']).filter(isText).slice(0, MAX_FILES),
       };
     }
     case 'send':
@@ -323,7 +327,7 @@ ${FENCE}manager
   { "type": "plan", "request": "依頼の番号（k1など）か、上で付けた名前（aなど）", "goal": "計画の題名", "steps": [
     { "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "what": "することを1文か2文", "workflow": false }
   ] },
-  { "type": "start", "step": "承認された手順の番号（s1など）", "goal": "すること", "done": "完了の条件", "continue": "" },
+  { "type": "start", "step": "承認された手順の番号（s1など）", "goal": "すること", "done": "完了の条件", "continue": "", "files": [] },
   { "type": "start", "place": "ワークスペースの名前", "kind": "research", "title": "短い題名", "goal": "調べること", "done": "完了の条件", "request": "k1" },
   { "type": "send", "task": "作業の番号（t1など）", "text": "作業への回答か、追加の指示" },
   { "type": "accept", "task": "結果を受け入れる作業の番号" },
@@ -334,7 +338,7 @@ ${FENCE}manager
   { "type": "finish", "request": "k1", "summary": "依頼の結果を1文か2文" }
 ] }
 ${FENCE}
-使えるtypeは "request"、"plan"、"start"、"send"、"accept"、"ask_user"、"stop"、"resume"、"cancel"、"remember"、"forget"、"finish" です。要るものだけを書いてください。requestは、どの依頼のことかです。"request" は、利用者の文に新しい依頼がある時だけ書き、nameに好きな短い名前を付けて、同じ返答のほかの操作でその名前を使います。"stop"、"resume"、"cancel" は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
+使えるtypeは "request"、"plan"、"start"、"send"、"accept"、"ask_user"、"stop"、"resume"、"cancel"、"remember"、"forget"、"finish" です。要るものだけを書いてください。requestは、どの依頼のことかです。"request" は、利用者の文に新しい依頼がある時だけ書き、nameに好きな短い名前を付けて、同じ返答のほかの操作でその名前を使います。"stop"、"resume"、"cancel" は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。filesは、作業にファイルの写しを渡す時だけ、そのパスを書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
 
 export const managerRule = (key: string, lead = false): string =>
   lead
@@ -345,10 +349,10 @@ export const managerRule = (key: string, lead = false): string =>
 返答のいちばん最後に、次の形の枠を1つだけ付けてください。枠の後には何も書かないでください。頼むことがない時は "actions": [] にします。
 ${FENCE}manager
 { "v": 1, "key": "${key}", "actions": [
-  { "type": "start", "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "goal": "すること", "done": "完了の条件", "continue": "", "workflow": false },
+  { "type": "start", "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "goal": "すること", "done": "完了の条件", "continue": "", "files": [], "workflow": false },
   { "type": "send", "task": "作業の番号（t1など）", "text": "作業への追加の指示か回答" },
   { "type": "ask_user", "question": "利用者への質問", "options": ["答え1", "答え2"] },
   { "type": "finish", "summary": "頼まれたことの結果を1文" }
 ] }
 ${FENCE}
-使えるtypeはこの4つだけです。要るものだけを書いてください。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。continueは、終わった作業の続きを同じ作業フォルダでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ作業だけ true にします。keyは上の値をそのまま写してください。`;
+使えるtypeはこの4つだけです。要るものだけを書いてください。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。continueは、終わった作業の続きを同じ作業フォルダでする時だけ、その番号（t1など）を書きます。filesは、作業にファイルの写しを渡す時だけ、そのパスを書きます。workflowは、利用者がワークフローを使うよう頼んだ作業だけ true にします。keyは上の値をそのまま写してください。`;

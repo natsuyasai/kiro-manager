@@ -22,7 +22,7 @@ import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '..
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { ResultCard } from './ResultCard.tsx';
-import { MAIN, placeName, sendTargets, settingUp, turnsOf } from '../common/select.ts';
+import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
 import { Structure } from '../common/Structure.tsx';
@@ -151,7 +151,7 @@ function TaskCard({
   onDone: () => void;
   onOpen: Open;
 }): ReactNode {
-  const place = view.places.find((p) => p.id === task.place) ?? null;
+  const place = spots(view).find((p) => p.id === task.place) ?? null;
   const area = view.areas.find((a) => a.id === task.area) ?? null;
   const name = placeName(task, view.places);
   const shared = { task, onDone };

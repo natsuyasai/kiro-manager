@@ -10,7 +10,15 @@ const all = [
   mainParts({ name: '店' }, [], 2, true),
   mainParts({ name: '店' }, [], 2, false),
   ...(['worktree', 'plain', 'read'] as const).map((mode) =>
-    taskParts({ task, project: { name: '店' }, place, mode, agreement: '', windows: true }),
+    taskParts({
+      task,
+      project: { name: '店' },
+      place,
+      mode,
+      agreement: '',
+      handed: null,
+      windows: true,
+    }),
   ),
 ];
 const fixed = all.map((parts) => parts.flatMap((p) => ('slot' in p ? [] : [p.text])));

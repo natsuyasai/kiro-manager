@@ -110,7 +110,7 @@ describe('メインセッションの枠', () => {
       ok: true,
       body: '本文',
       actions: [
-        { ...start, request: null, step: null, after: 't2', flow: false },
+        { ...start, request: null, step: null, after: 't2', flow: false, files: [] },
         { type: 'send', task: 't1', text: '答え' },
         { type: 'ask_user', request: null, question: 'どちら？', options: ['a'] },
         { type: 'finish', request: null, summary: '済み' },

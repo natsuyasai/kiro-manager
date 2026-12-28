@@ -206,7 +206,7 @@ export class Overview {
               ...(job === undefined ? {} : { job }),
               ...(led === undefined ? {} : { led }),
               ...(next === undefined ? {} : { next }),
-              place: this.#core.store.get('place', place ?? '')?.name ?? look?.name ?? '',
+              place: this.#core.findPlace(place)?.name ?? look?.name ?? '',
               placeId: place,
             }),
           ),

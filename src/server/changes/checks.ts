@@ -180,7 +180,7 @@ export class Checks {
   async changes(w: Area): Promise<Omit<Check, 'test' | 'notes' | 'at'>> {
     if (w.mode === 'worktree') return await Git.summary(w);
     const keep = this.#parts.areas.keepOf(w);
-    const files = keep?.scan() ?? [];
+    const files = keep?.scan(this.#parts.own.skipped(w)) ?? [];
     this.#core.store.put('area', Object.assign(w, { bytes: keep?.bytes ?? 0 }));
     return { files, log: [], head: '', dirty: [] };
   }

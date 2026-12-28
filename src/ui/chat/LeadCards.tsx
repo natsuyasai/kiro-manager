@@ -32,7 +32,7 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
-import { openRequests } from '../common/select.ts';
+import { openRequests, spots } from '../common/select.ts';
 import type { Request } from '../common/select.ts';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
 
@@ -185,7 +185,7 @@ export function ProposedCard({
   const reads = (l: Look): boolean =>
     plan.steps.every((s) => s.look?.dir !== l.dir || s.kind === 'research');
   const plain = plan.steps.some(
-    (s) => s.kind !== 'research' && (placeOf(s, view.places) ?? s.look)?.git === null,
+    (s) => s.kind !== 'research' && (placeOf(s, spots(view)) ?? s.look)?.git === null,
   );
   const approve = async (): Promise<void> => {
     if ((await action.run('approvePlan', { id: plan.id, places, flows: [...flows] })) !== null)
@@ -211,8 +211,8 @@ export function ProposedCard({
             void approve();
           }}
         >
-          <PlanSteps plan={plan} places={view.places} />
-          <Direct plan={plan} places={view.places} />
+          <PlanSteps plan={plan} places={spots(view)} />
+          <Direct plan={plan} places={spots(view)} />
           {looks.map((l) => (
             <NewFolder
               key={l.dir}
@@ -364,7 +364,7 @@ function RequestRow({
         <div className="head">{head}</div>
       ) : (
         <Fold title={head}>
-          <PlanSteps plan={plan} places={view.places} tasks={view.tasks} onOpen={onOpen} />
+          <PlanSteps plan={plan} places={spots(view)} tasks={view.tasks} onOpen={onOpen} />
         </Fold>
       )}
       {plan === undefined || alone ? null : plan.state === 'paused' ? (

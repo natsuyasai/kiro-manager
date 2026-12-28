@@ -1,4 +1,5 @@
 // @画面 のシナリオの手順。人が見るものと押すものだけを使って動かし、確かめる。
+import { homeId } from '../../../src/shared/places.ts';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
@@ -595,6 +596,10 @@ export const screenSteps: Steps<ScreenWorld> = {
   'メインセッションが、計画「{}」を出している': (w, goal) => showPlan(w, leadPlan({ goal })),
   'メインセッションが、初めて使うフォルダでの計画「{}」を出している': (w, goal) =>
     showPlan(w, leadPlan({ goal, steps: [leadStep({ title: goal, place: null, look: look() })] })),
+  'メインセッションが、プロジェクトのフォルダでの計画「{}」を出している': (w, goal) =>
+    showPlan(w, leadPlan({ goal, steps: [leadStep({ title: goal, place: homeId('j1') })] })),
+  '同時に実行する作業の数「{}」が、アプリに伝わる': async (_w, n) =>
+    await waitFor(() => expect(sent('setSettings')).toMatchObject([{ max: Number(n) }])),
   '計画が「{}」に入れ替わる': (w, goal) => showPlan(w, leadPlan({ id: 'n2', goal })),
   '計画のカードに、手順「{}」と、ワークスペース「{}」がある': async (_w, title, name) =>
     await waitFor(() => {

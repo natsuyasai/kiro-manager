@@ -181,7 +181,7 @@ export class Removal {
   #nameOf(a: Area): string {
     // ワークスペースのない分は、メインセッションがプロジェクトのフォルダに作った成果物
     if (a.place === '') return 'メインセッションの成果物';
-    return this.#core.store.get('place', a.place)?.name ?? '';
+    return this.#core.findPlace(a.place)?.name ?? '';
   }
 
   /** このプロジェクトのために作った、作業用コピーとバックアップ */
@@ -335,6 +335,8 @@ export class Removal {
     };
     const { data } = this.#core.options;
     for (const g of new Set(agreements)) await drop(path.join(data, 'agreements', g));
+    for (const t of this.#core.tasksOf(id))
+      if (t.handed !== undefined) await drop(this.#parts.handed.dirOf(t.id));
     const waiting = new Set<string>();
     for (const a of this.#areas(id, 'plain')) {
       this.#parts.areas.keeps.delete(a.id);

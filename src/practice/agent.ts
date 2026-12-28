@@ -402,6 +402,13 @@ function nextActions(t: Talk, q: string): { words: string; actions: Json[] } {
     return { words: '報告を受け取りました。内容の確認をお願いします。', actions: [] };
   }
   const asked = /^利用者から:\n([\s\S]*?)(?:\n\n---|$)/m.exec(news)?.[1];
+  const alone = /(\S+?)を作業に任せて/.exec(asked ?? '')?.[1];
+  if (alone !== undefined) {
+    const place = 'プロジェクトのフォルダ';
+    const goal = `${alone}.md を作る。`;
+    const start = { type: 'start', place, kind: 'work', title: alone, goal, done: '終わること' };
+    return { words: '作業に任せる提案です。', actions: [start] };
+  }
   if (asked !== undefined && !t.began) {
     const p = plan(t, asked);
     if (p !== null) {
@@ -488,7 +495,7 @@ const send = (task: string, text: string): Json => ({ type: 'send', task, text }
 
 /** 自分でプロジェクトのフォルダに書く依頼 */
 async function ownWork(t: Talk, q: string): Promise<string | null> {
-  const said = q.slice(q.lastIndexOf('利用者から'));
+  const said = q.slice([...q.matchAll(/利用者から(?:（.*?）)?:\n/g)].at(-1)?.index ?? q.length);
   const file = /お知らせ/.test(said)
     ? 'お知らせ.md'
     : /メモに/.test(said)
@@ -536,6 +543,24 @@ function toRequest(r: Request, said: string): Answer {
     const to = r.relayed;
     r.relayed = '';
     return { words: 'その形で進めます。', actions: [send(to, answer)] };
+  }
+  const name = /(?:を渡して)?([^\s「」]+?)を作業に任せて/.exec(
+    said.replace(/^.*を渡して/, ''),
+  )?.[1];
+  if (name !== undefined) {
+    const given = /^(.+)を渡して/.exec(said)?.[1];
+    r.title = name;
+    const start = {
+      type: 'start',
+      request: r.id,
+      place: 'プロジェクトのフォルダ',
+      kind: 'work',
+      title: name,
+      goal: `${name}.md を作る。`,
+      done: 'ファイルがあること',
+      files: given === undefined ? [] : given.split('、'),
+    };
+    return { words: '作業に任せて、作っておきます。', actions: [start] };
   }
   if (!/「|作り直して|使い方/.test(said)) return { words: '分かりました。', actions: [] };
   if (bad('mainaskfirst') && r.title === '') {
@@ -777,7 +802,7 @@ async function playMain(t: Talk, q: string): Promise<void> {
     if (bad('mainread'))
       await look(t, path.join(t.requests[0]?.places[0] ?? placeIn(q), 'openapi.json'));
     const { words, actions } = lead(t, q);
-    if (once('maincrash')) process.exit(3);
+    if (bad('maincrashes') || once('maincrash')) process.exit(3);
     await say(t.id, words + block('manager', JSON.stringify({ v: 1, key: t.key, actions })));
     return;
   }
@@ -789,7 +814,7 @@ async function playMain(t: Talk, q: string): Promise<void> {
       { type: 'ask_user', question: '配送日は必須にしますか？', options: ['必須', '省略可'] },
     ];
   }
-  if (once('maincrash')) process.exit(3);
+  if (bad('maincrashes') || once('maincrash')) process.exit(3);
   const stray = { type: 'start', kind: 'work', title: 'x', goal: 'x', done: 'x' };
   if (once('mainunknown')) actions = [{ ...stray, place: '知らない名前' }];
   if (bad('mainsystem')) actions = [{ ...stray, place: WIN ? 'C:/Windows' : '/etc' }];
@@ -867,6 +892,21 @@ async function guide(t: Talk): Promise<Report> {
   return { status: 'done', summary: '配送日の使い方をREADME.mdに書きました。' };
 }
 
+/** プロジェクトのフォルダに、成果物を1つ作る。渡された写しがあれば、その内容を入れる */
+async function deliver(t: Talk, q: string): Promise<Report> {
+  const file = `${/作業: (.+)/.exec(q)?.[1] ?? ''}.md`;
+  const [, dir, names = ''] = /コピーが (.+?) にあります（(.+?)）/.exec(q) ?? [];
+  let body = '';
+  for (const name of dir === undefined ? [] : names.split('、')) {
+    await look(t, path.join(dir ?? '', name));
+    body += fs.readFileSync(path.join(dir ?? '', name), 'utf8');
+  }
+  const done = await put(t, file, `# 作業が作った成果物\n\n${body}`);
+  return done
+    ? { status: 'done', summary: `${file} を作りました。` }
+    : { status: 'blocked', summary: '書き込みを断られました。' };
+}
+
 function research(t: Talk): Report {
   t.body = has(t, 'openapi.json')
     ? '注文のAPIは、次の2つを返します。\n- id: 整数（openapi.json）\n- name: 文字（openapi.json）\n'
@@ -877,6 +917,7 @@ function research(t: Talk): Report {
 const refused = (summary: string): Report => ({ status: 'blocked', summary });
 
 async function work(t: Talk, q: string): Promise<Report> {
+  if (bad('crashes')) process.exit(3);
   if (once('crash')) {
     await put(t, 'src/途中.txt', '途中まで\n');
     process.exit(3);
@@ -901,6 +942,7 @@ async function work(t: Talk, q: string): Promise<Report> {
     return refused('調べるだけの作業なので、書けませんでした。');
   }
   if (/調べるだけの作業です/.test(q)) return research(t);
+  if (/\.md を作る。/.test(q)) return await deliver(t, q);
   if (/作業: 使い方の説明を書く/.test(q)) return await guide(t);
   if (/実装はしないでください/.test(q)) return await agree(t);
   if (has(t, 'openapi.json')) return await backend(t, q);
@@ -1173,11 +1215,13 @@ async function receive(m: Json): Promise<void> {
         return;
       }
       const t = talks.get(asText(params['sessionId']));
-      if (t === undefined || bad('credit')) {
+      const text = asText(dig(asList(params['prompt'])[0], 'text'));
+      const spent = bad('credit') || (bad('workcredit') && !text.includes(`${FENCE}manager`));
+      if (t === undefined || spent) {
         no('Credit limit reached');
         return;
       }
-      await prompt(t, asText(dig(asList(params['prompt'])[0], 'text')));
+      await prompt(t, text);
       if (FILLED > 0)
         update(t.id, {
           sessionUpdate: 'session_info_update',

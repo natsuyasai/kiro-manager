@@ -2,11 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { notesOf, projectParts } from '../../shared/memory.ts';
+import { HOME_NAME } from '../../shared/places.ts';
 import { questionsOf, requestsIn } from '../../shared/requests.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { Fail, must, reasonOf } from '../common/errors.ts';
+import { AGAIN, Fail, isPassing, must, reasonOf } from '../common/errors.ts';
 import { mainId, now } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerRule, readManager } from '../kiro/blocks.ts';
@@ -85,6 +86,9 @@ export class MainSession {
   /** 次の応答を起こした依頼。上限は、その依頼の分から引く */
   readonly #causes = new Map<string, Set<string>>();
 
+  /** Kiroが途中で終了した後、自動で始め直したプロジェクト。応答できたら消す */
+  readonly #retried = new Set<string>();
+
   /** 1つずつ確認する進め方で、次の文の送り先に選んだ依頼。Kiroには番号を見せない */
   readonly #chosen = new Map<string, string>();
 
@@ -114,7 +118,7 @@ export class MainSession {
       20,
     );
     const { plans, jobs } = this.#parts;
-    const name = (id: string | null): string => this.#core.store.get('place', id ?? '')?.name ?? '';
+    const name = (id: string | null): string => this.#core.findPlace(id)?.name ?? '';
     const planned = plans.going(p.id).map((plan) => planNow(plan, plans.tasks(plan), name));
     const open = this.#parts.lead.leads(p) ? jobs.outline(p) : '';
     const requests = open === '' ? '' : `今の依頼:\n${open}`;
@@ -251,7 +255,7 @@ export class MainSession {
       const { actor, text } = await this.#mainActor(p, `${batch.join('\n\n')}${which}`);
       const tasks = this.#core.tasksOf(id);
       const known = {
-        places: this.#core.placesOf(id).map((x) => x.name),
+        places: [...this.#core.placesOf(id).map((x) => x.name), HOME_NAME],
         open: tasks.filter((t) => isOpen(t.state)).map((t) => t.id),
         closed: tasks
           .filter(
@@ -267,6 +271,7 @@ export class MainSession {
       const { read, raw } = await this.#parts.actors.converse(actor, text, rule, (t, key) =>
         readManager(t, key, known),
       );
+      this.#retried.delete(id);
       this.#core.setProject(p, { inbox: p.inbox.slice(batch.length) });
       if (read.ok) lead.declare(p, read.actions, talk);
       if (talk.draft !== null) own.belongs(p, talk.draft.id, talk.job?.id ?? '');
@@ -291,6 +296,15 @@ export class MainSession {
       await this.#parts.actors.stopActor(mainId(id));
       if (talk.draft !== null) own.belongs(p, talk.draft.id, talk.job?.id ?? '');
       own.settle(p);
+      if (isPassing(e) && lead.leads(p) && !this.#retried.has(id)) {
+        // 渡した文は残っている。記録から始め直して、もう一度渡す
+        this.#retried.add(id);
+        this.#core.setProject(p, { main: 'idle' });
+        this.#core.log(id, 'manager', 'main', `メインセッションは、${AGAIN}`);
+        this.#wake(id);
+        return;
+      }
+      this.#retried.delete(id);
       this.#core.setProject(p, { main: 'stopped', mainWhy: reasonOf(e) });
     }
   }
@@ -329,13 +343,15 @@ export class MainSession {
         const talk = this.#turns.get(p.id);
         const { keep, safe } = own.keepFor(p, talk?.draft ?? talk?.job, tool);
         const fences = own.fences(p);
+        const busy = own.busy(p);
         // ワークスペースと重なる所では、作業の変更まで元に戻しかねない
         const scope = {
           root: p.dir,
           edits: safe ? 'free' : 'ask',
           fences,
-          noBackup: !safe || fences.length > 0,
-          reads: this.#readable(p),
+          busy,
+          noBackup: !safe || busy || fences.length > 0,
+          reads: this.readable(p),
         } as const;
         return await this.#parts.permits.decide(who, scope, p.dir, tool, keep);
       },
@@ -350,7 +366,7 @@ export class MainSession {
   }
 
   /** メインセッションが、聞かずに読んでよいフォルダ。利用者が使用を許可した所と、その作業用コピー */
-  #readable(p: Project): string[] {
+  readable(p: Project): string[] {
     const areas = this.#core.store.all('area', (a) => a.project === p.id && !a.gone);
     return [...this.#core.placesOf(p.id), ...areas].map((x) => x.dir);
   }
@@ -363,7 +379,13 @@ export class MainSession {
       this.#parts.lead.refuse(p, text, `作業${text}`);
       return false;
     }
-    this.#parts.starts.newTask(p, { ...pick(a, job), ...at, after: a.after });
+    const files = this.#parts.handed.check(p, a.files);
+    if (typeof files === 'string') {
+      this.#parts.lead.refuse(p, `「${a.title}」は開始できません。${files}`, files);
+      return false;
+    }
+    const t = this.#parts.starts.newTask(p, { ...pick(a, job), ...at, after: a.after });
+    this.#parts.handed.give(t, files);
     return true;
   }
 

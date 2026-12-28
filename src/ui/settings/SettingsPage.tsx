@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
+import { MAX_AT_ONCE } from '../../shared/plan.ts';
 import type { SendKey, View } from '../../shared/types.ts';
 import { GuideSection } from './Guides.tsx';
 import { InstallSection, NotifySection } from './Desktop.tsx';
@@ -34,7 +35,7 @@ const RULES: readonly [string, string][] = [
 ];
 
 const KEYS: readonly SendKey[] = ['enter', 'ctrl-enter'];
-const COUNTS = [1, 2, 3, 4];
+const COUNTS = Array.from({ length: MAX_AT_ONCE }, (_, i) => i + 1);
 
 export function SettingsPage({
   view,
@@ -96,6 +97,9 @@ export function SettingsPage({
               <span>{n}つ</span>
             </label>
           ))}
+          <p className="hint">
+            増やすと、並んで進む分だけKiroのクレジットが速く減り、PCの動作も重くなります。
+          </p>
         </fieldset>
         <FolderField
           label="既定のフォルダ"

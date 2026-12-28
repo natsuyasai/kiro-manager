@@ -228,7 +228,7 @@ export class Starts {
     return this.#core.store
       .all('task', (x) => x.id !== t.id && x.kind !== 'research' && isOpen(x.state))
       .find((x) => {
-        const other = this.#core.store.get('place', x.place ?? '');
+        const other = this.#core.findPlace(x.place);
         if (other === undefined || other.git !== null) return false;
         return within(other.dir, place.dir) || within(place.dir, other.dir);
       });

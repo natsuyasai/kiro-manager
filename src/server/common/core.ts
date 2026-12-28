@@ -1,5 +1,6 @@
 // 記録と、画面への知らせ。ほかの部分は、これを通して記録を読み書きする。
 import { FIRST_PICK } from '../../shared/models.ts';
+import { homeId, homePlace, isHome } from '../../shared/places.ts';
 import { PANE } from '../../shared/states.ts';
 import type { Area, Message, Place, Project, Settings, Task } from '../../shared/types.ts';
 import { found } from './errors.ts';
@@ -107,9 +108,16 @@ export class Core {
     };
   }
 
+  /** 作業の場所。登録したワークスペースか、プロジェクトのフォルダそのもの */
+  findPlace(id: string | null): Place | undefined {
+    if (!isHome(id)) return this.store.get('place', id ?? '');
+    const p = this.store.all('project', (x) => homeId(x.id) === id)[0];
+    return p === undefined ? undefined : homePlace(p);
+  }
+
   placeOf(id: string | null): Place {
     return found(
-      this.store.get('place', id ?? ''),
+      this.findPlace(id),
       'ワークスペースの記録が見つかりません。画面を再読み込みしてください。',
     );
   }
@@ -135,7 +143,7 @@ export class Core {
   }
 
   placeName(t: Task): string {
-    return this.store.get('place', t.place ?? '')?.name ?? t.look?.name ?? '';
+    return this.findPlace(t.place)?.name ?? t.look?.name ?? '';
   }
 
   setTask(t: Task, change: Partial<Task>): void {

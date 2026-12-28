@@ -1,6 +1,7 @@
 // 任されたメインセッションの操作。利用者が承認した計画の中だけを通し、ほかは断るか、利用者のカードにする。
 // メインセッションはファイルや報告を読むので、その文は信用しない。ここの決まりは、すべてコードで守る。
 import { MAX_SCOUTS } from '../../shared/plan.ts';
+import { isHome } from '../../shared/places.ts';
 import { finishesOf, isBlank, questionsOf, requestsIn } from '../../shared/requests.ts';
 import { isLive, isOpen, needsUser } from '../../shared/states.ts';
 import type { Job, Plan, LeadStep, Project, Task } from '../../shared/types.ts';
@@ -107,6 +108,12 @@ export class Lead {
     if (asked || !this.leads(p)) return true;
     if (causes.size === 0) return this.#spend(p, undefined);
     return [...causes].map((job) => this.#spend(p, job)).includes(true);
+  }
+
+  /** Kiroが途中で終了した作業を、利用者に聞かずに再開してよいか。続けて2回はしない */
+  mayRetry(t: Task): boolean {
+    if (t.led !== true || t.retried === true) return false;
+    return this.#spend(this.#core.projectOf(t.project), t.job);
   }
 
   /** 応答の中で分けた新しい依頼を、先に記録する。ほかの操作は、その名前で依頼を指せる */
@@ -271,6 +278,11 @@ export class Lead {
       this.refuse(p, why, `「${step.title}」は、共通仕様が決まってから開始します。`, about);
       return false;
     }
+    const files = this.#parts.handed.check(p, a.files);
+    if (typeof files === 'string') {
+      this.refuse(p, `手順 ${id} は開始できません。${files}`, files, about);
+      return false;
+    }
     if (!this.#spend(p, plan.job)) return false;
     const t = this.#parts.starts.newTask(p, {
       place: step.place,
@@ -289,6 +301,7 @@ export class Lead {
     this.#parts.plans.set(plan, {
       steps: plan.steps.map((s) => (s.id === id ? { ...s, task: t.id } : s)),
     });
+    this.#parts.handed.give(t, files);
     this.#begin(t);
     return true;
   }
@@ -310,17 +323,27 @@ export class Lead {
     this.#parts.queue.add(t, '');
   }
 
-  /** 計画にない作業。許可済みのワークスペースを読むだけなら、数を限って始める。ほかは利用者のカードにする */
+  /**
+   * 計画にない作業。許可済みのワークスペースを読むだけなら、数を限って始める。
+   * プロジェクトのフォルダの成果物は、メインセッションが自分で書けるものなので、同じ決まりで作業に任せられる。
+   * ほかは利用者のカードにする
+   */
   async #other(p: Project, a: Act<'start'>, job: Job | undefined): Promise<boolean> {
-    const reading = p.pace !== 'each' && a.kind === 'research';
-    const at = reading ? await this.#parts.places.whereIs(p, a.place) : '';
-    const place = typeof at === 'string' ? null : at.place;
+    const alone = p.pace !== 'each' && a.kind !== 'agree' && !a.flow;
+    const at = alone ? await this.#parts.places.whereIs(p, a.place) : '';
+    const known = typeof at === 'string' ? null : at.place;
+    const place = a.kind === 'research' || isHome(known) ? known : null;
     const scouts = this.#core
       .tasksOf(p.id)
       .filter((t) => t.kind === 'research' && t.led === true && t.job === job?.id);
     const paused = this.#parts.plans.rests(p.id, job?.id);
-    if (place === null || paused || scouts.length >= MAX_SCOUTS)
-      return await this.#parts.main.propose(p, a, job);
+    const many = a.kind === 'research' && scouts.length >= MAX_SCOUTS;
+    if (place === null || paused || many) return await this.#parts.main.propose(p, a, job);
+    const files = this.#parts.handed.check(p, a.files);
+    if (typeof files === 'string') {
+      this.refuse(p, `「${a.title}」は開始できません。${files}`, files, { job: job?.id });
+      return false;
+    }
     if (!this.#spend(p, job?.id)) return false;
     const { kind, title, goal, done } = a;
     const plan = this.#active(p, job?.id);
@@ -336,6 +359,7 @@ export class Lead {
       ...(plan === undefined ? {} : { plan: plan.id }),
       led: true,
     });
+    this.#parts.handed.give(t, files);
     this.#begin(t);
     return true;
   }
@@ -483,8 +507,7 @@ export class Lead {
       return;
     }
     this.#parts.jobs.set(p.id, job, { nudged: true });
-    const placeOf = (id: string | null): string =>
-      this.#core.store.get('place', id ?? '')?.name ?? '';
+    const placeOf = (id: string | null): string => this.#core.findPlace(id)?.name ?? '';
     const state = plan === undefined ? '' : planNow(plan, mine, placeOf);
     const left = open.map((t) => {
       const last = [t.why, t.report?.question, t.report?.summary, t.state];

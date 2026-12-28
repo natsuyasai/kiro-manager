@@ -1,6 +1,7 @@
 // 横のツリーの中身と、キーボードでの動き。画面からは切り離して、決まりだけを書く。
 import { isLive, STATE_LABEL, withMain } from './states.ts';
 import { foldName } from './names.ts';
+import { HOME_NAME, isHome } from './places.ts';
 import type { ProjectView, TaskState, TreePlace, TreeTask, Turn } from './types.ts';
 
 /** you: 利用者の番 / run: 動いている / done: 終わった / none: 何もしていない */
@@ -104,7 +105,9 @@ const doneRow = (space: string): string => `${space}/done`;
 /** 作業を入れる行の番号。まだ許可していないフォルダと、外したワークスペースは、別にまとめる */
 function spaceOf(t: TreeTask, places: readonly TreePlace[]): string {
   if (t.placeId === null) return `${t.project}/new/${t.place}`;
-  return places.some((p) => p.id === t.placeId) ? t.placeId : `${t.project}/gone`;
+  return isHome(t.placeId) || places.some((p) => p.id === t.placeId)
+    ? t.placeId
+    : `${t.project}/gone`;
 }
 
 interface Space {
@@ -139,7 +142,7 @@ function spacesOf(project: string, o: TreeInput): Space[] {
     const space: Space = {
       id,
       kind: 'group',
-      title: fresh ? t.place || NEW_FOLDER : GONE,
+      title: fresh ? t.place || NEW_FOLDER : isHome(t.placeId) ? HOME_NAME : GONE,
       dir: '',
       text: fresh ? '許可前' : '',
       tasks: [t],
