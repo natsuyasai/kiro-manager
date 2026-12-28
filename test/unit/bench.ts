@@ -1,13 +1,13 @@
 // 変更前の内容の保管を試すための、使い捨てのフォルダ。
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterAll } from 'vitest';
 import { Keep } from '../../src/server/changes/keep.ts';
+import { tempDir } from '../support/places.ts';
 import type { Limits } from '../../src/server/changes/keep.ts';
 
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kmk 日本-'));
+const TMP = tempDir('kmk 日本-');
 afterAll(() => {
   fs.rmSync(TMP, { recursive: true, force: true });
 });
@@ -24,7 +24,8 @@ export function snapshot(root: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const f of files.toSorted()) {
     const p = path.join(root, f);
-    if (fs.lstatSync(p).isFile()) out[f] = fs.readFileSync(p).toString('hex');
+    if (fs.lstatSync(p).isFile())
+      out[f.replaceAll(path.sep, '/')] = fs.readFileSync(p).toString('hex');
   }
   return out;
 }

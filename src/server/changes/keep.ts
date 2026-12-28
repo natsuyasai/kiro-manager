@@ -218,6 +218,7 @@ export class Keep {
   guard(rel: string): Guard {
     const b = this.#book;
     try {
+      this.#safe(rel);
       const st = fs.lstatSync(this.#full(rel), { throwIfNoEntry: false });
       if (st !== undefined && !st.isFile())
         return { ok: false, care: '通常のファイルではないため、後で元に戻せません' };
@@ -248,6 +249,7 @@ export class Keep {
   hold(rel: string): void {
     const b = this.#book;
     try {
+      this.#safe(rel);
       const st = fs.lstatSync(this.#full(rel), { throwIfNoEntry: false });
       if (st !== undefined && (!st.isFile() || st.size > this.#one)) this.#lose(rel);
       else {

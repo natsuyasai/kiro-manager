@@ -48,6 +48,7 @@ function Guide({
       <div className="guide">
         {' '}
         <Setup
+          top
           project={project?.name ?? null}
           places={places.map((p) => p.name)}
           create={
@@ -125,7 +126,11 @@ function Shelved({ project }: { project: ShelfProject }): ReactNode {
             一覧に戻す
           </Button>
         ) : null}
-        <Button tone="danger" label={`${name}を削除`} onClick={() => setAsking(true)}>
+        <Button
+          tone="danger"
+          label={`${left === null ? 'プロジェクトを削除' : 'もう一度削除'}: ${name}`}
+          onClick={() => setAsking(true)}
+        >
           {left === null ? 'プロジェクトを削除' : 'もう一度削除'}
         </Button>
       </div>

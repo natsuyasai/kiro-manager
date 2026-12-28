@@ -20,6 +20,7 @@ import type {
 } from '../../src/shared/types.ts';
 import { fakeKiro, git, launch, PLAIN, TMP } from '../support/boot.ts';
 import type { BootOptions, Tool } from '../support/boot.ts';
+import { systemPath } from '../support/places.ts';
 import { Visitor } from '../support/visitor.ts';
 
 /** 書かれないことや、変わらないことを確かめる時に待つ長さ */
@@ -45,6 +46,8 @@ export class AppWorld {
   before = '';
   /** 直前の元に戻す操作で、戻さなかったファイル */
   changed: string[] = [];
+  /** ほかのプログラムが使っているファイルを、使い終わる */
+  release: (() => Promise<void>) | null = null;
   /** 自分のフォルダで使っている時の、フォルダの場所 */
   own = '';
   /** 削除する前に調べた、消えるもの */
@@ -111,6 +114,7 @@ export class AppWorld {
     this.#squatter = server;
   }
   async leave(): Promise<void> {
+    await this.release?.();
     const server = this.#squatter;
     this.#squatter = null;
     if (server === null) return;
@@ -135,7 +139,8 @@ export class AppWorld {
     this.#tool = null;
     // もう記録の残る形で使っていれば、そのまま起動し直す
     if (this.options.args?.includes('--sample') !== true)
-      fs.renameSync(x.data, path.join(x.home, 'sample'));
+      // 残っているKiroがフォルダを使っていると、Windowsでは名前を変えられない
+      fs.cpSync(x.data, path.join(x.home, 'sample'), { recursive: true });
     this.options = { home: x.home, args: ['--sample', '--kiro', fakeKiro(x.home)] };
     await this.tool();
   }
@@ -154,7 +159,7 @@ export class AppWorld {
 
   /** 自分のフォルダで使っている時の場所。「/」で始まる時は、そのまま使う */
   at(name: string): string {
-    return name.startsWith('/') ? name : path.join(this.options.home ?? '', name);
+    return name.startsWith('/') ? systemPath(name) : path.join(this.options.home ?? '', name);
   }
 
   /** 開いているプロジェクトのフォルダの中 */

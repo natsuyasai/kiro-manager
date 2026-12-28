@@ -440,7 +440,10 @@ select {
   border-color: var(--act);
   color: var(--on);
 }
-.setup > .later h3 {
+.setup h2 {
+  font: 600 var(--body);
+}
+.setup > .later :is(h2, h3) {
   color: var(--mut);
 }
 .step-state {

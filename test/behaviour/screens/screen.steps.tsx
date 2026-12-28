@@ -894,6 +894,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       practice: true,
       msgs: [],
       examples: ['注文に配送日を足してください。', 'メモをまとめてください。'],
+      projects: v.projects.map((p) => ({ ...p, started: false })),
     }));
     await open(w, name);
   },

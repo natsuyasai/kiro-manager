@@ -9,20 +9,24 @@ const later = (now: boolean): StepState => (now ? 'now' : 'later');
 
 function Step({
   title,
+  top,
   state,
   children,
 }: {
   title: string;
+  /** すぐ上の見出しがページの題。段を飛ばさないように、1つ上の見出しにする */
+  top: boolean;
   state: StepState;
   children: ReactNode;
 }): ReactNode {
+  const Title = top ? 'h2' : 'h3';
   return (
     <li className={state} aria-current={state === 'now' ? 'step' : undefined}>
       {state === 'done' ? <Check className="step-done" size={16} aria-hidden="true" /> : null}
-      <h3>
+      <Title>
         <span className="step-name">{title}</span>
         {state === 'later' ? null : <span className="step-state">{SPOKEN[state]}</span>}
-      </h3>
+      </Title>
       {children}
     </li>
   );
@@ -31,6 +35,7 @@ function Step({
 export function Setup({
   project,
   places,
+  top = false,
   create = null,
   add,
   ask,
@@ -39,6 +44,8 @@ export function Setup({
   project: string | null;
   /** 追加してあるワークスペースの名前 */
   places: readonly string[];
+  /** ページの題のすぐ下に置く */
+  top?: boolean;
   create?: ReactNode;
   add: ReactNode;
   ask: ReactNode;
@@ -48,7 +55,7 @@ export function Setup({
   return (
     <section aria-label="設定の手順">
       <ol className="steps setup">
-        <Step title="プロジェクトを作成する" state={ready ? 'done' : 'now'}>
+        <Step top={top} title="プロジェクトを作成する" state={ready ? 'done' : 'now'}>
           <p className="mut">
             {ready
               ? `「${project}」を作成しました。`
@@ -56,7 +63,7 @@ export function Setup({
           </p>
           {create}
         </Step>
-        <Step title="ワークスペースを追加する（任意）" state={added ? 'done' : 'later'}>
+        <Step top={top} title="ワークスペースを追加する（任意）" state={added ? 'done' : 'later'}>
           {added ? <p className="mut">{`${places.join('、')} を追加しました。`}</p> : null}
           {added ? null : (
             <p>
@@ -68,7 +75,7 @@ export function Setup({
           )}
           {ready ? add : null}
         </Step>
-        <Step title="メインセッションに依頼する" state={later(ready)}>
+        <Step top={top} title="メインセッションに依頼する" state={later(ready)}>
           <p>
             {added
               ? '「APIはbackend、画面はfrontendで」のように書いて送信します。計画が出て、承認するまでワークスペースは変更しません。'

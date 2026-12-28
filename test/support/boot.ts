@@ -4,7 +4,6 @@ import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type {
@@ -20,12 +19,14 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
+import { WIN } from '../../src/server/common/proc.ts';
 import { FIRST_PROJECT } from '../../src/shared/names.ts';
+import { tempDir } from './places.ts';
 import { VERSION } from '../../src/shared/version.ts';
 
 export const ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** 空白と日本語の入った場所で試す */
-export const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kmt 日本-'));
+export const TMP = tempDir('kmt 日本-');
 const APP = path.join(ROOT, 'src/server/app.ts');
 export const AGENT = path.join(ROOT, 'src/practice/agent.ts');
 const PAGES = path.join(TMP, 'pages');
@@ -39,8 +40,38 @@ export const git = (dir: string, ...args: string[]): string =>
 
 export const PLAIN: PlaceInput = { name: '', base: '', about: '', prepare: '', test: '' };
 
+/** Windowsの入口。このアプリはexeだけを起動するので、隣のファイルに書いたものを動かすexeを作る */
+const SHIM = `
+using System; using System.Diagnostics; using System.IO;
+class Shim {
+  static int Main(string[] a) {
+    if (a.Length > 0 && a[0] == "--version") { Console.WriteLine("kiro-cli 9.9.9"); return 0; }
+    string here = AppDomain.CurrentDomain.BaseDirectory;
+    string[] run = File.ReadAllLines(Path.Combine(here, "kiro-cli.run"));
+    var i = new ProcessStartInfo(run[0], "\\"" + run[1] + "\\"") { UseShellExecute = false };
+    i.EnvironmentVariables["KM_PRACTICE"] = Path.Combine(here, "p-");
+    using (var p = Process.Start(i)) { p.WaitForExit(); return p.ExitCode; }
+  }
+}`;
+function winKiro(home: string): string {
+  const made = path.join(TMP, 'shim.exe');
+  if (!fs.existsSync(made)) {
+    const code = path.join(TMP, 'shim.cs');
+    fs.writeFileSync(code, SHIM);
+    // Windowsに初めから入っているコンパイラー
+    const net = path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'Microsoft.NET/Framework64');
+    const csc = path.join(net, 'v4.0.30319', 'csc.exe');
+    execFileSync(csc, ['/nologo', `/out:${made}`, code], { windowsHide: true });
+  }
+  const file = path.join(home, 'kiro-cli.exe');
+  if (!fs.existsSync(file)) fs.copyFileSync(made, file);
+  fs.writeFileSync(path.join(home, 'kiro-cli.run'), `${process.execPath}\n${AGENT}\n`);
+  return file;
+}
+
 /** 本物のKiro CLIのふりをする、模擬の相手の入口を作る */
 export function fakeKiro(home: string): string {
+  if (WIN) return winKiro(home);
   const file = path.join(home, 'kiro-cli');
   const lines = [
     '#!/bin/sh',
@@ -136,7 +167,8 @@ export class Tool {
       const v = await this.view();
       const hit = find(v);
       if (hit !== undefined && hit !== null && hit !== false) return hit;
-      if (Date.now() - start > ms) {
+      // Windowsでは、プロセスの起動とGitに数倍かかる
+      if (Date.now() - start > (WIN ? 3 * ms : ms)) {
         const now = {
           tasks: v.tasks.map((t) => [t.id, t.state, t.why, t.check?.notes]),
           asks: v.asks.map((a) => a.command ?? a.title),
@@ -230,15 +262,20 @@ export class Tool {
     };
   }
 
+  /** 終わっている。止められた時は、番号の代わりに合図が残る */
+  #over(): boolean {
+    return this.process.exitCode !== null || this.process.signalCode !== null;
+  }
+
   async kill(): Promise<void> {
-    if (this.process.exitCode !== null) return;
+    if (this.#over()) return;
     const gone = once(this.process, 'exit');
     this.process.kill('SIGKILL');
     await gone;
   }
 
   async quit(): Promise<number | null> {
-    if (this.process.exitCode !== null) return this.process.exitCode;
+    if (this.#over()) return this.process.exitCode;
     const gone = once(this.process, 'exit');
     await this.do('quit', {}).catch(() => undefined);
     const timer = setTimeout(() => this.process.kill('SIGKILL'), 10_000);
@@ -252,7 +289,7 @@ export class Tool {
 export async function launch(o: BootOptions = {}): Promise<Tool> {
   const args = o.args ?? ['--practice'];
   const home = o.home ?? path.join(TMP, randomBytes(4).toString('hex'));
-  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(path.join(home, 'here'), { recursive: true });
   const flags = ['--disable-warning=ExperimentalWarning', o.app ?? APP, ...args, '--no-open'];
   const p = spawn(process.execPath, flags, {
     cwd: home,
@@ -260,6 +297,9 @@ export async function launch(o: BootOptions = {}): Promise<Tool> {
       ...process.env,
       KM_HOME: home,
       HOME: home,
+      // Windowsの利用者のフォルダ。本当のフォルダに書かないようにする
+      USERPROFILE: home,
+      KM_HERE: path.join(home, 'here'),
       KM_PAGES: PAGES,
       KM_SLOW: '10',
       KM_GRACE_MS: '600',
@@ -284,6 +324,33 @@ export async function launch(o: BootOptions = {}): Promise<Tool> {
       ? 'sample'
       : 'data';
   return new Tool(home, path.join(home, kind), p, () => out);
+}
+
+/** このアプリと、このアプリが起動して、今も動いているもの */
+export function running(x: Tool): { pid: number; cwd: string }[] {
+  if (!WIN) {
+    return fs.readdirSync('/proc').flatMap((pid) => {
+      try {
+        const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8');
+        if (!env.includes(`KM_HOME=${x.home}\0`)) return [];
+        return [{ pid: Number(pid), cwd: fs.readlinkSync(`/proc/${pid}/cwd`) }];
+      } catch {
+        return [];
+      }
+    });
+  }
+  // Windowsでは、ほかのプロセスの環境変数を読めない。模擬のKiroが残した、番号と場所の記録を使う
+  const seen = fs.readdirSync(path.join(x.home, 'here')).map((pid) => ({
+    pid: Number(pid),
+    cwd: fs.readFileSync(path.join(x.home, 'here', pid), 'utf8'),
+  }));
+  return [{ pid: x.process.pid ?? 0, cwd: x.home }, ...seen].filter((p) => {
+    try {
+      return process.kill(p.pid, 0);
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** 起動して使い、終わったら必ず止める */

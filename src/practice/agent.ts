@@ -14,6 +14,12 @@ const SLOW = Number(process.env['KM_SLOW'] ?? 250);
 const MARK = process.env['KM_PRACTICE'] ?? '';
 const WIN = process.platform === 'win32';
 const FENCE = '```';
+// 動いている番号と場所を残す（試験用）
+const HERE = process.env['KM_HERE'];
+const here = (pid: number | undefined): void => {
+  if (HERE !== undefined) fs.writeFileSync(path.join(HERE, String(pid)), process.cwd());
+};
+here(process.pid);
 
 /** 1回だけ失敗する。2回目からは成功する */
 const once = (name: string): boolean => {
@@ -226,7 +232,7 @@ async function shell(t: Talk, command: string, cwd?: string): Promise<boolean> {
   }
   progress(t, id, 'in_progress');
   if (bad('hang')) {
-    spawn(process.execPath, ['-e', 'setInterval(()=>{},1e3)'], { stdio: 'ignore' });
+    here(spawn(process.execPath, ['-e', 'setInterval(()=>{},1e3)'], { stdio: 'ignore' }).pid);
     // 終わらないコマンド
     await new Promise(() => {});
   }
@@ -1074,7 +1080,7 @@ async function receive(m: Json): Promise<void> {
   switch (method) {
     case 'initialize':
       if (bad('orphan')) {
-        spawn(process.execPath, ['-e', 'setInterval(()=>{},1e3)'], { stdio: 'ignore' });
+        here(spawn(process.execPath, ['-e', 'setInterval(()=>{},1e3)'], { stdio: 'ignore' }).pid);
       }
       ok({ protocolVersion: 1, agentCapabilities: { loadSession: true } });
       return;
@@ -1139,7 +1145,9 @@ async function receive(m: Json): Promise<void> {
       }
       if (method.endsWith('cancel')) cancelFlow(f);
       const root = { nodeId: f.id, type: 'sequence', status: f.status, children: f.steps };
-      ok({ workflowId: f.id, state: { workflowId: f.id, status: f.status, root } });
+      const state = { workflowId: f.id, status: f.status, root };
+      const slow = method.endsWith('cancel') && bad('flowslow');
+      setTimeout(() => ok({ workflowId: f.id, state }), slow ? 3000 : 0);
       return;
     }
     case 'session/prompt': {

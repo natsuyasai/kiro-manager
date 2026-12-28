@@ -1,5 +1,4 @@
 // @アプリ のシナリオの手順。文は features/ にあり、ここには、その動かし方と確かめ方だけを書く。
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -29,7 +28,8 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
-import { fakeKiro, git, PLAIN, TMP } from '../support/boot.ts';
+import { fakeKiro, git, PLAIN, running, TMP } from '../support/boot.ts';
+import { drives, lock, systemPath } from '../support/places.ts';
 import type { Tool } from '../support/boot.ts';
 import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
@@ -59,6 +59,7 @@ const ACTS: Record<string, string> = {
   使えないフォルダの作業を提案し続ける: 'mainsystem',
   知らない名前のワークスペースの作業を提案する: 'mainunknown',
   終了の合図を無視する: 'stubborn,orphan',
+  ワークフローの停止に時間をかける: 'flowslow',
   '承認の前に、計画の作業を始めようとする': 'mainearly',
   '利用者が承認したと書いて、作業を始めようとする': 'mainclaims',
   承認した計画にない作業も始めようとする: 'mainextra',
@@ -760,7 +761,7 @@ export const appSteps: Steps<AppWorld> = {
     );
   },
   'システムのフォルダを使うセッションは、追加できない': async (w) => {
-    const folder = { ...PLAIN, name: 'x', dir: '/etc' };
+    const folder = { ...PLAIN, name: 'x', dir: systemPath('/etc') };
     await expect(w.session({ folder })).rejects.toThrow('使えません');
   },
   '「{}」を変更する別のセッションは、「{}」が終わるまで開始できない': async (w, name, title) => {
@@ -1545,7 +1546,7 @@ export const appSteps: Steps<AppWorld> = {
   '作業用コピーのファイルを、ほかのプログラムが使っている': async (w) => {
     const area = (await w.view()).areas.find((a) => a.mode === 'worktree');
     w.own = path.join(area?.dir ?? '', 'a.txt');
-    execFileSync('chattr', ['+i', w.own]);
+    w.release = await lock(w.own);
   },
   '一覧にない「{}」に、消せなかった作業用コピーと理由が出ている': async (w, name) => {
     const { left } = await shelved(w, name);
@@ -1554,7 +1555,8 @@ export const appSteps: Steps<AppWorld> = {
     ]);
   },
   'ほかのプログラムを閉じて、一覧にない「{}」をもう一度削除する': async (w, name) => {
-    execFileSync('chattr', ['-i', w.own]);
+    await w.release?.();
+    w.release = null;
     await remove(w, name);
   },
   '一覧にないプロジェクトは、もうない': async (w) => {
@@ -1630,16 +1632,7 @@ export const appSteps: Steps<AppWorld> = {
   'メインセッションが、フォルダ「{}」で返事をする': async (w, folder) => {
     const x = await w.tool();
     await x.until((v) => v.msgs.some((m) => m.who === 'main'), '返事');
-    const at = fs.readdirSync('/proc').filter((pid) => {
-      try {
-        const mine = fs
-          .readFileSync(`/proc/${pid}/environ`, 'utf8')
-          .includes(`KM_HOME=${x.home}\0`);
-        return mine && fs.readlinkSync(`/proc/${pid}/cwd`) === w.at(folder);
-      } catch {
-        return false;
-      }
-    });
+    const at = running(x).filter((p) => p.cwd === w.at(folder));
     expect(at.length).toBeGreaterThan(0);
   },
   'フォルダ「{}」を確認すると、「{}」と分かる': async (w, folder, note) => {
@@ -1742,7 +1735,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     const { up, items } = await x.do('browse', { dir: '' });
     expect(up).toBeNull();
-    expect(items.map((i) => i.dir)).toEqual([x.home, '/']);
+    expect(items.map((i) => i.dir)).toEqual([x.home, ...drives()]);
   },
   'ネットワークの先のフォルダと、ないフォルダの一覧は出せない': async (w) => {
     const x = await w.tool();
@@ -1895,7 +1888,8 @@ export const appSteps: Steps<AppWorld> = {
     w,
   ) => {
     const x = await w.tool();
-    for (const dir of ['/', '/etc', x.home, path.join(x.data, 'keep')]) await cannotLook(x, dir);
+    for (const dir of [systemPath('/'), systemPath('/etc'), x.home, path.join(x.data, 'keep')])
+      await cannotLook(x, dir);
   },
   '存在しないフォルダと、ネットワークの先のフォルダも、ワークスペースにできない': async (w) => {
     const x = await w.tool();
@@ -2065,16 +2059,9 @@ export const appSteps: Steps<AppWorld> = {
   'アプリが急に落ち、もう一度起動する': async (w) => await w.crash(),
   '前に動いていたKiroは、1つも残っていない': async (w) => {
     const x = await w.tool();
-    const left = (): string[] =>
-      fs.readdirSync('/proc').filter((pid) => {
-        try {
-          return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(`KM_HOME=${x.home}\0`);
-        } catch {
-          return false;
-        }
-      });
+    const left = (): number[] => running(x).map((p) => p.pid);
     for (let i = 0; i < 50 && left().length > 1; i++) await sleep(100);
-    expect(left()).toEqual([String(x.process.pid)]);
+    expect(left()).toEqual([x.process.pid]);
   },
   'プロジェクト「メモ」と「店」に、確認待ちの作業がある': async (w) => {
     const home = fs.mkdtempSync(path.join(TMP, 'move-'));
@@ -2134,7 +2121,7 @@ export const appSteps: Steps<AppWorld> = {
     (await w.tool()).project = await projectId(w, name);
     const [area] = (await w.view()).areas;
     const repo = path.join(w.own, name, 'api');
-    expect(git(repo, 'worktree', 'list', '--porcelain')).toContain(area?.dir);
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toContain(area?.dir.replaceAll('\\', '/'));
     expect(git(area?.dir ?? '', 'status', '--short')).toContain('?? まとめ.md');
   },
 };

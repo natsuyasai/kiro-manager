@@ -134,10 +134,16 @@ export class Tasks {
   }
 
   async #talk(actor: Actor, t: Task, text: string): Promise<Talked> {
-    if (t.flow !== undefined) return await talkWithFlow(actor, t, text);
-    return await this.#parts.actors.converse(actor, text, reportRule, (said, key) =>
-      readReport(said, key),
-    );
+    const done =
+      t.flow === undefined
+        ? await this.#parts.actors.converse(actor, text, reportRule, (said, key) =>
+            readReport(said, key),
+          )
+        : await talkWithFlow(actor, t, text);
+    // 止め終わる前に報告が届いても、停止を優先する
+    const { halt } = this.#core.taskOf(t.id);
+    if (halt !== null) throw new Fail(halt);
+    return done;
   }
 
   /** 始まらなかった承認は、次に持ち越さない */

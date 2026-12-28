@@ -1,0 +1,77 @@
+# pushのたびに、Windowsと本物のChromiumで、すべての検査を動かす。
+# 本物のKiro CLIは使わない。相手は、いつも練習用の模擬のKiro。
+name: 検査
+
+on:
+  push:
+    branches: ['**']
+
+# 秘密の値は使わず、リポジトリを読むことだけを許す
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  basic:
+    name: 形式・lint・型・ビルド・単体
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run types
+      - run: npm run build
+      - run: npx vitest run --project unit
+        if: ${{ !cancelled() }}
+
+  app:
+    name: ${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: アプリのシナリオ（模擬のKiro）
+            files: --exclude test/behaviour/update.test.ts
+          - name: 更新のシナリオ
+            files: test/behaviour/update.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # 組み立てた後の形で動くことも、この中で確かめる
+      - run: npm run build
+      - run: npx vitest run --project e2e ${{ matrix.files }}
+
+  screens:
+    name: 画面（本物のChromium）
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:screens

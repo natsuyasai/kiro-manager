@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
@@ -14,6 +13,7 @@ import {
   systemDirs,
   within,
 } from '../../src/server/projects/place.ts';
+import { tempDir } from '../support/places.ts';
 import type { Grounds } from '../../src/server/projects/place.ts';
 import { fileName, relPath } from './arbitraries.ts';
 
@@ -90,7 +90,7 @@ test('このPCのシステムのフォルダが入っている', () => {
 });
 
 test('本当の場所。フォルダでなければnull', () => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kmr-')));
+  const dir = tempDir('kmr-');
   fs.symlinkSync(dir, path.join(dir, 'link'));
   fs.writeFileSync(path.join(dir, 'f'), '');
   expect(realDir(path.join(dir, 'link'))).toBe(dir);
@@ -100,7 +100,7 @@ test('本当の場所。フォルダでなければnull', () => {
 });
 
 const suggest = (files: Record<string, string>): { prepare: string; test: string } => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kms-'));
+  const dir = tempDir('kms-');
   for (const [f, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), body);
   const r = suggestCommands(dir);
   fs.rmSync(dir, { recursive: true });
@@ -139,7 +139,7 @@ describe('プロジェクトのフォルダと、既定のフォルダ（Windows
 });
 
 test('まだないフォルダは、上のほうのリンクをたどった場所で考える', () => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kma-')));
+  const dir = tempDir('kma-');
   fs.mkdirSync(path.join(dir, 'a'));
   fs.symlinkSync(path.join(dir, 'a'), path.join(dir, 'link'));
   expect(realAhead(path.join(dir, 'link', 'x', 'y'))).toBe(path.join(dir, 'a', 'x', 'y'));

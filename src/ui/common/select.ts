@@ -53,8 +53,9 @@ export const openNow = (view: View, picked: Selected | null): Selected =>
     ? picked
     : MAIN;
 
-/** まだ依頼も作業もない。設定の手順を見せる */
+/** まだ依頼も作業もない。設定の手順を見せる。長い会話では初めの依頼が省かれるので、会話の中だけでは決めない */
 export const settingUp = (view: View, project: ProjectView): boolean =>
+  !project.started &&
   !view.msgs.some((m) => m.who === 'user' && m.to === 'main') &&
   !view.tasks.some(visible) &&
   turnsOf(view, project.id).length === 0;

@@ -1,10 +1,12 @@
 # Kiroセッション管理
 
+[![検査](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml)
+
 1つの「メインセッション」と話すだけで、仕事を進めるツールです。メインセッションは、自分で成果物を作るか、いろいろなフォルダでKiro CLIのセッションを開始して作業を任せ、質問への回答と結果の確認も受け持ちます。Windows向けで、セッションはそれぞれのフォルダの `.kiro` を読みます。言葉の意味は [用語集](docs/glossary.md) にあります。
 
 > [!IMPORTANT]
 > - **非公式です。** 個人が作ったもので、AWSおよびKiroとは関係がなく、承認も受けていません。
-> - **試作段階です。** 自動テストはLinuxで模擬の相手を使ったものだけです。Windowsと本物のKiro CLIでの動作は、自動テストで確かめていません。
+> - **試作段階です。** 自動テストは、Windowsと本物のChromiumで動かしていますが、相手は模擬のKiroです。本物のKiro CLIでの動作は、自動テストで確かめていません。
 > - **先にルールを確認してください。** 自作のツールからKiro CLIを動かしてよいかは、Kiroの利用条件と、所属する組織のルールによります。
 
 ```mermaid
@@ -422,6 +424,16 @@ flowchart LR
 シナリオの文は、そのままテストの手順として動きます。テストのないシナリオ、相手のシナリオがないテスト、使っていない手順があると、`npm test` が失敗します。画面のシナリオを足した時は、`test/behaviour/screens/` の同じ名前のファイルに1行足します。
 
 ### 検査とフォルダ
+
+GitHubにpushするたびに、[.github/workflows/check.yml](.github/workflows/check.yml) が、GitHubのWindowsで次の検査を並べて動かします。結果は、リポジトリの「Actions」と、このページの上の印に出ます。
+
+```mermaid
+flowchart LR
+  P[push] --> A[形式、lint、型、ビルド、単体]
+  P --> B[アプリのシナリオ<br>模擬のKiro]
+  P --> C[画面のシナリオ<br>本物のChromium]
+  P --> D[更新のシナリオ]
+```
 
 lintは「誤り」と「怪しい書き方」の規則をすべてエラーにし、警告を残しません。外した規則は、理由を [.oxlintrc.json](.oxlintrc.json) に書いています。
 

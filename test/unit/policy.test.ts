@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test as prop, fc } from '@fast-check/vitest';
 import { afterAll, describe, expect, test } from 'vitest';
 import type { Json } from '../../src/server/common/json.ts';
+import { WIN } from '../../src/server/common/proc.ts';
 import { inside } from '../../src/server/approvals/inside.ts';
 import {
   commandOf,
@@ -13,9 +13,10 @@ import {
   judge,
   settingOf,
 } from '../../src/server/approvals/policy.ts';
+import { tempDir } from '../support/places.ts';
 import { relPath } from './arbitraries.ts';
 
-const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kmp 日本-')));
+const TMP = tempDir('kmp 日本-');
 const root = path.join(TMP, 'root');
 const out = path.join(TMP, 'out');
 fs.mkdirSync(path.join(root, 'src'), { recursive: true });
@@ -59,7 +60,8 @@ describe('フォルダの内と外', () => {
     expect(inside(root, pathToFileURL(path.join(root, 'a')).href.replace('file:', 'FILE:'))).toBe(
       'a',
     );
-    expect(inside(root, 'メモfile:a')).toBe('メモfile:a');
+    // Windowsでは「:」の後が別の流れ（ADS）を指すので、中とみなさない
+    expect(inside(root, 'メモfile:a')).toBe(WIN ? null : 'メモfile:a');
   });
 });
 
