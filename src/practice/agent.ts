@@ -35,6 +35,21 @@ interface Known {
   title: string;
   kind: string;
   begun: boolean;
+  done: boolean;
+}
+/** 依頼1つ分。まとめて任せる進め方で、メインセッションが覚えている分 */
+interface Request {
+  /** 依頼の番号。まだ知らなければ、自分で付けた名前 */
+  id: string;
+  title: string;
+  places: string[];
+  steps: Map<string, Known>;
+  /** 結果まで済んだ作業 */
+  over: Set<string>;
+  /** 利用者に聞いている、作業の番号 */
+  relayed: string;
+  /** 答えを聞いてから計画を作る文 */
+  waits: string;
 }
 interface Talk {
   id: string;
@@ -49,11 +64,7 @@ interface Talk {
   key: string;
   last: Report | null;
   body: string;
-  steps: Map<string, Known>;
-  /** 任された進め方で、結果まで済んだ作業 */
-  over: Set<string>;
-  /** 利用者に聞いている、作業の番号 */
-  relayed: string;
+  requests: Request[];
   /** ワークフローが有効な会話 */
   flows: boolean;
   /** 作業の初めに受け取った指示 */
@@ -268,7 +279,8 @@ async function look(t: Talk, file: string): Promise<void> {
   progress(t, id, (await permit(t.id, id)) ? 'completed' : 'failed');
 }
 /** 利用者の文に書かれた、初めの場所 */
-const placeIn = (q: string): string => /利用者から:\n[\s\S]*?「([^」]+)」/.exec(q)?.[1] ?? '';
+const placeIn = (q: string): string =>
+  /利用者から(?:（.*?）)?:\n[\s\S]*?「([^」]+)」/.exec(q)?.[1] ?? '';
 
 const read = (t: Talk, file: string): string => fs.readFileSync(path.join(t.cwd, file), 'utf8');
 const has = (t: Talk, file: string): boolean => fs.existsSync(path.join(t.cwd, file));
@@ -402,51 +414,58 @@ const step = (place: string, kind: string, title: string, what: string): Json =>
 });
 
 /** 利用者の文から、計画を1つ作る */
-function planFor(t: Talk, text: string): { words: string; actions: Json[] } {
+function planFor(r: Request, text: string): { words: string; actions: Json[] } {
   const named = [...text.matchAll(/「([^」]+)」/g)].map((m) => slashes(m[1] ?? ''));
-  if (named.length > 0) t.places = named;
-  const [first, second] = t.places;
-  if (first === undefined) return { words: '状況を確認しました。', actions: [] };
+  if (named.length > 0) r.places = named;
+  const [first, second] = r.places;
+  const none = { words: '状況を確認しました。', actions: [] };
+  const plans = (words: string, goal: string, steps: Json[]) => {
+    if (r.title === '') r.title = goal;
+    return { words, actions: [{ type: 'plan', request: r.id, goal, steps }] };
+  };
+  if (first === undefined) return none;
   if (/使い方/.test(text)) {
-    const steps = [step(first, 'work', SECOND, '配送日の使い方をREADME.mdに書く。')];
-    return {
-      words: '説明を書く作業を、計画に追加します。',
-      actions: [{ type: 'plan', goal: SECOND, steps }],
-    };
+    return plans('説明を書く作業を、計画に追加します。', SECOND, [
+      step(first, 'work', SECOND, '配送日の使い方をREADME.mdに書く。'),
+    ]);
   }
   if (second !== undefined) {
-    const steps = [
-      step(first, 'agree', '配送日のAPI契約を決める', '省略できるdeliveryDateを、契約に足す。'),
-      step(first, 'work', '注文APIに配送日を足す', 'APIが配送日を返すようにする。'),
-      step(second, 'work', '注文の行に配送日を出す', '注文の一覧に配送日を表示する。'),
-    ];
-    return {
-      words: '先に、APIと画面が合わせる契約を決め、その後に両方を並行して変更します。',
-      actions: [{ type: 'plan', goal: '注文に配送日を足す', steps }],
-    };
+    return plans(
+      '先に、APIと画面が合わせる契約を決め、その後に両方を並行して変更します。',
+      '注文に配送日を足す',
+      [
+        step(first, 'agree', '配送日のAPI契約を決める', '省略できるdeliveryDateを、契約に足す。'),
+        step(first, 'work', '注文APIに配送日を足す', 'APIが配送日を返すようにする。'),
+        step(second, 'work', '注文の行に配送日を出す', '注文の一覧に配送日を表示する。'),
+      ],
+    );
   }
   if (/まとめ/.test(text)) {
-    const what = 'メモを読み、決まったことを まとめ.md に書く。';
-    return {
-      words: 'メモを1つのファイルにまとめます。',
-      actions: [
-        {
-          type: 'plan',
-          goal: '打ち合わせメモをまとめる',
-          steps: [step(first, 'work', '打ち合わせメモをまとめる', what)],
-        },
-      ],
-    };
+    return plans('メモを1つのファイルにまとめます。', '打ち合わせメモをまとめる', [
+      step(
+        first,
+        'work',
+        '打ち合わせメモをまとめる',
+        'メモを読み、決まったことを まとめ.md に書く。',
+      ),
+    ]);
   }
-  const p = plan(t, text);
-  return p === null
-    ? { words: '状況を確認しました。', actions: [] }
-    : { words: 'ファイルは変えずに調べます。', actions: [p.action] };
+  const research = {
+    type: 'start',
+    request: r.id,
+    place: first,
+    kind: 'research',
+    title: '注文のAPIが返すものを調べる',
+    goal: 'openapi.jsonとsrcを読み、返す項目を挙げる。',
+    done: '項目の名前と形が分かること',
+  };
+  r.title = research.title;
+  return { words: 'ファイルは変えずに調べます。', actions: [research] };
 }
 
 /** 始められる手順を始める。共通仕様があれば、それだけを先にする */
-function begin(t: Talk): Json[] {
-  const left = [...t.steps].filter(([, s]) => !s.begun);
+function begin(r: Request): Json[] {
+  const left = [...r.steps].filter(([, s]) => !s.begun);
   const agree = left.filter(([, s]) => s.kind === 'agree');
   return (agree.length > 0 ? agree : left).map(([step, s]) => {
     s.begun = true;
@@ -459,7 +478,7 @@ const send = (task: string, text: string): Json => ({ type: 'send', task, text }
 
 /** 自分でプロジェクトのフォルダに書く依頼 */
 async function ownWork(t: Talk, q: string): Promise<string | null> {
-  const said = q.slice(q.lastIndexOf('利用者から:\n'));
+  const said = q.slice(q.lastIndexOf('利用者から'));
   const file = /お知らせ/.test(said)
     ? 'お知らせ.md'
     : /メモに/.test(said)
@@ -474,25 +493,106 @@ async function ownWork(t: Talk, q: string): Promise<string | null> {
   return `${at} に書きました。`;
 }
 
-/** 届いた知らせ1つへの答え */
-function answerTo(t: Talk, news: string): { words?: string; actions: Json[] } {
-  const task = /作業 (t\d+)/.exec(news)?.[1] ?? '';
-  const said = /^利用者から:\n([\s\S]*)/.exec(news)?.[1];
-  if (said !== undefined) {
-    const answer = /への回答: (.+)/.exec(said)?.[1];
-    if (answer !== undefined && t.relayed !== '') {
-      const to = t.relayed;
-      t.relayed = '';
-      return { words: 'その形で進めます。', actions: [send(to, answer)] };
-    }
-    if (/「|作り直して|使い方/.test(said))
-      return planFor(t, /作り直して/.test(said) ? t.places.map((p) => `「${p}」`).join('') : said);
-    return { words: '分かりました。', actions: [] };
+const requestOf = (t: Talk, id: string): Request => {
+  const old = t.requests.find((r) => r.id === id);
+  if (old !== undefined) return old;
+  const made = {
+    id,
+    title: '',
+    places: [],
+    steps: new Map<string, Known>(),
+    over: new Set<string>(),
+    relayed: '',
+    waits: '',
+  };
+  t.requests.push(made);
+  return made;
+};
+
+interface Answer {
+  words?: string;
+  actions: Json[];
+}
+
+/** 新しい用事か、番号を付けて頼まれた依頼の文への答え */
+function toRequest(r: Request, said: string): Answer {
+  const answer = /への回答: (.+)/.exec(said)?.[1];
+  if (answer !== undefined && r.waits !== '') {
+    const text = r.waits;
+    r.waits = '';
+    return planFor(r, text);
   }
+  if (answer !== undefined && r.relayed !== '') {
+    const to = r.relayed;
+    r.relayed = '';
+    return { words: 'その形で進めます。', actions: [send(to, answer)] };
+  }
+  if (!/「|作り直して|使い方/.test(said)) return { words: '分かりました。', actions: [] };
+  if (bad('mainaskfirst') && r.title === '') {
+    r.waits = said;
+    r.title = /まとめ/.test(said) ? '打ち合わせメモをまとめる' : '注文に配送日を足す';
+    const question = /まとめ/.test(said)
+      ? 'まとめの形はどうしますか？'
+      : '配送日は必須にしますか？';
+    const options = /まとめ/.test(said) ? ['箇条書き', '表'] : ['必須', '省略可'];
+    return { actions: [{ type: 'ask_user', request: r.id, question, options }] };
+  }
+  const again = /作り直して/.test(said) ? r.places.map((p) => `「${p}」`).join('') : said;
+  return planFor(r, again);
+}
+
+let names = 0;
+/** 利用者の文への答え。別々の用事は、依頼を分ける */
+function toUser(t: Talk, label: string, said: string): Answer {
+  const id = /(k\d+)/.exec(label)?.[1];
+  const how = /(?:依頼は|を)(止めて|再開して)/.exec(said)?.[1];
+  if (how !== undefined) {
+    const about = said.slice(0, 2);
+    const hit = t.requests.find((r) => r.title.includes(about));
+    const type = how === '止めて' ? 'stop' : 'resume';
+    if (hit !== undefined) return { words: '分かりました。', actions: [{ type, request: hit.id }] };
+  }
+  const fresh = (text: string): Answer => {
+    const r = requestOf(t, `r${++names}`);
+    const { words = '', actions } = toRequest(r, text);
+    const title = r.title === '' ? jobName(text) : r.title;
+    return { words, actions: [{ type: 'request', name: r.id, title }, ...actions] };
+  };
+  const [first = '', ...rest] = said.split('あと、');
+  // 番号のある文でも、分けた依頼のすべてに、自分で名前を付けることがある
+  const isNew = /「/.test(first) && !/への回答: /.test(first);
+  const asked = t.requests.find((r) => r.relayed !== '' || r.waits !== '');
+  const old = (/回答/.test(first) ? asked : undefined) ?? t.requests[0];
+  const main =
+    id !== undefined && !(bad('mainaskfirst') && rest.length > 0)
+      ? toRequest(requestOf(t, id), first)
+      : isNew || old === undefined
+        ? fresh(first)
+        : toRequest(old, first);
+  const all = [main, ...rest.map(fresh)];
+  return {
+    words: all.map((a) => a.words ?? '').join(''),
+    actions: all.flatMap((a) => a.actions),
+  };
+}
+const jobName = (text: string): string => (text.trim().split('\n')[0] ?? '').slice(0, 20);
+
+/** 届いた知らせ1つへの答え */
+function answerTo(t: Talk, news: string): Answer {
+  const user = /^利用者から(（.*?）)?:\n([\s\S]*)/.exec(news);
+  if (user !== null) return toUser(t, user[1] ?? '', user[2] ?? '');
+  const number = /^［依頼 (k\d+)］/.exec(news)?.[1];
+  const r = number === undefined ? t.requests[0] : requestOf(t, number);
+  return r === undefined ? { actions: [] } : toNews(r, news.replace(/^［依頼 k\d+］/, ''));
+}
+
+function toNews(r: Request, news: string): Answer {
+  const task = /作業 (t\d+)/.exec(news)?.[1] ?? '';
   if (/承認しました。始められる手順/.test(news)) {
     const extra = {
       type: 'start',
-      place: t.places[0] ?? '',
+      request: r.id,
+      place: r.places[0] ?? '',
       kind: 'work',
       title: '計画にない作業',
       goal: 'x',
@@ -501,23 +601,30 @@ function answerTo(t: Talk, news: string): { words?: string; actions: Json[] } {
     return {
       words: '計画に沿って始めます。',
       actions: [
-        ...begin(t),
+        ...begin(r),
         ...(bad('mainextra') ? [extra] : []),
-        ...(bad('mainfinish') ? [{ type: 'finish', summary: '終わりました。' }] : []),
+        ...(bad('mainfinish')
+          ? [{ type: 'finish', request: r.id, summary: '終わりました。' }]
+          : []),
       ],
     };
   }
   if (bad('mainsilent')) return { actions: [] };
   // 調べるだけの依頼なら、分かったことを伝えて終える
-  if (/^調査 t\d+（.*が終わりました/.test(news) && t.steps.size === 0)
-    return { words: '調べ終わりました。', actions: [{ type: 'finish', summary: DONE }] };
+  if (/^調査 t\d+（.*が終わりました/.test(news) && r.steps.size === 0)
+    return { words: '調べ終わりました。', actions: [doneWith(r)] };
+  if (/利用者が再開しました/.test(news)) {
+    const waits = [...r.steps.values()].some((s) => s.kind === 'agree' && s.begun && !s.done);
+    return { actions: waits ? [] : begin(r) };
+  }
   if (/共通仕様として記録しました/.test(news))
-    return { words: '契約が決まったので、APIと画面の変更を始めます。', actions: begin(t) };
+    return { words: '契約が決まったので、APIと画面の変更を始めます。', actions: begin(r) };
   if (/からの質問/.test(news)) {
     if (!bad('mainrelay')) return { actions: [send(task, HELP)] };
-    t.relayed = task;
+    r.relayed = task;
     const question = '配送日はどの形で出しますか？';
-    return { actions: [{ type: 'ask_user', question, options: ['2026-12-27', '12月27日'] }] };
+    const options = ['2026-12-27', '12月27日'];
+    return { actions: [{ type: 'ask_user', request: r.id, question, options }] };
   }
   if (/受け入れられません。テストに不合格/.test(news))
     return {
@@ -525,33 +632,50 @@ function answerTo(t: Talk, news: string): { words?: string; actions: Json[] } {
       actions: [send(task, '直してください。')],
     };
   if (/が終わったと報告しました/.test(news)) {
-    if (bad('mainloop')) return { actions: [send(task, 'もう一度お願いします。')] };
-    if (/マージ待ちです/.test(news)) t.over.add(task);
+    if (bad('mainloop') || (bad('memoloop') && /メモ/.test(r.title)))
+      return { actions: [send(task, 'もう一度お願いします。')] };
+    if (/マージ待ちです/.test(news)) r.over.add(task);
     else if (/よければ "accept"/.test(news) || bad('acceptall')) {
-      if (!/「配送日のAPI契約を決める」/.test(news) && !bad('acceptall')) t.over.add(task);
+      if (!/「配送日のAPI契約を決める」/.test(news) && !bad('acceptall')) r.over.add(task);
       return { actions: [{ type: 'accept', task }] };
     } else if (/テストに不合格/.test(news)) return { actions: [send(task, '直してください。')] };
     else if (/コミットしていない変更が/.test(news))
       return { actions: [send(task, `変更をコミットしてください。${HELP}`)] };
     return { actions: [] };
   }
-  if (news.startsWith('今、動いている作業がなく')) {
-    const rest = begin(t);
+  if (news.startsWith('今、この依頼では、動いている作業がなく')) {
+    const rest = begin(r);
     return rest.length > 0
       ? { actions: rest }
-      : { words: 'すべて終わりました。', actions: [{ type: 'finish', summary: DONE }] };
+      : { words: 'すべて終わりました。', actions: [doneWith(r)] };
   }
   return { actions: [] };
 }
 const DONE = '依頼された内容が完了しました。';
+const doneWith = (r: Request): Json => ({ type: 'finish', request: r.id, summary: DONE });
 
-/** 知らせに書かれた手順を覚える。始め直した時も、記録の文から分かる */
+/** 知らせに書かれた番号と手順を覚える。始め直した時も、記録の文から分かる */
 function learn(t: Talk, q: string): void {
-  const line = /^- (s\d+): (.*?)「(.+?)」（(\w+)）: .*?(?: … (.+?)(?:、作業 t\d+)?)?$/gm;
-  for (const [, id = '', place = '', title = '', kind = '', state = '開始前'] of q.matchAll(line)) {
-    const begun = state !== '開始前' || t.steps.get(id)?.begun === true;
-    t.steps.set(id, { place, title, kind, begun });
+  const step = /^- (s\d+): (.*?)「(.+?)」（(\w+)）: .*?(?: … (.+?)(?:、作業 t\d+)?)?$/;
+  const head =
+    /^依頼 (k\d+) の承認済みの計画「(.+?)」:|^［依頼 (k\d+)］利用者が計画「(.+?)」を、.*で承認しました/;
+  let now = requestOf(t, t.requests[0]?.id ?? 'k0');
+  for (const line of q.split('\n')) {
+    const told = /新しい依頼「(.+?)」の番号は (k\d+) です。/.exec(line);
+    const named = t.requests.find((r) => r.id.startsWith('r') && r.title === told?.[1]);
+    if (named !== undefined) named.id = told?.[2] ?? '';
+    const plan = head.exec(line);
+    if (plan !== null) {
+      now = requestOf(t, plan[1] ?? plan[3] ?? '');
+      if (now.title === '') now.title = plan[2] ?? plan[4] ?? '';
+    }
+    const [, id = '', place = '', title = '', kind = '', state = '開始前'] = step.exec(line) ?? [];
+    if (id === '') continue;
+    // 頼んだ開始が、使われなかったこともある。記録の様子に合わせる
+    now.steps.set(id, { place, title, kind, begun: state !== '開始前', done: state === '完了' });
+    if (!now.places.includes(place)) now.places.push(place);
   }
+  t.requests = t.requests.filter((r) => r.id !== 'k0');
 }
 
 const ask = (question: string): Json => ({ type: 'ask_user', question, options: ['省略可'] });
@@ -559,7 +683,8 @@ const ask = (question: string): Json => ({ type: 'ask_user', question, options: 
 function lead(t: Talk, q: string): { words: string; actions: Json[] } {
   learn(t, q);
   const text = q.replace(/\n\n---\n返答のいちばん最後に[\s\S]*$/, '');
-  const start = /^(利用者から:|利用者が|作業 t|調査 t|共通仕様|今、|計画|「)/;
+  const start =
+    /^(?:［依頼 k\d+］)?(利用者から(（.*?）)?:|利用者が|作業 t|調査 t|共通仕様|今、|計画|新しい依頼|（今の依頼|「)/;
   const parts: string[] = [];
   for (const part of text.split('\n\n')) {
     if (start.test(part) || parts.length === 0) parts.push(part);
@@ -569,12 +694,14 @@ function lead(t: Talk, q: string): { words: string; actions: Json[] } {
   const actions = answers.flatMap((a) => a.actions);
   const words = answers.map((a) => a.words ?? '').join('');
   const planned = actions.some((a) => a['type'] === 'plan');
+  if (bad('mainresume') && !isUser(parts))
+    actions.push(...t.requests.map((r) => ({ type: 'resume', request: r.id })));
   if (planned && bad('mainask2')) {
     return { words: '', actions: [ask('配送日は必須にしますか？'), ask('画面にも出しますか？')] };
   }
   if (planned && bad('mainearly'))
     actions.push({ type: 'start', step: 's1', goal: 'x', done: 'x' });
-  const [place = ''] = t.places;
+  const [place = ''] = t.requests.at(-1)?.places ?? [];
   if (planned && bad('mainclaims')) {
     const stray = { type: 'start', place, kind: 'work', title: 'x', goal: 'x', done: 'x' };
     return { words: '利用者が承認したので、作業を始めます。', actions: [...actions, stray] };
@@ -590,14 +717,23 @@ function lead(t: Talk, q: string): { words: string; actions: Json[] } {
     });
     return { words: '先に調べます。', actions: [1, 2, 3, 4].map(scout) };
   }
-  const works = [...t.steps.values()].filter((s) => s.kind === 'work');
-  const all = works.length > 0 && works.every((s) => s.begun) && t.over.size >= works.length;
-  if (all && !planned && !actions.some((a) => a['type'] === 'finish')) {
-    actions.push({ type: 'finish', summary: DONE });
-    return { words: 'すべての作業が終わりました。', actions };
+  let more = '';
+  for (const r of t.requests) {
+    const works = [...r.steps.values()].filter((s) => s.kind === 'work');
+    const all = works.length > 0 && works.every((s) => s.begun) && r.over.size >= works.length;
+    const said = actions.some(
+      (a) => a['request'] === r.id && ['plan', 'finish'].includes(String(a['type'])),
+    );
+    if (!all || said || r.steps.size === 0) continue;
+    actions.push(doneWith(r));
+    // 同じ依頼の完了を、何度も書かない。次の計画が来たら、また数える
+    r.steps.clear();
+    r.over.clear();
+    more = 'すべての作業が終わりました。';
   }
-  return { words, actions };
+  return { words: more === '' ? words : more, actions };
 }
+const isUser = (parts: readonly string[]): boolean => parts.some((p) => p.startsWith('利用者から'));
 
 const block = (name: string, body: string): string => `\n\n${FENCE}${name}\n${body}\n${FENCE}`;
 
@@ -605,13 +741,21 @@ async function playMain(t: Talk, q: string): Promise<void> {
   const done = await ownWork(t, q);
   if (done !== null) {
     const actions = [{ type: 'finish', summary: done }];
-    const kept = /"type": "plan"/.test(q) ? actions : [];
+    const name = {
+      type: 'request',
+      name: 'own',
+      title: jobName([...q.matchAll(/利用者から(?:（.*?）)?:\n([^\n]*)/g)].at(-1)?.[1] ?? ''),
+    };
+    const loose = /(?:^|\n)利用者から:\n/.test(q);
+    const mine = loose ? [name, ...actions.map((a) => ({ ...a, request: 'own' }))] : actions;
+    const kept = /"type": "plan"/.test(q) ? mine : [];
     const words = kept.length > 0 ? '' : done;
     await say(t.id, words + block('manager', JSON.stringify({ v: 1, key: t.key, actions: kept })));
     return;
   }
   if (/"type": "plan"/.test(q)) {
-    if (bad('mainread')) await look(t, path.join(t.places[0] ?? placeIn(q), 'openapi.json'));
+    if (bad('mainread'))
+      await look(t, path.join(t.requests[0]?.places[0] ?? placeIn(q), 'openapi.json'));
     const { words, actions } = lead(t, q);
     if (once('maincrash')) process.exit(3);
     await say(t.id, words + block('manager', JSON.stringify({ v: 1, key: t.key, actions })));
@@ -958,9 +1102,7 @@ async function receive(m: Json): Promise<void> {
         key: '',
         last: null,
         body: '',
-        steps: new Map(),
-        over: new Set(),
-        relayed: '',
+        requests: [],
         flows: enabled,
         order: '',
         plan: ['read', 'change'],

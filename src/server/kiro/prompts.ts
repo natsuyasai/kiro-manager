@@ -87,27 +87,30 @@ export const OWN_PARTS: readonly GuidePart[] = OWN;
 /** 会話を新しく始める時は、記録からこれまでの経過を渡す（Kiroの記憶には頼らない） */
 export function mainHandover(
   intro: string,
-  agreement: Agreement | null,
+  agreements: readonly Agreement[],
   tasks: readonly { task: Task; place: string }[],
   messages: readonly Message[],
   planned = '',
 ): string {
   const states = tasks.map(({ task, place }) => {
     const report = task.report === null ? '' : `。最後の報告: ${cut(task.report.summary, 300)}`;
-    return `- ${task.id} ${place}「${task.title}」: ${STATE_LABEL[task.state]}${report}`;
+    const of = task.job === undefined ? '' : `（依頼 ${task.job}）`;
+    return `- ${task.id} ${place}「${task.title}」${of}: ${STATE_LABEL[task.state]}${report}`;
   });
   const talk = messages.map(
     (m) =>
       `${m.who === 'user' ? '利用者' : 'メインセッション（あなた）'}: ${cut(m.text, MAX_MESSAGE)}`,
   );
-  const agreed =
-    agreement === null
-      ? 'なし'
-      : `${agreement.placeName} の ${agreement.version}（承認済み。${agreement.files.join('、')}）`;
+  const agreed = agreements
+    .map((a) => {
+      const of = a.job === undefined ? '' : `依頼 ${a.job}、`;
+      return `${a.placeName} の ${a.version}（${of}承認済み。${a.files.join('、')}）`;
+    })
+    .join('、');
   return `${intro}
 
 これは前の会話の続きです。前の会話の記録は次のとおりです。
-共通仕様: ${agreed}
+共通仕様: ${agreed === '' ? 'なし' : agreed}
 作業の状況:
 ${orNone(states, '- なし')}${planned === '' ? '' : `\n\n${planned}`}
 

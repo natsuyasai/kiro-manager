@@ -27,6 +27,7 @@ import { Places } from './projects/places.ts';
 import { Projects } from './projects/projects.ts';
 import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
+import { Jobs } from './sessions/jobs.ts';
 import { Lead } from './sessions/lead.ts';
 import { MainSession } from './sessions/main.ts';
 import { Own } from './sessions/own.ts';
@@ -53,6 +54,7 @@ function build(o: ManagerOptions): Parts {
     guides: new Guides(parts),
     models: new Models(parts),
     main: new MainSession(parts),
+    jobs: new Jobs(parts),
     lead: new Lead(parts),
     plans: new Plans(parts),
     own: new Own(parts),
@@ -79,8 +81,9 @@ const doerOf = (p: Parts): Doer => ({
   dropPlan: (a) => p.plans.dropPlan(a),
   resumePlan: (a) => p.plans.resumePlan(a),
   stopAll: async (a) => await p.plans.stopAll(a),
+  stopRequest: async (a) => await p.plans.stopRequest(a),
   setPace: (a) => p.plans.setPace(a),
-  keepGoing: (a) => p.main.keepGoing(a),
+  keepGoing: (a) => p.jobs.keepGoing(a),
   newProject: (a) => p.projects.newProject(a),
   lookProject: async (a) => await p.projects.lookProject(a),
   nearby: (a) => p.places.nearby(a),
@@ -171,6 +174,7 @@ export class Manager {
       }
     }
     this.#stopAll(INTERRUPTED);
+    this.#parts.jobs.migrate();
     this.#parts.own.recover();
     // 初めの既定のフォルダを記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#core.store.get('kv', 'settings') === undefined)

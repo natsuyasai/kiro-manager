@@ -10,12 +10,21 @@ import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { FLOW_LABEL } from '../../src/shared/states.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
+import {
+  askedNow,
+  finishesOf,
+  REQUEST_LABEL,
+  requestsIn,
+  requestState,
+} from '../../src/shared/requests.ts';
 import type {
   DeletePreview,
   GuideKind,
   GuideView,
+  Job,
   Plan,
   Project,
+  Question,
   ShelfProject,
   TaskView,
   View,
@@ -61,6 +70,9 @@ const ACTS: Record<string, string> = {
   計画の前に調査を4つ始めようとする: 'scout4',
   終わった作業に何度も同じ指示を送る: 'mainloop',
   メインセッションで作業を始めた後は何も決めない: 'mainsilent',
+  '停止した依頼を、頼まれずに再開しようとする': 'mainresume',
+  '依頼ごとに、先に質問をする': 'mainaskfirst',
+  メモの作業に何度も同じ指示を送る: 'memoloop',
   メインセッションでワークスペースのファイルを読む: 'mainread',
   受け取った文を書き残す: 'record',
   受け取った指定を書き残す: 'setlog',
@@ -126,8 +138,8 @@ const changedIn = (t: TaskView): string[] =>
   (t.check?.files ?? []).filter((f) => !f.undone).map((f) => f.file);
 const ownFiles = (v: View): string[] => v.tasks.filter((t) => t.own === true).flatMap(changedIn);
 
-async function approveAll(w: AppWorld, flows: string[] = []): Promise<void> {
-  const plan = await w.planned();
+async function approveAll(w: AppWorld, flows: string[] = [], goal = ''): Promise<void> {
+  const plan = await w.planned(goal);
   const dirs = new Map(plan.steps.flatMap(({ look }) => (look ? [[look.dir, look]] : [])));
   const places = [...dirs.values()].map((look) => ({
     ...PLAIN,
@@ -140,7 +152,45 @@ async function approveAll(w: AppWorld, flows: string[] = []): Promise<void> {
 }
 
 const labelOf = (text: string): string =>
-  text.startsWith('計画') ? '計画の承認' : text.startsWith('依頼の完了') ? '依頼の完了' : text;
+  text.startsWith('計画') ? '計画の承認' : text.includes('の完了を確認済み') ? '依頼の完了' : text;
+
+// 依頼
+/** 開いているプロジェクトの依頼。画面と同じ決まりで、状態も調べる */
+const requests = async (w: AppWorld): Promise<{ job: Job; label: string }[]> => {
+  const x = await w.tool();
+  return requestList(await x.view(), x.project);
+};
+const requestList = (v: View, project: string): { job: Job; label: string }[] => {
+  const p = v.projects.find((n) => n.id === project);
+  if (p === undefined) return [];
+  const turns = v.turns.filter((t) => t.project === project);
+  return requestsIn(p).map((job) => ({ job, label: REQUEST_LABEL[requestState(job, v, turns)] }));
+};
+const requestId = async (w: AppWorld, title: string): Promise<string> => {
+  const x = await w.tool();
+  const find = (v: View): string | undefined =>
+    requestList(v, x.project).findLast((r) => r.job.title === title)?.job.id;
+  return await x.until(find, `依頼「${title}」`);
+};
+const requestBecomes = async (w: AppWorld, title: string, label: string): Promise<void> => {
+  const x = await w.tool();
+  const id = await requestId(w, title);
+  const seen = (v: View): boolean =>
+    requestList(v, x.project).some((r) => r.job.id === id && r.label === label);
+  await x.until(seen, `依頼「${title}」が${label}`, 60_000);
+};
+const finishOf = (v: View, project: string, job: string): string | undefined =>
+  finishesOf(v.projects.find((p) => p.id === project) ?? {}).find((f) => f.job === job)?.text;
+const questionOf = (v: View, project: string, job: string): Question | undefined => {
+  const p = v.projects.find((n) => n.id === project);
+  return p === undefined ? undefined : askedNow(p).find((q) => q.job === job);
+};
+/** 表示された完了の報告を、すべて確認済みにする */
+const readAll = async (w: AppWorld): Promise<void> => {
+  const x = await w.tool();
+  const p = (await x.view()).projects.find((n) => n.id === x.project);
+  for (const { job } of finishesOf(p ?? {})) await x.do('keepGoing', { project: x.project, job });
+};
 
 const run = async (w: AppWorld, step: string): Promise<void> => {
   await appSteps[step]?.(w);
@@ -721,9 +771,12 @@ export const appSteps: Steps<AppWorld> = {
   // メインセッションと会話
   'メインセッションが、依頼の完了を報告する': async (w) => {
     const x = await w.tool();
-    await x.until((v) => v.projects.find((p) => p.id === x.project)?.finish, '完了の報告');
+    await x.until(
+      (v) => finishesOf(v.projects.find((p) => p.id === x.project) ?? {}).length > 0,
+      '完了の報告',
+    );
     // 次の依頼へ進めるように、確かめたことにする
-    await x.do('keepGoing', { project: x.project });
+    await readAll(w);
   },
   'メインセッションに、調査の結果「{}」が伝わる': async (w, text) => {
     const v = await w.view();
@@ -963,8 +1016,7 @@ export const appSteps: Steps<AppWorld> = {
     expect(asked.map((m) => labelOf(m.text))).toEqual(list(labels));
   },
   依頼の完了を確認済みにする: async (w) => {
-    const x = await w.tool();
-    await x.do('keepGoing', { project: x.project });
+    await readAll(w);
   },
   '確認が必要なものは、1つもない': async (w) => {
     expect((await w.view()).turns).toEqual([]);
@@ -1027,7 +1079,139 @@ export const appSteps: Steps<AppWorld> = {
   },
   'しばらく待っても、依頼の完了は報告されない': async (w) => {
     await w.wait();
-    expect((await w.view()).projects.map((p) => p.finish)).toEqual([null]);
+    expect((await w.view()).projects.flatMap((p) => p.finishes ?? [])).toEqual([]);
+  },
+  // 複数の依頼
+  '配送日の追加とメモのまとめを、1つの文で依頼する': async (w) => {
+    const x = await w.tool();
+    const [first = '', second = ''] = (await x.view()).examples;
+    await x.do('say', { project: x.project, text: `${first}\nあと、${second}` });
+  },
+  '依頼は「{}」と「{}」の2つになる': async (w, ...titles) =>
+    expect((await requests(w)).map((r) => r.job.title)).toEqual(titles),
+  '計画「{}」を承認する': async (w, goal) => await approveAll(w, [], goal),
+  '依頼「{}」の完了が報告される': async (w, title) => {
+    const x = await w.tool();
+    const id = await requestId(w, title);
+    await x.until((v) => finishOf(v, x.project, id), `「${title}」の完了`, 60_000);
+  },
+  '依頼「{}」は「{}」になる': async (w, title, label) => await requestBecomes(w, title, label),
+  '依頼「{}」は「{}」のまま': async (w, title, label) => {
+    await requestBecomes(w, title, label);
+    await w.wait();
+    const id = await requestId(w, title);
+    expect((await requests(w)).find((r) => r.job.id === id)?.label).toBe(label);
+  },
+  'その計画は、追加の計画ではない': async (w) => expect((await w.planned()).adds).toBeNull(),
+  'その計画は、依頼「{}」への追加になっている': async (w, title) => {
+    const plan = await w.planned();
+    const id = await requestId(w, title);
+    expect(plan.job).toBe(id);
+    expect((await w.view()).plans.find((p) => p.id === plan.adds)?.job).toBe(id);
+  },
+  同時に動かせる作業を3つにする: async (w) => {
+    const x = await w.tool();
+    await x.do('setSettings', { ...(await x.view()).settings, max: 3 });
+  },
+  '作業「{}」のコマンドだけに、「許可」と答える': async (w, title) => {
+    const { id } = await w.task(title);
+    w.answerAll((a) => (a.actor === id ? true : undefined));
+  },
+  '完了の報告は、依頼ごとに1つずつある': async (w) => {
+    const v = await w.view();
+    const jobs = finishesOf(v.projects[0] ?? {}).map((f) => f.job);
+    expect(jobs).toHaveLength(2);
+    expect(new Set(jobs).size).toBe(2);
+    expect(v.turns.filter((t) => t.kind === 'finish').map((t) => t.job)).toEqual(jobs);
+  },
+  '依頼「{}」の完了を確認済みにする': async (w, title) => {
+    const x = await w.tool();
+    await x.do('keepGoing', { project: x.project, job: await requestId(w, title) });
+  },
+  '完了の報告のカードは「{}」だけになる': async (w, title) => {
+    const { turns } = await w.view();
+    expect(turns.filter((t) => t.kind === 'finish').map((t) => t.job)).toEqual([
+      await requestId(w, title),
+    ]);
+  },
+  '依頼「{}」を停止する': async (w, title) => {
+    const x = await w.tool();
+    await x.do('stopRequest', { project: x.project, job: await requestId(w, title) });
+  },
+  '依頼「{}」を再開する': async (w, title) => {
+    const x = await w.tool();
+    const job = await requestId(w, title);
+    const plan = await x.until(
+      (v) => v.plans.find((p) => p.job === job && p.state === 'paused'),
+      `「${title}」の一時停止`,
+    );
+    await x.do('resumePlan', { id: plan.id });
+  },
+  '依頼「{}」の質問と、依頼「{}」の質問が、両方出ている': async (w, ...titles) => {
+    const x = await w.tool();
+    const ids: string[] = [];
+    for (const title of titles) ids.push(await requestId(w, title));
+    const v = await x.until(
+      (n) => ids.every((id) => questionOf(n, x.project, id) !== undefined) && n,
+      '2つの質問',
+    );
+    expect(v.turns.filter((t) => t.kind === 'question').map((t) => t.job)).toEqual(ids);
+  },
+  '依頼「{}」の質問に「{}」と回答する': async (w, title, answer) => {
+    const x = await w.tool();
+    const q = questionOf(await x.view(), x.project, await requestId(w, title));
+    const text = `質問「${q?.text ?? ''}」への回答: ${answer}`;
+    await x.do('say', { project: x.project, text, question: q?.id ?? '' });
+  },
+  '依頼「{}」の質問は、まだ出ている': async (w, title) => {
+    const x = await w.tool();
+    expect(questionOf(await x.view(), x.project, await requestId(w, title))).toBeDefined();
+  },
+  '依頼「{}」を送り先にして、「{}」と送信する': async (w, title, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text, job: await requestId(w, title) });
+  },
+  '計画が2つ出ている会話で「{}」と返事をする': async (w, text) => {
+    const x = await w.tool();
+    await x.until((v) => v.plans.filter((p) => p.state === 'proposed').length === 2, '2つの計画');
+    await x.do('say', { project: x.project, text });
+  },
+  '作業「{}」への指示に、共通仕様は書いていない': async (w, title) =>
+    expect(await given(w, title)).not.toContain('で承認済みです'),
+  '作業「{}」への指示に、共通仕様が書いてある': async (w, title) =>
+    expect(await given(w, title)).toContain('で承認済みです'),
+  '記録を2.12の形に直し、質問「{}」と完了の報告「{}」を残して、もう一度起動する': async (
+    w,
+    text,
+    finish,
+  ) => {
+    const x = await w.tool();
+    const { id } = await w.planned();
+    await ledger(w, (db) => {
+      const row = db.prepare("SELECT json FROM doc WHERE kind='project' AND id=?").get(x.project);
+      const {
+        finishes: _,
+        agreements: _a,
+        more: _m,
+        ...old
+      } = JSON.parse(String(row?.['json'])) as Project;
+      const doc = { ...old, question: { text, options: [] }, finish, nudged: false };
+      const save = db.prepare('UPDATE doc SET json=? WHERE kind=? AND id=?');
+      save.run(JSON.stringify(doc), 'project', x.project);
+    });
+    await w.restart();
+    expect((await w.planned()).id).toBe(id);
+  },
+  '質問「{}」と、完了の報告「{}」のカードが出ている': async (w, text, finish) => {
+    const { turns, projects } = await w.view();
+    expect(turns.map((t) => [t.kind, t.title])).toEqual(
+      expect.arrayContaining([
+        ['question', text],
+        ['finish', finish],
+      ]),
+    );
+    // 前の版の欄は、空にしてある
+    expect(projects[0]?.finish).toBeNull();
   },
   '調査のうち3つは「{}」になり、残りの1つは「{}」になる': async (w, over, left) => {
     for (const n of [1, 2, 3]) await w.becomes(`調査${n}`, over);

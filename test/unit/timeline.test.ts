@@ -21,6 +21,7 @@ const turn = (id: string, n: number): Turn => ({
   project: 'j1',
   projectName: '',
   task: id,
+  kind: 'task',
   label: '',
   title: '',
   since: at(n),

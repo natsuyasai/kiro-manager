@@ -219,8 +219,10 @@ export class Checks {
         notes.push('大きいフォルダのため、コマンドによる変更は一覧に表示されません。');
       }
     }
-    const { agreement } = this.#core.projectOf(t.project);
-    if (agreement !== null && t.kind === 'work' && t.agreed !== agreement.id) {
+    const agreement = this.#parts.jobs.agreement(t.project, t.job);
+    // ほかの依頼が終わって使えるようになった共通仕様は、この作業が古いことを意味しない
+    const mine = agreement !== null && (agreement.job === undefined || agreement.job === t.job);
+    if (mine && t.kind === 'work' && t.agreed !== agreement.id) {
       notes.push('共通仕様が変わる前に開始した作業です。');
     }
     return notes;

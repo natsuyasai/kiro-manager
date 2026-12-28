@@ -1,14 +1,14 @@
 // 計画。メインセッションの案を記録し、利用者が承認した分だけを任せる。どこまで任せたかは、ここの記録だけで決まる。
 import { foldName } from '../../shared/names.ts';
 import { isGoing, isGoOn, isYes, turnsFor } from '../../shared/plan.ts';
-import { isOpen } from '../../shared/states.ts';
+import { isLive, isOpen } from '../../shared/states.ts';
 import type { Job, Ops, PauseReason, Plan, LeadStep, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { unchecked } from '../changes/checks.ts';
 import { mainId, now } from '../common/values.ts';
 import type { Action } from '../kiro/blocks.ts';
-import { planApproved, planResumed } from '../kiro/lead-prompts.ts';
+import { planApproved, planNow, planResumed } from '../kiro/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
 
 const STOPPED = 'あなたが停止しました';
@@ -34,12 +34,20 @@ export class Plans {
   all(project: string): Plan[] {
     return this.#core.store.all('plan', (p) => p.project === project);
   }
-  /** 進行中か一時停止の計画。プロジェクトに1つだけ */
-  going(project: string): Plan | undefined {
-    return this.all(project).find(isGoing);
+  /** 進行中か一時停止の計画。依頼ごとに1つ */
+  going(project: string): Plan[] {
+    return this.all(project).filter(isGoing);
   }
-  proposed(project: string): Plan | undefined {
-    return this.all(project).find((p) => p.state === 'proposed');
+  /** 承認を待っている計画。依頼ごとに1つ */
+  proposed(project: string): Plan[] {
+    return this.all(project).filter((p) => p.state === 'proposed');
+  }
+  goingOf(project: string, job: string | undefined): Plan | undefined {
+    return this.going(project).find((p) => p.job === job);
+  }
+  /** その依頼の計画を止めている */
+  rests(project: string, job: string | undefined): boolean {
+    return this.goingOf(project, job)?.state === 'paused';
   }
   tasks(plan: Plan): Task[] {
     return this.#core.store.all('task', (t) => t.plan === plan.id);
@@ -53,14 +61,14 @@ export class Plans {
     this.#core.touch();
   }
 
-  /** 新しい案にする。前の案は、もう承認できない。進行中の計画があれば、その追加になる */
+  /** 新しい案にする。同じ依頼の前の案は、もう承認できない。その依頼の計画が進行中なら、追加になる */
   propose(
     p: Project,
     goal: string,
     steps: readonly Omit<LeadStep, 'id' | 'task'>[],
     job: Job | undefined,
   ): Plan {
-    const old = this.proposed(p.id);
+    const old = this.proposed(p.id).find((x) => x.job === job?.id);
     if (old !== undefined) this.set(old, { state: 'over' });
     const at = now();
     const plan = this.#core.store.put('plan', {
@@ -70,7 +78,7 @@ export class Plans {
       goal,
       steps: steps.map((s) => ({ ...s, id: `s${this.#core.store.next('step')}`, task: null })),
       state: 'proposed',
-      adds: this.going(p.id)?.id ?? null,
+      adds: this.goingOf(p.id, job?.id)?.id ?? null,
       pause: null,
       used: 0,
       max: turnsFor(steps.length),
@@ -122,7 +130,7 @@ export class Plans {
 
   #approve(plan: Plan, steps: LeadStep[], how: string): void {
     const { since } = plan;
-    const base = this.going(plan.project);
+    const base = this.goingOf(plan.project, plan.job);
     const told = steps.map((s) => ({ ...s, place: this.#core.placeOf(s.place).name }));
     if (base === undefined) this.set(plan, { state: 'active', steps });
     else {
@@ -133,14 +141,13 @@ export class Plans {
         max: base.max + turnsFor(steps.length) - turnsFor(0),
       });
     }
-    const p = this.#core.projectOf(plan.project);
-    this.#core.setProject(p, { finish: null, nudged: false });
+    this.#parts.jobs.reopen(plan.project, plan.job);
     this.#parts.main.inform(
       plan.project,
       planApproved(plan.goal, told, how),
       `計画「${plan.goal}」を承認しました。`,
       false,
-      { asked: since },
+      { asked: since, job: plan.job },
     );
   }
 
@@ -148,7 +155,7 @@ export class Plans {
   adopt(t: Task, place: string): void {
     const p = this.#core.projectOf(t.project);
     if (p.pace === 'each' || t.direct === true) return;
-    const plan = this.going(t.project);
+    const plan = this.goingOf(t.project, t.job);
     if (plan?.state !== 'active') {
       this.#core.setTask(t, { led: t.kind === 'research' });
       return;
@@ -180,7 +187,7 @@ export class Plans {
       `利用者が計画「${plan.goal}」を中止しました。残りの作業は始めないでください。`,
       `計画「${plan.goal}」を中止しました。`,
       true,
-      { asked: since },
+      { asked: since, job: plan.job },
     );
   }
 
@@ -217,12 +224,13 @@ export class Plans {
         void this.#parts.checks.inspect(t, this.#core.areaOf(t), 0);
     }
     if (p.main === 'stopped') this.#core.setProject(p, { main: 'idle', mainWhy: '' });
+    const name = (at: string | null): string => (at === null ? '' : this.#core.placeOf(at).name);
     this.#parts.main.inform(
       plan.project,
-      planResumed(pause?.why ?? ''),
+      planResumed(pause?.why ?? '', planNow(plan, this.tasks(plan), name)),
       `計画「${plan.goal}」を再開しました。`,
       false,
-      { asked: since },
+      { asked: since, job: plan.job },
     );
   }
 
@@ -233,7 +241,7 @@ export class Plans {
     this.set(plan, { state: 'active', pause: null, max });
     for (const t of this.tasks(plan))
       if (isOpen(t.state) || t.state === 'queued') this.#core.setTask(t, { led: true });
-    this.#core.setProject(this.#core.projectOf(plan.project), { nudged: false });
+    this.#parts.jobs.set(plan.project, plan.job, { nudged: undefined });
   }
 
   /** 進め方が決まらずに止まった計画は、利用者がカードで答えたら、また任せる */
@@ -245,23 +253,38 @@ export class Plans {
   /** 動いているものを、すべて停止する。計画は、続きから再開できる */
   async stopAll({ project }: Ops['stopAll']): Promise<void> {
     this.halt(project, STOPPED);
-    const busy = this.#core
-      .tasksOf(project)
-      .filter((t) => t.state === 'preparing' || t.state === 'running' || t.checking);
+    const busy = this.#core.tasksOf(project).filter((t) => isLive(t.state) || t.checking);
     await Promise.all([
       ...busy.map(async (t) => {
         // 計画のない作業は、いつもの停止と同じカードになる
-        if (t.led === true && t.plan !== undefined) this.#core.setTask(t, { paused: true });
+        this.keepForResume(t);
         await this.#parts.tasks.stop({ id: t.id });
       }),
       this.#parts.actors.stopActor(mainId(project)),
     ]);
   }
 
+  /** 1つの依頼だけを停止する。メインセッションとほかの依頼は、そのまま動く */
+  async stopRequest({ project, job }: Ops['stopRequest']): Promise<void> {
+    const plan = this.goingOf(project, job);
+    const mine = this.#core.tasksOf(project).filter((t) => t.job === job);
+    const busy = mine.filter((t) => isLive(t.state) || t.checking);
+    must(
+      plan?.state === 'active' || busy.length > 0,
+      'この依頼で動いているものは、今はありません。',
+    );
+    if (plan !== undefined) this.pause(plan, 'stop', STOPPED);
+    await Promise.all(
+      busy.map(async (t) => {
+        this.keepForResume(t);
+        await this.#parts.tasks.stop({ id: t.id });
+      }),
+    );
+  }
+
   /** 計画だけを止める。アプリの終了の時は、作業は別に止まる */
   halt(project: string, why: string): void {
-    const plan = this.going(project);
-    if (plan !== undefined) this.pause(plan, 'stop', why);
+    for (const plan of this.going(project)) this.pause(plan, 'stop', why);
   }
 
   /** 途中でアプリが終わった時に動いていた作業は、計画と一緒に再開する */
@@ -296,6 +319,20 @@ export class Plans {
     });
     this.#approve(plan, steps, '会話の返事');
     return 'did';
+  }
+
+  /**
+   * どの計画への返事か分からない、短い承諾。待っている計画が2つ以上ある時は、どれも承認せず、伝える文を返す
+   */
+  unclear(p: Project, text: string): string | null {
+    if (p.question !== null) return null;
+    const waits = this.proposed(p.id).length;
+    if (waits > 1 && isYes(text))
+      return `承認を待つ計画が${waits}つあります。それぞれのカードのボタンで承認してください。`;
+    const rests = this.going(p.id).filter((x) => x.state === 'paused').length;
+    if (rests > 1 && isGoOn(text))
+      return `一時停止している計画が${rests}つあります。それぞれのカードのボタンで再開してください。`;
+    return null;
   }
 
   /** 計画の案の手順を、使える場所と使えない場所に分けて調べる */

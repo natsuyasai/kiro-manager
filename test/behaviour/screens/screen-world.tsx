@@ -154,7 +154,7 @@ class Acting extends FakeClient {
       this.change((v) => ({
         ...v,
         msgs: [...v.msgs, m],
-        turns: v.turns.filter((t) => t.id !== `${args.project}-question`),
+        turns: v.turns.filter((t) => t.kind !== 'question' || t.project !== args.project),
       }));
     } else if (op === 'keepGoing') {
       this.change((v) => ({ ...v, turns: [] }));
@@ -244,7 +244,14 @@ export function addTask(client: FakeClient, o: Partial<TaskView>, waits = false)
 
 /** 許可の求めを足す */
 export function addAsk(client: FakeClient, a: Ask): void {
-  const card = turn({ id: a.id, task: a.actor, label: '許可待ち', title: a.title, since: a.at });
+  const card = turn({
+    id: a.id,
+    kind: 'ask',
+    task: a.actor,
+    label: '許可待ち',
+    title: a.title,
+    since: a.at,
+  });
   client.change((v) => ({ ...v, asks: [...v.asks, a], turns: [...v.turns, card] }));
 }
 

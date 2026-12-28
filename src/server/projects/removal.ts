@@ -351,7 +351,16 @@ export class Removal {
     if (folder !== null) await drop(folder);
     if (left.length === 0) store.del('project', id);
     else {
-      const empty = { jobs: [], inbox: [], agreement: null, question: null, finish: null };
+      const empty = {
+        jobs: [],
+        inbox: [],
+        agreement: null,
+        agreements: [],
+        question: null,
+        more: [],
+        finish: null,
+        finishes: [],
+      };
       this.#core.setProject(p, { ...empty, mainWhy: '', deleting: { left, agreements } });
     }
     this.#core.touch();
@@ -360,7 +369,10 @@ export class Removal {
 
   /** このプロジェクトの共通仕様の写し。ほかにプロジェクトがなければ、置き換えた古いものも含める */
   #agreements(p: Project): string[] {
-    const used = [p.agreement?.id, ...this.#core.tasksOf(p.id).map((t) => t.agreed)];
+    const used = [
+      ...[p.agreement, ...(p.agreements ?? [])].map((a) => a?.id),
+      ...this.#core.tasksOf(p.id).map((t) => t.agreed),
+    ];
     const known = used.filter((g): g is string => typeof g === 'string');
     if (this.#core.store.all('project').length > 1) return known;
     try {

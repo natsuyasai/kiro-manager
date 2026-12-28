@@ -185,6 +185,7 @@ export const turn = (o: Partial<Turn> = {}): Turn => ({
   project: 'j1',
   projectName: 'ECサイト',
   task: 't1',
+  kind: 'task',
   label: '確認待ち',
   title: 'backend: 注文APIに配送日を足す',
   since: ago(80),

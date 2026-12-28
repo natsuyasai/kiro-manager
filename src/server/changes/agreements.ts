@@ -22,7 +22,7 @@ export class Agreements {
 
   /** 共通仕様の写しを読める所に置き、伝える文を返す */
   giveAgreement(t: Task, a: Area): string {
-    const { agreement } = this.#core.projectOf(t.project);
+    const agreement = this.#parts.jobs.agreement(t.project, t.job);
     if (agreement === null || t.kind === 'agree') return '';
     const source = this.#agreementDir(agreement.id);
     if (a.mode !== 'worktree') return agreementNote(agreement, source);
@@ -67,9 +67,10 @@ export class Agreements {
       version: w.mode === 'worktree' ? s.head.slice(0, SHORT) : `${id}の結果`,
       files,
       at: now(),
+      ...(t.job === undefined ? {} : { job: t.job }),
     };
     await this.#copyAgreement(w, this.#agreementDir(agreement.id), files, s.head);
-    this.#core.setProject(this.#core.projectOf(t.project), { agreement });
+    this.#parts.jobs.agreed(this.#core.projectOf(t.project), agreement);
     const { since } = t;
     if (!byMain) this.#parts.plans.answered(t);
     this.#core.setTask(t, { state: 'done' });

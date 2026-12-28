@@ -1093,9 +1093,7 @@ legend {
 }
 .strip {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 8px;
-  align-items: start;
+  gap: 4px;
   border: 1px solid var(--soft);
   border-radius: var(--round);
   padding: 4px 4px 4px 12px;
@@ -1104,8 +1102,35 @@ legend {
   max-height: 30vh;
   overflow-y: auto;
 }
-.strip > .error {
+.strip > ul > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: start;
+}
+.strip > ul > li > .head {
+  padding-block: 4px;
+}
+.strip > ul > li > .error {
   grid-column: 1 / -1;
+}
+.strip-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.send-to {
+  white-space: nowrap;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.send-to select {
+  max-width: 260px;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 .now {
   display: grid;
@@ -1521,6 +1546,12 @@ legend {
   .talk .composer .far,
   .talk .composer:not(:focus-within) .hint {
     display: none;
+  }
+  .send-to {
+    font-size: 0;
+  }
+  .send-to select {
+    max-width: 120px;
   }
 }
 @media (min-width: 1100px) {

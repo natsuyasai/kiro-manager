@@ -14,7 +14,13 @@ import { plain } from './arbitraries.ts';
 const F = '```';
 const wrap = (name: string, body: unknown): string =>
   `${F}${name}\n${typeof body === 'string' ? body : JSON.stringify(body)}\n${F}`;
-const known: Known = { places: ['backend'], open: ['t1'], lead: false, closed: ['t2'] };
+const known: Known = {
+  places: ['backend'],
+  open: ['t1'],
+  lead: false,
+  closed: ['t2'],
+  requests: ['k1'],
+};
 const report = { v: 1, key: 'k', status: 'done', summary: '終わり' };
 const start = {
   type: 'start',
@@ -87,6 +93,7 @@ describe('報告の枠', () => {
   });
 });
 
+const finish = (request: string): unknown => ({ type: 'finish', request, summary: '済み' });
 const planWith = (...steps: unknown[]): string => manager({ type: 'plan', goal: '計画', steps });
 
 describe('メインセッションの枠', () => {
@@ -101,7 +108,12 @@ describe('メインセッションの枠', () => {
     expect(r).toEqual({
       ok: true,
       body: '本文',
-      actions: [{ ...start, step: null, after: 't2', flow: false }, ...others],
+      actions: [
+        { ...start, request: null, step: null, after: 't2', flow: false },
+        { type: 'send', task: 't1', text: '答え' },
+        { type: 'ask_user', request: null, question: 'どちら？', options: ['a'] },
+        { type: 'finish', request: null, summary: '済み' },
+      ],
     });
   });
   test.each([
@@ -122,6 +134,31 @@ describe('メインセッションの枠', () => {
       expect(readManager(text, 'k', leading).ok).toBe(true);
       expect(readManager(text, 'k', known)).toMatchObject({ ok: false, miss: ['actions[0].type'] });
     }
+  });
+  test('依頼の番号は、知っているものと、同じ返答で名前を付けたものだけを読む', () => {
+    const named = { type: 'request', name: 'a', title: 'READMEを直す' };
+    const read = readManager(manager(finish('a'), named, finish('k1')), 'k', leading);
+    expect(read).toMatchObject({
+      actions: [{ request: 'a' }, { type: 'request', title: 'READMEを直す' }, { request: 'k1' }],
+    });
+    expect(readManager(manager(finish('k9')), 'k', leading)).toMatchObject({
+      ok: false,
+      miss: ['actions[0].request'],
+    });
+  });
+  test.each(['stop', 'resume', 'cancel'])('%s は、どの依頼のことかが要る', (type) => {
+    expect(readManager(manager({ type, request: 'k1' }), 'k', leading)).toMatchObject({
+      actions: [{ type, request: 'k1' }],
+    });
+    expect(readManager(manager({ type }), 'k', leading)).toMatchObject({
+      ok: false,
+      miss: ['actions[0].request'],
+    });
+    expect(readManager(manager({ type, request: 'k1' }), 'k', known).ok).toBe(false);
+  });
+  test('1つずつ確認する進め方では、依頼の番号を読まない', () => {
+    const r = readManager(manager({ type: 'finish', request: 'k1', summary: '済み' }), 'k', known);
+    expect(r).toMatchObject({ actions: [{ request: null }] });
   });
   test('計画の手順を読む。共通仕様を決める手順では、ワークフローを使わない', () => {
     const agree = { ...step, kind: 'agree', workflow: true };
@@ -186,10 +223,10 @@ describe('メインセッションの枠', () => {
       },
     );
   });
-  test('1回に受け取るのは10件まで。題名は120文字まで', () => {
-    const many = Array.from({ length: 12 }, () => ({ type: 'finish', summary: 'x' }));
+  test('1回に受け取るのは20件まで。題名は120文字まで', () => {
+    const many = Array.from({ length: 25 }, () => ({ type: 'finish', summary: 'x' }));
     const r = readManager(manager(...many), 'k', known);
-    expect(r.ok && r.actions.length).toBe(10);
+    expect(r.ok && r.actions.length).toBe(20);
     const long = readManager(manager({ ...start, title: 'あ'.repeat(200) }), 'k', known);
     expect(long).toMatchObject({ actions: [{ title: 'あ'.repeat(120) }] });
   });

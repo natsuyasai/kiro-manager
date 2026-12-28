@@ -50,10 +50,19 @@ import { FlowSteps } from './FlowSteps.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { SessionList } from './SessionList.tsx';
 import { Structure } from '../common/Structure.tsx';
-import { PlanSteps } from '../chat/LeadCards.tsx';
+import { PlanSteps, RequestChip } from '../chat/LeadCards.tsx';
+import { isRunning } from '../../shared/requests.ts';
 import { countSteps, stepMark } from '../../shared/plan.ts';
-import { isOwn, MAIN, placeName, turnOf, visible } from '../common/select.ts';
-import type { Selected } from '../common/select.ts';
+import {
+  isOwn,
+  MAIN,
+  openRequests,
+  placeName,
+  requestRows,
+  turnOf,
+  visible,
+} from '../common/select.ts';
+import type { Request, Selected } from '../common/select.ts';
 
 const QUIET_LIMIT = 120;
 const TOOL = {
@@ -469,8 +478,44 @@ function OwnWork({
   );
 }
 
-/** 計画の手順と、今どこまで進んだか */
-function PlanOverview({
+/** 1つの依頼。計画があれば手順、なければ作業を並べる */
+function RequestBox({
+  view,
+  request: { job, state, plan },
+  tasks,
+  onOpen,
+}: {
+  view: View;
+  request: Request;
+  tasks: readonly TaskView[];
+  onOpen: (task: string) => void;
+}): ReactNode {
+  // 計画にない作業も、見落とさないように並べる
+  const others = tasks.filter((t) => plan?.steps.every((s) => s.task !== t.id) !== false);
+  return (
+    <section className="stack request" aria-label={job.title}>
+      <div className="row">
+        <h4>{job.title}</h4>
+        <RequestChip state={state} />
+      </div>
+      {plan === undefined ? null : (
+        <>
+          <p className="mut">
+            {countSteps(plan.steps.map((s) => stepMark(s, view.tasks)))}。続けて動いた回数は、
+            {plan.max}回のうち{plan.used}回です。
+          </p>
+          <PlanSteps plan={plan} places={view.places} tasks={view.tasks} onOpen={onOpen} />
+        </>
+      )}
+      {others.length === 0 ? null : (
+        <SessionList tasks={others} placeOf={(t) => placeName(t, view.places)} onOpen={onOpen} />
+      )}
+    </section>
+  );
+}
+
+/** 依頼と作業。終わった依頼は、たたんでおく */
+function Requests({
   view,
   project,
   onOpen,
@@ -479,42 +524,40 @@ function PlanOverview({
   project: ProjectView;
   onOpen: (task: string) => void;
 }): ReactNode {
-  const plan = view.plans.findLast((p) => p.project === project.id && p.state !== 'proposed');
-  if (plan === undefined) return null;
-  const marks = plan.steps.map((s) => stepMark(s, view.tasks));
-  return (
-    <section className="stack" aria-label="計画">
-      <h3>計画: {plan.goal}</h3>
-      <p className="mut">
-        {countSteps(marks)}。続けて動いた回数は、{plan.max}回のうち{plan.used}回です。
-      </p>
-      <PlanSteps plan={plan} places={view.places} tasks={view.tasks} onOpen={onOpen} />
-    </section>
-  );
-}
-
-/** 依頼ごとに作業をまとめる。新しい依頼を上にする */
-function byRequest(
-  project: ProjectView,
-  tasks: readonly TaskView[],
-): { id: string; title: string; tasks: TaskView[] }[] {
+  const tasks = view.tasks.filter((t) => visible(t) && !isOwn(t));
+  const of = (id: string): TaskView[] => tasks.filter((t) => t.job === id);
+  const open = openRequests(view, project);
+  const over = requestRows(view, project)
+    .filter((r) => !isRunning(r.state) && of(r.job.id).length > 0)
+    .toReversed();
   const jobs = project.jobs ?? [];
-  const asked = jobs.filter((j) => j.direct !== true).toReversed();
   const direct = new Set(jobs.filter((j) => j.direct === true).map((j) => j.id));
   const known = new Set(jobs.map((j) => j.id));
-  return [
-    ...asked.map(({ id, title }) => ({ id, title, tasks: tasks.filter((t) => t.job === id) })),
-    {
-      id: 'direct',
-      title: '直接追加したセッション',
-      tasks: tasks.filter((t) => direct.has(t.job ?? '')),
-    },
-    {
-      id: 'earlier',
-      title: '以前の作業',
-      tasks: tasks.filter((t) => !known.has(t.job ?? '')),
-    },
+  const rest = [
+    { title: '直接追加したセッション', tasks: tasks.filter((t) => direct.has(t.job ?? '')) },
+    { title: '以前の作業', tasks: tasks.filter((t) => !known.has(t.job ?? '')) },
   ].filter((g) => g.tasks.length > 0);
+  const box = (r: Request): ReactNode => (
+    <RequestBox key={r.job.id} view={view} request={r} tasks={of(r.job.id)} onOpen={onOpen} />
+  );
+  return (
+    <section className="stack" aria-label="依頼と作業">
+      <h3>依頼と作業</h3>
+      {open.map(box)}
+      {over.length === 0 ? null : (
+        <Fold title={`終わった依頼 ${over.length}件`}>{over.map(box)}</Fold>
+      )}
+      {rest.map((g) => (
+        <section key={g.title} className="stack request" aria-label={g.title}>
+          <h4>{g.title}</h4>
+          <SessionList tasks={g.tasks} placeOf={(t) => placeName(t, view.places)} onOpen={onOpen} />
+        </section>
+      ))}
+      {open.length + over.length + rest.length === 0 ? (
+        <p className="mut">まだありません。依頼を送信すると、作業がここに並びます。</p>
+      ) : null}
+    </section>
+  );
 }
 
 /** 何も選んでいない時。プロジェクトの構成の図と、依頼ごとの作業 */
@@ -529,15 +572,11 @@ function Overview({
   onOpen: (picked: Selected) => void;
   onAddPlace: () => void;
 }): ReactNode {
-  const groups = byRequest(
-    project,
-    view.tasks.filter((t) => visible(t) && !isOwn(t)),
-  );
   const { agreement } = project;
   const use = view.main?.use ?? project.used;
   return (
     <>
-      <PlanOverview view={view} project={project} onOpen={onOpen} />
+      <Requests view={view} project={project} onOpen={onOpen} />
       <OwnWork tasks={view.tasks.filter((t) => isOwn(t) && visible(t))} onOpen={onOpen} />
       <Structure
         dir={project.dir}
@@ -569,22 +608,6 @@ function Overview({
           </p>
         </section>
       )}
-      <section className="stack" aria-label="依頼と作業">
-        <h3>依頼と作業</h3>
-        {groups.map((g) => (
-          <section key={g.id} className="stack request" aria-label={g.title}>
-            <h4>{g.title}</h4>
-            <SessionList
-              tasks={g.tasks}
-              placeOf={(t) => placeName(t, view.places)}
-              onOpen={onOpen}
-            />
-          </section>
-        ))}
-        {groups.length === 0 ? (
-          <p className="mut">まだありません。依頼を送信すると、作業がここに並びます。</p>
-        ) : null}
-      </section>
     </>
   );
 }

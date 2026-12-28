@@ -75,6 +75,10 @@ const place = (a: Json): PlaceInput => ({
 });
 const byId = (a: Json): { id: string } => ({ id: text(a, 'id') });
 const byProject = (a: Json): { project: string } => ({ project: text(a, 'project') });
+const byRequest = (a: Json): { project: string; job: string } => ({
+  ...byProject(a),
+  job: text(a, 'job'),
+});
 const words = (a: Json): { id: string; text: string } => ({ ...byId(a), text: text(a, 'text') });
 const files = (a: Json): { id: string; files: string[] } => ({
   ...byId(a),
@@ -90,6 +94,8 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     text: text(a, 'text'),
     fresh: a['fresh'] === true,
     ...(a['plan'] === undefined ? {} : { plan: text(a, 'plan') }),
+    ...(a['job'] === undefined ? {} : { job: text(a, 'job') }),
+    ...(a['question'] === undefined ? {} : { question: text(a, 'question') }),
   }),
   approvePlan: (a) => ({
     ...byId(a),
@@ -99,10 +105,11 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   dropPlan: byId,
   resumePlan: byId,
   stopAll: byProject,
+  stopRequest: byRequest,
   setPace: (a) => ({ ...byProject(a), pace: pace(a) }),
   resumeMain: byProject,
   stopMain: byProject,
-  keepGoing: byProject,
+  keepGoing: byRequest,
   newProject: (a) => ({
     name: text(a, 'name'),
     folder: text(a, 'folder'),

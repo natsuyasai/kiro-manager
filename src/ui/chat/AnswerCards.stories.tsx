@@ -7,7 +7,7 @@ import {
   ReplyCard,
   StoppedCard,
 } from './AnswerCards.tsx';
-import { calls, project, refuse, task, withClient } from '../../../test/support/fixtures.tsx';
+import { ago, calls, project, refuse, task, withClient } from '../../../test/support/fixtures.tsx';
 
 const report = {
   status: 'question',
@@ -152,9 +152,8 @@ export const 始まる前に止まった: Story = {
 export const メインセッションの質問: Story = {
   render: () => (
     <MainQuestionCard
-      project={project({
-        question: { text: '配送日は必須にしますか？', options: ['必須', '省略可'] },
-      })}
+      project={project()}
+      question={{ id: 'q1', text: '配送日は必須にしますか？', options: ['必須', '省略可'] }}
       onDone={onDone}
     />
   ),
@@ -164,6 +163,7 @@ export const メインセッションの質問: Story = {
     await expect(calls).toHaveBeenCalledWith('say', {
       project: 'j1',
       text: '質問「配送日は必須にしますか？」への回答: 省略可',
+      question: 'q1',
     });
   },
 };
@@ -184,12 +184,13 @@ export const メインセッションが止まった: Story = {
 export const 依頼の終わり: Story = {
   render: () => (
     <FinishCard
-      project={project({ finish: 'APIと画面の両方に配送日を足しました。' })}
+      project={project()}
+      finish={{ job: 'k1', text: 'APIと画面の両方に配送日を足しました。', at: ago(30) }}
       onDone={onDone}
     />
   ),
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: '確認済みにする' }));
-    await expect(calls).toHaveBeenCalledWith('keepGoing', { project: 'j1' });
+    await expect(calls).toHaveBeenCalledWith('keepGoing', { project: 'j1', job: 'k1' });
   },
 };

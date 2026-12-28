@@ -5,6 +5,16 @@ import type { Core } from '../common/core.ts';
 import { Bad } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
 
+/** 始める順。今動いている作業の少ない依頼を先にし、同じなら、長く待っているものから */
+export function inTurn<T extends Pick<Task, 'project' | 'job' | 'since'>>(
+  waiting: readonly T[],
+  live: readonly Pick<Task, 'project' | 'job'>[],
+): T[] {
+  const busy = (t: T): number =>
+    live.filter((x) => x.project === t.project && x.job === t.job).length;
+  return waiting.toSorted((a, b) => busy(a) - busy(b) || (a.since < b.since ? -1 : 1));
+}
+
 export class Queue {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -33,10 +43,12 @@ export class Queue {
 
   pump(): void {
     if (this.#core.closing) return;
-    const waiting = this.#core.store
-      .all('task', (t) => t.next !== undefined && this.#mayGo(t))
-      .toSorted((a, b) => (a.since < b.since ? -1 : 1));
-    for (const t of waiting) {
+    let waiting = this.#core.store.all('task', (t) => t.next !== undefined && this.#mayGo(t));
+    while (waiting.length > 0) {
+      const live = this.#core.store.all('task', (t) => isLive(t.state));
+      const [t] = inTurn(waiting, live);
+      if (t === undefined) return;
+      waiting = waiting.filter((x) => x !== t);
       const { next = '' } = t;
       try {
         this.#parts.tasks.begin(t, next);

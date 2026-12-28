@@ -6,7 +6,6 @@ import type {
   FlowState,
   FlowStep,
   Job,
-  Plan,
   Project,
   Report,
   Task,
@@ -120,21 +119,6 @@ export const paneWidth = (width: number): number =>
 /** メインセッションに送った、いちばん新しい依頼 */
 export const lastJob = (p: Pick<Project, 'jobs'>): Job | undefined =>
   p.jobs?.findLast((j) => j.direct !== true);
-
-/** 今送った文が続きになる依頼。新しい依頼になるならnull */
-export function currentJob(
-  p: Pick<Project, 'jobs' | 'main' | 'question'>,
-  tasks: readonly Pick<Task, 'state' | 'job'>[],
-  plans: readonly Pick<Plan, 'state'>[] = [],
-): Job | null {
-  const last = lastJob(p);
-  if (last === undefined) return null;
-  const going = tasks.some(
-    (t) => t.job === last.id && (isOpen(t.state) || t.state === 'proposed' || t.state === 'queued'),
-  );
-  const planned = plans.some((x) => x.state !== 'done' && x.state !== 'over');
-  return going || planned || p.main === 'running' || p.question !== null ? last : null;
-}
 
 export const FLOW_LABEL: Record<FlowStep['state'], string> = {
   pending: '待機中',

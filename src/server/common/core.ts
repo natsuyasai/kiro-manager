@@ -41,7 +41,7 @@ export class Core {
   /** 変わったことが落ち着くたびに見直すこと。順番待ちや、止まっていないかの確認 */
   readonly onSettle: (() => void)[] = [];
   /** 利用者が、カードで答えた時 */
-  readonly onChose: ((project: string) => void)[] = [];
+  readonly onChose: ((project: string, job: string | undefined) => void)[] = [];
   /** 削除のために止めているプロジェクト。新しいことを始めない */
   readonly ending = new Set<string>();
 
@@ -147,9 +147,7 @@ export class Core {
   }
 
   setProject(p: Project, change: Partial<Project>): void {
-    const waits =
-      change.main === 'stopped' || typeof change.finish === 'string' || Boolean(change.question);
-    Object.assign(p, change, waits ? { mainAt: now() } : {});
+    Object.assign(p, change, change.main === 'stopped' ? { mainAt: now() } : {});
     this.store.put('project', p);
     this.touch();
   }
@@ -157,7 +155,7 @@ export class Core {
   /** 利用者がカードで選んだことを、会話に1行で残す。Kiroには伝えない */
   chose(t: Task, asked: string, what: string): void {
     this.log(t.project, 'manager', 'main', `作業「${t.title}」${what}`, { task: t.id, asked });
-    for (const heard of this.onChose) heard(t.project);
+    for (const heard of this.onChose) heard(t.project, t.job);
   }
 
   /** 出来事を会話に残した後で、利用者を待ち始める。カードが、その出来事の下に並ぶ */

@@ -80,6 +80,11 @@ export class Own {
       .filter((rel) => rel !== '');
   }
 
+  /** 応答が終わって、どの依頼のことかが分かった。書き始めた時の仮の番号を直す */
+  belongs(p: Project, from: string, to: string): void {
+    if (p.own?.job === from) this.#core.setProject(p, { own: { ...p.own, job: to } });
+  }
+
   /** 編集が終わった後に、書いた内容を覚える */
   wrote(p: Project, tool: Json): void {
     if (tool['kind'] !== 'edit') return;

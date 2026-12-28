@@ -137,7 +137,7 @@ export class Starts {
 
   /** 任された作業。使うフォルダと共通仕様を決める。始めるのは、順番が来てから */
   ready(t: Task): void {
-    const { agreement } = this.#core.projectOf(t.project);
+    const agreement = this.#parts.jobs.agreement(t.project, t.job);
     const old = this.#core.store.get('task', t.after ?? '');
     const area = this.#continued(t, t.place ?? '', agreement);
     const agreed = t.kind === 'agree' ? null : (agreement?.id ?? null);
@@ -151,7 +151,7 @@ export class Starts {
   }
 
   #start(t: Task, where: string, change: Partial<Task> = {}): void {
-    const { agreement } = this.#core.projectOf(t.project);
+    const agreement = this.#parts.jobs.agreement(t.project, t.job);
     this.#parts.tasks.begin(t, '', {
       ...change,
       area: this.#continued(t, where, agreement),

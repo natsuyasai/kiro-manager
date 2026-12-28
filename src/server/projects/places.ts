@@ -167,8 +167,8 @@ export class Places {
     );
     const { project } = this.#core.placeOf(id);
     const { plans } = this.#parts;
-    const uses = [plans.going(project), plans.proposed(project)].some(
-      (p) => p?.steps.some((s) => s.place === id) === true,
+    const uses = [...plans.going(project), ...plans.proposed(project)].some((p) =>
+      p.steps.some((s) => s.place === id),
     );
     must(!uses, '計画で使うワークスペースです。計画が終わるか、中止してから外してください。');
     const left = this.#core.store.all('area', (a) => a.place === id && !a.gone);

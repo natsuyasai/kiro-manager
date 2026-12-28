@@ -5,9 +5,13 @@ import { asList, isJson, isText, parseJson } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
 import { planRule } from './flow-prompts.ts';
 
+/** requestは、どの依頼のことか。書いていなければnull */
 export type Action =
+  | { type: 'request'; name: string; title: string }
+  | { type: 'stop' | 'resume' | 'cancel'; request: string }
   | {
       type: 'start';
+      request: string | null;
       /** 承認された計画の手順。計画にない作業ならnull */
       step: string | null;
       place: string;
@@ -20,13 +24,14 @@ export type Action =
     }
   | {
       type: 'plan';
+      request: string | null;
       goal: string;
       steps: { place: string; kind: TaskKind; title: string; what: string; flow: boolean }[];
     }
   | { type: 'accept'; task: string }
   | { type: 'send'; task: string; text: string }
-  | { type: 'ask_user'; question: string; options: string[] }
-  | { type: 'finish'; summary: string };
+  | { type: 'ask_user'; request: string | null; question: string; options: string[] }
+  | { type: 'finish'; request: string | null; summary: string };
 
 export interface Unread {
   ok: false;
@@ -52,10 +57,12 @@ export interface Known {
   closed: readonly string[];
   /** 計画で進めるプロジェクト。計画と、結果の受け入れを書ける */
   lead: boolean;
+  /** 依頼の番号 */
+  requests: readonly string[];
 }
 
 const FENCE = '```';
-const MAX_ACTIONS = 10;
+const MAX_ACTIONS = 20;
 const MAX_OPTIONS = 6;
 const MAX_TITLE = 120;
 const MAX_LEAD = 12;
@@ -183,11 +190,26 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
     miss('place');
     return '';
   };
+  const request = ((): string | null => {
+    // 1つずつ確認する進め方では、依頼を分けない。書いてあっても使わない
+    if (!known.lead || !isText(a['request'])) return null;
+    return oneOf('request', known.requests);
+  })();
   switch (a['type']) {
+    case 'request':
+      if (!known.lead) break;
+      return { type: 'request', name: need('name'), title: need('title').slice(0, MAX_TITLE) };
+    case 'stop':
+    case 'resume':
+    case 'cancel':
+      if (!known.lead) break;
+      if (request === null) miss('request');
+      return { type: a['type'], request: request ?? '' };
     case 'plan':
       if (!known.lead) break;
       return {
         type: 'plan',
+        request,
         goal: need('goal').slice(0, MAX_TITLE),
         steps: readSteps(a['steps'], known, miss),
       };
@@ -198,6 +220,7 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
       const planned = isText(a['step']);
       return {
         type: 'start',
+        request,
         // 承認されていない番号は、始める時に理由を付けて断る
         step: planned ? need('step') : null,
         place: planned ? '' : placeOf(),
@@ -212,9 +235,14 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
     case 'send':
       return { type: 'send', task: oneOf('task', known.open), text: need('text') };
     case 'ask_user':
-      return { type: 'ask_user', question: need('question'), options: options(a['options']) };
+      return {
+        type: 'ask_user',
+        request,
+        question: need('question'),
+        options: options(a['options']),
+      };
     case 'finish':
-      return { type: 'finish', summary: need('summary') };
+      return { type: 'finish', request, summary: need('summary') };
     default:
       break;
   }
@@ -231,8 +259,15 @@ export function readManager(text: string, key: string, known: Known): Unread | R
   const list = r.json['actions'];
   if (!Array.isArray(list)) return unread('項目が足りない', [...miss, 'actions']);
   const actions: Action[] = [];
+  // 同じ返答の中で名前を付けた依頼は、順番に関係なく指せる
+  const named = list
+    .filter(isJson)
+    .filter((a) => a['type'] === 'request')
+    .map((a) => a['name'])
+    .filter(isText);
+  const here = { ...known, requests: [...known.requests, ...named] };
   for (const [i, raw] of list.slice(0, MAX_ACTIONS).entries()) {
-    const action = readAction(raw, known, (field) => miss.push(`actions[${i}].${field}`));
+    const action = readAction(raw, here, (field) => miss.push(`actions[${i}].${field}`));
     if (action !== null) actions.push(action);
   }
   return miss.length > 0 ? unread('項目が足りない', miss) : { ok: true, body: r.body, actions };
@@ -274,18 +309,20 @@ const leadRule = (key: string): string => `
 返答のいちばん最後に、次の形の枠を1つだけ付けてください。枠の後には何も書かないでください。することがない時は "actions": [] にします。
 ${FENCE}manager
 { "v": 1, "key": "${key}", "actions": [
-  { "type": "plan", "goal": "計画の題名", "steps": [
+  { "type": "request", "name": "a", "title": "新しい依頼の短い題名" },
+  { "type": "plan", "request": "依頼の番号（k1など）か、上で付けた名前（aなど）", "goal": "計画の題名", "steps": [
     { "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "what": "することを1文か2文", "workflow": false }
   ] },
   { "type": "start", "step": "承認された手順の番号（s1など）", "goal": "すること", "done": "完了の条件", "continue": "" },
-  { "type": "start", "place": "ワークスペースの名前", "kind": "research", "title": "短い題名", "goal": "調べること", "done": "完了の条件" },
+  { "type": "start", "place": "ワークスペースの名前", "kind": "research", "title": "短い題名", "goal": "調べること", "done": "完了の条件", "request": "k1" },
   { "type": "send", "task": "作業の番号（t1など）", "text": "作業への回答か、追加の指示" },
   { "type": "accept", "task": "結果を受け入れる作業の番号" },
-  { "type": "ask_user", "question": "利用者への質問", "options": ["答え1", "答え2"] },
-  { "type": "finish", "summary": "依頼の結果を1文か2文" }
+  { "type": "ask_user", "request": "k1", "question": "利用者への質問", "options": ["答え1", "答え2"] },
+  { "type": "stop", "request": "k1" },
+  { "type": "finish", "request": "k1", "summary": "依頼の結果を1文か2文" }
 ] }
 ${FENCE}
-使えるtypeは "plan"、"start"、"send"、"accept"、"ask_user"、"finish" です。要るものだけを書いてください。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
+使えるtypeは "request"、"plan"、"start"、"send"、"accept"、"ask_user"、"stop"、"resume"、"cancel"、"finish" です。要るものだけを書いてください。requestは、どの依頼のことかです。"request" は、利用者の文に新しい依頼がある時だけ書き、nameに好きな短い名前を付けて、同じ返答のほかの操作でその名前を使います。"stop"、"resume"、"cancel" は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
 
 export const managerRule = (key: string, lead = false): string =>
   lead

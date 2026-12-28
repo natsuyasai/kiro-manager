@@ -1,12 +1,16 @@
 // 任されたメインセッションの操作。利用者が承認した計画の中だけを通し、ほかは断るか、利用者のカードにする。
 // メインセッションはファイルや報告を読むので、その文は信用しない。ここの決まりは、すべてコードで守る。
 import { MAX_SCOUTS } from '../../shared/plan.ts';
+import { finishesOf, isBlank, questionsOf, requestsIn } from '../../shared/requests.ts';
 import { isLive, isOpen, needsUser } from '../../shared/states.ts';
 import type { Job, Plan, LeadStep, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
+import { Bad } from '../common/errors.ts';
 import type { Action } from '../kiro/blocks.ts';
+import { now } from '../common/values.ts';
 import { nudge, planNow } from '../kiro/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
+import type { Talk } from './main.ts';
 
 type Act<T extends Action['type']> = Extract<Action, { type: T }>;
 
@@ -14,10 +18,12 @@ type Act<T extends Action['type']> = Extract<Action, { type: T }>;
 const MAX_REFUSALS = 2;
 /** 計画のない間に、利用者の文なしで続けて応答できる回数 */
 const MAX_SOLO = 12;
-const MAX_QUESTIONS = 5;
 
 const LIMIT = '利用者の返事なしで続けて進められる回数に届いたため、確認します';
 const STUCK = 'メインセッションが、次に進める方法を決められませんでした';
+
+const NOT_NOW =
+  'この操作は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。今は、利用者の新しい文がありません。';
 
 const names = (tasks: readonly Task[]): string => tasks.map((t) => `「${t.title}」`).join('');
 
@@ -30,7 +36,7 @@ export class Lead {
     this.#core = parts.core;
     this.#parts = parts;
     // 利用者がカードで答えた時も、文を書いた時と同じに数え直す
-    this.#core.onChose.push((project) => this.heard(this.#core.projectOf(project)));
+    this.#core.onChose.push((project, job) => this.heard(this.#core.projectOf(project), job));
     this.#core.onSettle.push(() => {
       for (const p of this.#core.store.all('project', (x) => !x.hidden)) this.#keepMoving(p);
     });
@@ -38,37 +44,47 @@ export class Lead {
 
   /** 計画で進めるプロジェクトか。1つずつの進め方に変えても、進行中の計画は最後まで進める */
   leads(p: Project): boolean {
-    return p.pace !== 'each' || this.#parts.plans.going(p.id) !== undefined;
+    return p.pace !== 'each' || this.#parts.plans.going(p.id).length > 0;
   }
 
-  /** 利用者が書いたら、数え直す */
-  heard(p: Project): void {
+  /** 利用者が書いたら、数え直す。どの依頼のことか分からなければ、すべての依頼を数え直す */
+  heard(p: Project, job?: string): void {
     this.#refusals.delete(p.id);
-    this.#core.setProject(p, { nudged: false, solo: 0 });
+    this.#core.setProject(p, { solo: 0 });
+    for (const j of requestsIn(p))
+      if (j.nudged === true && (job === undefined || j.id === job))
+        this.#parts.jobs.set(p.id, j.id, { nudged: undefined });
   }
 
   /** できないことをメインセッションに返す。繰り返す時は、起こさずにためておく */
-  refuse(p: Project, text: string, shown: string, quiet = false): void {
+  refuse(
+    p: Project,
+    text: string,
+    shown: string,
+    about: { quiet?: boolean; job?: string | undefined } = {},
+  ): void {
     const n = (this.#refusals.get(p.id) ?? 0) + 1;
     this.#refusals.set(p.id, n);
-    this.#parts.main.inform(p.id, text, shown, n > MAX_REFUSALS, quiet ? { quiet } : {});
+    this.#parts.main.inform(p.id, text, shown, n > MAX_REFUSALS, about);
   }
 
-  #active(p: Project): Plan | undefined {
-    const plan = this.#parts.plans.going(p.id);
+  #active(p: Project, job: string | undefined): Plan | undefined {
+    const plan = this.#parts.plans.goingOf(p.id, job);
     return plan?.state === 'active' ? plan : undefined;
   }
 
-  /** 利用者を待たずにKiroを1回動かす。上限に届いていれば、動かさずに一時停止する */
-  #spend(p: Project): boolean {
-    const plan = this.#active(p);
+  /** 利用者を待たずにKiroを1回動かす。上限に届いていれば、動かさずに、その依頼だけを一時停止する */
+  #spend(p: Project, job: string | undefined): boolean {
+    // 起こした後で、利用者がその依頼を止めた
+    if (job !== undefined && this.#parts.plans.rests(p.id, job)) return false;
+    const plan = this.#active(p, job);
     if (plan === undefined) {
       const solo = (p.solo ?? 0) + 1;
       if (solo <= MAX_SOLO) {
         this.#core.setProject(p, { solo });
         return true;
       }
-      this.#letGo(p);
+      this.#letGo(p, job);
       if (solo === MAX_SOLO + 1) {
         this.#core.setProject(p, { solo });
         this.#core.log(p.id, 'manager', 'main', `${LIMIT}。続ける時は、入力欄に書いてください。`);
@@ -83,21 +99,75 @@ export class Lead {
     return false;
   }
 
-  /** メインセッションを動かしてよいか。利用者の文があれば、いつでもよい */
-  mayThink(p: Project, asked: boolean): boolean {
+  /** メインセッションを動かしてよいか。利用者の文があれば、いつでもよい。なければ、起こした依頼の分から引く */
+  mayThink(p: Project, asked: boolean, causes: ReadonlySet<string>): boolean {
     if (asked || !this.leads(p)) return true;
-    return this.#spend(p);
+    if (causes.size === 0) return this.#spend(p, undefined);
+    return [...causes].map((job) => this.#spend(p, job)).includes(true);
   }
 
-  async act(p: Project, a: Action, job: Job | undefined): Promise<void> {
-    const did = await this.#run(p, a, job);
+  /** 応答の中で分けた新しい依頼を、先に記録する。ほかの操作は、その名前で依頼を指せる */
+  declare(p: Project, actions: readonly Action[], talk: Talk): void {
+    const { jobs } = this.#parts;
+    const used = new Set(actions.flatMap((a) => ('request' in a ? [a.request] : [])));
+    // 番号を書かなかった操作がある時、それは送った時の依頼のもの。空でも、ほかに使わない
+    const bare = actions.some(
+      (a) => 'request' in a && a.request === null && !(a.type === 'start' && a.step !== null),
+    );
+    for (const a of actions) {
+      if (a.type !== 'request') continue;
+      const { job, draft } = talk;
+      // 送った時に作った、まだ空の依頼があれば、それを使う
+      const blank =
+        talk.names.size === 0 &&
+        talk.asked &&
+        !bare &&
+        job !== undefined &&
+        !used.has(job.id) &&
+        isBlank(job, jobs.around(p));
+      const made = blank
+        ? { ...job, title: a.title }
+        : draft !== null && !talk.names.has(draft.id)
+          ? jobs.add(p, { ...draft, title: a.title })
+          : jobs.add(p, { ...jobs.draft(a.title), title: a.title });
+      if (blank) jobs.set(p.id, job.id, { title: a.title });
+      talk.names.set(a.name, made);
+      talk.names.set(made.id, made);
+      if (draft !== null && made.id === draft.id) talk.job = made;
+      this.#parts.main.inform(p.id, `新しい依頼「${a.title}」の番号は ${made.id} です。`, '', true);
+      if (jobs.open(p).some((j) => j.id !== made.id))
+        this.#core.log(p.id, 'manager', 'main', `新しい依頼「${a.title}」として進めます。`);
+    }
+  }
+
+  /** 操作が、どの依頼のものか。番号がなければ、作業か手順の依頼、それもなければ、この応答の依頼 */
+  #jobOf(p: Project, a: Action, talk: Talk): Job | undefined {
+    const { jobs, plans } = this.#parts;
+    if ('request' in a && a.request !== null)
+      return talk.names.get(a.request) ?? jobs.find(p, a.request);
+    if (a.type === 'send' || a.type === 'accept')
+      return jobs.find(p, this.#core.taskOf(a.task).job);
+    if (a.type === 'start' && a.step !== null) {
+      const plan = plans.going(p.id).find((x) => x.steps.some((s) => s.id === a.step));
+      if (plan !== undefined) return jobs.find(p, plan.job);
+    }
+    return talk.job;
+  }
+
+  async act(p: Project, a: Action, talk: Talk): Promise<void> {
+    const job = this.#jobOf(p, a, talk);
+    const did = await this.#run(p, a, job, talk);
     if (!did) return;
     this.#refusals.delete(p.id);
-    if (p.nudged === true) this.#core.setProject(p, { nudged: false });
+    if (job === undefined) return;
+    if (job.nudged === true) this.#parts.jobs.set(p.id, job.id, { nudged: undefined });
+    if (talk.asked && a.type !== 'request') this.#parts.jobs.settled(p, job.id, talk.questions);
   }
 
-  async #run(p: Project, a: Action, job: Job | undefined): Promise<boolean> {
+  async #run(p: Project, a: Action, job: Job | undefined, talk: Talk): Promise<boolean> {
     switch (a.type) {
+      case 'request':
+        return true;
       case 'plan':
         return await this.#plan(p, a, job);
       case 'start':
@@ -107,46 +177,94 @@ export class Lead {
       case 'accept':
         return await this.#accept(p, this.#core.taskOf(a.task));
       case 'ask_user':
-        return this.#ask(p, a);
+        this.#parts.jobs.ask(p, job, { text: a.question, options: a.options });
+        return true;
       case 'finish':
-        return this.#finish(p, a.summary);
+        return this.#finish(p, a.summary, job);
+      case 'stop':
+      case 'resume':
+      case 'cancel':
+        return await this.#steer(p, a.type, job, talk);
     }
+  }
+
+  /** 依頼の停止、再開、中止。利用者の文に答える応答でだけ使える。頼まれていないのに、止めたものを動かさない */
+  async #steer(
+    p: Project,
+    how: 'stop' | 'resume' | 'cancel',
+    job: Job | undefined,
+    talk: Talk,
+  ): Promise<boolean> {
+    const { plans } = this.#parts;
+    if (job === undefined) return false;
+    const about = { quiet: true, job: job.id };
+    if (!talk.asked) {
+      this.#parts.main.inform(p.id, NOT_NOW, '', true, about);
+      return false;
+    }
+    const going = plans.goingOf(p.id, job.id);
+    const no = (why: string): boolean => {
+      const what = `依頼「${job.title}」は、${why}`;
+      this.#parts.main.inform(p.id, what, what, true, about);
+      return false;
+    };
+    if (how === 'resume') {
+      if (going?.state !== 'paused') return no('一時停止していません。');
+      plans.resumePlan({ id: going.id });
+      return true;
+    }
+    try {
+      await plans.stopRequest({ project: p.id, job: job.id });
+    } catch (e) {
+      if (!(e instanceof Bad)) throw e;
+      if (how === 'stop') return no('今は動いていません。');
+    }
+    if (how === 'stop') return true;
+    const left = [plans.goingOf(p.id, job.id), plans.proposed(p.id).find((x) => x.job === job.id)];
+    for (const plan of left) if (plan !== undefined) plans.dropPlan({ id: plan.id });
+    return true;
   }
 
   async #plan(p: Project, a: Act<'plan'>, job: Job | undefined): Promise<boolean> {
     const steps = await this.#parts.plans.stepsOf(p, a.steps);
     if (typeof steps === 'string') {
-      this.refuse(p, `この計画は使えません。${steps}`, `計画のフォルダを使えません。${steps}`);
+      this.refuse(p, `この計画は使えません。${steps}`, `計画のフォルダを使えません。${steps}`, {
+        job: job?.id,
+      });
       return false;
     }
+    // 題名は、送った文の初めの一文より、計画の題名のほうが、何の依頼かが分かる
+    if (job !== undefined && !this.#parts.plans.all(p.id).some((x) => x.job === job.id))
+      this.#parts.jobs.set(p.id, job.id, { title: a.goal });
     this.#parts.plans.propose(p, a.goal, steps, job);
     return true;
   }
 
   /** 承認された計画の手順を始める。場所、種類、題名は、承認された時のものを使う */
   #step(p: Project, a: Act<'start'>, id: string, job: Job | undefined): boolean {
-    const plan = this.#parts.plans.going(p.id);
+    const plan = this.#parts.plans.going(p.id).find((x) => x.steps.some((s) => s.id === id));
     const step = plan?.steps.find((s) => s.id === id);
+    const about = { quiet: true, job: job?.id };
     if (plan === undefined || step === undefined) {
       const why = 'この手順の計画は、まだ承認されていません。利用者の承認を待ってください。';
-      this.refuse(p, why, '承認前の作業は、開始しませんでした。', true);
+      this.refuse(p, why, '承認前の作業は、開始しませんでした。', about);
       return false;
     }
     if (plan.state === 'paused') {
-      this.#parts.main.inform(p.id, '計画は一時停止中です。', '', true);
+      this.#parts.main.inform(p.id, '計画は一時停止中です。', '', true, about);
       return false;
     }
     if (step.task !== null) {
       const why = `手順 ${id} は、もう始めています（作業 ${step.task}）。続きは "send" で頼んでください。`;
-      this.refuse(p, why, `「${step.title}」は、もう開始しています。`, true);
+      this.refuse(p, why, `「${step.title}」は、もう開始しています。`, about);
       return false;
     }
     if (step.kind === 'work' && this.#undecided(plan, step)) {
       const why = `手順 ${id} は、共通仕様が決まってから始めてください。`;
-      this.refuse(p, why, `「${step.title}」は、共通仕様が決まってから開始します。`, true);
+      this.refuse(p, why, `「${step.title}」は、共通仕様が決まってから開始します。`, about);
       return false;
     }
-    if (!this.#spend(p)) return false;
+    if (!this.#spend(p, plan.job)) return false;
     const t = this.#parts.starts.newTask(p, {
       place: step.place,
       look: null,
@@ -156,7 +274,7 @@ export class Lead {
       goal: a.goal.includes(step.what) ? a.goal : `${step.what}\n\n${a.goal}`,
       done: a.done,
       after: a.after,
-      ...(job === undefined ? {} : { job: plan.job ?? job.id }),
+      ...((plan.job ?? job?.id) === undefined ? {} : { job: plan.job ?? job?.id ?? '' }),
       plan: plan.id,
       led: true,
       ...(step.flow === true ? { flow: { approved: false, run: null } } : {}),
@@ -193,12 +311,12 @@ export class Lead {
     const scouts = this.#core
       .tasksOf(p.id)
       .filter((t) => t.kind === 'research' && t.led === true && t.job === job?.id);
-    const paused = this.#parts.plans.going(p.id)?.state === 'paused';
+    const paused = this.#parts.plans.rests(p.id, job?.id);
     if (place === null || paused || scouts.length >= MAX_SCOUTS)
       return await this.#parts.main.propose(p, a, job);
-    if (!this.#spend(p)) return false;
+    if (!this.#spend(p, job?.id)) return false;
     const { kind, title, goal, done } = a;
-    const plan = this.#active(p);
+    const plan = this.#active(p, job?.id);
     const t = this.#parts.starts.newTask(p, {
       place,
       look: null,
@@ -216,19 +334,20 @@ export class Lead {
   }
 
   #send(p: Project, t: Task, text: string): boolean {
+    const about = { quiet: true, job: t.job };
     if (t.led !== true) {
       this.#core.setTask(t, { proposal: text });
       return true;
     }
     if (t.state === 'ready' || !(isOpen(t.state) || t.state === 'queued')) {
       const why = `作業 ${t.id} は、もう終わっています。続きが要る時は、"start" の continue に ${t.id} を書いてください。`;
-      this.refuse(p, why, `「${t.title}」は終わっているため、伝えませんでした。`, true);
+      this.refuse(p, why, `「${t.title}」は終わっているため、伝えませんでした。`, about);
       return false;
     }
-    const resting = this.#parts.plans.going(p.id)?.state === 'paused';
+    const resting = this.#parts.plans.rests(p.id, t.job);
     if (t.state === 'stopped' && !(resting && t.paused === true)) {
       const why = `作業 ${t.id} は停止しています。再開は利用者が行います。`;
-      this.#parts.main.inform(p.id, why, '', true);
+      this.#parts.main.inform(p.id, why, '', true, about);
       return false;
     }
     // 止めた時に書き終わっていた返事は、捨てずに、計画を再開した時に渡す
@@ -236,7 +355,7 @@ export class Lead {
       this.#parts.queue.add(t, text);
       return true;
     }
-    if (!this.#spend(p)) return false;
+    if (!this.#spend(p, t.job)) return false;
     this.#core.log(p.id, 'manager', 'main', `作業「${t.title}」に伝えました: ${text}`, {
       task: t.id,
       quiet: true,
@@ -248,6 +367,7 @@ export class Lead {
 
   async #accept(p: Project, t: Task): Promise<boolean> {
     if (t.state === 'ready') return true;
+    const about = { quiet: true, job: t.job };
     const bar =
       t.led !== true
         ? 'この作業の結果は、利用者が確認します。'
@@ -256,7 +376,7 @@ export class Lead {
           : (t.check?.bar?.why ?? (t.check === null ? '検査の結果がありません。' : ''));
     if (bar !== '') {
       const what = `の結果は、受け入れられません。${bar}`;
-      this.refuse(p, `作業 ${t.id} ${what}`, `作業「${t.title}」${what}`, true);
+      this.refuse(p, `作業 ${t.id} ${what}`, `作業「${t.title}」${what}`, about);
       return false;
     }
     if (t.state === 'agree') {
@@ -268,7 +388,7 @@ export class Lead {
           p,
           `共通仕様にできません: ${why}`,
           `「${t.title}」を共通仕様にできません。${why}`,
-          true,
+          about,
         );
         return false;
       }
@@ -276,76 +396,86 @@ export class Lead {
     return true;
   }
 
-  #ask(p: Project, a: Act<'ask_user'>): boolean {
-    const question = { text: a.question, options: a.options };
-    if (p.question === null) this.#core.setProject(p, { question });
-    else this.#core.setProject(p, { more: [...(p.more ?? []), question].slice(0, MAX_QUESTIONS) });
-    return true;
-  }
-
   /** 終わったという言葉だけでは完了にしない */
-  #finish(p: Project, summary: string): boolean {
-    const left = this.#core
-      .tasksOf(p.id)
-      .filter(
-        (t) => t.led === true && (t.state === 'queued' || (isOpen(t.state) && t.state !== 'ready')),
-      );
+  #finish(p: Project, summary: string, job: Job | undefined): boolean {
+    const mine = this.#core.tasksOf(p.id).filter((t) => t.led === true && t.job === job?.id);
+    const left = mine.filter(
+      (t) => t.state === 'queued' || (isOpen(t.state) && t.state !== 'ready'),
+    );
+    const about = { quiet: true, job: job?.id };
     if (left.length > 0) {
       const text = `まだ終わっていない作業があるため、完了にできません: ${left.map((t) => t.id).join('、')}`;
       const shown = `まだ終わっていない作業があるため、完了にしませんでした: ${names(left)}`;
       // 動いていれば、その報告で次に起きる
       const moving = left.some((t) => isLive(t.state) || t.checking || t.next !== undefined);
-      if (moving) this.#parts.main.inform(p.id, text, shown, true, { quiet: true });
-      else this.refuse(p, text, shown, true);
+      if (moving) this.#parts.main.inform(p.id, text, shown, true, about);
+      else this.refuse(p, text, shown, about);
       return false;
     }
-    const plan = this.#parts.plans.going(p.id);
+    const plan = this.#parts.plans.goingOf(p.id, job?.id);
     // 任せた作業がなければ、結果はもう会話にある。押すだけのカードは出さない
     if (plan === undefined && p.pace !== 'each') {
       this.#core.log(p.id, 'main', 'user', summary);
+      this.#parts.jobs.set(p.id, job?.id, { over: now(), nudged: undefined });
       return true;
     }
     const skipped = (plan?.steps ?? []).filter((s) => s.task === null).map((s) => `「${s.title}」`);
     const rest = skipped.length === 0 ? '' : `\n開始しなかった手順: ${skipped.join('')}`;
     if (plan !== undefined) this.#parts.plans.set(plan, { state: 'done', pause: null });
-    this.#core.setProject(p, { finish: `${summary}${rest}` });
+    this.#parts.jobs.finish(p, job, `${summary}${rest}`);
     return true;
   }
 
   /** 完了を見た後に残ったマージ待ちは、いつものカードに戻す */
-  settle(project: string): void {
+  settle(project: string, job: string): void {
     for (const plan of this.#parts.plans.all(project))
-      if (plan.state === 'done') this.#parts.plans.release(plan);
+      if (plan.state === 'done' && (plan.job ?? '') === job) this.#parts.plans.release(plan);
   }
 
-  /** 利用者の答えを待っている、この計画のこと */
+  /** 利用者の答えを待っている、この依頼のこと */
   #waits(p: Project, job: string | undefined): boolean {
-    if (p.question !== null || p.finish !== null) return true;
-    if (this.#parts.plans.proposed(p.id) !== undefined) return true;
+    if (questionsOf(p).some((q) => q.job === undefined || q.job === job)) return true;
+    if (finishesOf(p).some((f) => f.job === job)) return true;
+    if (this.#parts.plans.proposed(p.id).some((x) => x.job === job)) return true;
+    const mine = this.#core.tasksOf(p.id).filter((t) => t.job === job);
     for (const { view } of this.#parts.permits.asks.values())
-      if (view.project === p.id) return true;
-    return this.#core
-      .tasksOf(p.id)
-      .some((t) => t.job === job && t.state !== 'ready' && needsUser(t));
+      if (view.project === p.id && mine.some((t) => t.id === view.actor)) return true;
+    return mine.some((t) => t.state !== 'ready' && needsUser(t));
   }
 
-  /** 何も動かず、誰も待っていない時に、黙って止まらないようにする。1度だけ促し、だめなら利用者のカードに戻す */
+  /** 何も動かず、誰も待っていない依頼が、黙って止まらないようにする。1度だけ促し、だめなら利用者のカードに戻す */
   #keepMoving(p: Project): void {
     if (this.#core.closing || this.#core.ending.has(p.id) || p.main !== 'idle') return;
-    const plan = this.#parts.plans.going(p.id);
+    const led = this.#core.tasksOf(p.id).filter((t) => t.led === true);
+    const jobs = new Set([
+      ...this.#parts.plans.going(p.id).map((x) => x.job),
+      ...led.map((t) => t.job),
+    ]);
+    for (const job of jobs) {
+      this.#keepJobMoving(
+        p,
+        job,
+        led.filter((t) => t.job === job),
+      );
+      // 促したら、メインセッションはもう動いている。残りは、次に落ち着いた時に見る
+      if (this.#core.projectOf(p.id).main !== 'idle') return;
+    }
+  }
+
+  #keepJobMoving(p: Project, job: string | undefined, mine: readonly Task[]): void {
+    const plan = this.#parts.plans.goingOf(p.id, job);
     if (plan?.state === 'paused') return;
-    const mine = this.#core.tasksOf(p.id).filter((t) => t.led === true);
     const open = mine.filter(
       (t) => t.state !== 'ready' && (isOpen(t.state) || t.state === 'queued'),
     );
     if (plan === undefined && open.length === 0) return;
     if (open.some((t) => isLive(t.state) || t.checking || t.next !== undefined)) return;
-    if (this.#waits(p, plan?.job ?? open[0]?.job)) return;
-    if (p.nudged === true) {
-      this.#letGo(p);
+    if (this.#waits(p, job)) return;
+    if (this.#parts.jobs.find(p, job)?.nudged === true) {
+      this.#letGo(p, job);
       return;
     }
-    this.#core.setProject(p, { nudged: true });
+    this.#parts.jobs.set(p.id, job, { nudged: true });
     const placeOf = (id: string | null): string =>
       this.#core.store.get('place', id ?? '')?.name ?? '';
     const state = plan === undefined ? '' : planNow(plan, mine, placeOf);
@@ -359,16 +489,20 @@ export class Lead {
       nudge([state, ...left].filter((x) => x !== '').join('\n')),
       'メインセッションに、次に進めることを確認しています。',
       false,
-      { quiet: true },
+      { quiet: true, job },
     );
   }
 
   /** 任せるのをやめ、残りを利用者のカードに戻す */
-  #letGo(p: Project): void {
-    const plan = this.#active(p);
-    this.#core.setProject(p, { nudged: false });
+  #letGo(p: Project, job: string | undefined): void {
+    const plan = this.#active(p, job);
+    this.#parts.jobs.set(p.id, job, { nudged: undefined });
     if (plan !== undefined) this.#parts.plans.pause(plan, 'stuck', STUCK);
-    const rest = this.#core.tasksOf(p.id).filter((t) => t.led === true && t.plan === undefined);
+    const rest = this.#core
+      .tasksOf(p.id)
+      .filter(
+        (t) => t.led === true && t.plan === undefined && (job === undefined || t.job === job),
+      );
     for (const t of rest) this.#core.setTask(t, { led: false });
     if (rest.some((t) => isOpen(t.state)))
       this.#core.log(p.id, 'manager', 'main', `${STUCK}。残りは、カードで確認してください。`);

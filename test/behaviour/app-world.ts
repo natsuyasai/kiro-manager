@@ -64,7 +64,7 @@ export class AppWorld {
   readonly #heads = new Map<string, string>();
   #tool: Tool | null = null;
   #auto: { seen: Ask[]; stop: () => void } | null = null;
-  #answer: ((a: Ask) => boolean) | null = null;
+  #answer: ((a: Ask) => boolean | undefined) | null = null;
   readonly #seen = new Set<string>();
 
   /** 起動したアプリ。まだなら、ここまでの前提で起動する */
@@ -90,7 +90,7 @@ export class AppWorld {
   }
 
   /** 許可の求めに、決めたとおりに答え続ける */
-  answerAll(yes: (a: Ask) => boolean): void {
+  answerAll(yes: (a: Ask) => boolean | undefined): void {
     this.#answer = yes;
     if (this.#tool === null) return;
     this.#auto?.stop();
@@ -265,7 +265,7 @@ export class AppWorld {
   /** どのシナリオでも、会話に内部の番号を出さない */
   async saysNoNumbers(): Promise<void> {
     const shown = (await this.view()).msgs.filter((m) => m.who === 'manager' && m.to === 'main');
-    expect(shown.filter((m) => /\b[ts]\d+\b/.test(m.text))).toEqual([]);
+    expect(shown.filter((m) => /\b[tskq]\d+\b/.test(m.text))).toEqual([]);
   }
 
   /** 作業用コピーで、始めてから増えたコミット */

@@ -14,6 +14,7 @@ const turn = (o: Partial<Turn> = {}): Turn => ({
   project: 'j1',
   projectName: '店',
   task: 't1',
+  kind: 'ask',
   label: '許可待ち',
   title: 'backend: npm publish --token himitsu',
   since: '1',

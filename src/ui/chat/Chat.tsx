@@ -2,8 +2,9 @@
 import { ArrowUp, CircleAlert, PanelRight, SendHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Message, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
-import { currentJob } from '../../shared/states.ts';
+import { isGoing } from '../../shared/plan.ts';
+import { askedNow, finishesOf, requestsIn } from '../../shared/requests.ts';
+import type { Message, Plan, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
 import { withoutHalf } from '../../shared/replies.ts';
 import { nameIn, timeline } from '../../shared/timeline.ts';
 import {
@@ -21,13 +22,13 @@ import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '..
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { ResultCard } from './ResultCard.tsx';
-import { MAIN, placeName, settingUp, turnsOf } from '../common/select.ts';
+import { MAIN, placeName, sendTargets, settingUp, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
-import { goingPlan, PausedCard, PlanStrip, ProposedCard } from './LeadCards.tsx';
+import { PausedCard, ProposedCard, RequestStrip } from './LeadCards.tsx';
 
 /** 書きかけの枠は見せない */
 export const withoutBlock = (live: string): string =>
@@ -204,17 +205,29 @@ function TurnCard({
   const task = view.tasks.find((t) => t.id === turn.task);
   const ask = view.asks.find((a) => a.id === turn.id);
   const plan = view.plans.find((p) => p.id === turn.id);
+  const question = askedNow(project).find((q) => q.job === turn.job);
+  const finish = finishesOf(project).find((f) => f.job === (turn.job ?? ''));
+  const request = requestsIn(project).find((j) => j.id === turn.job);
+  const merges = view.tasks.filter(
+    (t) => t.state === 'ready' && (request === undefined || t.job === request.id),
+  ).length;
   const card = { project, onDone };
   const owner = useId();
   return (
     <li className="turn" id={`turn-${turn.id}`} data-of={turn.task ?? MAIN}>
       <p className="meta">
         {task === undefined ? (
-          'メインセッション'
+          <>
+            メインセッション
+            {request === undefined ? null : <b className="one-line">依頼「{request.title}」</b>}
+          </>
         ) : (
           <>
             <b id={owner}>{task.title}</b>
             <PlaceTag>{placeName(task, view.places)}</PlaceTag>
+            {request === undefined || request.title === task.title ? null : (
+              <span className="one-line">依頼「{request.title}」</span>
+            )}
             <span className="far" />
             <Button
               small
@@ -236,11 +249,11 @@ function TurnCard({
           <ProposedCard key={plan.id} view={view} plan={plan} {...card} />
         ) : plan !== undefined ? (
           <PausedCard plan={plan} tasks={view.tasks} onDone={onDone} />
-        ) : turn.id.endsWith('-question') ? (
-          <MainQuestionCard key={turn.title} {...card} />
-        ) : turn.id.endsWith('-finish') ? (
-          <FinishCard {...card} merges={view.tasks.filter((t) => t.state === 'ready').length} />
-        ) : (
+        ) : turn.kind === 'question' && question !== undefined ? (
+          <MainQuestionCard key={turn.id} {...card} question={question} />
+        ) : turn.kind === 'finish' && finish !== undefined ? (
+          <FinishCard {...card} finish={finish} merges={merges} />
+        ) : turn.kind !== 'main' ? null : (
           <MainStoppedCard {...card} />
         )}
       </CardOwner>
@@ -336,6 +349,25 @@ interface Props {
 
 const nothing = (): void => undefined;
 const FRESH = 'fresh';
+/** 送り先を選ばない。続きか新しい依頼かは、メインセッションが決める */
+const AUTO = '';
+
+/** 短い返事の相手にする計画。どれへの返事か分からない時は、相手にしない */
+function planFor(view: View, project: string, to: string): Plan | undefined {
+  if (to === FRESH) return undefined;
+  const all = view.plans.filter((p) => p.project === project && (to === AUTO || p.job === to));
+  const proposed = all.filter((p) => p.state === 'proposed');
+  const waits = proposed.length > 0 ? proposed : all.filter(isGoing);
+  return waits.length === 1 ? waits[0] : undefined;
+}
+
+/** 何として送信するか */
+function sendNote(to: string, title: string | undefined): string {
+  if (to === AUTO) return '続きか新しい依頼かは、メインセッションが判断します。';
+  return title === undefined
+    ? '新しい依頼として送信します。'
+    : `依頼「${title}」への指示として送信します。`;
+}
 
 export function Chat({
   view,
@@ -351,10 +383,16 @@ export function Chat({
   onStructure = nothing,
 }: Props): ReactNode {
   const action = useAction();
+  const open = sendTargets(view, project);
   const form = useRef<HTMLFormElement>(null);
   const [text, setText] = useDraft(`say:${project.id}`);
-  /** 進行中の依頼があっても、新しい依頼として送る */
+  /** 送り先。空、新しい依頼、進めている依頼の番号のどれか */
   const [mode, setMode] = useDraft(`mode:${project.id}`);
+  // 1つずつ確認する進め方では、書いていなければ、いちばん新しい依頼への指示になる
+  const newest = requestsIn(project).findLast((j) => open.some((r) => r.job.id === j.id));
+  const usual = project.pace === 'each' ? (newest?.id ?? AUTO) : AUTO;
+  const known = mode === FRESH || open.some((r) => r.job.id === mode);
+  const to = open.length === 0 ? FRESH : known ? mode : usual;
   const toInput = (): void => form.current?.querySelector('textarea')?.focus();
   // 押されたことは、次に描く時に受け取る。入力欄へは、描いた後に移る
   if (composing && mode !== FRESH) setMode(FRESH);
@@ -416,13 +454,13 @@ export function Chat({
     if (focus) card.querySelector<HTMLElement>('[data-turn]')?.focus({ preventScroll: true });
   }, []);
   const asked = jump?.count ?? 0;
-  const { to = null, focus = false } = jump ?? {};
+  const { to: target = null, focus = false } = jump ?? {};
   const jumped = useRef(0);
   useEffect(() => {
     if (asked === jumped.current) return;
     jumped.current = asked;
-    show(to, focus);
-  }, [asked, to, focus, show]);
+    show(target, focus);
+  }, [asked, target, focus, show]);
   const answered = useCallback((): void => {
     // 縮んだ分だけ下のカードが上がる。続けて押した時に、読んでいないカードを押さないようにする
     setSettling(true);
@@ -441,7 +479,8 @@ export function Chat({
     const args = {
       project: project.id,
       text,
-      ...(fresh ? { fresh } : {}),
+      ...(to === FRESH && open.length > 0 ? { fresh: true } : {}),
+      ...(to === FRESH || to === AUTO ? {} : { job: to }),
       ...(answers.current === '' ? {} : { plan: answers.current }),
     };
     if ((await action.run('say', args)) === null) return;
@@ -454,14 +493,16 @@ export function Chat({
   /** 書き始めた時に見ていた計画。途中で入れ替わっても、新しい計画への返事にしない */
   const write = (next: string): void => {
     if (text.trim() === '') {
-      const proposed = view.plans.find((p) => p.project === project.id && p.state === 'proposed');
-      answers.current = (proposed ?? goingPlan(view, project.id))?.id ?? '';
+      answers.current = planFor(view, project.id, to)?.id ?? '';
     }
     setText(next);
   };
-  const job = currentJob(project, view.tasks, view.plans);
+  const choose = (next: string): void => {
+    setMode(next);
+    answers.current = planFor(view, project.id, next)?.id ?? '';
+    toInput();
+  };
   const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
-  const fresh = mode === FRESH && job !== null;
   return (
     <main className="talk" aria-label="メインセッション">
       <header className="talk-top">
@@ -556,7 +597,7 @@ export function Chat({
             </Button>
           </p>
         ) : null}
-        <PlanStrip view={view} project={project} onOpen={onOpen} />
+        <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onStructure} />
         {turns.length === 0 ? null : (
           <p className="with-button waiting">
             <span>
@@ -580,29 +621,27 @@ export function Chat({
             label="メインセッションに依頼や指示を入力"
             rows={2}
             onSend={() => void send()}
-            hint={
-              job === null || fresh
-                ? '新しい依頼として送信します。'
-                : `進行中の依頼「${job.title}」への指示として送信します。`
-            }
+            hint={sendNote(to, open.find((r) => r.job.id === to)?.job.title)}
             value={text}
             onChange={write}
             error={action.errorOf('text') ?? action.general() ?? undefined}
           />
           <div className="actions">
             <AutoSwitch view={view} project={project} />
-            {fresh ? (
-              <Button
-                small
-                tone="quiet"
-                onClick={() => {
-                  setMode('');
-                  toInput();
-                }}
-              >
-                進行中の依頼への指示に切り替える
-              </Button>
-            ) : null}
+            {open.length === 0 ? null : (
+              <label className="send-to">
+                送り先
+                <select value={to} onChange={(e) => choose(e.target.value)}>
+                  {project.pace === 'each' ? null : <option value={AUTO}>自動で判断</option>}
+                  {open.map(({ job }) => (
+                    <option key={job.id} value={job.id}>
+                      {job.title}
+                    </option>
+                  ))}
+                  <option value={FRESH}>新しい依頼</option>
+                </select>
+              </label>
+            )}
             <span className="far" />
             <Button type="submit" disabled={action.busy || text.trim() === ''}>
               <SendHorizontal size={16} aria-hidden="true" />

@@ -1,9 +1,11 @@
-// メインセッションの計画を承認するカードと、一時停止した計画のカード、入力欄の上の進み具合。
-import { ListChecks, Square } from 'lucide-react';
+// メインセッションの計画を承認するカードと、一時停止した計画のカード、入力欄の上の依頼の一覧。
+import { Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { countSteps, isGoing, STEP_LABEL, stepMark } from '../../shared/plan.ts';
+import { countSteps, STEP_LABEL, stepMark } from '../../shared/plan.ts';
 import type { StepMark } from '../../shared/plan.ts';
+import { REQUEST_LABEL } from '../../shared/requests.ts';
+import type { RequestState } from '../../shared/requests.ts';
 import type {
   LeadStep,
   Look,
@@ -30,6 +32,8 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
+import { openRequests } from '../common/select.ts';
+import type { Request } from '../common/select.ts';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
 
 const KIND: Record<TaskKind, string> = {
@@ -308,44 +312,134 @@ export function PausedCard({
   );
 }
 
-/** 進行中の計画。1つだけ */
-export const goingPlan = (view: View, project: string): Plan | undefined =>
-  view.plans.find((p) => p.project === project && isGoing(p));
+const REQUEST_TONE: Record<RequestState, ChipTone> = {
+  you: 'you',
+  paused: 'ng',
+  run: 'run',
+  wait: 'end',
+  merge: 'ok',
+  done: 'ok',
+  talk: 'end',
+};
+export const RequestChip = ({ state }: { state: RequestState }): ReactNode => (
+  <StatusChip tone={REQUEST_TONE[state]}>{REQUEST_LABEL[state]}</StatusChip>
+);
 
-/** 入力欄の上に、進行中の計画の進み具合と、すべてを止めるボタンを出す */
-export function PlanStrip({
+/** 一度に見せる依頼の数。残りは、詳細で見る */
+const MAX_ROWS = 3;
+
+/** 1つの依頼。開くと、計画の手順が出る */
+function RequestRow({
+  view,
+  request: { job, state, plan },
+  alone,
+  onOpen,
+}: {
+  view: View;
+  request: Request;
+  /** ほかに依頼がない。止めるボタンは「すべて停止」だけでよい */
+  alone: boolean;
+  onOpen: (task: string) => void;
+}): ReactNode {
+  const action = useAction();
+  const project = plan?.project ?? '';
+  const stop = async (): Promise<void> => {
+    await action.run('stopRequest', { project, job: job.id });
+  };
+  const resume = async (): Promise<void> => {
+    await action.run('resumePlan', { id: plan?.id ?? '' });
+  };
+  const head = (
+    <span className="row">
+      <RequestChip state={state} />
+      <b>{job.title}</b>
+      {plan === undefined ? null : (
+        <span className="mut">{countSteps(plan.steps.map((s) => stepMark(s, view.tasks)))}</span>
+      )}
+    </span>
+  );
+  return (
+    <li>
+      {plan === undefined ? (
+        <div className="head">{head}</div>
+      ) : (
+        <Fold title={head}>
+          <PlanSteps plan={plan} places={view.places} tasks={view.tasks} onOpen={onOpen} />
+        </Fold>
+      )}
+      {plan === undefined || alone ? null : plan.state === 'paused' ? (
+        <Button
+          small
+          label={`再開: ${job.title}`}
+          disabled={action.busy}
+          onClick={() => void resume()}
+        >
+          <Play size={12} aria-hidden="true" />
+          再開
+        </Button>
+      ) : (
+        <Button
+          small
+          label={`停止: ${job.title}`}
+          disabled={action.busy}
+          onClick={() => void stop()}
+        >
+          <Square size={12} aria-hidden="true" />
+          停止
+        </Button>
+      )}
+      <Alert>{action.error}</Alert>
+    </li>
+  );
+}
+
+/** 入力欄の上に、進めている依頼と、すべてを止めるボタンを出す */
+export function RequestStrip({
   view,
   project,
   onOpen,
+  onMore,
 }: {
   view: View;
   project: ProjectView;
   onOpen: (task: string) => void;
+  /** 詳細で、すべての依頼を見る */
+  onMore: () => void;
 }): ReactNode {
   const action = useAction();
-  const plan = goingPlan(view, project.id);
-  if (plan?.state !== 'active') return null;
-  const marks = plan.steps.map((s) => stepMark(s, view.tasks));
+  const all = openRequests(view, project);
+  const active = all.some((r) => r.plan?.state === 'active');
+  // 1つだけで、動いていなければ、会話のカードで足りる
+  if (all.length < 2 && !active) return null;
   const stop = async (): Promise<void> => {
     await action.run('stopAll', { project: project.id });
   };
   return (
-    <section className="strip" aria-label="計画の進み具合">
-      <Fold
-        title={
-          <span className="row">
-            <ListChecks size={16} aria-hidden="true" />
-            <b>{plan.goal}</b>
-            <span className="mut">{countSteps(marks)}</span>
-          </span>
-        }
-      >
-        <PlanSteps plan={plan} places={view.places} tasks={view.tasks} onOpen={onOpen} />
-      </Fold>
-      <Button small disabled={action.busy} onClick={() => void stop()}>
-        <Square size={12} aria-hidden="true" />
-        すべて停止
-      </Button>
+    <section className="strip" aria-label="進めている依頼">
+      <ul className="plain">
+        {all.slice(0, MAX_ROWS).map((r) => (
+          <RequestRow
+            key={r.job.id}
+            view={view}
+            request={r}
+            alone={all.length === 1}
+            onOpen={onOpen}
+          />
+        ))}
+      </ul>
+      <div className="strip-foot">
+        {all.length > MAX_ROWS ? (
+          <button type="button" className="link" onClick={onMore}>
+            ほかの依頼 {all.length - MAX_ROWS}件
+          </button>
+        ) : null}
+        {active ? (
+          <Button small disabled={action.busy} onClick={() => void stop()}>
+            <Square size={12} aria-hidden="true" />
+            すべて停止
+          </Button>
+        ) : null}
+      </div>
       <Alert>{action.error}</Alert>
     </section>
   );

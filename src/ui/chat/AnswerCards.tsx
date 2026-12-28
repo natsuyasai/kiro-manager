@@ -1,7 +1,7 @@
 // 作業かメインセッションが、利用者の返事を待っている時のカード。
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ProjectView, Task } from '../../shared/types.ts';
+import type { Finish, ProjectView, Question, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Card, clock, Field, StatusChip } from '../common/parts.tsx';
@@ -219,13 +219,19 @@ interface MainProps {
   onDone: () => void;
 }
 
-export function MainQuestionCard({ project, onDone }: MainProps): ReactNode {
+export function MainQuestionCard({
+  project,
+  question,
+  onDone,
+}: MainProps & { question: Question }): ReactNode {
   const action = useAction();
-  const { question } = project;
-  if (question === null) return null;
   const send = async (answer: string): Promise<boolean> => {
     const text = `質問「${question.text}」への回答: ${answer}`;
-    const ok = await action.run('say', { project: project.id, text });
+    const ok = await action.run('say', {
+      project: project.id,
+      text,
+      ...(question.id === undefined ? {} : { question: question.id }),
+    });
     if (ok !== null) onDone();
     return ok !== null;
   };
@@ -265,19 +271,22 @@ export function MainStoppedCard({ project, onDone }: MainProps): ReactNode {
 
 export function FinishCard({
   project,
+  finish,
   merges = 0,
   onDone,
 }: MainProps & {
+  finish: Finish;
   /** マージを待っている変更の数 */
   merges?: number;
 }): ReactNode {
   const action = useAction();
   const close = async (): Promise<void> => {
-    if ((await action.run('keepGoing', { project: project.id })) !== null) onDone();
+    if ((await action.run('keepGoing', { project: project.id, job: finish.job })) !== null)
+      onDone();
   };
   return (
     <Card title="メインセッションが、依頼が完了したと報告しました">
-      <p className="lines">{project.finish}</p>
+      <p className="lines">{finish.text}</p>
       {merges === 0 ? null : (
         <p>
           <b>マージ待ちの変更が{merges}件あります。</b>

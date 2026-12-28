@@ -5,11 +5,15 @@ import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
 import type {
   DeletePreview,
+  Finish,
+  Job,
   LeadStep,
   Leftover,
   Message,
   Plan,
+  Question,
   TaskView,
+  Turn,
 } from '../../../src/shared/types.ts';
 import { HOLD_MS } from '../../../src/ui/chat/PermitCard.tsx';
 import {
@@ -250,9 +254,12 @@ const newAsk = (w: ScreenWorld, command: string): void => {
   addTask(w.client, { asking: true });
   addAsk(w.client, ask({ command, title: command, at: now() }));
 };
+const finishText = (job: string, text: string): Finish => ({ job, text, at: ago(30) });
 const finishOther = (w: ScreenWorld): void => {
   const finish = turn({
-    id: 'j2-finish',
+    id: 'j2-finish-k2',
+    kind: 'finish',
+    job: 'k2',
     project: 'j2',
     projectName: '調べもの',
     task: null,
@@ -261,7 +268,9 @@ const finishOther = (w: ScreenWorld): void => {
   });
   w.client.change((v) => ({
     ...v,
-    projects: v.projects.map((p) => (p.id === 'j2' ? { ...p, finish: '調べ終わりました。' } : p)),
+    projects: v.projects.map((p) =>
+      p.id === 'j2' ? { ...p, finishes: [finishText('k2', '調べ終わりました。')] } : p,
+    ),
     turns: [...v.turns, finish],
   }));
 };
@@ -324,8 +333,23 @@ const leadPlan = (o: Partial<Plan> = {}): Plan => ({
 const showPlan = (w: ScreenWorld, plan: Plan): void => {
   const waits = plan.state === 'proposed' || plan.state === 'paused';
   const label = plan.state === 'paused' ? '計画の一時停止' : '計画の承認';
-  const card = turn({ id: plan.id, task: null, label, title: plan.goal, since: plan.since });
-  w.client.change((v) => ({ ...v, plans: [plan], turns: waits ? [card] : [] }));
+  const card = turn({
+    id: plan.id,
+    kind: 'plan',
+    job: 'k1',
+    task: null,
+    label,
+    title: plan.goal,
+    since: plan.since,
+  });
+  // 依頼の題名は、初めの計画の題名になる
+  const titled = (j: Job): Job => (j.id === 'k1' ? { ...j, title: plan.goal } : j);
+  w.client.change((v) => ({
+    ...v,
+    projects: v.projects.map((p) => ({ ...p, jobs: (p.jobs ?? []).map(titled) })),
+    plans: [plan],
+    turns: waits ? [card] : [],
+  }));
 };
 /** 1つ目が終わり、2つ目が実行中で、3つ目はまだの計画 */
 const midway = (w: ScreenWorld, goal: string, o: Partial<Plan> = {}): void => {
@@ -364,7 +388,163 @@ const losing = (file: string): DeletePreview =>
 const shelve = (w: ScreenWorld, name: string, left: Leftover[] | null): void =>
   w.client.change((v) => ({ ...v, shelf: [{ id: 'j8', name, dir: 'C:\\work\\old', left }] }));
 
+// 複数の依頼
+const FIRST = '注文に配送日を足す';
+const SECOND = '打ち合わせメモをまとめる';
+const jobIdOf = (title: string): string => (title === SECOND ? 'k2' : 'k1');
+/** 開いているプロジェクトの依頼を、題名のとおりに2つにする */
+const twoRequests = (w: ScreenWorld, other = SECOND): void =>
+  w.client.change((v) => ({
+    ...v,
+    projects: v.projects.map((p) =>
+      p.id === 'j1'
+        ? {
+            ...p,
+            jobs: [
+              { id: 'k1', title: FIRST },
+              { id: 'k2', title: other },
+            ],
+          }
+        : p,
+    ),
+  }));
+const memoPlan = (): Plan =>
+  leadPlan({
+    id: 'n2',
+    job: 'k2',
+    goal: SECOND,
+    steps: [leadStep({ id: 's9', place: 'l2', title: SECOND })],
+  });
+const addPlan = (w: ScreenWorld, plan: Plan): void => {
+  const { id, job = 'k1', goal, since } = plan;
+  const card = turn({ id, kind: 'plan', job, task: null, label: '計画の承認', title: goal, since });
+  w.client.change((v) => ({ ...v, plans: [...v.plans, plan], turns: [...v.turns, card] }));
+};
+/** メインセッションが出す、依頼ごとのカード */
+const mainCard = (kind: 'question' | 'finish', job: string, title: string): Turn =>
+  turn({ id: `j1-${kind}-${job}`, kind, job, task: null, title, since: ago(30) });
+const askedIn = (id: string, job: string, text: string): Question => ({
+  id,
+  job,
+  text,
+  options: ['はい', 'いいえ'],
+});
+const boxOf = (title: string): HTMLElement => within(pane()).getByRole('region', { name: title });
+
 export const screenSteps: Steps<ScreenWorld> = {
+  // 複数の依頼
+  '依頼「{}」は手順の2つ目が実行中で、依頼「{}」は計画の承認を待っている': (w, goal) => {
+    twoRequests(w);
+    midway(w, goal);
+    addPlan(w, memoPlan());
+  },
+  '依頼「{}」は一時停止していて、依頼「{}」は計画の承認を待っている': (w, goal) => {
+    twoRequests(w);
+    midway(w, goal, { state: 'paused', pause: { by: 'stop', why: 'あなたが停止しました' } });
+    addPlan(w, memoPlan());
+  },
+  '依頼「{}」と「{}」が、どちらも計画の承認を待っている': (w, goal) => {
+    twoRequests(w);
+    showPlan(w, leadPlan({ goal }));
+    addPlan(w, memoPlan());
+  },
+  '依頼「{}」が「{}」、依頼「{}」が「{}」と質問している': (w, _one, first, _two, second) => {
+    twoRequests(w);
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1'
+          ? { ...p, question: askedIn('q1', 'k1', first), more: [askedIn('q2', 'k2', second)] }
+          : p,
+      ),
+      turns: [mainCard('question', 'k1', first), mainCard('question', 'k2', second)],
+    }));
+  },
+  '依頼「{}」と「{}」が、どちらも完了を報告している': (w, ...titles) => {
+    twoRequests(w);
+    const texts = titles.map((t) => `${t}: 終わりました。`);
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1'
+          ? { ...p, finishes: texts.map((text, i) => finishText(`k${i + 1}`, text)) }
+          : p,
+      ),
+      turns: texts.map((text, i) => mainCard('finish', `k${i + 1}`, text)),
+    }));
+  },
+  '依頼「{}」は手順の2つ目が実行中で、依頼「{}」は終わっている': (w, goal, other) => {
+    twoRequests(w, other);
+    midway(w, goal);
+    addTask(w.client, { id: 't5', job: 'k2', title: other, state: 'done' });
+  },
+  '進め方を、1つずつの確認に変えている': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, pace: 'each' as const } : p)),
+    })),
+  '入力欄の上の依頼は「{}」になる': async (_w, rows) =>
+    await waitFor(() => {
+      const all = [...document.querySelectorAll('.strip > ul > li')].map(
+        (e) => `${e.querySelector('b')?.textContent}: ${e.querySelector('.chip')?.textContent}`,
+      );
+      void expect(all.join('、')).toBe(rows);
+    }, SLOW),
+  '入力欄の上の「{}」に、「{}」と出ている': async (_w, title, text) => {
+    const row = [...document.querySelectorAll('.strip > ul > li')].find((e) =>
+      e.textContent.includes(title),
+    );
+    await expect(row).toHaveTextContent(text);
+  },
+  '依頼「{}」だけの停止が、アプリに伝わる': async (_w, title) => {
+    const want = [{ project: 'j1', job: jobIdOf(title) }];
+    await waitFor(() => expect(sent('stopRequest')).toEqual(want));
+    await expect(sent('stopAll')).toEqual([]);
+  },
+  '送り先に「{}」を選ぶ': async (w, name) => {
+    await userEvent.selectOptions(await w.canvas.findByLabelText('送り先', {}, SLOW), name);
+  },
+  '「{}」が、送り先を決めずに送信される': async (_w, text) =>
+    await waitFor(() => {
+      const [say] = sent('say') as Record<string, unknown>[];
+      void expect(say).toMatchObject({ project: 'j1', text });
+      void expect([say?.['job'], say?.['fresh']]).toEqual([undefined, undefined]);
+    }),
+  '「{}」が、依頼「{}」への指示として送信される': async (_w, text, title) =>
+    await waitFor(() =>
+      expect(sent('say')).toEqual([expect.objectContaining({ text, job: jobIdOf(title) })]),
+    ),
+  '「{}」のカードに、依頼「{}」と書いてある': async (_w, text, title) =>
+    await waitFor(() => expect(cardOf(text)).toHaveTextContent(`依頼「${title}」`), SLOW),
+  '「{}」のカードで、「{}」と回答する': async (_w, text, answer) => {
+    const card = within(cardOf(text));
+    await userEvent.click(card.getByRole('radio', { name: answer }));
+    await userEvent.click(card.getByRole('button', { name: '回答を送信' }));
+  },
+  '依頼「{}」の質問への回答「{}」だけが送信される': async (_w, _title, answer) =>
+    await waitFor(() =>
+      expect(sent('say')).toEqual([
+        { project: 'j1', question: 'q2', text: expect.stringContaining(`への回答: ${answer}`) },
+      ]),
+    ),
+  '依頼「{}」の完了の報告を、確認済みにする': async (_w, title) => {
+    const card = await waitFor(() => cardOf(title), SLOW);
+    await userEvent.click(within(card).getByRole('button', { name: '確認済みにする' }));
+  },
+  '依頼「{}」の確認だけが、アプリに伝わる': async (_w, title) =>
+    await waitFor(() =>
+      expect(sent('keepGoing')).toEqual([{ project: 'j1', job: jobIdOf(title) }]),
+    ),
+  '詳細の依頼「{}」に、「{}」と出ている': async (_w, title, text) =>
+    await waitFor(() => {
+      if (!shows(boxOf(title), text)) throw new Error(`「${text}」が出ていません`);
+    }, SLOW),
+  '詳細の「{}」は、たたんである': async (_w, title) =>
+    await waitFor(() => {
+      const fold = within(pane()).getByText(title).closest('details');
+      void expect(fold?.open).toBe(false);
+    }, SLOW),
+
   // 計画
   'メインセッションが、計画「{}」を出している': (w, goal) => showPlan(w, leadPlan({ goal })),
   'メインセッションが、初めて使うフォルダでの計画「{}」を出している': (w, goal) =>
@@ -425,11 +605,20 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '計画が終わり、作業「{}」がマージを待っている': (w, title) => {
     addTask(w.client, { title, state: 'ready', led: true, plan: 'n1', check: check() });
-    const card = turn({ id: 'j1-finish', task: null, title: '終わりました。', since: ago(30) });
+    const card = turn({
+      id: 'j1-finish-k1',
+      kind: 'finish',
+      job: 'k1',
+      task: null,
+      title: '終わりました。',
+      since: ago(30),
+    });
     w.client.change((v) => ({
       ...v,
       plans: [leadPlan({ state: 'done' })],
-      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, finish: '終わりました。' } : p)),
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, finishes: [finishText('k1', '終わりました。')] } : p,
+      ),
       turns: [card],
     }));
   },
@@ -920,20 +1109,38 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.client.change((v) => ({ ...v, msgs: [...v.msgs, m] }));
   },
   'メインセッションが、「{}」と質問している': (w, text) => {
-    const card = turn({ id: 'j1-question', task: null, title: text, since: ago(30) });
+    const card = turn({
+      id: 'j1-question-q1',
+      kind: 'question',
+      job: 'k1',
+      task: null,
+      title: text,
+      since: ago(30),
+    });
     w.client.change((v) => ({
       ...v,
       projects: v.projects.map((p) =>
-        p.id === 'j1' ? { ...p, question: { text, options: ['API', '画面'] } } : p,
+        p.id === 'j1'
+          ? { ...p, question: { id: 'q1', job: 'k1', text, options: ['API', '画面'] } }
+          : p,
       ),
       turns: [card],
     }));
   },
   'メインセッションが、依頼が完了したと報告している': (w) => {
-    const card = turn({ id: 'j1-finish', task: null, title: '終わりました。', since: ago(30) });
+    const card = turn({
+      id: 'j1-finish-k1',
+      kind: 'finish',
+      job: 'k1',
+      task: null,
+      title: '終わりました。',
+      since: ago(30),
+    });
     w.client.change((v) => ({
       ...v,
-      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, finish: '終わりました。' } : p)),
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, finishes: [finishText('k1', '終わりました。')] } : p,
+      ),
       turns: [card],
     }));
   },

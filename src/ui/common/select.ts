@@ -1,5 +1,8 @@
 // どの作業を開くかの決まり。
-import type { Place, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
+import { isGoing } from '../../shared/plan.ts';
+import { byState, isRunning, requestsIn, requestState } from '../../shared/requests.ts';
+import type { RequestState } from '../../shared/requests.ts';
+import type { Job, Place, Plan, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
 
 export const MAIN = 'main';
 /** 開いているもの。作業かワークスペースの番号か、メインセッション */
@@ -10,6 +13,33 @@ export const placeName = (t: TaskView, places: readonly Place[]): string =>
 
 export const turnsOf = (view: View, project: string): Turn[] =>
   view.turns.filter((t) => t.project === project);
+
+/** 依頼と、その今の状態 */
+export interface Request {
+  job: Job;
+  state: RequestState;
+  /** 進行中か一時停止の計画 */
+  plan: Plan | undefined;
+}
+export function requestRows(view: View, project: ProjectView): Request[] {
+  const turns = turnsOf(view, project.id);
+  const plans = view.plans.filter((p) => p.project === project.id);
+  return requestsIn(project).map((job) => ({
+    job,
+    state: requestState(job, { tasks: view.tasks, plans }, turns),
+    plan: plans.find((p) => p.job === job.id && isGoing(p)),
+  }));
+}
+/** 終わっていない依頼。待たせているものが上 */
+export const openRequests = (view: View, project: ProjectView): Request[] =>
+  byState(requestRows(view, project).filter((r) => isRunning(r.state)));
+
+/** 送り先に選べる依頼。マージ待ちにも、続きを頼める。今答えている依頼は、まだ何も始まっていなくても選べる */
+export function sendTargets(view: View, project: ProjectView): Request[] {
+  const all = requestRows(view, project);
+  const answering = project.main === 'running' ? all.at(-1) : undefined;
+  return byState(all.filter((r) => isRunning(r.state) || r.state === 'merge' || r === answering));
+}
 
 export const visible = (t: TaskView): boolean => t.state !== 'dropped';
 /** メインセッションが自分で書いた成果物の記録。作業ではない */

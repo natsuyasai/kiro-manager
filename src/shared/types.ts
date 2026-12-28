@@ -263,6 +263,19 @@ export interface Task {
 export interface Question {
   text: string;
   options: string[];
+  /** 2.12までの記録にはない */
+  id?: string;
+  /** どの依頼の質問か。2.12までの記録にはない */
+  job?: string;
+  at?: string;
+}
+
+/** 依頼の完了の報告。利用者が確認済みにするまで残す */
+export interface Finish {
+  /** 2.12までの記録から移したもので、分からなければ空 */
+  job: string;
+  text: string;
+  at: string;
 }
 
 /** 作業の前に決めたこと（API契約など） */
@@ -274,6 +287,8 @@ export interface Agreement {
   version: string;
   files: string[];
   at: string;
+  /** どの依頼で決めたか。2.12までの記録にはない */
+  job?: string;
 }
 
 /** plan: 計画を1回承認すれば、メインセッションが進める / each: 開始、返事、結果を1つずつ確認する */
@@ -327,6 +342,10 @@ export interface Job {
   title: string;
   /** 利用者が、メインセッションを通さずに始めたセッション。作業は1つだけ */
   direct?: boolean;
+  /** 完了を報告した時刻。続きが始まると消える。2.12までの記録にはない */
+  over?: string;
+  /** 何も動いていないことを、メインセッションに1度伝えた */
+  nudged?: boolean;
 }
 
 export interface Project {
@@ -342,16 +361,18 @@ export interface Project {
   mainAt?: string;
   inbox: string[];
   agreement: Agreement | null;
+  /** 前に承認した共通仕様。新しい順。2.12までの記録にはない */
+  agreements?: Agreement[];
   question: Question | null;
   /** 今の質問に答えた後に出す質問。2.8までの記録にはない */
   more?: Question[];
+  /** 2.12までの記録の、完了の報告。起動した時にfinishesへ移す */
   finish: string | null;
+  finishes?: Finish[];
   /** メインセッションが自分で書いている依頼と、変更前の内容を残した記録。openは、まだまとめていない */
   own?: { job: string; area: string; open: boolean } | null;
   /** 進め方。なければplan */
   pace?: Pace;
-  /** 何も動いていないことを、メインセッションに1度伝えた */
-  nudged?: boolean;
   /** 計画のない間に、利用者の文なしで応答した回数 */
   solo?: number;
   started: boolean;
@@ -522,6 +543,9 @@ export interface OpError {
   field?: string;
 }
 
+/** main: メインセッションの停止 / question: 質問 / finish: 完了の報告 / plan: 計画 / task: 作業 / ask: 許可 */
+export type TurnKind = 'main' | 'question' | 'finish' | 'plan' | 'task' | 'ask';
+
 /** 利用者の番になっているもの */
 export interface Turn {
   id: string;
@@ -529,6 +553,9 @@ export interface Turn {
   projectName: string;
   /** 開く作業。メインセッションの用ならnull */
   task: string | null;
+  /** どの依頼のことか。分からなければない */
+  job?: string;
+  kind: TurnKind;
   label: string;
   title: string;
   since: string;
@@ -589,7 +616,7 @@ export interface View {
   asks: Ask[];
   places: PlaceView[];
   tasks: TaskView[];
-  /** このプロジェクトの、承認待ち、進行中、最後に終わった計画 */
+  /** このプロジェクトの、承認待ち、進行中、終わった計画 */
   plans: Plan[];
   tree: TreeTask[];
   treePlaces: TreePlace[];
@@ -713,7 +740,16 @@ export interface Ops {
   permit: { id: string; yes: boolean; remember: boolean };
   /** freshなら、進行中の依頼があっても、新しい依頼として始める */
   /** planは、書き始めた時に画面に出ていた計画。短い承諾の返事を、この計画への答えとして扱う */
-  say: { project: string; text: string; fresh?: boolean; plan?: string };
+  /** jobは、送り先に選んだ依頼。省くと、続きか新しい依頼かをメインセッションが決める */
+  /** questionは、答える質問 */
+  say: {
+    project: string;
+    text: string;
+    fresh?: boolean;
+    plan?: string;
+    job?: string;
+    question?: string;
+  };
   /** 新しいフォルダがあれば、その設定も渡す */
   /** flowsは、ワークフローを使う手順。省くと、案のとおり */
   approvePlan: { id: string; places: (PlaceInput & { dir: string })[]; flows?: string[] };
@@ -721,10 +757,13 @@ export interface Ops {
   resumePlan: ById;
   /** プロジェクトで動いているものを、すべて停止する */
   stopAll: ByProject;
+  /** 1つの依頼で動いているものだけを停止する */
+  stopRequest: { project: string; job: string };
   setPace: { project: string; pace: Pace };
   resumeMain: ByProject;
   stopMain: ByProject;
-  keepGoing: ByProject;
+  /** 完了の報告を確認済みにする。jobは依頼 */
+  keepGoing: { project: string; job: string };
   /** dirがあれば、そのフォルダを使う。なければ、既定のフォルダの中にfolderという名前で作る */
   newProject: { name: string; folder: string; dir?: string };
   /** プロジェクトに使えるフォルダかを調べる。何も作らない */

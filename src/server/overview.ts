@@ -3,8 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isGoing } from '../shared/plan.ts';
 import { tailOf } from '../shared/replies.ts';
+import { askedNow, finishesOf } from '../shared/requests.ts';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
-import type { ActorView, Disk, Message, Plan, Turn as Waiting, View } from '../shared/types.ts';
+import type {
+  ActorView,
+  Disk,
+  Message,
+  Plan,
+  Project,
+  Turn as Waiting,
+  TurnKind,
+  View,
+} from '../shared/types.ts';
 import { commandOf } from './approvals/policy.ts';
 import type { Core } from './common/core.ts';
 import { asText } from './common/json.ts';
@@ -13,6 +23,7 @@ import { mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
 const MAX_TALK = 300;
+const MAX_DONE = 30;
 const DISK_MS = 5000;
 
 const inTalk = (m: Message): boolean => m.who === 'main' || m.to === 'main';
@@ -85,50 +96,64 @@ export class Overview {
     return [this.#parts.settings.root, ...projects].find((d) => this.#isRisky(d)) ?? null;
   }
 
-  /** すべてのプロジェクトから、利用者の番のものを待っている順に集める */
-  #turns(): Waiting[] {
+  /** このプロジェクトで、利用者の番のもの */
+  turnsOf(p: Project): Waiting[] {
     const out: Waiting[] = [];
-    for (const p of this.#core.store.all('project', (x) => !x.hidden)) {
-      const add = (
-        id: string,
-        task: string | null,
-        label: string,
-        title: string,
-        since: string,
-      ): void => {
-        out.push({ id, project: p.id, projectName: p.name, task, label, title, since });
-      };
-      const said = this.#core.messages((m) => m.project === p.id && m.who === 'main', 1)[0]?.at;
-      const at = p.mainAt ?? said ?? p.at;
-      const { plans } = this.#parts;
-      const going = plans.going(p.id);
-      if (p.main === 'stopped' && going?.pause?.by !== 'stop')
-        add(`${p.id}-main`, null, 'メインセッションが停止中', p.mainWhy, at);
-      if (p.question !== null)
-        add(`${p.id}-question`, null, 'メインセッションからの質問', p.question.text, at);
-      if (p.finish !== null) add(`${p.id}-finish`, null, '依頼の完了', p.finish, at);
-      const planned = plans.proposed(p.id);
-      if (planned !== undefined) add(planned.id, null, '計画の承認', planned.goal, planned.since);
-      if (going?.state === 'paused') add(going.id, null, '計画の一時停止', going.goal, going.since);
-      const tasks = this.#core.tasksOf(p.id);
-      for (const t of tasks) {
-        if (needsUser(t) && !plans.covers(t))
-          add(t.id, t.id, STATE_LABEL[t.state], `${this.#core.placeName(t)}: ${t.title}`, t.since);
-      }
-      for (const { view: a } of this.#parts.permits.asks.values()) {
-        if (a.project !== p.id) continue;
-        const task = tasks.some((t) => t.id === a.actor) ? a.actor : null;
-        add(a.id, task, '許可待ち', `${a.label}: ${a.command ?? a.title}`, a.at);
-      }
+    const add = (
+      kind: TurnKind,
+      id: string,
+      label: string,
+      title: string,
+      since: string,
+      { task = null, job }: { task?: string | null; job?: string | undefined } = {},
+    ): void => {
+      const of = { project: p.id, projectName: p.name, ...(job === undefined ? {} : { job }) };
+      out.push({ id, ...of, task, kind, label, title, since });
+    };
+    const { plans } = this.#parts;
+    const going = plans.going(p.id);
+    const at = p.mainAt ?? p.at;
+    if (p.main === 'stopped' && !going.some((x) => x.pause?.by === 'stop'))
+      add('main', `${p.id}-main`, 'メインセッションが停止中', p.mainWhy, at);
+    for (const q of askedNow(p)) {
+      const id = `${p.id}-question-${q.id ?? ''}`;
+      add('question', id, 'メインセッションからの質問', q.text, q.at ?? at, { job: q.job });
     }
-    return out.toSorted((a, b) => (a.since < b.since ? -1 : 1));
+    for (const f of finishesOf(p))
+      add('finish', `${p.id}-finish-${f.job}`, '依頼の完了', f.text, f.at, { job: f.job });
+    for (const x of plans.proposed(p.id))
+      add('plan', x.id, '計画の承認', x.goal, x.since, { job: x.job });
+    for (const x of going)
+      if (x.state === 'paused')
+        add('plan', x.id, '計画の一時停止', x.goal, x.since, { job: x.job });
+    const tasks = this.#core.tasksOf(p.id);
+    for (const t of tasks) {
+      if (!needsUser(t) || plans.covers(t)) continue;
+      const title = `${this.#core.placeName(t)}: ${t.title}`;
+      add('task', t.id, STATE_LABEL[t.state], title, t.since, { task: t.id, job: t.job });
+    }
+    for (const { view: a } of this.#parts.permits.asks.values()) {
+      if (a.project !== p.id) continue;
+      const t = tasks.find((x) => x.id === a.actor);
+      const of = { task: t?.id ?? null, job: t?.job };
+      add('ask', a.id, '許可待ち', `${a.label}: ${a.command ?? a.title}`, a.at, of);
+    }
+    return out;
   }
 
-  /** 承認待ち、進行中、最後に終わった計画 */
+  /** すべてのプロジェクトから、利用者の番のものを待っている順に集める */
+  #turns(): Waiting[] {
+    return this.#core.store
+      .all('project', (x) => !x.hidden)
+      .flatMap((p) => this.turnsOf(p))
+      .toSorted((a, b) => (a.since < b.since ? -1 : 1));
+  }
+
+  /** 承認待ちと進行中の計画のすべてと、最近終わった計画 */
   #plans(project: string): Plan[] {
     const all = this.#parts.plans.all(project);
-    const last = all.findLast((p) => p.state === 'done');
-    return all.filter((p) => p.state === 'proposed' || isGoing(p) || p === last);
+    const done = new Set(all.filter((p) => p.state === 'done').slice(-MAX_DONE));
+    return all.filter((p) => p.state === 'proposed' || isGoing(p) || done.has(p));
   }
 
   view(project: string, temporary: boolean): View {
