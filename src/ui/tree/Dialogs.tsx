@@ -46,7 +46,7 @@ export function NewProjectDialog({
   const [moving, setMoving] = useState(false);
   const search = useAction();
   const saving = useAction();
-  const { max, hooks, wtRoot, root, sendKey } = view.settings;
+  const { root } = view.settings;
   const names = view.projects.map((p) => p.name);
   const folders = foldersIn(
     root,
@@ -73,8 +73,7 @@ export function NewProjectDialog({
     if (found !== null) setName((now) => (now === '' ? folderOf(found.dir) : now));
   };
   const moveRoot = async (to: string): Promise<void> => {
-    const next = { max, hooks, wtRoot, root: to, sendKey };
-    if ((await saving.run('setSettings', next)) !== null) setMoving(false);
+    if ((await saving.run('setSettings', { root: to })) !== null) setMoving(false);
   };
   /** 指定したフォルダを、まだ調べていない */
   const checking = free && look === null;

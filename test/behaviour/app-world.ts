@@ -12,7 +12,7 @@ import type {
   DeletePreview,
   MoveLook,
   NewSession,
-  Pace,
+  Trust,
   Plan,
   PlaceInput,
   TaskState,
@@ -39,8 +39,8 @@ const rest = (v: View): boolean =>
 
 export class AppWorld {
   options: BootOptions = {};
-  /** 進め方。決めていなければ、起動した時のまま */
-  pace: Pace | null = null;
+  /** 任せ方。決めていなければ、起動した時のまま */
+  trust: Trust | null = null;
   /** 書き始めた時に画面に出ていた計画 */
   seenPlan = '';
   /** 会話の順番など、後で比べるもの */
@@ -97,7 +97,7 @@ export class AppWorld {
       const dir = path.join(x.data, 'places', name);
       if (fs.existsSync(dir)) this.#heads.set(dir, git(dir, 'rev-parse', 'main'));
     }
-    if (this.pace !== null) await x.setPace(this.pace);
+    if (this.trust !== null) await x.setTrust(this.trust);
     if (this.#answer !== null) this.answerAll(this.#answer);
     return x;
   }

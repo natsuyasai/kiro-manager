@@ -45,7 +45,7 @@ interface Known {
   begun: boolean;
   done: boolean;
 }
-/** 依頼1つ分。まとめて任せる進め方で、メインセッションが覚えている分 */
+/** 依頼1つ分。計画で任せる進め方で、メインセッションが覚えている分 */
 interface Request {
   /** 依頼の番号。まだ知らなければ、自分で付けた名前 */
   id: string;
@@ -456,7 +456,7 @@ function nextActions(t: Talk, q: string): { words: string; actions: Json[] } {
   return { words: '状況を確認しました。', actions: [] };
 }
 
-// ── まとめて任せる進め方のメインセッション ──
+// ── 計画で任せる進め方のメインセッション ──
 const SECOND = '使い方の説明を書く';
 
 const step = (place: string, kind: string, title: string, what: string): Json => ({

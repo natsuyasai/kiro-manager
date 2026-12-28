@@ -17,6 +17,7 @@ import type {
   Rule,
   Task,
 } from '../../shared/types.ts';
+import { TRUST, trustOf } from '../../shared/trust.ts';
 import * as Git from '../changes/git.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, MISSING, must, NO_FOLDER } from '../common/errors.ts';
@@ -308,9 +309,13 @@ export class Moves {
     const { p, only, from } = c;
     const notes: string[] = [];
     const auto = this.#parts.permits.autoOn.has(p.id);
-    if (only === null && (auto || p.skipPlan === true))
+    const back = [
+      ...(auto ? ['自動承認はオフ'] : []),
+      ...(trustOf(p) === 'all' ? [`任せ方は「${TRUST.plan}」`] : []),
+    ];
+    if (only === null && back.length > 0)
       notes.push(
-        '自動承認と、計画の承認を省く設定は、オフに戻します。移動先でも使う時は、付け直した後にオンにしてください。',
+        `${back.join('、')}に戻します。移動先でも使う時は、付け直した後に変えてください。`,
       );
     if (only !== null && auto) notes.push('このプロジェクトの自動承認は、オンのままです。');
     if (this.#tasks(c).some((t) => t.remember.length > 0))

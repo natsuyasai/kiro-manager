@@ -130,7 +130,7 @@ describe('メインセッションの枠', () => {
   });
   const step = { place: 'backend', kind: 'work', title: '直す', what: '直すこと' };
   const leading = { ...known, lead: true };
-  test('計画と受け入れは、まとめて任せる進め方の時だけ読む', () => {
+  test('計画と受け入れは、計画で任せる進め方の時だけ読む', () => {
     for (const text of [planWith(step), manager({ type: 'accept', task: 't1' })]) {
       expect(readManager(text, 'k', leading).ok).toBe(true);
       expect(readManager(text, 'k', known)).toMatchObject({ ok: false, miss: ['actions[0].type'] });
@@ -157,7 +157,7 @@ describe('メインセッションの枠', () => {
     });
     expect(readManager(manager({ type, request: 'k1' }), 'k', known).ok).toBe(false);
   });
-  test('1つずつ確認する進め方では、依頼の番号を読まない', () => {
+  test('1つずつ確認する任せ方では、依頼の番号を読まない', () => {
     const r = readManager(manager({ type: 'finish', request: 'k1', summary: '済み' }), 'k', known);
     expect(r).toMatchObject({ actions: [{ request: null }] });
   });

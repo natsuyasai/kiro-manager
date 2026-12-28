@@ -437,6 +437,8 @@ export function RequestStrip({
   const many = all.length > 1;
   const open = many && shown;
   const [only] = all;
+  /** 動いている作業の名前だけ。短いので、確認の知らせと同じ行に並べられる */
+  const brief = !many && only?.plan === undefined;
   const stop = async (): Promise<void> => {
     await action.run('stopAll', { project: project.id });
   };
@@ -470,7 +472,10 @@ export function RequestStrip({
     </p>
   ));
   return (
-    <section className={open ? 'strip' : 'strip slim'} aria-label="進めている依頼">
+    <section
+      className={open ? 'strip' : `strip slim${brief ? ' brief' : ''}`}
+      aria-label="進めている依頼"
+    >
       {open ? <ul className="plain">{all.slice(0, MAX_ROWS).map(row)}</ul> : null}
       <div className="row strip-foot">
         {many ? (

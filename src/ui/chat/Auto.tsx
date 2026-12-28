@@ -2,6 +2,7 @@
 import { ShieldOff } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { TRUST, trustOf } from '../../shared/trust.ts';
 import type { ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Care, ConfirmDialog } from '../common/parts.tsx';
@@ -99,10 +100,10 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
   );
 }
 
-/** 計画の承認を省いている間だけ、入力欄のそばに出す。1回押せば、承認を待つようになる */
+/** 計画も任せている間だけ、入力欄のそばに出す。1回押せば、承認を待つようになる */
 export function SkipSwitch({ project }: { project: ProjectView }): ReactNode {
   const action = useAction();
-  if (project.skipPlan !== true || project.pace === 'each') return null;
+  if (trustOf(project) !== 'all') return null;
   return (
     <>
       <button
@@ -111,10 +112,10 @@ export function SkipSwitch({ project }: { project: ProjectView }): ReactNode {
         aria-checked
         className="switch"
         disabled={action.busy}
-        onClick={() => void action.run('setSkipPlan', { project: project.id, on: false })}
+        onClick={() => void action.run('setTrust', { project: project.id, trust: 'plan' })}
       >
         <span className="knob" aria-hidden="true" />
-        計画の承認を省く
+        {TRUST.all}
         <span aria-hidden="true">オン</span>
       </button>
       <Alert>{action.error}</Alert>

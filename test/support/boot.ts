@@ -13,7 +13,7 @@ import type {
   OpError,
   OpResult,
   Ops,
-  Pace,
+  Trust,
   PlaceInput,
   TaskKind,
   TaskView,
@@ -99,8 +99,8 @@ export class Tool {
   readonly process: ChildProcess;
   readonly output: () => string;
   project = '';
-  /** 後から作るプロジェクトにも当てる、進め方 */
-  pace: Pace | null = null;
+  /** 後から作るプロジェクトにも当てる、任せ方 */
+  trust: Trust | null = null;
 
   constructor(home: string, data: string, process: ChildProcess, output: () => string) {
     this.home = home;
@@ -136,17 +136,18 @@ export class Tool {
     const body = (await r.json()) as OpResult<K> & Partial<OpError>;
     if (!r.ok)
       throw new Error(`${body.error ?? ''}${body.field === undefined ? '' : ` [${body.field}]`}`);
-    if (op === 'newProject' && this.pace !== null) {
+    if (op === 'newProject' && this.trust !== null) {
       const { id = '' } = body as Partial<OpResult<'newProject'>>;
-      await this.do('setPace', { project: id, pace: this.pace });
+      await this.do('setTrust', { project: id, trust: this.trust });
     }
     return body;
   }
 
-  /** どのプロジェクトでも、この進め方にする */
-  async setPace(pace: Pace): Promise<void> {
-    this.pace = pace;
-    for (const p of (await this.view()).projects) await this.do('setPace', { project: p.id, pace });
+  /** どのプロジェクトでも、この任せ方にする */
+  async setTrust(trust: Trust): Promise<void> {
+    this.trust = trust;
+    for (const p of (await this.view()).projects)
+      await this.do('setTrust', { project: p.id, trust });
   }
 
   async view(): Promise<View> {
@@ -210,8 +211,8 @@ export class Tool {
   async ask(example: number): Promise<void> {
     const v = await this.view();
     this.project = v.projects[0]?.id ?? '';
-    // 1つずつ確認する進め方で、カードを順に押す
-    await this.setPace('each');
+    // 1つずつ確認する任せ方で、カードを順に押す
+    await this.setTrust('each');
     await this.do('say', { project: this.project, text: v.examples[example] ?? '' });
   }
 

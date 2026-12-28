@@ -1,0 +1,81 @@
+# 開発
+
+[READMEへ戻る](../README.md)
+
+このアプリを直す人のための説明です。
+
+## 全体
+
+```mermaid
+flowchart LR
+  UI["src/ui<br>React"] -->|HTTP| S["src/server<br>管理アプリ"]
+  S -->|ACP| K["Kiro CLI"]
+  S -.練習とテスト.-> A["src/practice<br>模擬の相手"]
+  UI --- H["src/shared<br>型と決まり"]
+  S --- H
+```
+
+| コマンド | すること |
+| --- | --- |
+| `pnpm run check` | 形式、lint、型、ビルド、全部のテストを順に行う |
+| `pnpm run format` | 形式をそろえる（oxfmt） |
+| `pnpm run lint` | 誤りを探す（oxlint。型を使う規則も含む） |
+| `pnpm test` | 単体と性質（PBT）のテスト、`features/` のアプリのシナリオ、シナリオとテストの対応（vitest、fast-check） |
+| `pnpm run test:screens` | `features/` の画面のシナリオと、部品ごとのテスト。Storybookのplay functionを、実際のブラウザーでライトとダークの両方で動かす |
+| `pnpm run storybook` | 画面の部品の一覧を開く |
+| `pnpm run mutate` | コードをわざと変えて、テストが気づくか確認する（@mizchi/mutator） |
+| `pnpm run test:checks` | `checks/` の確認プログラムを、模擬の相手で試す |
+
+画面のテストには、初めに `pnpm exec playwright install chromium` が要ります。入っているChromiumを使う時は、環境変数 `KM_CHROME` にパスを書きます。
+
+インストールの時にプログラムを動かしてよいパッケージは、[pnpm-workspace.yaml](../pnpm-workspace.yaml) の `allowBuilds` に書いた esbuild だけです。ほかにもあるパッケージを足すと、`pnpm install` が失敗します。前に `npm ci` をしたフォルダでは、`node_modules` を消してから `pnpm install` をします。
+
+## ふるまいを先に決める
+
+アプリのふるまいは、[features/](../features/) に日本語のGherkinで書いてあります。機能を足す時や変える時は、次の順に進めます。
+
+```mermaid
+flowchart LR
+  A["features/ に<br>シナリオを書く"] --> B["手順の動かし方を書き<br>失敗することを確かめる"] --> C[作る] --> D["pnpm run check"]
+```
+
+| シナリオの印 | 動かし方 | 手順を書く所 |
+| --- | --- | --- |
+| `@画面` | Storybookのplay functionで、実際のブラウザーを動かす | `test/behaviour/screens/` |
+| `@アプリ` | 本物のアプリを起動し、模擬のKiroとつなぐ | `test/behaviour/app.steps.ts` |
+| `@更新` | 練習用のリポジトリをGitHubの代わりにして、`update.cmd` の中身を動かす | `test/behaviour/update.steps.ts` |
+
+シナリオの文は、そのままテストの手順として動きます。テストのないシナリオ、相手のシナリオがないテスト、使っていない手順があると、`pnpm test` が失敗します。画面のシナリオを足した時は、`test/behaviour/screens/` の同じ名前のファイルに1行足します。
+
+## 検査とフォルダ
+
+GitHubにpushするたびに、[.github/workflows/check.yml](../.github/workflows/check.yml) が、GitHubのWindowsで次の検査を並べて動かします。結果は、リポジトリの「Actions」と、READMEの上の印に出ます。
+
+```mermaid
+flowchart LR
+  P[push] --> A[形式、lint、型、ビルド、単体]
+  P --> B[アプリのシナリオ<br>模擬のKiro]
+  P --> C[画面のシナリオ<br>本物のChromium]
+  P --> D[更新のシナリオ]
+```
+
+lintは「誤り」と「怪しい書き方」の規則をすべてエラーにし、警告を残しません。外した規則は、理由を [.oxlintrc.json](../.oxlintrc.json) に書いています。
+
+| フォルダ | 内容 |
+| --- | --- |
+| `features/` | アプリのふるまい。1つの機能に1つのファイル |
+| `src/server/projects/` | プロジェクト、ワークスペース、アプリ設定 |
+| `src/server/sessions/` | メインセッションと、作業のセッション |
+| `src/server/approvals/` | 許可の求めと、自動で決める決まり |
+| `src/server/changes/` | 作業用コピー、変更前のバックアップ、検査、承認、元に戻す |
+| `src/server/kiro/` | Kiro CLIとの通信と、渡す文 |
+| `src/ui/browser/` | 通知、インストール、鍵の受け渡し、アプリが止まっている時の画面 |
+| `src/ui/chat/`、`detail/`、`tree/`、`home/`、`settings/` | 中央の会話、右の詳細、左のツリー、ホーム、設定。部品の隣に、Storybookの例とテスト（`*.stories.tsx`）を置く |
+| `src/shared/` | 画面と管理アプリの両方で使う型と決まり |
+| `src/update/` | `update.cmd` と `back.cmd` の中身 |
+| `src/practice/` | 練習用の模擬の相手。Kiroではありません |
+| `checks/` | Kiro CLIの動きを1項目ずつ確かめるプログラム。1つのファイルで動くよう、JavaScriptのままです |
+| `test/` | `behaviour/` がシナリオの動かし方、`unit/` が単体と性質のテスト、`e2e/` が入口の守りなどの細かいテスト |
+| `docs/glossary.md` | 画面で使う言葉と、使わない言葉。テストがこの表を読んで調べます |
+| `docs/` | 使い方と開発の説明 |
+| `docs/design/` | 図中心の設計書。`index.html` をブラウザーで開きます |

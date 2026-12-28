@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
 import { paneWidth } from '../../shared/states.ts';
-import type { Ops } from '../../shared/types.ts';
+import type { Ops, Settings } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import { foldPath } from '../common/proc.ts';
@@ -30,9 +30,10 @@ export class SettingsKeeper {
   }
 
   /** 前と違う場所だけを確かめる。前の版で決めた場所は、そのまま使い続けられる */
-  setSettings({ wtRoot, root, ...rest }: Ops['setSettings']): void {
+  setSettings(change: Ops['setSettings']): void {
     const old = this.#core.settings();
-    const next = { ...rest, wtRoot: plainPath(wtRoot), root: plainPath(root) };
+    const { wtRoot = old.wtRoot, root = old.root } = change;
+    const next = { ...old, ...change, wtRoot: plainPath(wtRoot), root: plainPath(root) };
     const projects = this.#core.store.all('project');
     if (isNew(next.root, old.root)) {
       const why =
@@ -48,7 +49,7 @@ export class SettingsKeeper {
     this.#save(next);
   }
 
-  #save({ max, hooks, wtRoot, root, sendKey }: Ops['setSettings']): void {
+  #save({ max, hooks, wtRoot, root, sendKey }: Settings): void {
     must(
       Number.isInteger(max) && max >= 1 && max <= MAX_AT_ONCE,
       `同時に実行する作業の数は、1から${MAX_AT_ONCE}までです。`,

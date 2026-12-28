@@ -11,6 +11,7 @@ import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shar
 import { FLOW_LABEL, STATE_LABEL } from '../../src/shared/states.ts';
 import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
+import { TRUST, trustOf } from '../../src/shared/trust.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
   askedNow,
@@ -44,6 +45,7 @@ import { STAGE_TEXT } from '../../src/shared/quiet.ts';
 import { fakeKiro, git, PLAIN, running, stillOurs, TMP } from '../support/boot.ts';
 import { drives, lock, systemPath } from '../support/places.ts';
 import type { Tool } from '../support/boot.ts';
+import { trustNamed } from '../support/trust.ts';
 import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
 
@@ -766,40 +768,40 @@ export const appSteps: Steps<AppWorld> = {
     w.options = { bad: 'split' };
     await w.tool();
   },
-  '進め方は、{}にしている': (w, pace) => {
-    w.pace = pace === 'まとめて任せる' ? 'plan' : 'each';
+  '任せ方は、{}にしている': (w, name) => {
+    w.trust = trustNamed(name);
   },
-  '記録の残るサンプルで、進め方をまとめて任せるにして開いている': async (w) => {
-    w.pace = 'plan';
+  '記録の残るサンプルで、任せ方を計画だけ確認するにして開いている': async (w) => {
+    w.trust = 'plan';
     const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
     w.options = { home, args: ['--sample', '--kiro', fakeKiro(home)] };
     await w.tool();
   },
   '記録の残るサンプルで、受け取った文を書き残すKiroを使っている': async (w) => {
-    w.pace = 'plan';
+    w.trust = 'plan';
     const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
     w.options = { home, bad: 'record', args: ['--sample', '--kiro', fakeKiro(home)] };
     await w.tool();
   },
-  'サンプルのフォルダで、進め方をまとめて任せるにして開いている': async (w) => {
-    w.pace = 'plan';
+  'サンプルのフォルダで、任せ方を計画だけ確認するにして開いている': async (w) => {
+    w.trust = 'plan';
     w.options = { bad: 'split' };
     await w.tool();
   },
   'メインセッションのKiroが、コマンド「{}」を実行しようとする': (w, command) => {
-    w.pace = 'plan';
+    w.trust = 'plan';
     w.options = { env: { KM_MAINRUN: command } };
   },
   'メインセッションのKiroが、成果物を1つ書いた後にコマンド「{}」を実行しようとする': (
     w,
     command,
   ) => {
-    w.pace = 'plan';
+    w.trust = 'plan';
     w.options = { env: { KM_MAINRUN: command } };
   },
   '記録の残るサンプルで、メインセッションのKiroが、成果物を1つ書いた後にコマンド「{}」を実行しようとする':
     (w, command) => {
-      w.pace = 'plan';
+      w.trust = 'plan';
       const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
       const args = ['--sample', '--kiro', fakeKiro(home)];
       w.options = { home, args, env: { KM_MAINRUN: command } };
@@ -1267,12 +1269,12 @@ export const appSteps: Steps<AppWorld> = {
 
   // 作業に任せる成果物
   '作業のKiroが、コマンド「{}」を実行しようとする': async (w, command) => {
-    w.pace = 'plan';
+    w.trust = 'plan';
     w.options = { env: { KM_RUN: command } };
     await w.tool();
   },
   '記録の残るサンプルで、作業のKiroが、コマンド「{}」を実行しようとする': async (w, command) => {
-    w.pace = 'plan';
+    w.trust = 'plan';
     const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
     const args = ['--sample', '--kiro', fakeKiro(home)];
     w.options = { home, args, env: { KM_RUN: command } };
@@ -1803,8 +1805,9 @@ export const appSteps: Steps<AppWorld> = {
     for (const n of [1, 2, 3]) await w.becomes(`調査${n}`, over);
     await w.becomes('調査4', left);
   },
-  '進め方を、{}に変える': async (w, pace) => {
-    await (await w.tool()).setPace(pace === 'まとめて任せる' ? 'plan' : 'each');
+  '任せ方を、{}に変える': async (w, name) => {
+    const x = await w.tool();
+    await x.do('setTrust', { project: x.project, trust: trustNamed(name) });
   },
 
   // 発言への返信
@@ -1971,14 +1974,15 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.do('setAutoKeep', { project: x.project, on: on === 'オン' });
   },
-  '計画の承認を省くを、{}にする': async (w, on) => {
-    const x = await w.tool();
-    await x.do('setSkipPlan', { project: x.project, on: on === 'オン' });
-  },
-  '計画の承認を省くは、{}になっている': async (w, on) => {
+  '任せ方は、{}になっている': async (w, name) => {
     const x = await w.tool();
     const p = (await x.view()).projects.find((n) => n.id === x.project);
-    expect(p?.skipPlan === true).toBe(on === 'オン');
+    expect(p === undefined ? '' : TRUST[trustOf(p)]).toBe(name);
+  },
+  '起動し直しても自動承認を残す設定は、{}になっている': async (w, on) => {
+    const x = await w.tool();
+    const p = (await x.view()).projects.find((n) => n.id === x.project);
+    expect(p?.autoKeep === true).toBe(on === 'オン');
   },
   '打ち合わせメモのフォルダは、もうワークスペースになっている': async (w) => {
     const x = await w.tool();
@@ -3064,16 +3068,19 @@ export const appSteps: Steps<AppWorld> = {
     expect(t === undefined ? [] : changedIn(t)).toContain(file);
     expect(t?.state).toBe('check');
   },
-  'プロジェクト「{}」を、自動承認を残し、計画の承認を省く設定にする': async (w, name) => {
+  'プロジェクト「{}」を、自動承認を残し、計画も任せる設定にする': async (w, name) => {
     const x = await w.tool();
     const project = await projectId(w, name);
     await x.do('setAutoKeep', { project, on: true });
     await x.do('setAuto', { project, on: true });
-    await x.do('setSkipPlan', { project, on: true });
+    await x.do('setTrust', { project, trust: 'all' });
   },
-  'プロジェクト「{}」の自動承認も、計画の承認を省く設定も、オフになっている': async (w, name) => {
+  'プロジェクト「{}」は、自動承認がオフで、任せ方は計画だけ確認するになっている': async (
+    w,
+    name,
+  ) => {
     const p = (await w.view()).projects.find((x) => x.name === name);
-    expect([p?.auto, p?.skipPlan ?? false]).toEqual([false, false]);
+    expect([p?.auto, p === undefined ? null : trustOf(p)]).toEqual([false, 'plan']);
   },
   'プロジェクト「{}」に、フォルダ「{}」の中への書き込みを拒否するルールがある': async (
     w,

@@ -7,7 +7,7 @@ test.runIf(!WIN)('Kiroが入力を閉じたと分かれば、待たずに1回だ
   await withTool({ bad: 'deaf' }, async (x) => {
     await x.makeFirst();
     x.project = (await x.view()).projects[0]?.id ?? '';
-    await x.setPace('plan');
+    await x.setTrust('plan');
     await x.do('say', { project: x.project, text: '日付はJSTで書くことにした。覚えておいて' });
     await x.until((v) => v.msgs.some((m) => m.text.includes('1回だけ自動で再開')), '再開');
     await x.until((v) => v.msgs.some((m) => m.who === 'main'), '返事');

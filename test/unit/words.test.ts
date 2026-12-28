@@ -46,6 +46,12 @@ function leftovers(text: string, words: readonly string[]): string[] {
   });
 }
 
+/** 用語集は、使わない言葉そのものを並べている */
+const PAGES = fs
+  .readdirSync(path.join(ROOT, 'docs'))
+  .filter((f) => f.endsWith('.md') && f !== 'glossary.md')
+  .map((f) => `docs/${f}`);
+
 const words = retired(read('docs/glossary.md'));
 
 describe('画面の言葉', () => {
@@ -67,10 +73,15 @@ describe('画面の言葉', () => {
   test.each(sources)('%s', (f) => {
     expect(leftovers(noComments(read(f)), words)).toEqual([]);
   });
-  test.each(['README.md', 'start.cmd', 'practice.cmd', 'sample.cmd', 'update.cmd', 'back.cmd'])(
-    '%s',
-    (f) => {
-      expect(leftovers(read(f), words)).toEqual([]);
-    },
-  );
+  test.each([
+    'README.md',
+    ...PAGES,
+    'start.cmd',
+    'practice.cmd',
+    'sample.cmd',
+    'update.cmd',
+    'back.cmd',
+  ])('%s', (f) => {
+    expect(leftovers(read(f), words)).toEqual([]);
+  });
 });

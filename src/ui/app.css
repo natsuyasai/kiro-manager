@@ -281,13 +281,6 @@ dt {
 .bar nav {
   flex: 1;
 }
-.theme {
-  position: relative;
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  color: var(--mut);
-}
 select {
   min-height: 28px;
   padding: 3px 6px;
@@ -1154,6 +1147,9 @@ legend {
 .foot-rows > .slim {
   padding-block: 3px;
 }
+.foot-rows > .brief {
+  flex: 1 1 240px;
+}
 .foot-rows > .thinking,
 .foot-rows > .waiting {
   flex: 1 1 auto;
@@ -1709,10 +1705,31 @@ button.original:hover {
   gap: 32px;
 }
 
-.page-index {
+.under {
+  display: block;
+}
+.groups {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.groups .tab {
+  max-width: none;
+  border-radius: var(--round) var(--round) 0 0;
+}
+.groups .tab[aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--pick);
+  box-shadow: inset 0 -2px var(--act);
+}
+.group {
+  display: grid;
+  gap: 32px;
+}
+.group[hidden] {
+  display: none;
 }
 .page h2 {
   scroll-margin-top: 16px;
@@ -1749,23 +1766,11 @@ button.original:hover {
   .brand .name {
     display: none;
   }
-  /* 見えなくても、読み上げでは選ぶ欄の名前になる */
-  .theme span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 /* ページの名前を1行に並べるぎりぎりの広さ。隣の欄と重ならないようにする */
 @media (min-width: 900px) and (max-width: 1099px) {
   .bar .shrinks {
     min-width: 88px;
-  }
-  .theme select {
-    width: 104px;
-    text-overflow: ellipsis;
   }
 }
 @media (min-width: 900px) {
@@ -1779,9 +1784,6 @@ button.original:hover {
   .bar nav {
     flex: 1 0 100%;
     order: 1;
-  }
-  .theme {
-    margin-inline-start: auto;
   }
 }
 @media (min-width: 720px) and (max-width: 1099px) {

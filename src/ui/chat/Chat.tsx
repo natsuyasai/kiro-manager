@@ -336,7 +336,7 @@ export function Chat({
   const [text, setText, sent] = useDraft(`say:${project.id}`);
   /** 送り先。空、新しい依頼、進めている依頼の番号のどれか */
   const [mode, setMode] = useDraft(`mode:${project.id}`);
-  // 1つずつ確認する進め方では、書いていなければ、いちばん新しい依頼への指示になる
+  // 1つずつ確認する任せ方では、書いていなければ、いちばん新しい依頼への指示になる
   const newest = requestsIn(project).findLast((j) => open.some((r) => r.job.id === j.id));
   const usual = project.pace === 'each' ? (newest?.id ?? AUTO) : AUTO;
   const known = mode === FRESH || open.some((r) => r.job.id === mode);

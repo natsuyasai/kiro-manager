@@ -121,6 +121,7 @@ export const ワークスペースを追加: Story = {
     }),
   ],
   play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'ワークスペースとモデル' }));
     await userEvent.click(canvas.getByRole('button', { name: 'ワークスペースを追加' }));
     const dir = canvas.getByLabelText(/フォルダのパス/);
     await userEvent.type(dir, 'C:\\');
@@ -148,6 +149,7 @@ export const ワークスペースの設定を編集: Story = {
     <ProjectSettings view={view()} project={project()} onGone={onGone} onMade={onMade} />
   ),
   play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'ワークスペースとモデル' }));
     await userEvent.click(canvas.getByRole('button', { name: 'backendの設定を編集' }));
     const prepare = canvas.getByLabelText('準備コマンド（任意）');
     await userEvent.clear(prepare);
@@ -180,6 +182,7 @@ export const 作業用コピーの削除: Story = {
     }),
   ],
   play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: '名前とデータ' }));
     await userEvent.click(canvas.getByRole('button', { name: /^backendの作業用コピー/ }));
     const dialog = within(
       await canvas.findByRole('dialog', { name: '作業用コピーを削除しますか？' }),
@@ -206,6 +209,7 @@ export const コミットしていない変更があれば削除できない: St
     }),
   ],
   play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: '名前とデータ' }));
     await userEvent.click(canvas.getByRole('button', { name: /^backendの作業用コピー/ }));
     const dialog = within(await canvas.findByRole('dialog'));
     await expect(dialog.getByText('大事なメモ.txt')).toBeVisible();
@@ -230,6 +234,7 @@ export const バックアップの削除: Story = {
     }),
   ],
   play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: '名前とデータ' }));
     await userEvent.click(canvas.getByRole('button', { name: /^打ち合わせメモのバックアップ/ }));
     await waitFor(() => expect(canvas.getByText(/元に戻せなくなります/)).toBeVisible());
     // Escを押した時にブラウザーが出す知らせ
@@ -260,6 +265,7 @@ export const 名前の変更とプロジェクトの削除: Story = {
     }),
   ],
   play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: '名前とデータ' }));
     const name = canvas.getByRole('textbox', { name: '表示名' });
     const folder = canvas.getByRole('textbox', { name: 'フォルダ名' });
     await userEvent.clear(name);
@@ -333,24 +339,20 @@ export const アプリ設定: Story = {
   ],
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('radio', { name: '3つ' }));
+    await expect(calls).toHaveBeenLastCalledWith('setSettings', { max: 3 });
     await userEvent.click(canvas.getByRole('radio', { name: /^Ctrl\+Enterで送信/ }));
+    await expect(calls).toHaveBeenLastCalledWith('setSettings', { sendKey: 'ctrl-enter' });
     const wt = canvas.getByLabelText('作業用コピーの保存先');
     await userEvent.clear(wt);
     await userEvent.type(wt, 'kw');
-    const save = canvas.getByRole('button', { name: '保存' });
+    const save = canvas.getByRole('button', { name: '作業用コピーの保存先を変更' });
     await userEvent.click(save);
     await waitFor(() => expect(wt).toHaveAttribute('aria-invalid', 'true'));
     await userEvent.clear(wt);
     await userEvent.type(wt, 'D:\\kw');
     await userEvent.click(save);
-    await expect(await canvas.findByText(/保存しました/)).toBeVisible();
-    await expect(calls).toHaveBeenLastCalledWith('setSettings', {
-      max: 3,
-      hooks: true,
-      wtRoot: 'D:\\kw',
-      root: 'C:\\Users\\me\\kiro-projects',
-      sendKey: 'ctrl-enter',
-    });
+    await expect(await canvas.findByText('変更しました。')).toBeVisible();
+    await expect(calls).toHaveBeenLastCalledWith('setSettings', { wtRoot: 'D:\\kw' });
   },
 };
 

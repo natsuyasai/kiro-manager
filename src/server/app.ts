@@ -232,7 +232,7 @@ async function main(): Promise<void> {
   const risky = manager.riskyDir();
   if (risky !== null) {
     say(`  注意: プロジェクトが、このアプリを展開したフォルダの中（${risky}）にあります。
-  そのフォルダを消すと、プロジェクトも消えます。移し方は、READMEの「新しい版に入れ替える」にあります。
+  そのフォルダを消すと、プロジェクトも消えます。移し方は、docs/setup.md の「新しい版に入れ替える」にあります。
 `);
   }
   if (!flag('--no-open')) openBrowser(url);

@@ -3,7 +3,6 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { foldersBeside, folderOf, folderProblem, labelProblem } from '../../shared/names.ts';
 import type {
-  Pace,
   Area,
   CleanupPreview,
   PlaceView,
@@ -29,9 +28,9 @@ import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
 import { MissingPlace, MoveButton } from '../common/MoveDialog.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
-import { PageIndex } from './PageIndex.tsx';
+import { Groups } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
-import { FewerChecks } from './Ease.tsx';
+import { AutoKeep, TrustChoice } from './Ease.tsx';
 import { ProjectMemory } from './Memory.tsx';
 import { isOwn, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
@@ -299,48 +298,6 @@ function ProjectName({ view, project }: { view: View; project: ProjectView }): R
   );
 }
 
-const PACES: readonly [Pace, string, string][] = [
-  [
-    'plan',
-    'まとめて任せる',
-    'メインセッションの計画を1回承認すると、その中の開始、Kiroへの回答、結果の確認は、メインセッションが進めます。',
-  ],
-  ['each', '1つずつ確認する', '作業の開始、Kiroへの回答、結果の確認のたびに、カードで確認します。'],
-];
-
-/** 作業をどこまでメインセッションに任せるか */
-function PaceChoice({ project }: { project: ProjectView }): ReactNode {
-  const action = useAction();
-  const now = project.pace ?? 'plan';
-  return (
-    <section className="stack" aria-label="進め方">
-      <h2>進め方</h2>
-      <fieldset className="choices" disabled={action.busy}>
-        <legend>作業を任せる範囲</legend>
-        {PACES.map(([pace, name, text]) => (
-          <label key={pace}>
-            <input
-              type="radio"
-              name="pace"
-              aria-label={name}
-              checked={now === pace}
-              onChange={() => void action.run('setPace', { project: project.id, pace })}
-            />
-            <span>
-              {name}
-              <span className="mut"> {text}</span>
-            </span>
-          </label>
-        ))}
-        <p className="hint">
-          どちらでも、初めて使うフォルダ、コマンド、元に戻せない変更、マージは確認します。
-        </p>
-      </fieldset>
-      <Alert>{action.error}</Alert>
-    </section>
-  );
-}
-
 /** メインセッションと、すべてのワークスペースのモデルを並べる */
 function ModelTable({ view, project }: { view: View; project: ProjectView }): ReactNode {
   const targets = [
@@ -420,71 +377,97 @@ export function ProjectSettings({
   return (
     <div className="page">
       <h1>プロジェクト設定: {project.name}</h1>
-      <PageIndex />
-      <ProjectName view={view} project={project} />
-      <PaceChoice project={project} />
-      <FewerChecks project={project} />
-      <RuleSection view={view} project={project.id} tryIn={project.id} />
-      <ProjectMemory project={project} />
-      <section className="stack" aria-label="ワークスペース">
-        <h2>ワークスペース</h2>
-        <p className="mut">
-          ほかのフォルダの作業も任せる時に追加します。なくても、メインセッションは、プロジェクトのフォルダに成果物を作れます。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
-        </p>
-        {view.places.length === 0 ? <p>まだありません。</p> : null}
-        <ul className="plain">
-          {view.places.map((p) => (
-            <PlaceRow key={p.id} project={project} place={p} onSession={() => setSession(p.id)} />
-          ))}
-        </ul>
-        <div className="actions">
-          <Button onClick={() => setAdding(true)}>ワークスペースを追加</Button>
-        </div>
-        {adding ? (
-          <AddPlacesDialog view={view} project={project} onClose={() => setAdding(false)} />
-        ) : null}
-      </section>
-      <ModelTable view={view} project={project} />
-      {areas.length === 0 ? null : (
-        <section className="stack" aria-label="不要なデータの削除">
-          <h2>不要なデータの削除</h2>
-          <p className="mut">完了した作業の、作業用コピーと変更前のバックアップです。</p>
-          <ul className="plain">
-            {areas.map((a) => (
-              <Cleanup key={a.id} area={a} name={name(a)} />
-            ))}
-          </ul>
-        </section>
-      )}
-      <section className="stack" aria-label="許可の履歴">
-        <h2>許可の履歴</h2>
-        {view.perms.some((p) => p.by === '自動承認') ? (
-          <Checkbox checked={onlyAuto} onChange={setOnlyAuto}>
-            自動承認で許可したものだけを表示
-          </Checkbox>
-        ) : null}
-        {view.perms.length === 0 ? (
-          <p className="mut">
-            まだありません。許可または拒否したコマンドと操作が、ここに表示されます。
-          </p>
-        ) : (
-          <ul className="plain rules">
-            {perms.toReversed().map((p) => (
-              <li key={p.id}>
-                <span className="row">
-                  <StatusChip tone={p.yes ? 'ok' : 'ng'}>{p.yes ? '許可' : '拒否'}</StatusChip>
-                  <span className="mut">
-                    {day(p.at)} {p.by}
-                    {p.label === undefined ? '' : ` / ${p.label}`}
-                  </span>
-                </span>
-                <code>{p.what}</code>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <Remove project={project} onGone={onGone} />
+      <Groups
+        page="project"
+        groups={[
+          [
+            '任せ方と許可',
+            <>
+              <TrustChoice project={project} />
+              <AutoKeep project={project} />
+              <RuleSection view={view} project={project.id} tryIn={project.id} />
+              <section className="stack" aria-label="許可の履歴">
+                <h2>許可の履歴</h2>
+                {view.perms.some((p) => p.by === '自動承認') ? (
+                  <Checkbox checked={onlyAuto} onChange={setOnlyAuto}>
+                    自動承認で許可したものだけを表示
+                  </Checkbox>
+                ) : null}
+                {view.perms.length === 0 ? (
+                  <p className="mut">
+                    まだありません。許可または拒否したコマンドと操作が、ここに表示されます。
+                  </p>
+                ) : (
+                  <ul className="plain rules">
+                    {perms.toReversed().map((p) => (
+                      <li key={p.id}>
+                        <span className="row">
+                          <StatusChip tone={p.yes ? 'ok' : 'ng'}>
+                            {p.yes ? '許可' : '拒否'}
+                          </StatusChip>
+                          <span className="mut">
+                            {day(p.at)} {p.by}
+                            {p.label === undefined ? '' : ` / ${p.label}`}
+                          </span>
+                        </span>
+                        <code>{p.what}</code>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>,
+          ],
+          ['指示と記憶', <ProjectMemory key="memory" project={project} />],
+          [
+            'ワークスペースとモデル',
+            <>
+              <section className="stack" aria-label="ワークスペース">
+                <h2>ワークスペース</h2>
+                <p className="mut">
+                  ほかのフォルダの作業も任せる時に追加します。なくても、メインセッションは、プロジェクトのフォルダに成果物を作れます。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
+                </p>
+                {view.places.length === 0 ? <p>まだありません。</p> : null}
+                <ul className="plain">
+                  {view.places.map((p) => (
+                    <PlaceRow
+                      key={p.id}
+                      project={project}
+                      place={p}
+                      onSession={() => setSession(p.id)}
+                    />
+                  ))}
+                </ul>
+                <div className="actions">
+                  <Button onClick={() => setAdding(true)}>ワークスペースを追加</Button>
+                </div>
+                {adding ? (
+                  <AddPlacesDialog view={view} project={project} onClose={() => setAdding(false)} />
+                ) : null}
+              </section>
+              <ModelTable view={view} project={project} />
+            </>,
+          ],
+          [
+            '名前とデータ',
+            <>
+              <ProjectName view={view} project={project} />
+              {areas.length === 0 ? null : (
+                <section className="stack" aria-label="不要なデータの削除">
+                  <h2>不要なデータの削除</h2>
+                  <p className="mut">完了した作業の、作業用コピーと変更前のバックアップです。</p>
+                  <ul className="plain">
+                    {areas.map((a) => (
+                      <Cleanup key={a.id} area={a} name={name(a)} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+              <Remove project={project} onGone={onGone} />
+            </>,
+          ],
+        ]}
+      />
       {session === null ? null : (
         <NewSessionDialog
           view={view}

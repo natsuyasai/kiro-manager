@@ -99,7 +99,7 @@ export class MainSession {
   /** 同じ文をもう一度渡すプロジェクト。上限から引き直さない */
   readonly #again = new Set<string>();
 
-  /** 1つずつ確認する進め方で、次の文の送り先に選んだ依頼。Kiroには番号を見せない */
+  /** 1つずつ確認する任せ方で、次の文の送り先に選んだ依頼。Kiroには番号を見せない */
   readonly #chosen = new Map<string, string>();
 
   /** 送り先を選ばなかった利用者の文。どの依頼のことかは、応答を読むと分かることがある */

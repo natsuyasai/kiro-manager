@@ -1,6 +1,7 @@
 // 計画。メインセッションの案を記録し、利用者が承認した分だけを任せる。どこまで任せたかは、ここの記録だけで決まる。
 import { foldName } from '../../shared/names.ts';
 import { isGoing, isGoOn, isYes, turnsFor } from '../../shared/plan.ts';
+import { partsOf, TRUST, trustOf } from '../../shared/trust.ts';
 import { isLive, isOpen } from '../../shared/states.ts';
 import type {
   Job,
@@ -149,20 +150,6 @@ export class Plans {
       `計画「${plan.goal}」を、承認を待たずに開始しました。${how}\n${steps.join('\n')}`,
     );
     return true;
-  }
-
-  setSkipPlan({ project, on }: Ops['setSkipPlan']): void {
-    const p = this.#core.projectOf(project);
-    if ((p.skipPlan ?? false) === on) return;
-    this.#core.setProject(p, { skipPlan: on });
-    this.#core.log(
-      project,
-      'manager',
-      'main',
-      on
-        ? '計画の承認を省く設定にしました。次の指示の計画から、承認を待たずに開始します。'
-        : '計画の承認を省く設定をやめました。次の計画から、承認を待ちます。',
-    );
   }
 
   /** shownがなければ、利用者が承認した時の記録を残す */
@@ -422,19 +409,26 @@ export class Plans {
     return out;
   }
 
-  setPace({ project, pace }: Ops['setPace']): void {
+  setTrust({ project, trust }: Ops['setTrust']): void {
     const p = this.#core.projectOf(project);
-    if ((p.pace ?? 'plan') === pace) return;
-    this.#core.setProject(p, { pace });
-    // 会話を始める前なら、初めに渡す文がこの進め方になる
+    const was = trustOf(p);
+    if (was === trust) return;
+    this.#core.setProject(p, partsOf(trust));
+    const each = trust === 'each';
+    const told = `任せ方を「${TRUST[trust]}」に変えました。${trust === 'all' ? '次の指示の計画から、承認を待たずに開始します。' : ''}`;
+    // 会話を始める前なら、初めに渡す文がこの任せ方になる。会話に残すこともない
     if (!p.started) return;
-    const each = pace === 'each';
+    // 計画を出すかどうかが同じなら、Kiroには伝えることがない
+    if (each === (was === 'each')) {
+      this.#core.log(project, 'manager', 'main', told);
+      return;
+    }
     this.#parts.main.inform(
       project,
       each
         ? '進め方が変わりました。次の計画からは作らず、作業を1つずつ "start" で提案してください。進行中の計画は、そのまま進めてください。'
         : '進め方が変わりました。次からは、作業を始める前に "plan" で計画を提案してください。',
-      `進め方を「${each ? '1つずつ確認する' : 'まとめて任せる'}」に変えました。`,
+      told,
       true,
     );
   }

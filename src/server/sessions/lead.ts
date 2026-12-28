@@ -5,6 +5,7 @@ import { isHome } from '../../shared/places.ts';
 import { finishesOf, isBlank, questionsOf, requestsIn } from '../../shared/requests.ts';
 import { isLive, isOpen, needsUser } from '../../shared/states.ts';
 import type { Job, Plan, LeadStep, Project, Task } from '../../shared/types.ts';
+import { trustOf } from '../../shared/trust.ts';
 import type { Core } from '../common/core.ts';
 import { Bad } from '../common/errors.ts';
 import type { Action } from '../kiro/blocks.ts';
@@ -52,7 +53,7 @@ export class Lead {
     });
   }
 
-  /** 計画で進めるプロジェクトか。1つずつの進め方に変えても、進行中の計画は最後まで進める */
+  /** 計画で進めるプロジェクトか。1つずつ確認するに変えても、進行中の計画は最後まで進める */
   leads(p: Project): boolean {
     return p.pace !== 'each' || this.#parts.plans.going(p.id).length > 0;
   }
@@ -267,7 +268,7 @@ export class Lead {
    * メインセッションが自分から計画を足し続けて、上限を延ばせないようにする
    */
   #maySkip(p: Project, job: Job | undefined, talk: Talk): boolean {
-    if (p.skipPlan !== true || p.pace === 'each' || job === undefined) return false;
+    if (trustOf(p) !== 'all' || job === undefined) return false;
     if (talk.skipped.has(job.id) || this.#parts.plans.rests(p.id, job.id)) return false;
     return talk.asked || this.#parts.jobs.find(p, job.id)?.free === true;
   }

@@ -5,7 +5,7 @@ import type {
   Op,
   OpResults,
   Ops,
-  Pace,
+  Trust,
   PlaceInput,
   RuleBody,
   SendKey,
@@ -43,9 +43,9 @@ function list(a: Json, field: string): Json[] {
   if (!Array.isArray(v)) throw wrong(field);
   return v.map(asJson);
 }
-function pace(a: Json): Pace {
-  const v = text(a, 'pace');
-  if (v !== 'plan' && v !== 'each') throw wrong('pace');
+function trust(a: Json): Trust {
+  const v = text(a, 'trust');
+  if (v !== 'plan' && v !== 'each' && v !== 'all') throw wrong('trust');
   return v;
 }
 function sendKey(a: Json): SendKey {
@@ -134,7 +134,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   resumePlan: byId,
   stopAll: byProject,
   stopRequest: byRequest,
-  setPace: (a) => ({ ...byProject(a), pace: pace(a) }),
+  setTrust: (a) => ({ ...byProject(a), trust: trust(a) }),
   resumeMain: withModel,
   renewMain: withModel,
   stopMain: byProject,
@@ -164,11 +164,11 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   savePlace: (a) => ({ ...byId(a), ...place(a) }),
   removePlace: byId,
   setSettings: (a) => ({
-    max: whole(a, 'max'),
-    hooks: yes(a, 'hooks'),
-    wtRoot: text(a, 'wtRoot'),
-    root: text(a, 'root'),
-    sendKey: sendKey(a),
+    ...(a['max'] === undefined ? {} : { max: whole(a, 'max') }),
+    ...(a['hooks'] === undefined ? {} : { hooks: yes(a, 'hooks') }),
+    ...(a['wtRoot'] === undefined ? {} : { wtRoot: text(a, 'wtRoot') }),
+    ...(a['root'] === undefined ? {} : { root: text(a, 'root') }),
+    ...(a['sendKey'] === undefined ? {} : { sendKey: sendKey(a) }),
   }),
   guides: byProject,
   setGuide: (a) => ({ kind: guideKind(a), base: text(a, 'base'), extra: text(a, 'extra') }),
@@ -191,7 +191,6 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   setPane: (a) => ({ width: whole(a, 'width') }),
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
   setAutoKeep: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
-  setSkipPlan: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
   saveRule: (a) => ({
     ...ruleHome(a),
     id: a['id'] === null ? null : text(a, 'id'),

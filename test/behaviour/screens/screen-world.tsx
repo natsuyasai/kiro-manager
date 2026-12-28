@@ -18,6 +18,7 @@ import type {
   TaskView,
   View,
 } from '../../../src/shared/types.ts';
+import { partsOf } from '../../../src/shared/trust.ts';
 import {
   ago,
   deletion,
@@ -199,8 +200,7 @@ class Acting extends FakeClient {
       this.change((v) => ({ ...v, turns: [] }));
       this.#line('依頼の完了を確認済みにしました: 終わりました。', ago(30));
     } else if (op === 'setAuto') this.#project(args.project, { auto: args.on, autoTold: 'plain' });
-    else if (op === 'setPace') this.#project(args.project, { pace: args.pace });
-    else if (op === 'setSkipPlan') this.#project(args.project, { skipPlan: args.on });
+    else if (op === 'setTrust') this.#project(args.project, partsOf(args.trust));
     else if (op === 'setAutoKeep') this.#project(args.project, { autoKeep: args.on });
     else if (op === 'setProjectGuide') this.#project(args.project, { guide: args.text });
     else if (op === 'approvePlan')
@@ -381,7 +381,7 @@ export class ScreenWorld {
     match: 'same',
     notes: [
       '前と同じフォルダです。記録と比べた12件のうち、12件が見つかりました。',
-      '自動承認と、計画の承認を省く設定は、オフに戻します。',
+      '自動承認はオフに戻します。',
     ],
     along: [{ name: 'api', dir: String.raw`D:\shop\api`, found: true }],
     stays: [

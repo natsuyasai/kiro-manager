@@ -4,6 +4,7 @@ import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook
 import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
+import { trustNamed } from '../../support/trust.ts';
 import type {
   ActorView,
   DeletePreview,
@@ -266,9 +267,14 @@ const three = (w: ScreenWorld): void => {
   }
 };
 
-const openSettings = async (w: ScreenWorld): Promise<void> => {
+const choosePart = async (w: ScreenWorld, name: string): Promise<void> => {
+  await userEvent.click(await w.canvas.findByRole('tab', { name }, SLOW));
+  await w.canvas.findByRole('tabpanel', { name });
+};
+const openSettings = async (w: ScreenWorld, part: string): Promise<void> => {
   await press(w, 'アプリ設定');
   await w.canvas.findByRole('heading', { level: 1, name: 'アプリ設定' });
+  await choosePart(w, part);
 };
 /** 前に許可して、オンにしてある */
 const notifying = (w: ScreenWorld): void => {
@@ -543,10 +549,10 @@ const noteRow = (text: string): HTMLElement => {
   if (row === undefined) throw new Error(`記憶「${text}」がありません`);
   return row;
 };
-const openProject = async (w: ScreenWorld, name: string): Promise<void> => {
+const openProject = async (w: ScreenWorld, name: string, part = '任せ方と許可'): Promise<void> => {
   await open(w, name);
   await press(w, 'プロジェクト設定');
-  await w.canvas.findByRole('region', { name: '指示と記憶' });
+  await choosePart(w, part);
 };
 const boxOf = (title: string): HTMLElement => within(pane()).getByRole('region', { name: title });
 
@@ -635,12 +641,8 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '既定のフォルダが、ほかの画面で「{}」に変わる': (w, root) =>
     w.client.change((v) => ({ ...v, settings: { ...v.settings, root } })),
-  '同時に実行する数「{}」と既定のフォルダ「{}」が、アプリに伝わる': async (_w, n, root) =>
-    await waitFor(
-      () =>
-        expect(sent('setSettings')).toEqual([expect.objectContaining({ max: Number(n), root })]),
-      SLOW,
-    ),
+  '同時に実行する数「{}」だけが、アプリに伝わる': async (_w, n) =>
+    await waitFor(() => expect(sent('setSettings')).toEqual([{ max: Number(n) }]), SLOW),
   '終わった作業「{}」の作業用コピーと、メインセッションの成果物「{}」のバックアップがある': (
     w,
     work,
@@ -762,7 +764,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     midway(w, goal);
     addTask(w.client, { id: 't5', job: 'k2', title: other, state: 'done' });
   },
-  '進め方を、1つずつの確認に変えている': (w) =>
+  '任せ方を、1つずつの確認に変えている': (w) =>
     w.client.change((v) => ({
       ...v,
       projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, pace: 'each' as const } : p)),
@@ -961,7 +963,8 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
 
   // 記憶と指示
-  'プロジェクト「{}」の設定を開いている': openProject,
+  'プロジェクト「{}」の設定を開いている': async (w, name) => await openProject(w, name),
+  'プロジェクト「{}」の設定で、「{}」の項目にいる': openProject,
   'プロジェクト「{}」に、自分の指示から「{}」、作業から「{}」という記憶がある': async (
     w,
     name,
@@ -976,7 +979,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       ...v,
       projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, memory } : p)),
     }));
-    await openProject(w, name);
+    await openProject(w, name, '指示と記憶');
   },
   '記憶「{}」に、「{}」と書いてある': async (_w, text, from) =>
     await waitFor(() => expect(noteRow(text)).toHaveTextContent(from), SLOW),
@@ -1151,14 +1154,25 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '詳細の「{}」を押す': async (_w, name) =>
     await userEvent.click(await within(pane()).findByRole('button', { name }, SLOW)),
-  '進め方「{}」が、アプリに伝わる': async () =>
-    await waitFor(() => expect(sent('setPace')).toEqual([{ project: 'j1', pace: 'each' }])),
+  '任せ方「{}」が、アプリに伝わる': async (_w, name) =>
+    await waitFor(() =>
+      expect(sent('setTrust')).toEqual([{ project: 'j1', trust: trustNamed(name) }]),
+    ),
+  '任せ方は「{}」が選ばれている': async (w, name) =>
+    await waitFor(() => expect(w.canvas.getByRole('radio', { name })).toBeChecked(), SLOW),
+  '前の版で、1つずつ確認する進め方と、計画の承認を省く設定の両方にしていた': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, pace: 'each' as const, skipPlan: true } : p,
+      ),
+    })),
 
   // 許可のルール
   'アプリ全体に、ルール「許可 コマンド {}」がある': async (w, pattern) => {
     const rule = { ...RESET, id: 'r1', effect: 'allow' as const, match: [pattern] };
     w.client.change((v) => ({ ...v, ruleSet: { rules: [rule], sources: [] } }));
-    await openSettings(w);
+    await openSettings(w, '許可とルール');
   },
   '効果「{}」を選ぶ': async (_w, name) =>
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('radio', { name })),
@@ -1234,11 +1248,11 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   'モデルの一覧があり、アプリ設定を開いている': async (w) => {
     w.client.change((v) => ({ ...v, models: MODELS }));
-    await openSettings(w);
+    await openSettings(w, '全般');
   },
   'モデルの一覧にAutoがなく、アプリ設定を開いている': async (w) => {
     w.client.change((v) => ({ ...v, models: MODELS.filter((m) => m.id !== 'auto') }));
-    await openSettings(w);
+    await openSettings(w, '全般');
   },
   '「{}」に「{}」と出ている': async (w, label, text) =>
     await waitFor(() => expect(w.canvas.getByLabelText(label)).toHaveDisplayValue(text), SLOW),
@@ -1268,11 +1282,11 @@ export const screenSteps: Steps<ScreenWorld> = {
   // Kiroへの指示
   '基本の指示を「{}」に書き換えてあり、アプリ設定を開いている': async (w, text) => {
     w.guides.rewrite(text);
-    await openSettings(w);
+    await openSettings(w, 'Kiroへの指示');
   },
   '前の版で基本の指示を「{}」に書き換えてあり、アプリ設定を開いている': async (w, text) => {
     w.guides.rewrite(text, true);
-    await openSettings(w);
+    await openSettings(w, 'Kiroへの指示');
   },
   '「{}」を開く': async (w, name) => await userEvent.click(await w.canvas.findByText(name)),
   '「{}」は、変更できない部分にある': async (_w, text) =>
@@ -1303,14 +1317,22 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
 
   // インストールと接続
-  アプリ設定を開いている: openSettings,
+  'アプリ設定の「{}」を開いている': openSettings,
+  '設定の項目「{}」を選ぶ': choosePart,
+  'キーボードの「→」で、次の設定の項目へ移る': async () => await userEvent.keyboard('{ArrowRight}'),
+  '設定には、「{}」の中だけが出ている': async (w, name) =>
+    await waitFor(() => {
+      const shown = w.canvas.getAllByRole('tabpanel');
+      void expect(shown).toEqual([w.canvas.getByRole('tabpanel', { name })]);
+      void expect(w.canvas.getByRole('tab', { name, selected: true })).toBeVisible();
+    }, SLOW),
   'インストールできるブラウザーで、アプリ設定を開いている': async (w) => {
     w.shell.become('ready');
-    await openSettings(w);
+    await openSettings(w, '通知とインストール');
   },
   '今回だけのアドレスで、アプリ設定を開いている': async (w) => {
     w.client.change((v) => ({ ...v, temporary: true }));
-    await openSettings(w);
+    await openSettings(w, '通知とインストール');
   },
   'ブラウザーのインストールの確認が、1回だけ開く': async (w) =>
     await waitFor(() => expect(w.shell.installs).toBe(1)),
@@ -1356,7 +1378,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   'ブラウザーで通知がブロックされていて、アプリ設定を開いている': async (w) => {
     w.browser.permission = 'denied';
     w.window.move(true);
-    await openSettings(w);
+    await openSettings(w, '通知とインストール');
   },
   '通知がオンで、プロジェクト「{}」を開いている': async (w, name) => {
     notifying(w);
@@ -1364,7 +1386,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '通知がオンで、アプリ設定を開いている': async (w) => {
     notifying(w);
-    await openSettings(w);
+    await openSettings(w, '通知とインストール');
   },
   'もう1つのタブでも、同じアプリを開いている': async (w) => {
     const other = w.browser.window();
@@ -1429,17 +1451,13 @@ export const screenSteps: Steps<ScreenWorld> = {
     }));
     await open(w, name);
   },
-  '計画の承認を省いているプロジェクト「{}」を開いている': async (w, name) => {
+  '計画も任せているプロジェクト「{}」を開いている': async (w, name) => {
     w.client.change((v) => ({
       ...v,
       projects: v.projects.map((p) => (p.name === name ? { ...p, skipPlan: true } : p)),
     }));
     await open(w, name);
   },
-  '計画の承認を省く設定「{}」が、アプリに伝わる': async (_w, on) =>
-    await waitFor(() =>
-      expect(sent('setSkipPlan')).toEqual([{ project: 'j1', on: on === 'オン' }]),
-    ),
   '自動承認を残す設定「{}」が、アプリに伝わる': async (_w, on) =>
     await waitFor(() =>
       expect(sent('setAutoKeep')).toEqual([{ project: 'j1', on: on === 'オン' }]),
@@ -2095,14 +2113,6 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
   },
   '依頼の例「{}」を選ぶ': async (w, text) => await press(w, text),
-  '見出し「{}」が見えていて、そこにキーボードの位置がある': async (w, name) =>
-    await waitFor(() => {
-      const head = w.canvas.getByRole('heading', { name });
-      const { top, bottom } = head.getBoundingClientRect();
-      void expect(top).toBeGreaterThanOrEqual(0);
-      void expect(bottom).toBeLessThanOrEqual(window.innerHeight);
-      void expect(head).toHaveFocus();
-    }, SLOW),
   '上の「{}」に、件数は出ていない': async (w, name) => {
     const tab = w.canvas.getByRole('button', { name: new RegExp(`^${name}`) });
     await expect(tab.textContent).toBe(name);
@@ -2187,8 +2197,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   'テーマを、今と違うほうに変える': async (w) => {
     const dark = getComputedStyle(document.body).backgroundColor === pages.dark;
     w.before = dark ? 1 : 0;
-    const box = w.canvas.getByRole('combobox', { name: 'テーマ' });
-    await userEvent.selectOptions(box, dark ? 'ライト' : 'ダーク');
+    await userEvent.click(w.canvas.getByRole('radio', { name: dark ? 'ライト' : 'ダーク' }));
   },
 
   // 出ているもの
@@ -2431,9 +2440,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '作業「{}」の中止が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('dropTask')).toEqual([{ id: 't1' }])),
   '送信キー「Ctrl＋Enter」が、アプリに記録される': async () =>
-    await waitFor(() =>
-      expect(sent('setSettings')).toEqual([expect.objectContaining({ sendKey: 'ctrl-enter' })]),
-    ),
+    await waitFor(() => expect(sent('setSettings')).toEqual([{ sendKey: 'ctrl-enter' }])),
   '変えた後の幅が、アプリに記録される': async () =>
     await waitFor(() => {
       const { width } = pane().getBoundingClientRect();
@@ -2457,11 +2464,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       expect(sent('newProject')).toEqual([expect.objectContaining({ name: '店', dir })]),
     ),
   '既定のフォルダ「{}」が、アプリに伝わる': async (_w, root) =>
-    await waitFor(() =>
-      expect(sent('setSettings')).toEqual([
-        { max: 2, hooks: true, wtRoot: 'C:\\Users\\me\\kw', root, sendKey: 'enter' },
-      ]),
-    ),
+    await waitFor(() => expect(sent('setSettings')).toEqual([{ root }])),
   '新しい表示名「{}」が、アプリに伝わる': async (_w, name) =>
     await waitFor(() => expect(sent('renameProject')).toEqual([{ id: 'j1', name }])),
   '選んだテーマが、アプリに記録される': async (w) => {

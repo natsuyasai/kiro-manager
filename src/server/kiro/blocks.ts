@@ -198,7 +198,7 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
     return '';
   };
   const request = ((): string | null => {
-    // 1つずつ確認する進め方では、依頼を分けない。書いてあっても使わない
+    // 1つずつ確認する任せ方では、依頼を分けない。書いてあっても使わない
     if (!known.lead || !isText(a['request'])) return null;
     return oneOf('request', known.requests);
   })();

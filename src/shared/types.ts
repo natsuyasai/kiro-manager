@@ -318,6 +318,9 @@ export interface Agreement {
 /** plan: 計画を1回承認すれば、メインセッションが進める / each: 開始、返事、結果を1つずつ確認する */
 export type Pace = 'plan' | 'each';
 
+/** 任せ方。1つずつ確認する、計画だけ確認する、計画も任せる */
+export type Trust = 'each' | 'plan' | 'all';
+
 /** proposed: 承認待ち / active: 進行中 / paused: 一時停止 / done: 完了の報告済み / over: 中止したか、別の計画に入れ替わった */
 export type PlanState = 'proposed' | 'active' | 'paused' | 'done' | 'over';
 
@@ -480,7 +483,7 @@ export interface Project {
   finishes?: Finish[];
   /** メインセッションが自分で書いている依頼と、変更前の内容を残した記録。openは、まだまとめていない */
   own?: { job: string; area: string; open: boolean; at?: string } | null;
-  /** 進め方。なければplan */
+  /** 1つずつ確認するか、計画で進めるか。なければplan。画面では、skipPlanと合わせて任せ方（trust.ts）として見せる */
   pace?: Pace;
   /** このプロジェクトだけの指示。2.15までの記録と、書いていない時はない */
   guide?: string;
@@ -501,7 +504,7 @@ export interface Project {
   autoKeep?: boolean;
   /** 残す設定の時だけ書く、今の自動承認の様子 */
   autoLast?: boolean;
-  /** 計画の承認を省く。初めはオフ */
+  /** 計画も任せる。初めはオフ。1つずつ確認する時は使わない */
   skipPlan?: boolean;
   /** このプロジェクトだけの、許可のルール。2.18までの記録と、決めていない時はない */
   ruleSet?: RuleSet;
@@ -999,9 +1002,8 @@ export interface Ops {
   stopAll: ByProject;
   /** 1つの依頼で動いているものだけを停止する */
   stopRequest: { project: string; job: string };
-  setPace: { project: string; pace: Pace };
+  setTrust: { project: string; trust: Trust };
   setAutoKeep: { project: string; on: boolean };
-  setSkipPlan: { project: string; on: boolean };
   /** projectがnullなら、アプリ全体。idがなければ、新しく足す。広すぎる許可は、sureでなければ保存しない */
   saveRule: { project: string | null; id: string | null; rule: RuleBody; sure: boolean };
   dropRule: { project: string | null; id: string };
@@ -1049,7 +1051,8 @@ export interface Ops {
   addPlace: PlaceInput & { project: string; dir: string };
   savePlace: PlaceInput & ById;
   removePlace: ById;
-  setSettings: Omit<Settings, 'id' | 'theme' | 'pane' | 'pick'>;
+  /** 変える分だけ */
+  setSettings: Partial<Omit<Settings, 'id' | 'theme' | 'pane' | 'pick'>>;
   /** Kiroへの指示を読む。全文の例には、そのプロジェクトの内容を使う */
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */

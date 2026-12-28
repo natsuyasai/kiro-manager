@@ -24,6 +24,7 @@ import { ProjectSettings } from './settings/Places.tsx';
 import { MAIN, openNow, settingUp } from './common/select.ts';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
+import { GroupsContext } from './settings/Groups.tsx';
 import { SettingsPage } from './settings/SettingsPage.tsx';
 import { Sidebar } from './tree/Sidebar.tsx';
 
@@ -185,12 +186,6 @@ function ProjectPage({
   );
 }
 
-const THEMES: readonly [Theme, string][] = [
-  ['light', 'ライト'],
-  ['dark', 'ダーク'],
-  ['system', 'Windowsに合わせる'],
-];
-
 /** 選んだテーマを画面に当てる。systemの時は、OSの設定に任せる */
 function useTheme(theme: Theme | undefined): void {
   useEffect(() => {
@@ -333,6 +328,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     if (!matchMedia(WIDE).matches) setPaned(false);
     setComposing(true);
   };
+  /** 設定のページごとの、前に見ていた項目 */
+  const [groups] = useState(() => new Map<string, string>());
   const quit = async (): Promise<void> => {
     try {
       await client.do('quit', {});
@@ -372,207 +369,192 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     </button>
   );
   return (
-    <DraftContext value={drafts}>
-      <SendKeyContext value={view?.settings.sendKey ?? 'enter'}>
-        <div className="app">
-          <header className="bar">
-            <button
-              type="button"
-              className="tab menu-button"
-              aria-expanded={listed}
-              onClick={() => setListed(!listed)}
-            >
-              <Menu size={16} aria-hidden="true" />
-              プロジェクト一覧
-            </button>
-            <span className="brand">
-              <Workflow size={20} aria-hidden="true" />
-              <span className="name">Kiroセッション管理</span>
-            </span>
-            {view?.practice === true ? (
-              <span className="badge">練習モード: Kiroは使いません</span>
-            ) : view?.sample === true ? (
-              <span className="badge">サンプルモード</span>
-            ) : null}
-            <nav aria-label="ページ">
-              {tab(
-                'home',
-                <>
-                  ホーム
-                  {waiting > 0 ? (
-                    <b className="count">
-                      {waiting}
-                      <span className="sr">件の確認が必要</span>
-                    </b>
-                  ) : null}
-                </>,
-              )}
-              {project === undefined ? null : (
-                <>
-                  {tab('work', `プロジェクト: ${project.name}`, project.name)}
-                  {tab('project-settings', 'プロジェクト設定')}
-                </>
-              )}
-              <span className="far" />
-              {tab('settings', 'アプリ設定')}
-            </nav>
-            <label className="theme">
-              <span>テーマ</span>
-              <select
-                value={view?.settings.theme ?? 'system'}
-                disabled={view === null}
-                onChange={(e) => {
-                  const theme = THEMES.find(([id]) => id === e.target.value)?.[0] ?? 'system';
-                  void client.do('setTheme', { theme }).catch(() => undefined);
-                }}
+    <GroupsContext value={groups}>
+      <DraftContext value={drafts}>
+        <SendKeyContext value={view?.settings.sendKey ?? 'enter'}>
+          <div className="app">
+            <header className="bar">
+              <button
+                type="button"
+                className="tab menu-button"
+                aria-expanded={listed}
+                onClick={() => setListed(!listed)}
               >
-                {THEMES.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button tone="quiet" small onClick={() => setQuitting(true)}>
-              <LogOut size={16} aria-hidden="true" />
-              アプリを終了
-            </Button>
-          </header>
-          <Announcer count={waiting} />
-          {lost === null ? null : <LostBand lost={lost} onRetry={refresh} />}
-          <BesideBand />
-          {view === null ? null : <AutoBand projects={view.projects} />}
-          {view === null ? (
-            <p className="page mut">{lost === null ? '読み込んでいます…' : ''}</p>
-          ) : (
-            <div
-              style={paneStyle(width)}
-              className={`columns${page === 'work' && ready && side ? ' paned' : ''}${listed ? ' listed' : ''}`}
-            >
-              <Sidebar
-                view={view}
-                project={project}
-                now={page === 'work' ? (side ? now : MAIN) : null}
-                toggled={toggled}
-                onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
-                onOpen={(id, pick) => open(id, pick, false)}
-                onSettings={(id) => {
-                  setProject(id);
-                  setListed(false);
-                  setPage('project-settings');
-                }}
-                onNewRequest={request}
-                onNewProject={() => setAdding(true)}
-                onAddPlace={(id) => {
-                  enter(id);
-                  setPlacing(id);
-                }}
-                onNewSession={(id, place) => {
-                  enter(id);
-                  setStarting({ project: id, place: place ?? null });
-                }}
-                onGone={(id) => {
-                  if (id !== project?.id) return;
-                  setPicked(null);
-                  setPage('home');
-                }}
-              />
-              {!ready ? (
-                <main className="talk">
-                  <p className="mut">読み込んでいます…</p>
-                </main>
-              ) : page === 'work' && project !== undefined ? (
-                <ProjectPage
-                  key={project.id}
+                <Menu size={16} aria-hidden="true" />
+                プロジェクト一覧
+              </button>
+              <span className="brand">
+                <Workflow size={20} aria-hidden="true" />
+                <span className="name">Kiroセッション管理</span>
+              </span>
+              {view?.practice === true ? (
+                <span className="badge">練習モード: Kiroは使いません</span>
+              ) : view?.sample === true ? (
+                <span className="badge">サンプルモード</span>
+              ) : null}
+              <nav aria-label="ページ">
+                {tab(
+                  'home',
+                  <>
+                    ホーム
+                    {waiting > 0 ? (
+                      <b className="count">
+                        {waiting}
+                        <span className="sr">件の確認が必要</span>
+                      </b>
+                    ) : null}
+                  </>,
+                )}
+                {project === undefined ? null : (
+                  <>
+                    {tab('work', `プロジェクト: ${project.name}`, project.name)}
+                    {tab('project-settings', 'プロジェクト設定')}
+                  </>
+                )}
+                <span className="far" />
+                {tab('settings', 'アプリ設定')}
+              </nav>
+              <Button tone="quiet" small onClick={() => setQuitting(true)}>
+                <LogOut size={16} aria-hidden="true" />
+                アプリを終了
+              </Button>
+            </header>
+            <Announcer count={waiting} />
+            {lost === null ? null : <LostBand lost={lost} onRetry={refresh} />}
+            <BesideBand />
+            {view === null ? null : <AutoBand projects={view.projects} />}
+            {view === null ? (
+              <p className="page mut">{lost === null ? '読み込んでいます…' : ''}</p>
+            ) : (
+              <div
+                style={paneStyle(width)}
+                className={`columns${page === 'work' && ready && side ? ' paned' : ''}${listed ? ' listed' : ''}`}
+              >
+                <Sidebar
                   view={view}
                   project={project}
-                  now={now}
-                  onPick={setPicked}
-                  width={width}
-                  onWidth={setDrag}
-                  onKeep={keepWidth}
-                  paned={side}
-                  onPaned={setPaned}
-                  jump={jump}
-                  onJump={jumpTo}
-                  composing={composing}
-                  onComposed={composed}
-                  onAddPlace={() => setPlacing(project.id)}
-                  onSession={(place) => setStarting({ project: project.id, place })}
-                  onSettings={() => setPage('project-settings')}
-                  refresh={refresh}
+                  now={page === 'work' ? (side ? now : MAIN) : null}
+                  toggled={toggled}
+                  onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
+                  onOpen={(id, pick) => open(id, pick, false)}
+                  onSettings={(id) => {
+                    setProject(id);
+                    setListed(false);
+                    setPage('project-settings');
+                  }}
+                  onNewRequest={request}
+                  onNewProject={() => setAdding(true)}
+                  onAddPlace={(id) => {
+                    enter(id);
+                    setPlacing(id);
+                  }}
+                  onNewSession={(id, place) => {
+                    enter(id);
+                    setStarting({ project: id, place: place ?? null });
+                  }}
+                  onGone={(id) => {
+                    if (id !== project?.id) return;
+                    setPicked(null);
+                    setPage('home');
+                  }}
                 />
-              ) : (
-                <main>
-                  {page === 'settings' ? (
-                    <SettingsPage view={view} project={project?.id ?? ''} />
-                  ) : page === 'project-settings' && project !== undefined ? (
-                    <ProjectSettings
-                      key={project.id}
-                      view={view}
-                      project={project}
-                      onGone={() => setPage('home')}
-                      onMade={(task) => open(project.id, task)}
-                    />
-                  ) : (
-                    <Home
-                      view={view}
-                      project={project}
-                      onOpen={open}
-                      onRequest={request}
-                      onNewProject={() => setAdding(true)}
-                      onAddPlace={setPlacing}
-                    />
-                  )}
-                </main>
-              )}
-            </div>
-          )}
-          {adding && view !== null ? (
-            <NewProjectDialog
-              view={view}
-              onClose={() => setAdding(false)}
-              onMade={(id) => {
-                setAdding(false);
-                setAwaited(id);
-                open(id, null);
-                setPlacing(id);
-              }}
-            />
-          ) : null}
-          {view !== null && project !== undefined && ready && placing === project.id ? (
-            <AddPlacesDialog view={view} project={project} onClose={() => setPlacing(null)} />
-          ) : null}
-          {view !== null && project !== undefined && ready && starting?.project === project.id ? (
-            <NewSessionDialog
-              view={view}
-              project={project}
-              place={starting.place}
-              onClose={() => setStarting(null)}
-              onMade={(task) => {
-                setStarting(null);
-                open(project.id, task);
-              }}
-            />
-          ) : null}
-          {quitting ? (
-            <ConfirmDialog
-              title="アプリを終了しますか？"
-              action="終了する"
-              onClose={() => {
-                setQuitting(false);
-                setRefused(null);
-              }}
-              onYes={() => void quit()}
-            >
-              <p>
-                Kiroも停止します。実行中の作業は「停止中」になり、次に起動した時に続きから再開できます。
-              </p>
-              <Alert>{refused}</Alert>
-            </ConfirmDialog>
-          ) : null}
-        </div>
-      </SendKeyContext>
-    </DraftContext>
+                {!ready ? (
+                  <main className="talk">
+                    <p className="mut">読み込んでいます…</p>
+                  </main>
+                ) : page === 'work' && project !== undefined ? (
+                  <ProjectPage
+                    key={project.id}
+                    view={view}
+                    project={project}
+                    now={now}
+                    onPick={setPicked}
+                    width={width}
+                    onWidth={setDrag}
+                    onKeep={keepWidth}
+                    paned={side}
+                    onPaned={setPaned}
+                    jump={jump}
+                    onJump={jumpTo}
+                    composing={composing}
+                    onComposed={composed}
+                    onAddPlace={() => setPlacing(project.id)}
+                    onSession={(place) => setStarting({ project: project.id, place })}
+                    onSettings={() => setPage('project-settings')}
+                    refresh={refresh}
+                  />
+                ) : (
+                  <main>
+                    {page === 'settings' ? (
+                      <SettingsPage view={view} project={project?.id ?? ''} />
+                    ) : page === 'project-settings' && project !== undefined ? (
+                      <ProjectSettings
+                        key={project.id}
+                        view={view}
+                        project={project}
+                        onGone={() => setPage('home')}
+                        onMade={(task) => open(project.id, task)}
+                      />
+                    ) : (
+                      <Home
+                        view={view}
+                        project={project}
+                        onOpen={open}
+                        onRequest={request}
+                        onNewProject={() => setAdding(true)}
+                        onAddPlace={setPlacing}
+                      />
+                    )}
+                  </main>
+                )}
+              </div>
+            )}
+            {adding && view !== null ? (
+              <NewProjectDialog
+                view={view}
+                onClose={() => setAdding(false)}
+                onMade={(id) => {
+                  setAdding(false);
+                  setAwaited(id);
+                  open(id, null);
+                  setPlacing(id);
+                }}
+              />
+            ) : null}
+            {view !== null && project !== undefined && ready && placing === project.id ? (
+              <AddPlacesDialog view={view} project={project} onClose={() => setPlacing(null)} />
+            ) : null}
+            {view !== null && project !== undefined && ready && starting?.project === project.id ? (
+              <NewSessionDialog
+                view={view}
+                project={project}
+                place={starting.place}
+                onClose={() => setStarting(null)}
+                onMade={(task) => {
+                  setStarting(null);
+                  open(project.id, task);
+                }}
+              />
+            ) : null}
+            {quitting ? (
+              <ConfirmDialog
+                title="アプリを終了しますか？"
+                action="終了する"
+                onClose={() => {
+                  setQuitting(false);
+                  setRefused(null);
+                }}
+                onYes={() => void quit()}
+              >
+                <p>
+                  Kiroも停止します。実行中の作業は「停止中」になり、次に起動した時に続きから再開できます。
+                </p>
+                <Alert>{refused}</Alert>
+              </ConfirmDialog>
+            ) : null}
+          </div>
+        </SendKeyContext>
+      </DraftContext>
+    </GroupsContext>
   );
 }
