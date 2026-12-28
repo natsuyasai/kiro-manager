@@ -1,0 +1,164 @@
+// プロジェクト設定のうち、このプロジェクトだけの指示と、メインセッションが残した記憶。
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { GUIDE_MAX, tidy } from '../../shared/guides.ts';
+import { FROM_LABEL, guideProblem, NOTE_MAX, noteProblem, notesOf } from '../../shared/memory.ts';
+import type { Note, ProjectView } from '../../shared/types.ts';
+import { useAction } from '../common/client.ts';
+import { useDraft } from '../common/drafts.ts';
+import { Alert, Button, day, Field, FormDialog } from '../common/parts.tsx';
+
+const SAVED = '保存しました。次に送信するメッセージと、次に開始する作業から使います。';
+
+function ProjectGuide({ project }: { project: ProjectView }): ReactNode {
+  const action = useAction();
+  const saved = project.guide ?? '';
+  const [draft, keep] = useDraft(`project-guide-${project.id}`);
+  const [done, setDone] = useState(false);
+  // 空にした時と、書いていない時を区別するため、書いた文には印を付けて残す
+  const text = draft === '' ? saved : draft.slice(1);
+  const changed = text !== saved;
+  const save = async (): Promise<void> => {
+    const problem = guideProblem(tidy(text));
+    if (problem !== null || !changed) return;
+    if ((await action.run('setProjectGuide', { project: project.id, text })) === null) return;
+    keep('');
+    setDone(true);
+  };
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <Field
+        label="このプロジェクトの指示"
+        rows={4}
+        value={text}
+        onChange={(next) => keep(next === saved ? '' : `=${next}`)}
+        hint={`メインセッションと、すべての作業に渡します。書き方の決まり、使う言葉、してほしくないことなど。${GUIDE_MAX.toLocaleString('en-US')}文字までです。`}
+        error={guideProblem(tidy(text)) ?? action.errorOf('text')}
+      />
+      <Alert>{action.general(['text'])}</Alert>
+      <div className="actions">
+        <Button type="submit" tone="primary" disabled={action.busy || !changed}>
+          プロジェクトの指示を保存
+        </Button>
+        <output>{changed ? '保存していない変更があります。' : done ? SAVED : ''}</output>
+      </div>
+    </form>
+  );
+}
+
+function NoteDialog({
+  project,
+  note,
+  onClose,
+}: {
+  project: string;
+  /** なければ、新しく足す */
+  note: Note | null;
+  onClose: () => void;
+}): ReactNode {
+  const action = useAction();
+  const [text, setText] = useState(note?.text ?? '');
+  const save = async (): Promise<void> => {
+    const args = { project, id: note?.id ?? null, text };
+    if ((await action.run('setNote', args)) !== null) onClose();
+  };
+  const problem = text === '' ? null : noteProblem(tidy(text));
+  return (
+    <FormDialog
+      title={note === null ? '記憶を追加' : '記憶を直す'}
+      action="記憶を保存"
+      busy={action.busy}
+      ready={tidy(text) !== '' && problem === null}
+      dirty={text !== (note?.text ?? '')}
+      quietEnter
+      onClose={onClose}
+      onSubmit={() => void save()}
+    >
+      <Field
+        label="記憶の内容"
+        rows={3}
+        value={text}
+        onChange={setText}
+        hint={`1つのことを、短く書きます。${NOTE_MAX}文字までです。`}
+        error={problem ?? action.errorOf('text')}
+      />
+      <Alert>{action.general(['text'])}</Alert>
+    </FormDialog>
+  );
+}
+
+function NoteRow({
+  project,
+  note,
+  onEdit,
+}: {
+  project: string;
+  note: Note;
+  onEdit: () => void;
+}): ReactNode {
+  const action = useAction();
+  return (
+    <li className="box note-row">
+      <div>
+        <p className="lines">{note.text}</p>
+        <p className="mut">
+          {FROM_LABEL[note.from]}、{day(note.at)}
+        </p>
+        <Alert>{action.error}</Alert>
+      </div>
+      <div className="actions">
+        <Button small label={`直す: ${note.text}`} disabled={action.busy} onClick={onEdit}>
+          直す
+        </Button>
+        <Button
+          small
+          label={`消す: ${note.text}`}
+          disabled={action.busy}
+          onClick={() => void action.run('dropNote', { project, id: note.id })}
+        >
+          消す
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+export function ProjectMemory({ project }: { project: ProjectView }): ReactNode {
+  /** 直している記憶。新しく足す時はnull */
+  const [editing, setEditing] = useState<Note | null | undefined>(undefined);
+  const notes = notesOf(project);
+  return (
+    <section className="stack" aria-label="指示と記憶">
+      <h2>指示と記憶</h2>
+      <p className="mut">
+        このプロジェクトだけで使います。会話を始め直しても、なくなりません。Kiroに送信するので、パスワードなどは書かないでください。
+      </p>
+      <ProjectGuide key={project.id} project={project} />
+      <h3>記憶</h3>
+      <p className="mut">
+        決めたことや分かったことを、メインセッションが残します。残した時は、会話にも表示します。
+      </p>
+      {notes.length === 0 ? (
+        <p>まだありません。会話で「覚えておいて」と書くと、ここに残ります。</p>
+      ) : (
+        <ul className="plain">
+          {notes.toReversed().map((n) => (
+            <NoteRow key={n.id} project={project.id} note={n} onEdit={() => setEditing(n)} />
+          ))}
+        </ul>
+      )}
+      <div className="actions">
+        <Button onClick={() => setEditing(null)}>記憶を追加</Button>
+      </div>
+      {editing === undefined ? null : (
+        <NoteDialog project={project.id} note={editing} onClose={() => setEditing(undefined)} />
+      )}
+    </section>
+  );
+}

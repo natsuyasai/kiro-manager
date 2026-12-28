@@ -1094,6 +1094,12 @@ legend {
   border-radius: var(--round);
   padding: 4px 4px 4px 12px;
 }
+.note-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: start;
+}
 .strip {
   display: grid;
   gap: 4px;

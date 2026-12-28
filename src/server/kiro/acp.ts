@@ -329,6 +329,8 @@ export class Session {
   /** Kiroが話している。応答の後に、自分から話し始めることもある */
   talking = false;
   last = 0;
+  /** Kiroが知らせた、会話の使用量。0から100。知らせがなければ0 */
+  filled = 0;
   #asking = 0;
 
   constructor(agent: Agent, id: string, onUpdate: (when: 'live' | 'late') => void) {
@@ -360,6 +362,10 @@ export class Session {
     const mark = dig(u, '_meta', 'kiro', 'kind');
     if (mark === 'turn_start') this.talking = true;
     if (mark === 'turn_end') this.talking = false;
+    if (mark === 'context_usage') {
+      const used = dig(u, '_meta', 'kiro', 'usagePercentage');
+      if (typeof used === 'number' && Number.isFinite(used)) this.filled = used;
+    }
     if (kind === 'agent_message_chunk') this.text += asText(dig(u, 'content', 'text'));
     if (kind === 'tool_call' || kind === 'tool_call_update') {
       const id = asText(u['toolCallId']);

@@ -140,6 +140,13 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   }),
   guides: byProject,
   setGuide: (a) => ({ kind: guideKind(a), base: text(a, 'base'), extra: text(a, 'extra') }),
+  setProjectGuide: (a) => ({ ...byProject(a), text: text(a, 'text') }),
+  setNote: (a) => ({
+    ...byProject(a),
+    id: a['id'] === null ? null : text(a, 'id'),
+    text: text(a, 'text'),
+  }),
+  dropNote: (a) => ({ ...byProject(a), ...byId(a) }),
   loadModels: () => ({}),
   setPick: (a) => ({
     ...byProject(a),

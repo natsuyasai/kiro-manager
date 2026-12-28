@@ -161,6 +161,7 @@ class Acting extends FakeClient {
       this.#line('依頼の完了を確認済みにしました: 終わりました。', ago(30));
     } else if (op === 'setAuto') this.#project(args.project, { auto: args.on, autoTold: 'plain' });
     else if (op === 'setPace') this.#project(args.project, { pace: args.pace });
+    else if (op === 'setProjectGuide') this.#project(args.project, { guide: args.text });
     else if (op === 'approvePlan')
       this.change((v) => ({
         ...v,

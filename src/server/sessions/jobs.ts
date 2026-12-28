@@ -15,16 +15,21 @@ import type { Around } from '../../shared/requests.ts';
 import { lastJob } from '../../shared/states.ts';
 import type { Agreement, Finish, Job, Ops, Project, Question } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
+import { cut } from '../common/text.ts';
 import { now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 
 const MAX_QUESTIONS = 12;
 const MAX_AGREEMENTS = 20;
+const MAX_RESULT = 400;
+/** 引き継ぐ、終わった依頼の数 */
+const MAX_OVER = 15;
 
 interface JobChange {
   title?: string;
   over?: string | undefined;
   nudged?: boolean | undefined;
+  result?: string;
 }
 
 /** 利用者の文の行き先。looseなら、続きか新しい依頼かを、メインセッションが決める */
@@ -62,6 +67,7 @@ export class Jobs {
     const jobs = (p.jobs ?? []).map((j) => {
       if (j.id !== id) return j;
       const next: Job = { ...j, title: change.title ?? j.title };
+      if (change.result !== undefined) next.result = cut(change.result, MAX_RESULT);
       if ('over' in change) {
         if (change.over === undefined) delete next.over;
         else next.over = change.over;
@@ -146,7 +152,7 @@ export class Jobs {
     const id = job?.id ?? '';
     const finishes = [...finishesOf(p).filter((f) => f.job !== id), { job: id, text, at: now() }];
     this.#core.setProject(p, { finishes });
-    this.set(p.id, id, { over: now(), nudged: undefined });
+    this.set(p.id, id, { over: now(), nudged: undefined, result: text });
   }
 
   /** 完了の報告を確認済みにし、報告の文を会話に残す */
@@ -204,6 +210,15 @@ export class Jobs {
     const turns = this.#parts.overview.turnsOf(p);
     return this.open(p)
       .map((j) => `- ${j.id}「${j.title}」: ${REQUEST_LABEL[requestState(j, around, turns)]}`)
+      .join('\n');
+  }
+
+  /** 終わった依頼の結果。新しいものから数えて、古い順に並べる */
+  past(p: Project): string {
+    return requestsIn(p)
+      .filter((j) => j.over !== undefined && j.result !== undefined)
+      .slice(-MAX_OVER)
+      .map((j) => `- 「${j.title}」: ${(j.result ?? '').replaceAll('\n', ' ')}`)
       .join('\n');
   }
 

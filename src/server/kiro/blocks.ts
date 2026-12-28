@@ -8,6 +8,8 @@ import { planRule } from './flow-prompts.ts';
 /** requestは、どの依頼のことか。書いていなければnull */
 export type Action =
   | { type: 'request'; name: string; title: string }
+  | { type: 'remember'; text: string }
+  | { type: 'forget'; note: string }
   | { type: 'stop' | 'resume' | 'cancel'; request: string }
   | {
       type: 'start';
@@ -59,6 +61,8 @@ export interface Known {
   lead: boolean;
   /** 依頼の番号 */
   requests: readonly string[];
+  /** 記憶の番号 */
+  notes: readonly string[];
 }
 
 const FENCE = '```';
@@ -199,6 +203,12 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
     case 'request':
       if (!known.lead) break;
       return { type: 'request', name: need('name'), title: need('title').slice(0, MAX_TITLE) };
+    case 'remember':
+      if (!known.lead) break;
+      return { type: 'remember', text: need('text') };
+    case 'forget':
+      if (!known.lead) break;
+      return { type: 'forget', note: oneOf('note', known.notes) };
     case 'stop':
     case 'resume':
     case 'cancel':
@@ -319,10 +329,12 @@ ${FENCE}manager
   { "type": "accept", "task": "結果を受け入れる作業の番号" },
   { "type": "ask_user", "request": "k1", "question": "利用者への質問", "options": ["答え1", "答え2"] },
   { "type": "stop", "request": "k1" },
+  { "type": "remember", "text": "次の依頼でも要る決まりや事実を1文で" },
+  { "type": "forget", "note": "記憶の番号（m1など）" },
   { "type": "finish", "request": "k1", "summary": "依頼の結果を1文か2文" }
 ] }
 ${FENCE}
-使えるtypeは "request"、"plan"、"start"、"send"、"accept"、"ask_user"、"stop"、"resume"、"cancel"、"finish" です。要るものだけを書いてください。requestは、どの依頼のことかです。"request" は、利用者の文に新しい依頼がある時だけ書き、nameに好きな短い名前を付けて、同じ返答のほかの操作でその名前を使います。"stop"、"resume"、"cancel" は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
+使えるtypeは "request"、"plan"、"start"、"send"、"accept"、"ask_user"、"stop"、"resume"、"cancel"、"remember"、"forget"、"finish" です。要るものだけを書いてください。requestは、どの依頼のことかです。"request" は、利用者の文に新しい依頼がある時だけ書き、nameに好きな短い名前を付けて、同じ返答のほかの操作でその名前を使います。"stop"、"resume"、"cancel" は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
 
 export const managerRule = (key: string, lead = false): string =>
   lead

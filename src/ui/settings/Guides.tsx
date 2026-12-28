@@ -88,7 +88,7 @@ function Whole({
         <ol className="whole">
           {pieces(sample?.parts ?? [], { base: tidy(base), extra: tidy(extra) }).map((p, i) => (
             <li key={i} className={p.slot === null ? 'fixed' : 'own'}>
-              <h3>{p.slot === null ? FIXED : NAMES[p.slot]}</h3>
+              <h3>{p.slot === null ? (p.name ?? FIXED) : NAMES[p.slot]}</h3>
               <p className="lines">{p.text}</p>
             </li>
           ))}

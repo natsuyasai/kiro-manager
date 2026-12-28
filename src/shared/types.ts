@@ -346,6 +346,19 @@ export interface Job {
   over?: string;
   /** 何も動いていないことを、メインセッションに1度伝えた */
   nudged?: boolean;
+  /** 完了を報告した時の文。会話を始め直す時に引き継ぐ。2.15までの記録にはない */
+  result?: string;
+}
+
+/** user: 利用者の指示から残した / work: 作業の報告などから分かった */
+export type NoteFrom = 'user' | 'work';
+
+/** プロジェクトの記憶の1つ */
+export interface Note {
+  id: string;
+  text: string;
+  from: NoteFrom;
+  at: string;
 }
 
 export interface Project {
@@ -373,6 +386,10 @@ export interface Project {
   own?: { job: string; area: string; open: boolean } | null;
   /** 進め方。なければplan */
   pace?: Pace;
+  /** このプロジェクトだけの指示。2.15までの記録と、書いていない時はない */
+  guide?: string;
+  /** プロジェクトの記憶。古い順。2.15までの記録にはない */
+  memory?: Note[];
   /** 計画のない間に、利用者の文なしで応答した回数 */
   solo?: number;
   started: boolean;
@@ -487,8 +504,8 @@ export interface Settings {
 export type GuideKind = 'main' | 'task';
 /** base: 基本の指示 / extra: 追加の指示 */
 export type GuideSlot = 'base' | 'extra';
-/** Kiroに渡す指示の一部。slotがあれば、利用者の書いた文が見出しの下に入る */
-export type GuidePart = { text: string } | { slot: GuideSlot; head: string };
+/** Kiroに渡す指示の一部。nameは、設定で見せる時の見出し。slotがあれば、利用者の書いた文が見出しの下に入る */
+export type GuidePart = { text: string; name?: string } | { slot: GuideSlot; head: string };
 
 /** 今の指示と、設定で見せるもの */
 export interface GuideView {
@@ -789,6 +806,10 @@ export interface Ops {
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
   setGuide: { kind: GuideKind; base: string; extra: string };
+  setProjectGuide: { project: string; text: string };
+  /** idがなければ、新しく足す */
+  setNote: { project: string; id: string | null; text: string };
+  dropNote: { project: string; id: string };
   /** モデルの一覧をKiroから受け取る */
   loadModels: Nothing;
   /** placeがnullなら、メインセッション */

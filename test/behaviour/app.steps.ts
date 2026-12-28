@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { compose } from '../../src/shared/guides.ts';
+import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { FLOW_LABEL } from '../../src/shared/states.ts';
 import { timeline } from '../../src/shared/timeline.ts';
@@ -21,6 +22,7 @@ import type {
   GuideKind,
   GuideView,
   Job,
+  Note,
   Plan,
   Project,
   Question,
@@ -74,6 +76,7 @@ const ACTS: Record<string, string> = {
   '停止した依頼を、頼まれずに再開しようとする': 'mainresume',
   '依頼ごとに、先に質問をする': 'mainaskfirst',
   メモの作業に何度も同じ指示を送る: 'memoloop',
+  '作業の報告を受けて、分かったことを記憶に残す': 'mainlearns',
   メインセッションでワークスペースのファイルを読む: 'mainread',
   受け取った文を書き残す: 'record',
   受け取った指定を書き残す: 'setlog',
@@ -304,9 +307,23 @@ const given = async (w: AppWorld, title: string): Promise<string> => {
 const replies = (v: View): number => v.msgs.filter((m) => m.who === 'main').length;
 /** 模擬のメインセッションが受け取った文。古い順 */
 const received = async (w: AppWorld): Promise<string[]> => {
-  const file = path.join((await w.tool()).data, 'practice-record');
+  const { data, home } = await w.tool();
+  // 練習モードでなければ、模擬のKiroは、起動したフォルダの隣に書く
+  const kept = path.join(data, 'practice-record');
+  const file = fs.existsSync(kept) ? kept : path.join(home, 'p-record');
   const all = fs.readFileSync(file, 'utf8').trim().split('\n');
   return all.map((l) => JSON.parse(l) as string).filter((q) => q.includes('```manager'));
+};
+
+const long = (n: string, more = 0): string => '長'.repeat(Number(n) + more);
+const notes = async (w: AppWorld): Promise<Note[]> => {
+  const x = await w.tool();
+  return notesOf((await x.view()).projects.find((p) => p.id === x.project) ?? {});
+};
+const noteOf = async (w: AppWorld, text: string): Promise<Note> => {
+  const hit = (await notes(w)).find((n) => n.text === text);
+  if (hit === undefined) throw new Error(`記憶「${text}」がありません`);
+  return hit;
 };
 
 // モデルとエフォート
@@ -512,6 +529,11 @@ export const appSteps: Steps<AppWorld> = {
   },
   '自分のフォルダ「{}」でアプリを使っている': async (w, name) => {
     w.useOwn(name);
+    await w.tool();
+  },
+  '自分のフォルダ「{}」で、受け取った文を書き残すKiroを使っている': async (w, name) => {
+    w.useOwn(name);
+    w.options = { ...w.options, bad: 'record' };
     await w.tool();
   },
   'コマンドの許可には、すべて「許可」と答える': (w) => w.answerAll(() => true),
@@ -1047,6 +1069,12 @@ export const appSteps: Steps<AppWorld> = {
       await w.tool()
     ).until((v) => v.msgs.some((m) => m.to === id && m.text.includes(text)), text);
   },
+  '会話に「{}」とは出ない': async (w, text) => {
+    const x = await w.tool();
+    const said = (await x.view()).msgs.filter((m) => m.project === x.project);
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.filter((m) => m.text.includes(text))).toEqual([]);
+  },
   '会話に「{}」と出る': async (w, text) => {
     const x = await w.tool();
     await x.until(
@@ -1082,6 +1110,55 @@ export const appSteps: Steps<AppWorld> = {
     await w.wait();
     expect((await w.view()).projects.flatMap((p) => p.finishes ?? [])).toEqual([]);
   },
+  // プロジェクトの記憶と指示
+  'プロジェクトの指示を「{}」に変える': async (w, text) => {
+    const x = await w.tool();
+    await x.do('setProjectGuide', { project: x.project, text });
+  },
+  '記憶に「{}」を足す': async (w, text) => {
+    const x = await w.tool();
+    await x.do('setNote', { project: x.project, id: null, text });
+  },
+  '記憶「{}」を「{}」に直す': async (w, text, next) => {
+    const x = await w.tool();
+    await x.do('setNote', { project: x.project, id: (await noteOf(w, text)).id, text: next });
+  },
+  '記憶「{}」を消す': async (w, text) => {
+    const x = await w.tool();
+    await x.do('dropNote', { project: x.project, id: (await noteOf(w, text)).id });
+  },
+  '記憶は「{}」で、「{}」から残したと分かる': async (w, text, from) => {
+    expect((await notes(w)).map((n) => [n.text, FROM_LABEL[n.from]])).toEqual([[text, from]]);
+  },
+  記憶は1つもない: async (w) => expect(await notes(w)).toEqual([]),
+  'メインセッションが最後に受け取った文に「{}」とある': async (w, text) =>
+    expect((await received(w)).at(-1)).toContain(text),
+  'メインセッションが受け取った文のうち、「{}」があるのは1つもない': async (w, text) =>
+    expect((await received(w)).filter((q) => q.includes(text))).toEqual([]),
+  'プロジェクトの指示は{}文字まで、記憶は1つ{}文字までで、{}件まで保存できる': async (
+    w,
+    guide,
+    note,
+    most,
+  ) => {
+    const x = await w.tool();
+    const { project } = x;
+    await x.do('setProjectGuide', { project, text: long(guide) });
+    await expect(x.do('setProjectGuide', { project, text: long(guide, 1) })).rejects.toThrow(
+      '[text]',
+    );
+    await expect(x.do('setNote', { project, id: null, text: long(note, 1) })).rejects.toThrow(
+      '[text]',
+    );
+    for (let i = 0; i < Number(most); i++)
+      await x.do('setNote', { project, id: null, text: long(note) });
+    await expect(x.do('setNote', { project, id: null, text: 'x' })).rejects.toThrow('[text]');
+    expect(await notes(w)).toHaveLength(Number(most));
+  },
+  '会話の使用量を{}%と知らせるKiroを使っている': (w, percent) => {
+    w.options = { bad: 'record', env: { KM_FILLED: percent } };
+  },
+
   // 複数の依頼
   '配送日の追加とメモのまとめを、1つの文で依頼する': async (w) => {
     const x = await w.tool();
@@ -1357,6 +1434,12 @@ export const appSteps: Steps<AppWorld> = {
   // プロジェクト
   'プロジェクト「{}」がある': async (w, name) => {
     await (await w.tool()).do('newProject', { name, folder: name });
+  },
+  前のプロジェクトに戻る: async (w) => {
+    const x = await w.tool();
+    const others = (await x.view()).projects.filter((p) => p.id !== x.project);
+    expect(others).toHaveLength(1);
+    x.project = others[0]?.id ?? '';
   },
   'プロジェクト「{}」を開く': async (w, name) => {
     (await w.tool()).project = await projectId(w, name);

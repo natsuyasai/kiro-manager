@@ -429,6 +429,18 @@ const askedIn = (id: string, job: string, text: string): Question => ({
   text,
   options: ['はい', 'いいえ'],
 });
+const noteRow = (text: string): HTMLElement => {
+  const row = [...document.querySelectorAll<HTMLElement>('.note-row')].find((e) =>
+    e.textContent.includes(text),
+  );
+  if (row === undefined) throw new Error(`記憶「${text}」がありません`);
+  return row;
+};
+const openProject = async (w: ScreenWorld, name: string): Promise<void> => {
+  await open(w, name);
+  await press(w, 'プロジェクト設定');
+  await w.canvas.findByRole('region', { name: '指示と記憶' });
+};
 const boxOf = (title: string): HTMLElement => within(pane()).getByRole('region', { name: title });
 
 export const screenSteps: Steps<ScreenWorld> = {
@@ -544,6 +556,40 @@ export const screenSteps: Steps<ScreenWorld> = {
       const fold = within(pane()).getByText(title).closest('details');
       void expect(fold?.open).toBe(false);
     }, SLOW),
+
+  // 記憶と指示
+  'プロジェクト「{}」の設定を開いている': openProject,
+  'プロジェクト「{}」に、自分の指示から「{}」、作業から「{}」という記憶がある': async (
+    w,
+    name,
+    told,
+    learned,
+  ) => {
+    const memory = [
+      { id: 'm1', text: told, from: 'user' as const, at: ago(600) },
+      { id: 'm2', text: learned, from: 'work' as const, at: ago(300) },
+    ];
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, memory } : p)),
+    }));
+    await openProject(w, name);
+  },
+  '記憶「{}」に、「{}」と書いてある': async (_w, text, from) =>
+    await waitFor(() => expect(noteRow(text)).toHaveTextContent(from), SLOW),
+  '「{}」を「{}」に書き換える': async (w, label, text) => {
+    const box = await w.canvas.findByLabelText(label);
+    await userEvent.clear(box);
+    await userEvent.type(box, text);
+  },
+  'プロジェクトの指示「{}」が、アプリに伝わる': async (_w, text) =>
+    await waitFor(() => expect(sent('setProjectGuide')).toEqual([{ project: 'j1', text }])),
+  '記憶「{}」の内容「{}」が、アプリに伝わる': async (_w, id, text) =>
+    await waitFor(() => expect(sent('setNote')).toEqual([{ project: 'j1', id, text }])),
+  '新しい記憶「{}」が、アプリに伝わる': async (_w, text) =>
+    await waitFor(() => expect(sent('setNote')).toEqual([{ project: 'j1', id: null, text }])),
+  '記憶「{}」を消すことが、アプリに伝わる': async (_w, id) =>
+    await waitFor(() => expect(sent('dropNote')).toEqual([{ project: 'j1', id }])),
 
   // 計画
   'メインセッションが、計画「{}」を出している': (w, goal) => showPlan(w, leadPlan({ goal })),

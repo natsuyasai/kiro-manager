@@ -10,6 +10,8 @@ export type GuideText = Record<GuideSlot, string>;
 export interface GuidePiece {
   slot: GuideSlot | null;
   text: string;
+  /** アプリが入れる部分の見出し */
+  name?: string;
 }
 
 /** 改行の形をそろえ、前後の空白を取る */
@@ -18,7 +20,7 @@ export const tidy = (text: string): string => text.replaceAll('\r\n', '\n').trim
 /** 空の欄は、見出しも含めて渡さない */
 export const pieces = (parts: readonly GuidePart[], own: GuideText): GuidePiece[] =>
   parts.flatMap((p): GuidePiece[] => {
-    if (!('slot' in p)) return [{ slot: null, text: p.text }];
+    if (!('slot' in p)) return [{ slot: null, ...p }];
     const text = own[p.slot];
     return text === '' ? [] : [{ slot: p.slot, text: `${p.head}\n${text}` }];
   });

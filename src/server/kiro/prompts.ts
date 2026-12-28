@@ -13,6 +13,7 @@ import type {
   Task,
 } from '../../shared/types.ts';
 import { eachGuide, leadGuide } from './lead-prompts.ts';
+import { projectParts } from '../../shared/memory.ts';
 import { cut } from '../common/text.ts';
 
 const UTF8 =
@@ -50,7 +51,7 @@ const NO_PLACE =
   '（まだありません。なくても、プロジェクトのフォルダに成果物を作れます。ほかのフォルダの変更を頼まれた時は、利用者の文にあるパスを "place" に書きます。分からない時は、推測せずに "ask_user" で聞きます）';
 
 export function mainParts(
-  project: Pick<Project, 'name'>,
+  project: Pick<Project, 'name' | 'guide' | 'memory'>,
   places: readonly PlaceOutline[],
   max: number,
   lead: boolean,
@@ -69,6 +70,7 @@ export function mainParts(
 使えるワークスペース（作業をするフォルダ。利用者が名前だけを書いた時は、この中から選びます）:
 ${orNone(list, NO_PLACE)}`,
     },
+    ...projectParts(project, true),
     ...OWN,
     {
       text: `${RULES}
@@ -79,7 +81,7 @@ ${lead ? leadGuide(max) : eachGuide(max)}`,
 
 /** 続いている会話に、変わった指示を渡す。会話の初めに渡した文の、代わりになるように書く */
 export const mainChange = (own: string): string =>
-  `利用者が、このアプリの設定で、あなたへの指示を変えました。会話の初めに渡した「進め方」と「利用者からの追加の指示」は取り消します。${own === '' ? '代わりの指示はありません。' : '代わりに、次に従ってください。'}「このアプリの決まり」は変わりません。${own === '' ? '' : `\n\n${own}`}`;
+  `利用者が、このアプリの設定で、あなたへの指示を変えました。会話の初めに渡した「進め方」「利用者からの追加の指示」「このプロジェクトの指示」「プロジェクトの記憶」は取り消します。${own === '' ? '代わりの指示はありません。' : '代わりに、次に従ってください。'}「このアプリの決まり」は変わりません。${own === '' ? '' : `\n\n${own}`}`;
 
 /** 利用者が書いた部分だけ */
 export const OWN_PARTS: readonly GuidePart[] = OWN;
@@ -142,7 +144,7 @@ const FINISH: Record<Area['mode'], string> = {
 
 export function taskParts(o: {
   task: Pick<Task, 'title' | 'goal' | 'done' | 'kind'>;
-  project: Pick<Project, 'name'>;
+  project: Pick<Project, 'name' | 'guide' | 'memory'>;
   place: Pick<Place, 'name' | 'test'>;
   mode: Area['mode'];
   agreement: string;
@@ -175,7 +177,12 @@ export function taskParts(o: {
   if (task.kind === 'work' && place.test !== '') {
     lines.push(`- テストは「${place.test}」です。報告の後に、管理アプリも同じテストを実行します。`);
   }
-  return [{ text: about.join('\n') }, ...OWN, { text: lines.join('\n') }];
+  return [
+    { text: about.join('\n') },
+    ...projectParts(o.project, false),
+    ...OWN,
+    { text: lines.join('\n') },
+  ];
 }
 
 export interface Progress {

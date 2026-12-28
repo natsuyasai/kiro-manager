@@ -270,7 +270,7 @@ export class AppWorld {
   /** どのシナリオでも、会話に内部の番号を出さない */
   async saysNoNumbers(): Promise<void> {
     const shown = (await this.view()).msgs.filter((m) => m.who === 'manager' && m.to === 'main');
-    expect(shown.filter((m) => /\b[tskq]\d+\b/.test(m.text))).toEqual([]);
+    expect(shown.filter((m) => /\b[tskqm]\d+\b/.test(m.text))).toEqual([]);
   }
 
   /** 作業用コピーで、始めてから増えたコミット */

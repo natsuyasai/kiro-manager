@@ -20,6 +20,7 @@ const known: Known = {
   lead: false,
   closed: ['t2'],
   requests: ['k1'],
+  notes: ['m1'],
 };
 const report = { v: 1, key: 'k', status: 'done', summary: '終わり' };
 const start = {

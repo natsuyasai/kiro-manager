@@ -11,6 +11,8 @@ import { LineReader } from '../server/common/text.ts';
 const BAD = new Set((process.env['KM_BAD'] ?? '').split(',').filter((x) => x !== ''));
 const bad = (name: string): boolean => BAD.has(name);
 const SLOW = Number(process.env['KM_SLOW'] ?? 250);
+/** 応答のたびに知らせる、会話の使用量 */
+const FILLED = Number(process.env['KM_FILLED'] ?? 0);
 const MARK = process.env['KM_PRACTICE'] ?? '';
 const WIN = process.platform === 'win32';
 const FENCE = '```';
@@ -58,6 +60,8 @@ interface Request {
   waits: string;
 }
 interface Talk {
+  /** 記憶の番号と内容 */
+  notes: Map<string, string>;
   id: string;
   cwd: string;
   began: boolean;
@@ -550,6 +554,12 @@ function toRequest(r: Request, said: string): Answer {
 let names = 0;
 /** 利用者の文への答え。別々の用事は、依頼を分ける */
 function toUser(t: Talk, label: string, said: string): Answer {
+  const keep = /([\s\S]*)覚えておいて/.exec(said)?.[1]?.trim();
+  if (keep !== undefined && keep !== '')
+    return { words: '分かりました。', actions: [{ type: 'remember', text: keep }] };
+  const drop = /^(.+)のことは忘れて/.exec(said)?.[1];
+  const note = [...t.notes].find(([, text]) => drop !== undefined && text.includes(drop))?.[0];
+  if (note !== undefined) return { words: '分かりました。', actions: [{ type: 'forget', note }] };
   const id = /(k\d+)/.exec(label)?.[1];
   const how = /(?:依頼は|を)(止めて|再開して)/.exec(said)?.[1];
   if (how !== undefined) {
@@ -667,6 +677,8 @@ function learn(t: Talk, q: string): void {
     /^依頼 (k\d+) の承認済みの計画「(.+?)」:|^［依頼 (k\d+)］利用者が計画「(.+?)」を、.*で承認しました/;
   let now = requestOf(t, t.requests[0]?.id ?? 'k0');
   for (const line of q.split('\n')) {
+    const note = /^- (m\d+): (.+)$/.exec(line);
+    if (note !== null) t.notes.set(note[1] ?? '', note[2] ?? '');
     const told = /新しい依頼「(.+?)」の番号は (k\d+) です。/.exec(line);
     const named = t.requests.find((r) => r.id.startsWith('r') && r.title === told?.[1]);
     if (named !== undefined) named.id = told?.[2] ?? '';
@@ -700,6 +712,8 @@ function lead(t: Talk, q: string): { words: string; actions: Json[] } {
   const actions = answers.flatMap((a) => a.actions);
   const words = answers.map((a) => a.words ?? '').join('');
   const planned = actions.some((a) => a['type'] === 'plan');
+  if (/と報告しました/.test(text) && !isUser(parts) && once('mainlearns'))
+    actions.push({ type: 'remember', text: 'メモは3件ある。' });
   if (bad('mainresume') && !isUser(parts))
     actions.push(...t.requests.map((r) => ({ type: 'resume', request: r.id })));
   if (planned && bad('mainask2')) {
@@ -1109,6 +1123,7 @@ async function receive(m: Json): Promise<void> {
         last: null,
         body: '',
         requests: [],
+        notes: new Map(),
         flows: enabled,
         order: '',
         plan: ['read', 'change'],
@@ -1163,6 +1178,11 @@ async function receive(m: Json): Promise<void> {
         return;
       }
       await prompt(t, asText(dig(asList(params['prompt'])[0], 'text')));
+      if (FILLED > 0)
+        update(t.id, {
+          sessionUpdate: 'session_info_update',
+          _meta: { kiro: { kind: 'context_usage', usagePercentage: FILLED } },
+        });
       ok({ stopReason: 'end_turn' });
       // 本物のKiroも、応答の後に知らせを送ることがある
       update(t.id, { sessionUpdate: 'session_info_update' });

@@ -28,6 +28,7 @@ import {
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
+import { ProjectMemory } from './Memory.tsx';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
 
 function PlaceRow({ place, onSession }: { place: Place; onSession: () => void }): ReactNode {
@@ -388,6 +389,7 @@ export function ProjectSettings({
       <h1>プロジェクト設定: {project.name}</h1>
       <ProjectName view={view} project={project} />
       <PaceChoice project={project} />
+      <ProjectMemory project={project} />
       <section className="stack" aria-label="ワークスペース">
         <h2>ワークスペース</h2>
         <p className="mut">

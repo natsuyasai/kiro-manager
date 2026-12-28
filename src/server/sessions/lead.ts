@@ -25,6 +25,9 @@ const STUCK = 'メインセッションが、次に進める方法を決めら�
 const NOT_NOW =
   'この操作は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。今は、利用者の新しい文がありません。';
 
+/** 依頼を進める操作ではないもの */
+const ASIDE: ReadonlySet<Action['type']> = new Set(['request', 'remember', 'forget']);
+
 const names = (tasks: readonly Task[]): string => tasks.map((t) => `「${t.title}」`).join('');
 
 export class Lead {
@@ -161,13 +164,17 @@ export class Lead {
     this.#refusals.delete(p.id);
     if (job === undefined) return;
     if (job.nudged === true) this.#parts.jobs.set(p.id, job.id, { nudged: undefined });
-    if (talk.asked && a.type !== 'request') this.#parts.jobs.settled(p, job.id, talk.questions);
+    if (talk.asked && !ASIDE.has(a.type)) this.#parts.jobs.settled(p, job.id, talk.questions);
   }
 
   async #run(p: Project, a: Action, job: Job | undefined, talk: Talk): Promise<boolean> {
     switch (a.type) {
       case 'request':
         return true;
+      case 'remember':
+        return this.#parts.memory.remember(p, a.text, talk.asked);
+      case 'forget':
+        return this.#parts.memory.forget(p, a.note);
       case 'plan':
         return await this.#plan(p, a, job);
       case 'start':
@@ -416,7 +423,7 @@ export class Lead {
     // 任せた作業がなければ、結果はもう会話にある。押すだけのカードは出さない
     if (plan === undefined && p.pace !== 'each') {
       this.#core.log(p.id, 'main', 'user', summary);
-      this.#parts.jobs.set(p.id, job?.id, { over: now(), nudged: undefined });
+      this.#parts.jobs.set(p.id, job?.id, { over: now(), nudged: undefined, result: summary });
       return true;
     }
     const skipped = (plan?.steps ?? []).filter((s) => s.task === null).map((s) => `「${s.title}」`);

@@ -27,6 +27,7 @@ import { Places } from './projects/places.ts';
 import { Projects } from './projects/projects.ts';
 import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
+import { Memory } from './projects/memory.ts';
 import { Jobs } from './sessions/jobs.ts';
 import { Lead } from './sessions/lead.ts';
 import { MainSession } from './sessions/main.ts';
@@ -49,6 +50,7 @@ function build(o: ManagerOptions): Parts {
     permits: new Permits(parts),
     projects: new Projects(parts),
     removal: new Removal(parts),
+    memory: new Memory(parts),
     places: new Places(parts),
     settings: new SettingsKeeper(parts),
     guides: new Guides(parts),
@@ -99,6 +101,9 @@ const doerOf = (p: Parts): Doer => ({
   setSettings: (a) => p.settings.setSettings(a),
   guides: (a) => p.guides.guides(a),
   setGuide: (a) => p.guides.setGuide(a),
+  setProjectGuide: (a) => p.memory.setProjectGuide(a),
+  setNote: (a) => p.memory.setNote(a),
+  dropNote: (a) => p.memory.dropNote(a),
   loadModels: async () => await p.models.load(),
   setPick: (a) => p.models.setPick(a),
   setStandard: (a) => p.models.setStandard(a),

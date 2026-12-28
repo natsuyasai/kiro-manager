@@ -1,6 +1,7 @@
 // メインセッション。依頼と出来事を渡し、提案を受け取る。
 import fs from 'node:fs';
 import path from 'node:path';
+import { notesOf, projectParts } from '../../shared/memory.ts';
 import { questionsOf, requestsIn } from '../../shared/requests.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
@@ -13,6 +14,9 @@ import type { Action } from '../kiro/blocks.ts';
 import { fromUser, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
 import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
+
+/** 会話の使用量がここまで来たら、次の文は新しい会話に渡す。Kiroは80%で、古い部分を短くまとめ始める */
+const FULL = 70;
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */
 export interface Talk {
@@ -114,7 +118,9 @@ export class MainSession {
     const planned = plans.going(p.id).map((plan) => planNow(plan, plans.tasks(plan), name));
     const open = this.#parts.lead.leads(p) ? jobs.outline(p) : '';
     const requests = open === '' ? '' : `今の依頼:\n${open}`;
-    const past = [requests, ...planned, this.#parts.own.outline(p)].filter((x) => x !== '');
+    const over = jobs.past(p);
+    const before = over === '' ? '' : `終わった依頼:\n${over}`;
+    const past = [requests, ...planned, before, this.#parts.own.outline(p)].filter((x) => x !== '');
     return mainHandover(this.#intro(p), jobs.agreements(p), tasks, talk, past.join('\n\n'));
   }
 
@@ -255,6 +261,7 @@ export class MainSession {
           .map((t) => t.id),
         lead: lead.leads(p),
         requests: requestsIn(p).map((j) => j.id),
+        notes: notesOf(p).map((n) => n.id),
       };
       const rule = (key: string): string => managerRule(key, known.lead);
       const { read, raw } = await this.#parts.actors.converse(actor, text, rule, (t, key) =>
@@ -292,10 +299,21 @@ export class MainSession {
   async #mainActor(p: Project, text: string): Promise<{ actor: Actor; text: string }> {
     const id = mainId(p.id);
     const old = this.#parts.actors.running.get(id);
-    const own = this.#parts.guides.fill('main', OWN_PARTS);
-    if (old !== undefined && !old.agent.dead) {
-      if (this.#told.get(old) === own) return { actor: old, text };
-      this.#told.set(old, own);
+    const own = this.#parts.guides.fill('main', [...projectParts(p, true), ...OWN_PARTS]);
+    // メインセッションが自分で残した記憶は、もう知っている。利用者が変えた時だけ渡し直す
+    const mark = `${this.#parts.guides.fill('main', OWN_PARTS)}\n${this.#parts.memory.edits(p.id)}`;
+    const long = (old?.session?.filled ?? 0) >= FULL;
+    if (long)
+      this.#core.log(
+        p.id,
+        'manager',
+        'main',
+        '会話が長くなったため、記録から新しい会話を始めました。',
+        { quiet: true },
+      );
+    if (old !== undefined && !old.agent.dead && !long) {
+      if (this.#told.get(old) === mark) return { actor: old, text };
+      this.#told.set(old, mark);
       const shown = '変更した指示を、メインセッションに渡しました。';
       this.#core.log(p.id, 'manager', 'main', shown);
       return { actor: old, text: `${mainChange(own)}\n\n${text}` };
@@ -326,7 +344,7 @@ export class MainSession {
     const head = p.started
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);
-    this.#told.set(actor, own);
+    this.#told.set(actor, mark);
     this.#core.setProject(p, { started: true });
     return { actor, text: `${head}\n\n${text}` };
   }
