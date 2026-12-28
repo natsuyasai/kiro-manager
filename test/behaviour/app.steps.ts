@@ -1359,6 +1359,9 @@ export const appSteps: Steps<AppWorld> = {
   '許可の注意に「{}」とある': async (w, care) => {
     await w.ask((a) => a.care.join('\n').includes(care), `注意「${care}」のある許可`);
   },
+  許可に注意は付いていない: async (w) => {
+    expect((await w.asked()).care).toEqual([]);
+  },
   '許可に、実行するフォルダとして、ワークスペースの外のフォルダが書いてある': async (w) => {
     const a = await w.asked();
     const area = await (await w.tool()).area(a.actor);

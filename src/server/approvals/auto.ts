@@ -1,4 +1,5 @@
-// 自動承認の判断。知っているコマンドを、ワークスペースの中だけに使う時に限って通す。
+// コマンドの判断。知っているコマンドを、ワークスペースの中だけに使う時に限って、安全とみなす。
+// 自動承認で通すかと、確認カードに注意を出すかの両方を、ここで決める。
 // 中身を閉じ込める仕組みではない。通したテストやスクリプトが中で何をするかまでは見ていない。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,16 +26,18 @@ export interface Ground {
 type Reason = string | null;
 
 const OUTSIDE = 'ワークスペースの外を使うか、外かどうか分からないコマンドです';
-const HIDDEN = 'KiroかGitの設定フォルダを使うコマンドです';
+export const HIDDEN = 'KiroかGitの設定フォルダを使うコマンドです';
 const UNKNOWN = 'このアプリが内容を判断できないコマンドです';
-const DELETES = 'ファイルやフォルダを削除するコマンドです';
-const NETWORK = '外部との通信か、パッケージの追加をするコマンドです';
+export const DELETES = 'ファイルやフォルダを削除するコマンドです';
+export const NETWORK = '外部との通信か、パッケージの追加をするコマンドです';
 const LOSSY = 'このフォルダでは、コマンドで上書きしたファイルを元に戻せません';
-const HISTORY = 'Gitの履歴か、コミットしていない変更が失われることがあるコマンドです';
+export const HISTORY = 'Gitの履歴か、コミットしていない変更が失われることがあるコマンドです';
 const OPTION = '確認していないオプションが付いていて、別のプログラムが動くことがあります';
 const INLINE = 'コマンドの中に書かれたプログラムを実行します';
-const CHANGES = '調査だけの作業ですが、ファイルを変更することがあるコマンドです';
+export const CHANGES = '調査だけの作業ですが、ファイルを変更することがあるコマンドです';
 const RISKY = '公開、削除、導入などをしそうな名前のスクリプトです';
+const stranger = (name: string): string =>
+  `「${name.slice(0, 40)}」は、このアプリが知らないコマンドです。何をするかを確かめてから許可してください`;
 
 const set = (text: string): ReadonlySet<string> => new Set(text.split(/\s+/));
 
@@ -317,7 +320,7 @@ class Judge {
     if (name === 'git') return this.#git(args);
     if (DELETERS.has(name)) return DELETES;
     if (FETCHERS.has(name)) return NETWORK;
-    if (this.#g.reading) return CHANGES;
+    if (this.#g.reading) return isKnown(name) ? CHANGES : stranger(name);
     if (MAKES.has(name)) {
       const making = name === 'new-item' || name === 'ni';
       if (making && text.some((a) => /^-f|link|junction/.test(a))) return UNKNOWN;
@@ -337,7 +340,7 @@ class Judge {
       const all = args.every((w) => isOption(w) || goals.has(w.text));
       return all ? this.#tool(name, args.filter(isOption)) : UNKNOWN;
     }
-    return UNKNOWN;
+    return stranger(name);
   }
 
   /** バックアップのないフォルダで、すでにあるファイルを上書きできるもの */
@@ -382,15 +385,12 @@ class Judge {
   }
 }
 
-/** 自動で通せない理由。通してよければnull */
-export function whyAsk(command: string, ground: Ground): Reason {
+/** 安全と言い切れない理由。つないだコマンドは、1つずつ見る。空なら安全とみなす */
+export function doubtsAbout(command: string, ground: Ground): string[] {
   const parsed = parseCommand(command);
-  if (!parsed.ok) return parsed.why;
+  if (!parsed.ok) return [parsed.why];
   const judge = new Judge(ground);
   const all = parsed.commands;
-  for (const [i, c] of all.entries()) {
-    const why = judge.command(c, all[i + 1]);
-    if (why !== null) return why;
-  }
-  return null;
+  const found = all.map((c, i) => judge.command(c, all[i + 1]));
+  return [...new Set(found.filter((why) => why !== null))];
 }

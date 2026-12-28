@@ -96,10 +96,9 @@ export class Permits {
     keep: Keep | null = null,
   ): Promise<boolean> {
     // 求めが届いたその時のスイッチだけを見る。すでに画面で待っているものは、オンにしても通さない
-    const auto = this.autoOn.has(who.project)
-      ? { auto: { cwd, lossy: keep?.mode === 'edits' || scope.noBackup === true } }
-      : {};
-    const v = judge(tool, { ...scope, cwd, ...auto });
+    const auto = this.autoOn.has(who.project);
+    const noBackup = keep?.mode === 'edits' || scope.noBackup === true;
+    const v = judge(tool, { ...scope, cwd, auto, noBackup });
     const { at } = settingOf(tool, scope.root, cwd);
     const files = keep === null || isCommand(tool) ? [] : placesIn(scope.root, tool);
     const hold = (): void => {

@@ -188,7 +188,7 @@ describe('許可の判断', () => {
   test('コマンドの文が分からなければ、必ず聞く', () => {
     expect(judge({ kind: 'execute' }, { root, remember: [''] })).toEqual({
       auto: null,
-      care: [],
+      care: ['コマンドの全文を受け取れませんでした'],
       canRemember: false,
     });
   });
@@ -200,8 +200,11 @@ describe('許可の判断', () => {
     ['npm install', '外部との通信'],
     ['curl x', '外部との通信'],
     ['Start-Process x', 'PCの設定'],
-    ['cat .kiro/x', 'Kiroの設定'],
-    ['cat .KIRO/x', 'Kiroの設定'],
+    ['cat .kiro/x', '設定フォルダ'],
+    ['cat .KIRO/x', '設定フォルダ'],
+    ['sudo rm x', '「sudo」'],
+    ['sudo rm x', '削除'],
+    ['sh -c "git reset"', 'Gitの履歴'],
     ['git -C dir reset', 'Gitの履歴'],
     ['npm  publish', '外部との通信'],
   ])('%s は注意つきで聞き、覚えない', (c, care) => {
@@ -270,7 +273,7 @@ describe('許可の判断', () => {
     });
     expect(judge(command(''), { root, remember: [''] })).toEqual({
       auto: null,
-      care: [],
+      care: ['コマンドの全文を受け取れませんでした'],
       canRemember: false,
     });
     expect(judge(command('npm test; del x'), { root, remember: ['npm test'] }).auto).toBeNull();
@@ -329,7 +332,7 @@ describe('許可の判断', () => {
       care: [expect.stringContaining('作業が変更しているフォルダ')],
     });
     expect(judge(file('read', 'a.md'), scope).auto).toBe('allow');
-    const auto = { ...scope, auto: { cwd: root } };
+    const auto = { ...scope, auto: true };
     expect(judge(file('edit', 'a.md'), auto).auto).toBeNull();
   });
 });
@@ -339,13 +342,20 @@ describe('調べるだけの作業と、メインセッション', () => {
     expect(judge(file(kind, rel), { root, edits: 'read' }).auto).toBe('reject');
     expect(judge({ kind }, { root, edits: 'read' }).auto).toBe('reject');
   });
-  test('コマンドは注意を付けて聞く。読むのは通す', () => {
-    const v = judge(command('dir'), { root, edits: 'read' });
-    expect(v).toMatchObject({
+  test('何かを変えうるコマンドは注意を付けて聞く。読むだけなら注意しない', () => {
+    const scope = { root, edits: 'read' as const };
+    expect(judge(command('dir'), scope)).toEqual({ auto: null, canRemember: true, care: [] });
+    const only = [expect.stringContaining('調査だけ')];
+    expect(judge(command('npm test'), scope)).toEqual({
       auto: null,
-      canRemember: true,
-      care: [expect.stringContaining('調査だけ')],
+      canRemember: false,
+      care: only,
     });
+    expect(judge(command('foo'), scope)).toMatchObject({
+      care: [expect.stringContaining('「foo」'), ...only],
+    });
+  });
+  test('読む操作は通す', () => {
     expect(judge(file('read', 'src/a'), { root, edits: 'read' }).auto).toBe('allow');
   });
   test('メインセッションの編集は、中のファイルでも聞く', () => {

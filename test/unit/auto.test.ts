@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { afterAll, describe, expect, test } from 'vitest';
-import { whyAsk } from '../../src/server/approvals/auto.ts';
+import { doubtsAbout } from '../../src/server/approvals/auto.ts';
 import { AUTO, judge } from '../../src/server/approvals/policy.ts';
 import { parseCommand } from '../../src/server/approvals/shell.ts';
 import { tempDir } from '../support/places.ts';
@@ -23,9 +23,9 @@ afterAll(() => {
 });
 /** バックアップのないフォルダで */
 const lossy = (command: string): string | null =>
-  whyAsk(command, { root, cwd: root, reading: false, lossy: true });
+  doubtsAbout(command, { root, cwd: root, reading: false, lossy: true })[0] ?? null;
 const why = (command: string, reading = false, cwd = root): string | null =>
-  whyAsk(command, { root, cwd, reading });
+  doubtsAbout(command, { root, cwd, reading })[0] ?? null;
 
 /** 自動で通すもの。開発でふつうに使い、ワークスペースの中だけで済む */
 const FINE = [
@@ -311,7 +311,8 @@ const WHY: readonly [string, string][] = [
   ['cat ../out/a', 'ワークスペースの外'],
   ['cat .kiro/a', '設定フォルダ'],
   ['cat src/a /etc/passwd', 'ワークスペースの外'],
-  ['unknown-tool', '判断できない'],
+  ['unknown-tool', '「unknown-tool」は、このアプリが知らない'],
+  [`${'x'.repeat(60)} a`, `「${'x'.repeat(40)}」は`],
   ['rm a', '削除'],
   ['cat https://example.invalid/a', '外部との通信'],
   ['npm install', '外部との通信'],
@@ -726,7 +727,7 @@ const edit = (p: string, kind = 'edit'): Record<string, unknown> => ({
   rawInput: { path: p },
 });
 describe('許可の判断との組み合わせ', () => {
-  const on = { root, auto: { cwd: root } };
+  const on = { root, auto: true };
   test('オンの時だけ通し、プッシュはいつも拒否する', () => {
     expect(judge(run({ command: 'npm test' }), { root })).toMatchObject({ auto: null });
     expect(judge(run({ command: 'npm test' }), on)).toEqual({ auto: 'allow', note: AUTO });
@@ -744,6 +745,38 @@ describe('許可の判断との組み合わせ', () => {
   test('対象外の理由を見せる', () => {
     const v = judge(run({ command: 'rm -r src' }), on);
     expect(v.auto === null && v.care[0]).toMatch(/^自動承認の対象外です。.*削除/);
+    expect(v.auto === null && v.care).toHaveLength(1);
+  });
+  test('つないだコマンドは、それぞれの理由を1回ずつ見せる', () => {
+    const v = judge(run({ command: 'npm test && foo && rm a; foo; ssh x' }), { root });
+    expect(v).toEqual({
+      auto: null,
+      care: [
+        expect.stringContaining('「foo」'),
+        expect.stringContaining('削除'),
+        expect.stringContaining('外部との通信'),
+      ],
+      canRemember: false,
+    });
+  });
+  const pieces = fc.constantFrom(...FINE, ...ASK, 'foo', 'pnpm install');
+  prop.prop([
+    fc.array(pieces, { minLength: 1, maxLength: 3 }).map((all) => all.join(' && ')),
+    fc.boolean(),
+    fc.boolean(),
+  ])('オンで通すものと、オフで注意を出さないものは、いつも同じ', (command, reading, noBackup) => {
+    const scope = { root, noBackup, edits: reading ? ('read' as const) : ('free' as const) };
+    const off = judge(run({ command }), scope);
+    const auto = judge(run({ command }), { ...scope, auto: true });
+    if (off.auto !== null) {
+      expect(auto).toEqual(off);
+      return;
+    }
+    expect(auto.auto === 'allow').toBe(off.care.length === 0);
+    // 注意を出すものは、覚えられず、前に覚えていても通さない
+    expect(off.canRemember).toBe(off.care.length === 0);
+    const again = judge(run({ command }), { ...scope, remember: [command] });
+    expect(again.auto === 'allow').toBe(off.care.length === 0);
   });
   test('全文や始める場所が分からなければ確認する', () => {
     expect(judge(run({}, { title: 'npm test' }), on).auto).toBeNull();

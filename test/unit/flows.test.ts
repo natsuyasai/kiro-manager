@@ -325,7 +325,7 @@ describe('ワークフローの道具', () => {
   });
   test('自動承認がオンでも、始めることと計画の変更は確認する', () => {
     for (const title of ['run_workflow', 'update_workflow']) {
-      const v = judge({ title, kind: 'other' }, { root: '/w', auto: { cwd: '/w' } });
+      const v = judge({ title, kind: 'other' }, { root: '/w', auto: true });
       expect(v).toMatchObject({ auto: null, canRemember: false });
     }
   });

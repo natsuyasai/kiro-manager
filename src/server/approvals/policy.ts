@@ -1,6 +1,6 @@
 // 許可の判断。自動で通すのは「作業フォルダの中の、ふつうのファイルを読む・書く」だけ。残りは必ず本人に聞く。
 import path from 'node:path';
-import { whyAsk } from './auto.ts';
+import { CHANGES, DELETES, doubtsAbout, HIDDEN, HISTORY, NETWORK } from './auto.ts';
 import { inside } from './inside.ts';
 import { foldPath } from '../common/proc.ts';
 import { asJson, asList, asText, dig, isText } from '../common/json.ts';
@@ -25,10 +25,10 @@ export interface Scope {
   fences?: readonly string[];
   /** 今、作業がこのフォルダを変えている。同時に変えると、どちらの変更か分からなくなる */
   busy?: boolean;
-  /** 変更前のバックアップがない。自動承認で、上書きするコマンドを通さない */
+  /** 変更前のバックアップがない。上書きするコマンドは、元に戻せない */
   noBackup?: boolean;
-  /** 自動承認がオンの時だけ。cwdはコマンドが始まる場所 */
-  auto?: { cwd: string; lossy?: boolean };
+  /** 自動承認がオン */
+  auto?: boolean;
 }
 
 /** 許可の履歴に残す、自動承認の印 */
@@ -75,25 +75,29 @@ const pushes = (text: string): boolean =>
 const NEVER: readonly [RegExp, string][] = [
   [/\bgh(\.exe)?\s+(pr|release|repo)\s+(create|merge|delete)/i, 'GitHubへの送信'],
 ];
-const CARE: readonly [RegExp, string][] = [
+/**
+ * 注意に書き足す言葉。注意を出すかどうかは、これでは決めない。
+ * 中身を読めないコマンドや、知らないコマンドに、分かる範囲で理由を足す
+ */
+const HINTS: readonly [RegExp, string][] = [
   [
     /\bgit(\.exe)?\b[^\n|;&]*\b(merge|rebase|reset|clean|checkout|switch|restore|stash|worktree|branch|remote|config|update-ref)\b/i,
-    'Gitの履歴や、コミットしていない変更を変えることがあります',
+    HISTORY,
   ],
   [
     // formatは、npm run format や --format にも出てくる。ドライブを初期化する書き方だけを見る
     /\b(rm|del|erase|rmdir|rd|remove-item|ri)\b|\bformat(\.com)?\s+[a-z]:/i,
-    'ファイルやフォルダを削除するコマンドです',
+    DELETES,
   ],
   [
     /\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|npm\s+(i|install|publish)|npx|pip|winget|choco)\b/i,
-    '外部との通信か、パッケージの追加をします',
+    NETWORK,
   ],
   [
     /\b(iex|invoke-expression|-enc|-encodedcommand|start-process|runas|setx|reg|schtasks)\b/i,
     'PCの設定の変更や、別のプログラムの起動をすることがあります',
   ],
-  [/\.kiro\b/i, 'Kiroの設定に触れることがあります'],
+  [/\.kiro\b/i, HIDDEN],
 ];
 
 /** コミットメッセージの中の言葉を、コマンドと取り違えないように除く。読めないコマンドは、そのまま返す */
@@ -135,21 +139,20 @@ export function settingOf(tool: Json, root: string, base: string): Setting {
   return { at, odd };
 }
 
-/** 自動承認がオンでも確認が必要な理由。なければnull */
-function whyNotAuto(
-  tool: Json,
-  command: string,
-  scope: Scope,
-  { cwd, lossy = false }: NonNullable<Scope['auto']>,
-): string | null {
+/** 安全と言い切れない理由。自動承認のオンとオフで、同じ判断になる。空なら安全とみなす */
+function doubts(tool: Json, command: string, scope: Scope, { at, odd }: Setting): string[] {
   const raw = asJson(tool['rawInput']);
   // 画面に出す題名や、切れ目の分からない配列からは判断しない
-  if (raw['command'] !== command && raw['cmd'] !== command) {
-    return 'コマンドの全文を受け取れませんでした';
+  if (command === '' || (raw['command'] !== command && raw['cmd'] !== command)) {
+    return ['コマンドの全文を受け取れませんでした'];
   }
-  const { at, odd } = settingOf(tool, scope.root, cwd);
-  if (odd !== null) return odd;
-  return whyAsk(command, { root: scope.root, cwd: at, reading: scope.edits === 'read', lossy });
+  if (odd !== null) return [odd];
+  return doubtsAbout(command, {
+    root: scope.root,
+    cwd: at,
+    reading: scope.edits === 'read',
+    lossy: scope.noBackup === true,
+  });
 }
 
 function judgeCommand(tool: Json, scope: Scope): Verdict {
@@ -160,28 +163,25 @@ function judgeCommand(tool: Json, scope: Scope): Verdict {
     return { auto: 'reject', note: `${never}は、このアプリでは常に拒否します` };
   }
   const base = scope.cwd ?? scope.root;
-  const { at, odd } = settingOf(tool, scope.root, base);
-  // 覚えたのは、いつもの場所で動かすコマンド。別の場所や環境変数では、同じ文でも別のことが起きる
-  const usual = odd === null && foldPath(path.resolve(at)) === foldPath(path.resolve(base));
-  if (usual && command !== '' && (scope.remember ?? []).includes(command)) {
+  const setting = settingOf(tool, scope.root, base);
+  const why = doubts(tool, command, scope, setting);
+  if (why.length > 0) {
+    // 前に「次から確認しない」を選んだコマンドも、安全と言い切れなければ、もう一度確認する
+    const care = [...why, ...HINTS.filter(([re]) => re.test(seen)).map(([, hint]) => hint)];
+    if (scope.edits === 'read' && !care.includes(CHANGES)) {
+      care.push('調査だけの作業です。何かを変更するコマンドなら拒否してください');
+    }
+    const [first = '', ...rest] = new Set(care);
+    const lead = scope.auto === true ? `自動承認の対象外です。${first}` : first;
+    return { auto: null, care: [lead, ...rest], canRemember: false };
+  }
+  if (scope.auto === true) return { auto: 'allow', note: AUTO };
+  // 覚えたのは、いつもの場所で動かすコマンド。別の場所では、同じ文でも別のことが起きる
+  const usual = foldPath(path.resolve(setting.at)) === foldPath(path.resolve(base));
+  if (usual && (scope.remember ?? []).includes(command)) {
     return { auto: 'allow', note: '「この作業では次から確認しない」を選んだコマンド' };
   }
-  const care = CARE.filter(([re]) => re.test(seen)).map(([, why]) => why);
-  const canRemember = usual && command !== '' && care.length === 0;
-  if (scope.auto !== undefined) {
-    const why = whyNotAuto(tool, command, scope, scope.auto);
-    if (why === null) return { auto: 'allow', note: AUTO };
-    return {
-      auto: null,
-      care: [...new Set([`自動承認の対象外です。${why}`, ...care])],
-      canRemember,
-    };
-  }
-  if (odd !== null) care.push(odd);
-  if (scope.edits === 'read') {
-    care.push('調査だけの作業です。何かを変更するコマンドなら拒否してください');
-  }
-  return { auto: null, care, canRemember };
+  return { auto: null, care: [], canRemember: usual };
 }
 
 /** ワークフローを始める道具か、動いているものの計画を変える道具。なければnull */
@@ -229,5 +229,5 @@ export function judge(tool: Json, scope: Scope): Verdict {
   if (kind === 'delete') return ask('ファイルを削除しようとしています');
   if (kind === 'edit' && edits === 'free') return { auto: 'allow', note: '自動' };
   // 自動承認でも、種類の分からない操作は確認する
-  return kind === 'edit' && scope.auto !== undefined ? { auto: 'allow', note: AUTO } : ask();
+  return kind === 'edit' && scope.auto === true ? { auto: 'allow', note: AUTO } : ask();
 }
