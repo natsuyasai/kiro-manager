@@ -2,6 +2,7 @@
 import { within } from 'storybook/test';
 import type {
   Ask,
+  DeletePreview,
   Message,
   Op,
   OpResult,
@@ -12,6 +13,7 @@ import type {
 } from '../../../src/shared/types.ts';
 import {
   ago,
+  deletion,
   DIFF,
   FakeClient,
   FakeGuides,
@@ -46,6 +48,10 @@ class Acting extends FakeClient {
   /** 答えた後に、すぐに届く次の許可 */
   next: Ask | null = null;
   text = DIFF;
+  /** 削除する前に見せるもの */
+  loss = deletion();
+  /** 削除しようとした時に、変わっている内容 */
+  later: DeletePreview | null = null;
 
   /** 本物と同じように、開いているプロジェクトの分だけを渡す */
   override async view(id: string, rev?: number, signal?: AbortSignal): Promise<View> {
@@ -65,8 +71,23 @@ class Acting extends FakeClient {
 
   override async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
     const result = await super.do(op, args);
+    if (op === 'deleteProject') return this.#delete(args as Ops['deleteProject']) as OpResult<K>;
     this.#react({ op, args } as { [P in Op]: { op: P; args: Ops[P] } }[Op]);
     return (op === 'newProject' || op === 'newSession' ? { id: 'j9' } : result) as OpResult<K>;
+  }
+
+  #delete({ id, sure }: Ops['deleteProject']): OpResult<'deleteProject'> {
+    const changed = sure && this.later !== null;
+    this.loss = (changed ? this.later : null) ?? this.loss;
+    if (changed) this.later = null;
+    if (!sure || changed) return { preview: this.loss, changed, left: [] };
+    const others = (p: { id: string }): boolean => p.id !== id;
+    this.change((v) => ({
+      ...v,
+      projects: v.projects.filter(others),
+      shelf: v.shelf.filter(others),
+    }));
+    return { preview: null, changed: false, left: [] };
   }
 
   #line(text: string, asked: string, of?: string): void {
@@ -165,8 +186,6 @@ class Acting extends FakeClient {
         }));
     } else if (op === 'loadModels') {
       this.change((v) => ({ ...v, models: MODELS }));
-    } else if (op === 'hideProject') {
-      this.change((v) => ({ ...v, projects: v.projects.filter((p) => p.id !== args.id) }));
     }
   }
 

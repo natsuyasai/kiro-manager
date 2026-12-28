@@ -7,6 +7,7 @@ import { SettingsPage } from './SettingsPage.tsx';
 import {
   area,
   calls,
+  deletion,
   look,
   plainArea,
   project,
@@ -230,7 +231,7 @@ export const バックアップの削除: Story = {
   ],
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: /^打ち合わせメモのバックアップ/ }));
-    await expect(await canvas.findByText(/元に戻せなくなります/)).toBeVisible();
+    await waitFor(() => expect(canvas.getByText(/元に戻せなくなります/)).toBeVisible());
     // Escを押した時にブラウザーが出す知らせ
     canvas.getByRole('dialog').dispatchEvent(new Event('cancel', { cancelable: true }));
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
@@ -238,7 +239,7 @@ export const バックアップの削除: Story = {
   },
 };
 
-export const 名前の変更と一覧から外す: Story = {
+export const 名前の変更とプロジェクトの削除: Story = {
   render: () => (
     <ProjectSettings
       view={view({ projects: two })}
@@ -247,6 +248,17 @@ export const 名前の変更と一覧から外す: Story = {
       onMade={onMade}
     />
   ),
+  decorators: [
+    withClient({
+      answers: {
+        deleteProject: ({ sure }) => ({
+          preview: sure ? null : deletion(),
+          changed: false,
+          left: [],
+        }),
+      },
+    }),
+  ],
   play: async ({ canvas }) => {
     const name = canvas.getByRole('textbox', { name: '表示名' });
     const folder = canvas.getByRole('textbox', { name: 'フォルダ名' });
@@ -262,10 +274,10 @@ export const 名前の変更と一覧から外す: Story = {
     await userEvent.type(folder, 'shop');
     await userEvent.click(canvas.getByRole('button', { name: 'フォルダ名を変更' }));
     await expect(calls).toHaveBeenLastCalledWith('moveProject', { id: 'j1', folder: 'shop' });
-    await userEvent.click(canvas.getByRole('button', { name: 'プロジェクトを一覧から外す' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'プロジェクトを削除' }));
     const dialog = within(await canvas.findByRole('dialog'));
-    await expect(dialog.getByText(/フォルダと記録は削除しません/)).toBeVisible();
-    await userEvent.click(dialog.getByRole('button', { name: '一覧から外す' }));
+    await expect(await dialog.findByText(/元に戻せません/)).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'プロジェクトを削除' }));
     await waitFor(() => expect(onGone).toHaveBeenCalled());
   },
 };

@@ -70,7 +70,7 @@ const files = (a: Json): { id: string; files: string[] } => ({
   files: texts(a, 'files'),
 });
 
-type Doable = Exclude<Op, 'quit'>;
+export type Doable = Exclude<Op, 'quit'>;
 
 const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   permit: (a) => ({ ...byId(a), yes: yes(a, 'yes'), remember: yes(a, 'remember') }),
@@ -88,7 +88,13 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   browse: (a) => ({ dir: text(a, 'dir') }),
   renameProject: (a) => ({ ...byId(a), name: text(a, 'name') }),
   moveProject: (a) => ({ ...byId(a), folder: text(a, 'folder') }),
-  hideProject: byId,
+  showProject: byId,
+  deleteProject: (a) => ({
+    ...byId(a),
+    sure: yes(a, 'sure'),
+    stamp: text(a, 'stamp'),
+    folder: yes(a, 'folder'),
+  }),
   look: (a) => ({ ...byProject(a), dir: text(a, 'dir') }),
   addPlace: (a) => ({ ...byProject(a), dir: text(a, 'dir'), ...place(a) }),
   savePlace: (a) => ({ ...byId(a), ...place(a) }),

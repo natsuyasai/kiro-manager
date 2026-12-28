@@ -249,7 +249,37 @@ test.each([
   expect(splitPaths(line).join('')).toBe(line);
 });
 
+const msg = (id: string, project: string): Message => ({
+  id,
+  project,
+  who: 'user',
+  to: 'main',
+  text: '',
+  bad: '',
+  at: '',
+});
+
 describe('台帳', () => {
+  test('プロジェクトの記録だけを消し、その後に遅れて届いた記録は受け付けない', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kml-')), 'l.sqlite');
+    const s = new Store(file);
+    for (const [id, project] of [
+      ['m1', 'j1'],
+      ['m2', 'j2'],
+      ['m3', 'j1'],
+    ] as const)
+      s.put('msg', msg(id, project));
+    s.refuse('j1');
+    s.forget('j1', () => false);
+    s.put('msg', msg('m4', 'j1'));
+    s.put('msg', msg('m5', 'j2'));
+    expect(s.all('msg').map((m) => m.id)).toEqual(['m2', 'm5']);
+    s.close();
+    const again = new Store(file);
+    expect(again.all('msg').map((m) => m.id)).toEqual(['m2', 'm5']);
+    again.close();
+  });
+
   test('記録できない理由を、日本語で伝える', () => {
     const s = new Store(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kml-')), 'l.sqlite'));
     s.close();

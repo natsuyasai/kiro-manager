@@ -179,6 +179,30 @@ export async function removable(wt: Place): Promise<Removable> {
   return { gone: false, dirty: (await status(wt)).map((s) => s.file), ignored };
 }
 
+/** ブランチが、元のブランチに入っているか */
+export async function isMerged(top: string, branch: string, base: string): Promise<boolean> {
+  const args = ['merge-base', '--is-ancestor', `refs/heads/${branch}`, `refs/heads/${base}`];
+  return (await tryGit(top, args)).code === 0;
+}
+
+/** 作業用コピーの今のコミットのうち、どのブランチにも入っていない数 */
+export async function looseCommits(wt: Place): Promise<number> {
+  const args = ['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'];
+  return Number(await git(wt.dir, args));
+}
+
+/** フォルダを消した後に、リポジトリに残った作業用コピーの記録を消す。残れば理由を返す */
+export async function forgetWorktree(top: string, dir: string): Promise<string> {
+  const r = await tryGit(top, ['worktree', 'remove', '--force', '--force', dir]);
+  if (r.code === 0) return '';
+  const list = await tryGit(top, ['worktree', 'list', '--porcelain', '-z']);
+  const at = path.resolve(dir);
+  const known = splitZero(list.out.toString()).some(
+    (l) => l.startsWith('worktree ') && path.resolve(l.slice('worktree '.length)) === at,
+  );
+  return known || list.code !== 0 ? r.err.toString().trim().slice(0, 300) : '';
+}
+
 export async function removeWorktree(repo: GitPlace, wt: Place): Promise<void> {
   const r = await removable(wt);
   if (r.gone) return;

@@ -11,7 +11,7 @@ import type { Address, AddressBook } from './address.ts';
 import { Bad, messageOf } from './common/errors.ts';
 import { asJson, asText, parseJson } from './common/json.ts';
 import type { Manager } from './manager.ts';
-import { doOp, isDoable } from './ops.ts';
+import { isDoable } from './ops.ts';
 
 const FILES: Readonly<Record<string, readonly [string, string]>> = {
   '/': ['index.html', 'text/html'],
@@ -117,7 +117,7 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
     if (name === 'quit') {
       json(res, 200, {});
       o.onQuit();
-    } else if (isDoable(name)) json(res, 200, await doOp(m.ops, name, args));
+    } else if (isDoable(name)) json(res, 200, await m.do(name, args));
     else no(res, 400, '知らない操作です。');
   };
 

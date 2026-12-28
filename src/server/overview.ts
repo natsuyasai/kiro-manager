@@ -140,6 +140,9 @@ export class Overview {
       models: this.#parts.models.items,
       riskyDir: this.riskyDir(),
       projects,
+      shelf: this.#core.store
+        .all('project', (p) => p.hidden)
+        .map(({ id, name, dir, deleting }) => ({ id, name, dir, left: deleting?.left ?? null })),
       turns: this.#turns(),
       asks: asks.filter((a) => a.project === project),
       places: this.#core.placesOf(project).map((p) => ({ ...p, disk: this.#disk(p.dir) })),

@@ -1,4 +1,5 @@
 // @アプリ のシナリオの手順。文は features/ にあり、ここには、その動かし方と確かめ方だけを書く。
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,7 +9,14 @@ import { compose } from '../../src/shared/guides.ts';
 import { FLOW_LABEL } from '../../src/shared/states.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
-import type { GuideKind, GuideView, View } from '../../src/shared/types.ts';
+import type {
+  DeletePreview,
+  GuideKind,
+  GuideView,
+  Project,
+  ShelfProject,
+  View,
+} from '../../src/shared/types.ts';
 import { fakeKiro, git, PLAIN, TMP } from '../support/boot.ts';
 import type { Tool } from '../support/boot.ts';
 import type { AppWorld } from './app-world.ts';
@@ -105,6 +113,78 @@ const cannotLook = async (x: Tool, dir: string): Promise<void> => {
 };
 
 const FIRST = '- 決まったこと\n';
+
+// 削除
+/** 消えるものを調べる。wにも残す */
+const loss = async (w: AppWorld, name: string): Promise<DeletePreview> => {
+  const id = w.ids.get(name) ?? (await projectId(w, name));
+  w.ids.set(name, id);
+  const args = { id, sure: false, stamp: '', folder: false };
+  const { preview } = await (await w.tool()).do('deleteProject', args);
+  if (preview === null) throw new Error('消えるものが分かりません');
+  w.loss = { id, preview };
+  return preview;
+};
+const remove = async (w: AppWorld, name: string, folder = false): Promise<void> => {
+  const x = await w.tool();
+  let { stamp } = await loss(w, name);
+  // 止めたことで中身が変わったら、もう一度確かめてから消す
+  for (let i = 0; i < 3; i++) {
+    const args = { id: w.loss?.id ?? '', sure: true, stamp, folder };
+    const { preview } = await x.do('deleteProject', args);
+    if (preview === null) return;
+    ({ stamp } = preview);
+  }
+  throw new Error('何度調べても、内容が変わります');
+};
+/** 終わらせてから、記録を直に読み書きする */
+const ledger = async <T>(w: AppWorld, read: (db: DatabaseSync) => T): Promise<T> => {
+  const { data } = await w.tool();
+  await w.close();
+  const db = new DatabaseSync(path.join(data, 'ledger.sqlite'));
+  try {
+    return read(db);
+  } finally {
+    db.close();
+  }
+};
+const editProject = async (w: AppWorld, name: string, change: Partial<Project>): Promise<void> => {
+  const id = w.ids.get(name) ?? (await projectId(w, name));
+  w.ids.set(name, id);
+  await ledger(w, (db) => {
+    const row = db.prepare("SELECT json FROM doc WHERE kind='project' AND id=?").get(id);
+    const doc = { ...(JSON.parse(String(row?.['json'])) as Project), ...change };
+    db.prepare("UPDATE doc SET json=? WHERE kind='project' AND id=?").run(JSON.stringify(doc), id);
+  });
+  await w.restart();
+};
+/** このプロジェクトの番号が、記録のどこかに残っているもの */
+const recorded = async (w: AppWorld, name: string): Promise<string[]> => {
+  const id = w.ids.get(name) ?? '';
+  expect(id).not.toBe('');
+  const left = await ledger(w, (db) =>
+    db
+      .prepare('SELECT kind, id, json FROM doc')
+      .all()
+      .filter((r) => r['id'] === id || String(r['json']).includes(`"project":"${id}"`))
+      .map((r) => `${String(r['kind'])} ${String(r['id'])}`),
+  );
+  await w.restart();
+  return left;
+};
+const inFolder = (dir: string): string[] => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+const repo = (dir: string): void => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.txt'), FIRST);
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'add', '-A');
+  git(dir, '-c', 'user.name=a', '-c', 'user.email=a@example.invalid', 'commit', '-qm', '初め');
+};
+const shelved = async (w: AppWorld, name: string): Promise<ShelfProject> => {
+  const hit = (await w.view()).shelf.find((p) => p.name === name);
+  if (hit === undefined) throw new Error(`一覧にないプロジェクトに「${name}」がありません`);
+  return hit;
+};
 
 // Kiroへの指示
 const guideOf = async (w: AppWorld, kind: GuideKind): Promise<GuideView> => {
@@ -748,8 +828,6 @@ export const appSteps: Steps<AppWorld> = {
   },
   '表示名「{}」、フォルダ名「{}」でプロジェクトを作る': async (w, name, folder) => {
     const { id } = await (await w.tool()).do('newProject', { name, folder });
-    // 一覧から外した後に同じ名前で作っても、前と同じ番号になるかを確かめるために残す
-    w.before = w.ids.get(name) ?? '';
     w.ids.set(name, id);
   },
   '「{}」の表示名を「{}」に変える': async (w, name, next) => {
@@ -776,19 +854,8 @@ export const appSteps: Steps<AppWorld> = {
       field === '表示名' ? '[name]' : '[folder]',
     );
   },
-  'プロジェクト「{}」を一覧から外す': async (w, name) => {
-    w.own = await projectDir(w, name);
-    await (await w.tool()).do('hideProject', { id: await projectId(w, name) });
-  },
   'プロジェクト「{}」のフォルダに「{}」を置く': async (w, name, file) => {
     fs.writeFileSync(path.join(await projectDir(w, name), file), 'x');
-  },
-  'プロジェクト「{}」のフォルダに「{}」が残っている': (w, _name, file) => {
-    expect(fs.existsSync(path.join(w.own, file))).toBe(true);
-  },
-  '前と同じ「{}」が、続きから使える': (w, name) => {
-    expect(w.before).not.toBe('');
-    expect(w.ids.get(name)).toBe(w.before);
   },
   'プロジェクトを作らずに、自分のフォルダ「{}」でアプリを使っている': async (w, name) => {
     w.useOwn(name);
@@ -802,10 +869,192 @@ export const appSteps: Steps<AppWorld> = {
     expect(fs.existsSync((await w.view()).settings.root)).toBe(false);
   },
 
+  // プロジェクトの削除
+  'マージ待ちの作業と、確認待ちのGitのない作業がある': async (w) => {
+    await agreed(w);
+    await w.start('注文APIに配送日を足す');
+    await w.becomes('注文APIに配送日を足す', 'マージ待ち');
+    await w.session({ folder: await w.folder('打ち合わせメモ') });
+    await w.becomes('メモをまとめる', '結果の確認待ち');
+  },
+  'プロジェクト「{}」を削除する': async (w, name) => await remove(w, name),
+  'プロジェクト「{}」を、フォルダも一緒に削除する': async (w, name) => await remove(w, name, true),
+  'プロジェクト「{}」を削除する前に、消えるものを調べる': async (w, name) => {
+    await loss(w, name);
+  },
+  '調べた内容のまま、削除しようとする': async (w) => {
+    const { id = '', preview: { stamp = '' } = {} } = w.loss ?? {};
+    const args = { id, sure: true, stamp, folder: false };
+    const { preview, changed } = await (await w.tool()).do('deleteProject', args);
+    expect(changed).toBe(true);
+    if (preview !== null) w.loss = { id, preview };
+  },
+  'プロジェクト「{}」の記録は、1つも残っていない': async (w, name) => {
+    expect(await recorded(w, name)).toEqual([]);
+  },
+  'しばらく待っても、プロジェクト「{}」の記録は、1つも残っていない': async (w, name) => {
+    await w.wait();
+    expect(await recorded(w, name)).toEqual([]);
+  },
+  '作業用コピー、バックアップ、共通仕様の写しは、1つも残っていない': async (w) => {
+    const { data } = await w.tool();
+    const { wtRoot } = (await w.view()).settings;
+    const all = [wtRoot, path.join(data, 'keep'), path.join(data, 'agreements')];
+    expect(all.flatMap(inFolder)).toEqual([]);
+  },
+  'フォルダ「{}」のGitに、作業用コピーの記録は残っていない': async (w, name) => {
+    expect(inFolder(path.join(await w.dir(name), '.git/worktrees'))).toEqual([]);
+  },
+  'フォルダ「{}」に、作業のブランチが残っている': async (w, name) => {
+    expect(git(await w.dir(name), 'branch', '--list', 'kiro/*')).toContain('kiro/f');
+  },
+  '前とは別の「{}」になり、会話もモデルの指定も空になっている': async (w, name) => {
+    const v = await w.view();
+    expect(v.projects.find((p) => p.name === name)?.id).not.toBe(w.loss?.id);
+    expect(v.projects.find((p) => p.name === name)?.started).toBe(false);
+    expect(v.projects.find((p) => p.name === name)?.pick).toBeUndefined();
+    expect([v.msgs, v.tasks, v.places, v.perms]).toEqual([[], [], [], []]);
+  },
+  '作業用コピーの「{}」が失われると分かる': (w, file) => {
+    expect(w.loss?.preview.copies.flatMap((c) => c.dirty)).toEqual([file]);
+  },
+  '作業「{}」のブランチは、まだマージしていないと分かる': async (w, title) => {
+    const { branch } = await (await w.tool()).area((await w.task(title)).id);
+    expect(w.loss?.preview.copies.find((c) => c.branch === branch)?.merged).toBe(false);
+  },
+  '「{}」を元に戻せなくなると分かる': (w, file) => {
+    expect(w.loss?.preview.backups.flatMap((b) => b.files)).toContain(file);
+  },
+  まだ何も消えていない: async (w) => {
+    const v = await w.view();
+    expect(v.projects).toHaveLength(1);
+    expect(v.msgs.length).toBeGreaterThan(0);
+    const copies = v.areas.filter((a) => a.mode === 'worktree');
+    expect(copies.length).toBeGreaterThan(0);
+    expect(copies.every((a) => fs.existsSync(a.dir))).toBe(true);
+    expect(inFolder(path.join((await w.tool()).data, 'keep'))).not.toEqual([]);
+  },
+  'プロジェクト「{}」の作業は、許可を待ったまま': async (w, name) => {
+    (await w.tool()).project = await projectId(w, name);
+    await w.sameAsk();
+    const v = await w.view();
+    expect([v.tasks.length, v.places.length, v.areas.length]).toEqual([1, 1, 1]);
+    expect(v.msgs.length).toBeGreaterThan(0);
+  },
+  '既定のフォルダの中身は「{}」になる': (w, names) => {
+    expect(fs.readdirSync(w.at('projects')).toSorted()).toEqual(list(names));
+  },
+  'プロジェクト「{}」のフォルダに、「{}」へのリンクを置く': async (w, name, folder) => {
+    fs.symlinkSync(w.at(folder), path.join(await projectDir(w, name), 'リンク'));
+  },
+  'プロジェクト「{}」のフォルダが、{}': async (w, name, what) => {
+    const inner = path.join(await projectDir(w, name), '中');
+    if (what === '利用者の作ったものである') {
+      await remove(w, name);
+      w.ids.delete(name);
+      const { id } = await (await w.tool()).do('newProject', { name, folder: name });
+      w.ids.set(name, id);
+    } else if (what === '前の版で作ったものである') {
+      await editProject(w, name, { made: false });
+    } else if (what === '中にGitのリポジトリを持つ') repo(inner);
+    else {
+      fs.mkdirSync(inner);
+      const x = await w.tool();
+      x.project = await projectId(w, what.includes('ほか') ? 'マイプロジェクト' : name);
+      await x.do('addPlace', { project: x.project, dir: inner, ...PLAIN, name: '中' });
+    }
+  },
+  'プロジェクト「{}」のフォルダは、「{}」という理由で消せない': async (w, name, why) => {
+    const { folder } = await loss(w, name);
+    expect(folder?.why).toContain(why);
+  },
+  'フォルダも一緒に消そうとしても断られ、何も消えていない': async (w) => {
+    const x = await w.tool();
+    const { id = '', preview: { stamp = '', folder = null } = {} } = w.loss ?? {};
+    const before = (await x.view()).projects.length;
+    const tried = x.do('deleteProject', { id, sure: true, stamp, folder: true });
+    await expect(tried).rejects.toThrow('フォルダは削除できません');
+    expect((await x.view()).projects).toHaveLength(before);
+    expect(fs.existsSync(folder?.dir ?? '')).toBe(true);
+  },
+  'プロジェクト「{}」に、作業用コピーとバックアップが残っている': async (w, name) => {
+    const x = await w.tool();
+    w.answerAll(() => true);
+    repo(w.at('api'));
+    x.project = await projectId(w, name);
+    w.ids.set(name, x.project);
+    for (const folder of ['仕事', 'api']) {
+      const base = folder === 'api' ? 'main' : '';
+      const at = { ...PLAIN, name: folder, base, dir: w.at(folder) };
+      await w.session({ folder: at, goal: `${folder}をまとめる` });
+      await w.becomes(`${folder}をまとめる`, '結果の確認待ち');
+    }
+  },
+  'プロジェクト「{}」を削除している途中で、アプリが落ち、もう一度起動する': async (w, name) => {
+    // 削除を始めたと記録した直後に落ちた時の、記録とフォルダの形
+    await editProject(w, name, { hidden: true, deleting: { left: [], agreements: [] } });
+  },
+  '作業用コピーのファイルを、ほかのプログラムが使っている': async (w) => {
+    const area = (await w.view()).areas.find((a) => a.mode === 'worktree');
+    w.own = path.join(area?.dir ?? '', 'a.txt');
+    execFileSync('chattr', ['+i', w.own]);
+  },
+  '一覧にない「{}」に、消せなかった作業用コピーと理由が出ている': async (w, name) => {
+    const { left } = await shelved(w, name);
+    expect(left).toEqual([
+      { dir: path.dirname(w.own), why: expect.stringContaining('ほかのプログラム') },
+    ]);
+  },
+  'ほかのプログラムを閉じて、一覧にない「{}」をもう一度削除する': async (w, name) => {
+    execFileSync('chattr', ['-i', w.own]);
+    await remove(w, name);
+  },
+  '一覧にないプロジェクトは、もうない': async (w) => {
+    expect((await w.view()).shelf).toEqual([]);
+  },
+  '一覧にないプロジェクトは「{}」になる': async (w, names) => {
+    expect((await w.view()).shelf.map((p) => [p.name, p.left])).toEqual(
+      list(names).map((n) => [n, null]),
+    );
+  },
+  '一覧にない「{}」を削除する': async (w, name) => {
+    await shelved(w, name);
+    await remove(w, name);
+  },
+  '一覧にない「{}」を、一覧に戻す': async (w, name) => {
+    await (await w.tool()).do('showProject', { id: (await shelved(w, name)).id });
+  },
+  'プロジェクト「{}」は、前の版で一覧から外してある': async (w, name) => {
+    await editProject(w, name, { hidden: true });
+  },
+  'プロジェクト「{}」を、別の画面でも開いている': async (w, name) => {
+    const v = await w.view();
+    expect(v.projects.find((p) => p.id === (w.ids.get(name) ?? p.id))).toBeDefined();
+    w.other = {
+      project: v.projects[0]?.id ?? '',
+      ask: v.asks[0]?.id ?? '',
+      task: v.tasks[0]?.id ?? '',
+    };
+  },
+  '別の画面には、会話も作業も出ない': async (w) => {
+    const x = await w.tool();
+    x.project = w.other.project;
+    const v = await x.view();
+    expect([v.projects, v.msgs, v.tasks, v.asks, v.places]).toEqual([[], [], [], [], []]);
+  },
+  '別の画面から依頼しても、許可しても、作業を再開しても断られる': async (w) => {
+    const x = await w.tool();
+    const { project, ask, task } = w.other;
+    await expect(x.do('say', { project, text: 'こんにちは。' })).rejects.toThrow('見つかりません');
+    await expect(x.do('permit', { id: ask, yes: true, remember: false })).rejects.toThrow(
+      '終わって',
+    );
+    await expect(x.do('resume', { id: task })).rejects.toThrow('見つかりません');
+  },
+
   // プロジェクトのフォルダ
   'フォルダ「{}」を指定して、プロジェクト「{}」を作る': async (w, folder, name) => {
     const { id } = await (await w.tool()).do('newProject', { name, folder: '', dir: w.at(folder) });
-    w.before = w.ids.get(name) ?? '';
     w.ids.set(name, id);
   },
   'プロジェクト「{}」のフォルダは「{}」になる': async (w, name, folder) => {

@@ -40,6 +40,12 @@ function wasMoved(dir: string): boolean {
   }
 }
 
+/** isNewなら、このアプリが作ったフォルダ */
+interface Target {
+  dir: string;
+  isNew: boolean;
+}
+
 export class Projects {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -66,7 +72,7 @@ export class Projects {
    */
   async findMoved(): Promise<void> {
     const all = this.#core.store.all('project');
-    const gone = all.filter((p) => p.free !== true && wasMoved(p.dir));
+    const gone = all.filter((p) => p.free !== true && p.deleting === undefined && wasMoved(p.dir));
     const old = this.#core.settings();
     const first = this.#core.options.root;
     // 既定のフォルダごと動かされていて、初めの値の場所にプロジェクトがあれば、そちらを使う
@@ -82,6 +88,8 @@ export class Projects {
       if (dir === null || path.dirname(dir) !== realDir(root)) continue;
       if (all.some((x) => foldName(x.dir) === foldName(dir))) continue;
       await this.#relocate(p, dir);
+      // 名前で見つけただけなので、このアプリが作ったフォルダとは言い切れない
+      this.#core.setProject(p, { made: false });
     }
   }
 
@@ -149,8 +157,9 @@ export class Projects {
   }
 
   /** 既定のフォルダのすぐ下のフォルダを用意する。すでにあれば、中身に触らずそのまま使う */
-  #folderIn(folder: string): string {
+  #folderIn(folder: string): Target {
     const { root } = this.#core.settings();
+    const isNew = !fs.existsSync(path.join(root, folder));
     fs.mkdirSync(path.join(root, folder), { recursive: true });
     const dir = found(
       realDir(path.join(root, folder)),
@@ -161,7 +170,7 @@ export class Projects {
       'その名前のフォルダは、ほかのフォルダへのリンクです。別の名前にしてください。',
       'folder',
     );
-    return dir;
+    return { dir, isNew };
   }
 
   /**
@@ -219,11 +228,12 @@ export class Projects {
   }
 
   #recorded(dir: string): Project | undefined {
-    return this.#core.store.all('project', (p) => foldName(p.dir) === foldName(dir))[0];
+    const same = (p: Project): boolean => foldName(p.dir) === foldName(dir);
+    return this.#core.store.all('project', (p) => p.deleting === undefined && same(p))[0];
   }
 
   /** そのフォルダのプロジェクトを始める。前に使っていたフォルダなら、その記録の続きにする */
-  #open(name: string, dir: string, free: boolean): Project {
+  #open(name: string, { dir, isNew }: Target, free: boolean): Project {
     const old = this.#recorded(dir);
     if (old !== undefined) {
       this.#core.setProject(old, { hidden: false, name });
@@ -242,6 +252,7 @@ export class Projects {
       started: false,
       hidden: false,
       ...(free ? { free } : {}),
+      ...(isNew ? { made: true } : {}),
       at: now(),
     });
     this.#core.touch();
@@ -258,7 +269,7 @@ export class Projects {
     return { id: made.id };
   }
 
-  #inRoot(folder: string): string {
+  #inRoot(folder: string): Target {
     const { root } = this.#core.settings();
     this.#checkFolder(root, folder);
     const why = overlap(path.join(realAhead(root), folder), this.#others());
@@ -266,15 +277,15 @@ export class Projects {
     return this.#folderIn(folder);
   }
 
-  #given(asked: string): string {
+  #given(asked: string): Target {
     const { dir, isNew } = this.#targetOf(asked);
-    if (!isNew) return dir;
+    if (!isNew) return { dir, isNew };
     try {
       fs.mkdirSync(dir);
     } catch (e) {
       throw new Bad(`フォルダを作成できません（${messageOf(e)}）。`, 'dir');
     }
-    return dir;
+    return { dir, isNew };
   }
 
   #mustRest(p: Project, what: string): void {
@@ -321,13 +332,16 @@ export class Projects {
     await this.#relocate(p, dir);
   }
 
-  /** 一覧から外すだけ。フォルダも記録も残り、同じフォルダで作ると戻る */
-  async hideProject({ id }: Ops['hideProject']): Promise<void> {
+  /** 前の版で一覧から外したプロジェクトを、一覧に戻す */
+  showProject({ id }: Ops['showProject']): void {
     const p = this.#core.projectOf(id);
-    this.#mustRest(p, '一覧から外して');
-    for (const t of this.#core.tasksOf(id)) void this.#parts.actors.stopActor(t.id);
-    await this.#parts.actors.stopActor(mainId(id));
-    this.#parts.permits.autoOn.delete(id);
-    this.#core.setProject(p, { hidden: true });
+    must(p.hidden && p.deleting === undefined, 'このプロジェクトは、一覧にあります。');
+    const others = this.#others(id);
+    const why = overlap(p.dir, others);
+    must(why === null, why ?? '');
+    const taken = new Set(others.map((x) => foldName(x.name)));
+    let { name } = p;
+    for (let n = 2; taken.has(foldName(name)); n++) name = `${p.name}（${n}）`;
+    this.#core.setProject(p, { hidden: false, name });
   }
 }

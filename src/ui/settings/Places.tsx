@@ -24,7 +24,7 @@ import {
   megabytes,
   StatusChip,
 } from '../common/parts.tsx';
-import { HideDialog } from '../tree/Sidebar.tsx';
+import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
@@ -299,22 +299,22 @@ function ModelTable({ view, project }: { view: View; project: ProjectView }): Re
   );
 }
 
-/** 使わなくなった時に外す */
-function Leave({ project, onGone }: { project: ProjectView; onGone: () => void }): ReactNode {
-  const [hiding, setHiding] = useState(false);
+/** 要らなくなった時に、記録ごと消す */
+function Remove({ project, onGone }: { project: ProjectView; onGone: () => void }): ReactNode {
+  const [asking, setAsking] = useState(false);
   return (
-    <section className="stack" aria-label="一覧から外す">
-      <h2>一覧から外す</h2>
+    <section className="stack" aria-label="プロジェクトの削除">
+      <h2>プロジェクトの削除</h2>
       <p className="mut">
-        使わなくなったプロジェクトを、画面から外します。最後の1つも外せます。フォルダと記録は残ります。
+        会話、作業の記録、作業用コピー、バックアップを、完全に削除します。ワークスペースのフォルダは残ります。押すと、消えるものを先に表示します。
       </p>
       <div className="actions">
-        <Button tone="danger" onClick={() => setHiding(true)}>
-          プロジェクトを一覧から外す
+        <Button tone="danger" onClick={() => setAsking(true)}>
+          プロジェクトを削除
         </Button>
       </div>
-      {hiding ? (
-        <HideDialog project={project} onDone={onGone} onClose={() => setHiding(false)} />
+      {asking ? (
+        <DeleteDialog project={project} onDone={onGone} onClose={() => setAsking(false)} />
       ) : null}
     </section>
   );
@@ -403,7 +403,7 @@ export function ProjectSettings({
           </ul>
         )}
       </section>
-      <Leave project={project} onGone={onGone} />
+      <Remove project={project} onGone={onGone} />
       {session === null ? null : (
         <NewSessionDialog
           view={view}

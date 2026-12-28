@@ -166,7 +166,8 @@ export class MainSession {
 
   async #pump(id: string): Promise<void> {
     const p = this.#core.projectOf(id);
-    if (this.#core.closing || p.main !== 'idle' || p.inbox.length === 0) return;
+    if (this.#core.closing || this.#core.ending.has(id)) return;
+    if (p.main !== 'idle' || p.inbox.length === 0) return;
     this.#awake.delete(id);
     const batch = [...p.inbox];
     // 応答の間に新しい依頼が届いても、この応答の提案は、今の依頼のものにする

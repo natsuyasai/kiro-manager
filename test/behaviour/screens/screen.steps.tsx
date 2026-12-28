@@ -3,13 +3,14 @@ import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
-import type { TaskView } from '../../../src/shared/types.ts';
+import type { DeletePreview, Leftover, TaskView } from '../../../src/shared/types.ts';
 import { HOLD_MS } from '../../../src/ui/chat/PermitCard.tsx';
 import {
   ago,
   ask,
   calls,
   check,
+  deletion,
   look,
   MODELS,
   place,
@@ -240,6 +241,23 @@ const told = async (place: string | null, model: string, effort: string): Promis
     () => expect(sent('setPick').at(-1)).toEqual({ project: 'j1', place, model, effort }),
     SLOW,
   );
+const losing = (file: string): DeletePreview =>
+  deletion({
+    copies: [
+      {
+        dir: 'C:\\Users\\me\\kw\\f1-a',
+        place: 'backend',
+        branch: 'kiro/f1-a',
+        merged: false,
+        dirty: [file],
+        ignored: [],
+        loose: 0,
+        why: '',
+      },
+    ],
+  });
+const shelve = (w: ScreenWorld, name: string, left: Leftover[] | null): void =>
+  w.client.change((v) => ({ ...v, shelf: [{ id: 'j8', name, dir: 'C:\\work\\old', left }] }));
 
 export const screenSteps: Steps<ScreenWorld> = {
   // モデルとエフォート
@@ -842,6 +860,44 @@ export const screenSteps: Steps<ScreenWorld> = {
     const box = within(await w.canvas.findByRole('region', { name: '追加するフォルダ' }));
     await expect(await box.findByRole('button', { name }, SLOW)).toBeEnabled();
   },
+  '窓の「{}」を、押せるようになってから押す': async (w, name) => {
+    const dialog = within(await w.canvas.findByRole('dialog'));
+    const go = dialog.getByRole('button', { name });
+    await waitFor(() => expect(go).toBeEnabled(), SLOW);
+    await userEvent.click(go);
+  },
+  '窓の「{}」に、「{}」と出ている': async (w, name, text) =>
+    await waitFor(() => {
+      const part = within(w.canvas.getByRole('dialog')).getByRole('region', { name });
+      void expect(shows(part, text)).toBe(true);
+    }, SLOW),
+  まだ何も削除していない: async () =>
+    await expect(sent('deleteProject').filter((a) => (a as { sure: boolean }).sure)).toEqual([]),
+  'フォルダを残して削除したことが、アプリに伝わる': async () =>
+    await expect(sent('deleteProject').at(-1)).toEqual({
+      id: 'j1',
+      sure: true,
+      stamp: 'a:b',
+      folder: false,
+    }),
+  'フォルダも一緒に削除したことが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('deleteProject').at(-1)).toMatchObject({ sure: true, folder: true }),
+    ),
+  '作業用コピーに、コミットしていない「{}」がある': (w, file) => {
+    w.client.loss = losing(file);
+  },
+  '削除しようとすると、内容が変わっている': (w) => {
+    w.client.later = losing('大事なメモ.txt');
+  },
+  'プロジェクトのフォルダは、「{}」という理由で消せない': (w, why) => {
+    w.client.loss = deletion({ folder: { dir: 'C:\\work\\shop', why, files: 0, names: [] } });
+  },
+  '前の版で一覧から外した「{}」がある': (w, name) => shelve(w, name, null),
+  '「{}」の「{}」を、「{}」という理由で削除しきれていない': (w, name, dir, why) =>
+    shelve(w, name, [{ dir, why }]),
+  '「{}」を一覧に戻すことが、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('showProject')).toEqual([{ id: 'j8' }])),
   '左のツリーで「{}」を選ぶ': async (w, title) => {
     await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
   },

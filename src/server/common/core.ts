@@ -37,6 +37,8 @@ export class Core {
   #touching: NodeJS.Timeout | null = null;
   rev = 1;
   closing = false;
+  /** 削除のために止めているプロジェクト。新しいことを始めない */
+  readonly ending = new Set<string>();
 
   constructor(o: ManagerOptions) {
     this.options = o;

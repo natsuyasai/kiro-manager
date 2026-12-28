@@ -41,6 +41,9 @@ export interface Docs {
 }
 export type Kind = keyof Docs;
 
+/** プロジェクトの番号を持つ記録 */
+const OWNED = ['task', 'place', 'area', 'msg', 'perm'] as const;
+
 const SEQUENCE = 'seq';
 
 export const unsaved = (why: string): string =>
@@ -52,6 +55,8 @@ export class Store {
   readonly #db: DatabaseSync;
   readonly #put;
   readonly #del;
+  /** 削除したプロジェクト。遅れて届いた書き込みで、記録が戻らないようにする */
+  readonly #dropped = new Set<string>();
   readonly #sequence = new Map<string, number>();
   readonly #docs: { [K in Kind]: Map<string, Docs[K]> } = {
     task: new Map(),
@@ -69,7 +74,7 @@ export class Store {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     this.#db = new DatabaseSync(file);
     this.#db.exec(
-      'PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;',
+      'PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;',
     );
     // 2つ目の起動はここで失敗する
     this.#db.exec(
@@ -116,6 +121,7 @@ export class Store {
   }
 
   put<K extends Kind>(kind: K, doc: Docs[K]): Docs[K] {
+    if (this.#isDropped(kind, doc)) return doc;
     this.#write(() => this.#put.run(kind, doc.id, JSON.stringify(doc)));
     this.#docs[kind].set(doc.id, doc);
     return doc;
@@ -124,6 +130,37 @@ export class Store {
   del(kind: Kind, id: string): void {
     this.#write(() => this.#del.run(kind, id));
     this.#docs[kind].delete(id);
+  }
+
+  #isDropped(kind: Kind, doc: Docs[Kind]): boolean {
+    if (kind === 'project') return this.#dropped.has(doc.id) && !this.#docs.project.has(doc.id);
+    return 'project' in doc && this.#dropped.has(doc.project);
+  }
+
+  /** この後に届く、このプロジェクトの記録を受け付けない */
+  refuse(project: string): void {
+    this.#dropped.add(project);
+  }
+
+  /** プロジェクトの記録を1回で消す。途中で落ちても、全部残るか、全部消えるかのどちらかになる */
+  forget(project: string, keep: (doc: Place | Area) => boolean): void {
+    const gone = OWNED.flatMap((kind) =>
+      [...this.#docs[kind].values()]
+        .filter((d) => d.project === project)
+        .filter((d) => !((kind === 'place' || kind === 'area') && 'dir' in d && keep(d)))
+        .map(({ id }) => ({ kind, id })),
+    );
+    this.#write(() => {
+      this.#db.exec('BEGIN');
+      try {
+        for (const { kind, id } of gone) this.#del.run(kind, id);
+        this.#db.exec('COMMIT');
+      } catch (e) {
+        this.#db.exec('ROLLBACK');
+        throw e;
+      }
+    });
+    for (const { kind, id } of gone) this.#docs[kind].delete(id);
   }
 
   /** 1から始まる通し番号。消した番号は使い直さない */

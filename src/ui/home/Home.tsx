@@ -1,9 +1,12 @@
 // ホーム。確認が必要なものと、プロジェクトの一覧。初めての時は、始め方を見せる。
+import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { PlaceView, ProjectView, View } from '../../shared/types.ts';
-import { Button, Care, Elapsed, StatusChip } from '../common/parts.tsx';
+import type { PlaceView, ProjectView, ShelfProject, View } from '../../shared/types.ts';
+import { useAction } from '../common/client.ts';
+import { Alert, Button, Care, Elapsed, PathText, StatusChip } from '../common/parts.tsx';
 import type { Selected } from '../common/select.ts';
 import { Structure } from '../common/Structure.tsx';
+import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { Setup } from './Setup.tsx';
 
 export type OpenProject = (project: string, picked: Selected | null, focus?: boolean) => void;
@@ -90,6 +93,55 @@ function Guide({
         </div>
       </div>
     </section>
+  );
+}
+
+function Shelved({ project }: { project: ShelfProject }): ReactNode {
+  const action = useAction();
+  const [asking, setAsking] = useState(false);
+  const { id, name, dir, left } = project;
+  return (
+    <li className="box stack">
+      <p className="row">
+        <b>{name}</b>
+        <span className="mut">
+          {left === null ? '前の版で、一覧から外しました' : '削除しきれなかったものがあります'}
+        </span>
+      </p>
+      {left === null ? (
+        <PathText>{dir}</PathText>
+      ) : (
+        <ul className="notes">
+          {left.map((x) => (
+            <li key={x.dir}>
+              <PathText>{x.dir}</PathText> {x.why}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Alert>{action.error}</Alert>
+      <div className="actions">
+        {left === null ? (
+          <Button
+            label={`${name}を一覧に戻す`}
+            disabled={action.busy}
+            onClick={() => void action.run('showProject', { id })}
+          >
+            一覧に戻す
+          </Button>
+        ) : null}
+        <Button tone="danger" label={`${name}を削除`} onClick={() => setAsking(true)}>
+          {left === null ? 'プロジェクトを削除' : 'もう一度削除'}
+        </Button>
+      </div>
+      {asking ? (
+        <DeleteDialog
+          project={project}
+          onDone={() => setAsking(false)}
+          onClose={() => setAsking(false)}
+        />
+      ) : null}
+    </li>
   );
 }
 
@@ -185,6 +237,16 @@ export function Home({
           <div className="actions">
             <Button onClick={onNewProject}>新しいプロジェクト</Button>
           </div>
+        </section>
+      )}
+      {view.shelf.length === 0 ? null : (
+        <section className="stack" aria-label="一覧にないプロジェクト">
+          <h2>一覧にないプロジェクト</h2>
+          <ul className="plain">
+            {view.shelf.map((p) => (
+              <Shelved key={p.id} project={p} />
+            ))}
+          </ul>
         </section>
       )}
     </div>

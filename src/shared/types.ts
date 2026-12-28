@@ -288,6 +288,7 @@ export interface Project {
   question: Question | null;
   finish: string | null;
   started: boolean;
+  /** 2.9までの版で、一覧から外した。削除の途中もtrue */
   hidden: boolean;
   /** 表示名を利用者が決めた */
   named?: boolean;
@@ -299,7 +300,23 @@ export interface Project {
   pick?: KiroPick;
   /** メインセッションの、いちばん新しい応答が使ったモデル */
   used?: KiroUse;
+  /** プロジェクトのフォルダを、このアプリが新しく作った。2.9までの記録にはない */
+  made?: boolean;
+  /** 削除の途中。終わると、記録ごとなくなる */
+  deleting?: Deleting;
   at: string;
+}
+
+/** 削除しきれなかったもの */
+export interface Leftover {
+  dir: string;
+  why: string;
+}
+
+export interface Deleting {
+  left: Leftover[];
+  /** 消す共通仕様の番号。作業の記録を先に消しても、続きができるように残す */
+  agreements: string[];
 }
 
 export interface CopiedFile {
@@ -495,6 +512,8 @@ export interface View {
   /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト。なければnull */
   riskyDir: string | null;
   projects: ProjectView[];
+  /** 前の版で一覧から外したものと、削除しきれなかったもの */
+  shelf: ShelfProject[];
   turns: Turn[];
   asks: Ask[];
   places: PlaceView[];
@@ -520,6 +539,68 @@ export interface CleanupPreview {
   bytes: number;
   dirty: string[];
   ignored: string[];
+}
+
+/** 作業用コピーを消すと、失われるもの */
+export interface CopyLoss {
+  dir: string;
+  place: string;
+  /** ブランチは残る */
+  branch: string;
+  merged: boolean;
+  /** コミットしていない変更 */
+  dirty: string[];
+  /** Gitの対象外のファイル */
+  ignored: string[];
+  /** どのブランチにも入っていないコミットの数 */
+  loose: number;
+  /** 調べられなかった理由。調べられたら空 */
+  why: string;
+}
+
+/** バックアップを消すと、元に戻せなくなる変更 */
+export interface BackupLoss {
+  dir: string;
+  place: string;
+  bytes: number;
+  files: string[];
+}
+
+/** プロジェクトのフォルダも消せるか */
+export interface FolderLoss {
+  dir: string;
+  /** 消せない理由。消せるなら空 */
+  why: string;
+  files: number;
+  /** すぐ下にあるものの名前 */
+  names: string[];
+}
+
+/** プロジェクトを削除する前に見せる、消えるものと残るもの */
+export interface DeletePreview {
+  /** この内容の印。削除する時に、変わっていないかを確かめる */
+  stamp: string;
+  /** 停止する作業とメインセッションの数 */
+  running: number;
+  msgs: number;
+  jobs: number;
+  tasks: number;
+  perms: number;
+  copies: CopyLoss[];
+  backups: BackupLoss[];
+  /** 登録だけを消す。フォルダは残る */
+  places: { name: string; dir: string }[];
+  /** フォルダがなければnull */
+  folder: FolderLoss | null;
+}
+
+/** 一覧にないプロジェクト */
+export interface ShelfProject {
+  id: string;
+  name: string;
+  dir: string;
+  /** 削除しきれなかったもの。前の版で一覧から外しただけならnull */
+  left: Leftover[] | null;
 }
 
 export interface PlaceInput {
@@ -573,7 +654,10 @@ export interface Ops {
   renameProject: { id: string; name: string };
   /** フォルダの名前だけを変える */
   moveProject: { id: string; folder: string };
-  hideProject: ById;
+  /** 前の版で一覧から外したプロジェクトを、一覧に戻す */
+  showProject: ById;
+  /** sureでなければ、消えるものを調べるだけ。folderなら、プロジェクトのフォルダも消す */
+  deleteProject: { id: string; sure: boolean; stamp: string; folder: boolean };
   look: { project: string; dir: string };
   addPlace: PlaceInput & { project: string; dir: string };
   savePlace: PlaceInput & ById;
@@ -634,6 +718,8 @@ export interface UndoResult {
 /** 結果を返す操作だけを書く。ほかは空の結果 */
 export interface OpResults {
   newProject: { id: string };
+  /** 削除した後はnull。changedなら、見せた後に変わったため、まだ何も消していない */
+  deleteProject: { preview: DeletePreview | null; changed: boolean; left: Leftover[] };
   lookProject: ProjectLook;
   browse: Folders;
   nearby: { items: FolderItem[] };

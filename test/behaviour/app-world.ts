@@ -9,6 +9,7 @@ import { expect } from 'vitest';
 import { STATE_LABEL } from '../../src/shared/states.ts';
 import type {
   Ask,
+  DeletePreview,
   NewSession,
   PlaceInput,
   TaskState,
@@ -36,6 +37,10 @@ export class AppWorld {
   changed: string[] = [];
   /** 自分のフォルダで使っている時の、フォルダの場所 */
   own = '';
+  /** 削除する前に調べた、消えるもの */
+  loss: { id: string; preview: DeletePreview } | null = null;
+  /** 別の画面で開いているもの */
+  other = { project: '', ask: '', task: '' };
   /** 初めのプロジェクトを作らずに始める */
   bare = false;
   /** 初めに起動した時のアドレスと鍵 */

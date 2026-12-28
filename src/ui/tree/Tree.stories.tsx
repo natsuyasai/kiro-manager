@@ -206,7 +206,7 @@ export const 行のボタンとメニュー: Story = {
       'ワークスペースを追加',
       '表示名を変更',
       'プロジェクト設定を開く',
-      '一覧から外す',
+      'プロジェクトを削除',
     ]);
     await expect(items[0]).toHaveFocus();
     await userEvent.keyboard('{ArrowUp}');

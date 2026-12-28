@@ -3,6 +3,7 @@ import type { Decorator } from '@storybook/react-vite';
 import type { ReactElement } from 'react';
 import { fn } from 'storybook/test';
 import type {
+  DeletePreview,
   Area,
   Ask,
   Check,
@@ -223,6 +224,7 @@ export const view = (o: Partial<View> = {}): View => ({
   models: null,
   riskyDir: null,
   projects: [project()],
+  shelf: [],
   turns: [],
   asks: [],
   places: [place(), plainPlace()],
@@ -253,6 +255,21 @@ export const view = (o: Partial<View> = {}): View => ({
   areas: [area()],
   running: 1,
   kept: 3_400_000,
+  ...o,
+});
+
+/** 削除する前に見せるもの。何も失われない時 */
+export const deletion = (o: Partial<DeletePreview> = {}): DeletePreview => ({
+  stamp: 'a:b',
+  running: 0,
+  msgs: 12,
+  jobs: 2,
+  tasks: 3,
+  perms: 5,
+  copies: [],
+  backups: [],
+  places: [{ name: 'backend', dir: 'C:\\work\\backend' }],
+  folder: { dir: 'C:\\Users\\me\\kiro-projects\\ec-site', why: '', files: 2, names: ['メモ.txt'] },
   ...o,
 });
 

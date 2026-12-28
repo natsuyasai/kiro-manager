@@ -16,13 +16,16 @@ import { now } from './common/values.ts';
 import { Actors } from './kiro/actors.ts';
 import { Guides } from './kiro/guides.ts';
 import { Models } from './kiro/models.ts';
-import type { Doer } from './ops.ts';
+import { doOp } from './ops.ts';
+import type { Doable, Doer } from './ops.ts';
+import type { Json } from './common/json.ts';
 import { Overview } from './overview.ts';
 import type { Parts } from './parts.ts';
 import { browse } from './projects/browse.ts';
 import { homeDir } from './projects/place.ts';
 import { Places } from './projects/places.ts';
 import { Projects } from './projects/projects.ts';
+import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
 import { MainSession } from './sessions/main.ts';
 import { Starts } from './sessions/starts.ts';
@@ -40,6 +43,7 @@ function build(o: ManagerOptions): Parts {
     actors: new Actors(parts),
     permits: new Permits(parts),
     projects: new Projects(parts),
+    removal: new Removal(parts),
     places: new Places(parts),
     settings: new SettingsKeeper(parts),
     guides: new Guides(parts),
@@ -70,7 +74,8 @@ const doerOf = (p: Parts): Doer => ({
   browse: async (a) => await browse(a.dir, homeDir()),
   renameProject: (a) => p.projects.renameProject(a),
   moveProject: async (a) => await p.projects.moveProject(a),
-  hideProject: async (a) => await p.projects.hideProject(a),
+  showProject: (a) => p.projects.showProject(a),
+  deleteProject: async (a) => await p.removal.deleteProject(a),
   look: async (a) => await p.places.look(a),
   addPlace: async (a) => await p.places.addPlace(a),
   savePlace: async (a) => await p.places.savePlace(a),
@@ -103,7 +108,7 @@ const doerOf = (p: Parts): Doer => ({
 });
 
 export class Manager {
-  readonly ops: Doer;
+  readonly #ops: Doer;
   readonly #core: Core;
   readonly #parts: Parts;
 
@@ -111,7 +116,13 @@ export class Manager {
     fs.mkdirSync(path.join(o.data, 'agents'), { recursive: true });
     this.#parts = build(o);
     this.#core = this.#parts.core;
-    this.ops = doerOf(this.#parts);
+    this.#ops = doerOf(this.#parts);
+  }
+
+  /** 画面から届いた操作。削除しているプロジェクトのものは受け付けない */
+  async do(op: Doable, a: Json): Promise<unknown> {
+    this.#parts.removal.mustStay(a);
+    return await doOp(this.#ops, op, a);
   }
 
   get root(): string {
@@ -154,6 +165,7 @@ export class Manager {
     if (this.#core.options.sample && this.#core.store.all('project').length === 0)
       this.#parts.projects.makeFirst(FIRST_PROJECT.name, FIRST_PROJECT.folder);
     this.#parts.projects.renameOldFirst();
+    await this.#parts.removal.resume();
   }
 
   #stopAll(why: string): void {
