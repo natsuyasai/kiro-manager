@@ -172,6 +172,54 @@ const longView = (w: ScreenWorld): void => {
   }));
 };
 
+/** 手順の文では、改行を「⏎」と書く */
+const lines = (text: string): string => text.replaceAll('⏎', '\n');
+const replies = (w: ScreenWorld, text: string): void =>
+  w.client.change((v) => ({ ...v, msgs: [...v.msgs, said({ text: lines(text) })] }));
+/** メインセッションが、まだ書いている途中 */
+const writing = (w: ScreenWorld, live: string): void =>
+  w.client.change((v) => ({
+    ...v,
+    main: { live, tools: [], quiet: 0, use: null, stepUses: [] },
+    projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
+  }));
+/** 会話の中の、最後の返答 */
+const replyIn = (root: HTMLElement): HTMLElement => {
+  const last = [...root.querySelectorAll<HTMLElement>('.reply')].at(-1);
+  if (last === undefined) throw new Error('返答がありません');
+  return last;
+};
+const reply = (): HTMLElement => replyIn(log());
+const linkOf = async (name: string): Promise<HTMLElement> =>
+  await waitFor(() => {
+    const link = within(reply())
+      .getAllByRole('link')
+      .find((a) => a.firstChild?.textContent === name);
+    if (link === undefined) throw new Error(`リンク「${name}」がありません`);
+    return link;
+  }, SLOW);
+const hasTable = async (root: () => HTMLElement, names: string[]): Promise<void> =>
+  await waitFor(() => {
+    const heads = within(within(root()).getByRole('table')).getAllByRole('columnheader');
+    void expect(heads.map((h) => h.textContent)).toEqual(names);
+  }, SLOW);
+const clipboard = (write: (text: string) => Promise<void>): void => {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: write },
+  });
+};
+/** 枠より広い表とコード */
+const WIDE = [
+  `| ${Array.from({ length: 12 }, (_, i) => `とても長い列の名前${i}`).join(' | ')} |`,
+  `|${'---|'.repeat(12)}`,
+  `| ${Array.from({ length: 12 }, (_, i) => `値${i}`).join(' | ')} |`,
+  '',
+  '```',
+  `const a = '${'long '.repeat(60)}';`,
+  '```',
+].join('\n');
+
 const pages = { light: 'rgb(255, 255, 255)', dark: 'rgb(23, 25, 30)' };
 
 const PLAN = [
@@ -853,12 +901,18 @@ export const screenSteps: Steps<ScreenWorld> = {
     const perm = { id: 'p1', project: 'j1', actor: 't1', what, files: [], yes: true, by: 'あなた' };
     w.client.change((v) => ({
       ...v,
-      msgs: [...v.msgs, said({ who: 't1', to: 'manager', text })],
+      msgs: [...v.msgs, said({ who: 't1', to: 'manager', text: lines(text) })],
       perms: [{ ...perm, at: now() }],
     }));
   },
   '調査「{}」が、「{}」という結果で完了している': (w, title, result) =>
-    addTask(w.client, { title, kind: 'research', state: 'done', area: null, result }),
+    addTask(w.client, {
+      title,
+      kind: 'research',
+      state: 'done',
+      area: null,
+      result: lines(result),
+    }),
   '会話に、作業「{}」が終わったという知らせがある': (w, title) => {
     addTask(w.client, { title, state: 'done' });
     const text = `作業「${title}」の変更とテストを検査しました。`;
@@ -1428,5 +1482,93 @@ export const screenSteps: Steps<ScreenWorld> = {
   'ボタンは、指で押せる大きさになっている': async (w) => {
     for (const b of w.canvas.getAllByRole('button'))
       await expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(28);
+  },
+
+  // 返答の表示
+  'メインセッションの返答「{}」がある': (w, text) => {
+    if (w.copying) clipboard(async (copied) => await Promise.resolve(void w.copied.push(copied)));
+    replies(w, text);
+    w.title = document.title;
+  },
+  'メインセッションが、「{}」まで書いている': (w, text) => writing(w, lines(text)),
+  'メインセッションの返答の続き「{}」が届く': async (w, more) => {
+    await waitFor(() => reply());
+    writing(w, `${(await w.client.view('j1')).main?.live ?? ''}${lines(more)}`);
+  },
+  'メインセッションが、幅の広い表とコードを書いている': (w) => replies(w, WIDE),
+  'ブラウザーが、コピーを許していない': (w) => {
+    w.copying = false;
+    clipboard(async () => await Promise.reject(new Error('NotAllowedError')));
+  },
+  '返答に、見出し「{}」がある': async (_w, name) =>
+    await waitFor(() => expect(within(reply()).getByRole('heading', { name })).toBeVisible(), SLOW),
+  '返答に、太字の「{}」がある': async (_w, text) =>
+    await expect(within(reply()).getByText(text, { selector: 'strong' })).toBeVisible(),
+  '返答に、項目「{}」と「{}」の箇条書きがある': async (_w, ...names) => {
+    const items = within(within(reply()).getByRole('list')).getAllByRole('listitem');
+    await expect(items.map((li) => li.textContent.trim())).toEqual(names);
+  },
+  '返答に、「{}」や「{}」は出ていない': async (_w, ...marks) => {
+    for (const mark of marks) await expect(reply().textContent).not.toContain(mark);
+  },
+  '返答に、列「{}」と「{}」の表がある': async (_w, ...names) => await hasTable(reply, names),
+  '詳細の返答に、見出し「{}」と、列「{}」と「{}」の表がある': async (_w, name, ...names) => {
+    await hasTable(() => replyIn(pane()), names);
+    await expect(within(replyIn(pane())).getByRole('heading', { name })).toBeVisible();
+  },
+  '詳細の結果に、列「{}」と「{}」の表がある': async (_w, ...names) =>
+    await hasTable(() => within(pane()).getByRole('region', { name: '結果' }), names),
+  '表の「{}」の行に、「{}」と出ている': async (_w, head, text) => {
+    const row = within(reply()).getByRole('row', { name: new RegExp(`^${head}`) });
+    await expect(within(row).getByRole('cell', { name: text })).toBeVisible();
+  },
+  '「{}」だけがコピーされる': async (w, text) =>
+    await waitFor(() => expect(w.copied).toEqual([lines(text)])),
+  '返答に、「{}」と「{}」が、別の行に出ている': async (_w, ...texts) =>
+    await waitFor(() => {
+      const [p] = reply().querySelectorAll('p');
+      void expect(p?.innerText ?? p?.textContent).toBe(texts.join('\n'));
+    }, SLOW),
+  '返答に、「{}」というパスが出ている': async (_w, path) =>
+    await waitFor(() => expect(reply().textContent).toContain(path), SLOW),
+  '返答に、コード「{}」が出ている': async (_w, code) =>
+    await waitFor(
+      () => expect(reply().querySelector('pre')?.textContent.trimEnd()).toBe(lines(code)),
+      SLOW,
+    ),
+  '返答に、コードは出ていない': async () =>
+    await expect(reply().querySelector('pre, code')).toBeNull(),
+  '返答に、「{}」という文字がそのまま出ている': async (_w, text) =>
+    await waitFor(() => expect(reply().textContent).toContain(text), SLOW),
+  '返答に、画像、スクリプト、埋め込みはない': async () => {
+    await waitFor(() => reply(), SLOW);
+    const active = 'img, script, iframe, object, embed, video, audio, style, link, form';
+    await expect(reply().querySelector(active)).toBeNull();
+  },
+  '画面の題名は「{}」になっていない': async (w, title) => {
+    await expect(document.title).toBe(w.title);
+    await expect(document.title).not.toBe(title);
+  },
+  '返答のリンク「{}」の行き先は「{}」': async (_w, name, to) =>
+    await expect(await linkOf(name)).toHaveAttribute('href', to),
+  '返答のリンク「{}」に、サイトの名前「{}」が出ている': async (_w, name, host) =>
+    await expect(await linkOf(name)).toHaveTextContent(host),
+  '返答のリンクは、どれも別のタブで開き、この画面のことを伝えない': async () => {
+    for (const a of within(reply()).getAllByRole('link')) {
+      await expect(a).toHaveAttribute('target', '_blank');
+      await expect(a).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+  },
+  '返答に、リンクは1つもない': async () => {
+    await waitFor(() => reply(), SLOW);
+    await expect(reply().querySelector('a')).toBeNull();
+  },
+  '表とコードは、キーボードでも横に動かせる': async () => {
+    await waitFor(() => expect(reply().querySelectorAll('.scroller')).toHaveLength(2), SLOW);
+    const boxes = [...reply().querySelectorAll<HTMLElement>('.scroller')];
+    for (const box of boxes) {
+      await expect(box.scrollWidth).toBeGreaterThan(box.clientWidth);
+      await waitFor(() => expect(box.tabIndex).toBe(0));
+    }
   },
 };

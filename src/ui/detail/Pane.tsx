@@ -38,11 +38,12 @@ import {
   IconButton,
   PathText,
   PlaceTag,
-  Prose,
   StatusChip,
   TaskChip,
 } from '../common/parts.tsx';
+import { withoutHalf } from '../../shared/replies.ts';
 import { changeAhead, NO_PICK, usageText } from '../../shared/models.ts';
+import { Reply } from '../common/Reply.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
 import { FlowSteps } from './FlowSteps.tsx';
@@ -88,7 +89,7 @@ function Progress({ task }: { task: TaskView }): ReactNode {
       : task.state === 'preparing'
         ? '作業フォルダを準備し、Kiroを起動しています。'
         : 'Kiroが作業を実行しています。';
-  const live = withoutBlock(act?.live ?? '');
+  const live = withoutHalf(withoutBlock(act?.live ?? ''));
   return (
     <section className="stack progress" aria-label="作業の様子">
       <div className="with-button">
@@ -113,7 +114,11 @@ function Progress({ task }: { task: TaskView }): ReactNode {
           })}
         </ul>
       )}
-      {live === '' ? null : <p className="lines box">{live}</p>}
+      {live === '' ? null : (
+        <div className="box">
+          <Reply top={3}>{live}</Reply>
+        </div>
+      )}
       <Alert>{action.error}</Alert>
     </section>
   );
@@ -203,11 +208,7 @@ function Said({ m, task }: { m: Message; task: TaskView }): ReactNode {
   return (
     <li className="said">
       <span className="sr">Kiro: </span>
-      {body === '' ? null : (
-        <p className="lines">
-          <Prose>{body}</Prose>
-        </p>
-      )}
+      {body === '' ? null : <Reply top={4}>{body}</Reply>}
       {body === m.text.trim() ? null : (
         <Fold open={task.state === 'unread'} title="報告を含む全文">
           <pre>{m.text}</pre>
@@ -376,7 +377,7 @@ function TaskPane({
       {task.state === 'done' ? (
         <section className="stack" aria-label="結果">
           <h3>結果</h3>
-          <p className="lines">{task.result === '' ? task.report?.summary : task.result}</p>
+          <Reply top={4}>{task.result === '' ? (task.report?.summary ?? '') : task.result}</Reply>
           {task.merged === '' ? null : <p className="mut">{task.merged}</p>}
         </section>
       ) : null}

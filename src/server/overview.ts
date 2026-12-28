@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isGoing } from '../shared/plan.ts';
+import { tailOf } from '../shared/replies.ts';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
 import type { ActorView, Disk, Message, Plan, Turn as Waiting, View } from '../shared/types.ts';
 import { commandOf } from './approvals/policy.ts';
@@ -44,7 +45,7 @@ export class Overview {
     const last = Math.max(0, a.flows.last, ...talks.map((x) => x.last));
     const quiet = a.busy && last > 0 && !talks.some((x) => x.asking);
     return {
-      live: a.live.slice(-6000),
+      live: tailOf(a.live, 6000),
       tools: tools.map(([key, t]) => {
         const command = t['kind'] === 'execute' ? commandOf(t) : null;
         const title = command ?? asText(t['title']);

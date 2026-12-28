@@ -307,5 +307,10 @@ export class ScreenWorld {
   });
   /** 後で比べる数。詳細の幅や、スクロールの位置 */
   before = 0;
+  /** コピーした文 */
+  readonly copied: string[] = [];
+  copying = true;
+  /** 初めの、画面の題名 */
+  title = '';
   canvas = within(document.body);
 }

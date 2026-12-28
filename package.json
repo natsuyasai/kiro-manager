@@ -1,6 +1,6 @@
 {
   "name": "kiro-manager",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "private": true,
   "description": "1つのメインから、いろいろな場所のKiro CLIをまとめて動かす、Windows向けの画面つきツール（非公式）",
   "type": "module",
@@ -22,7 +22,10 @@
   "dependencies": {
     "lucide-react": "1.96.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-cjk-friendly": "2.3.6",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@cucumber/gherkin": "43.1.2",
@@ -32,6 +35,8 @@
     "@storybook/addon-a11y": "11.1.0",
     "@storybook/addon-vitest": "11.1.0",
     "@storybook/react-vite": "11.1.0",
+    "@types/hast": "3.0.5",
+    "@types/mdast": "4.0.4",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

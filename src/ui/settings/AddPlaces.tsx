@@ -100,7 +100,7 @@ export function AddPlacesDialog({
     >
       <Structure dir={project.dir} disk={project.disk} places={places} />
       {added === null ? null : (
-        <output ref={said} className="said" tabIndex={-1}>
+        <output ref={said} className="added" tabIndex={-1}>
           <Check size={16} aria-hidden="true" />「{added}
           」を追加しました。続けて、別のフォルダも追加できます。
         </output>

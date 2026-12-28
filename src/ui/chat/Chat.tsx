@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { ReactNode } from 'react';
 import type { Message, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
 import { currentJob } from '../../shared/states.ts';
+import { withoutHalf } from '../../shared/replies.ts';
 import { nameIn, timeline } from '../../shared/timeline.ts';
 import {
   FinishCard,
@@ -18,6 +19,7 @@ import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
+import { Reply } from '../common/Reply.tsx';
 import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, settingUp, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
@@ -90,9 +92,7 @@ function Bubble({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
       <li className="said">
         <span className="sr">メインセッション: </span>
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
-        <p className="lines">
-          <Prose>{m.text}</Prose>
-        </p>
+        <Reply top={2}>{m.text}</Reply>
         <time dateTime={m.at}>{clock(m.at)}</time>
       </li>
     );
@@ -380,7 +380,7 @@ export function Chat({
   const turns = turnsOf(view, project.id);
   const items = timeline(view.msgs, turns);
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
-  const live = project.main === 'running' ? withoutBlock(view.main?.live ?? '') : '';
+  const live = project.main === 'running' ? withoutHalf(withoutBlock(view.main?.live ?? '')) : '';
   /** 始め方の案内を出している。案内は上から読む */
   const guiding = settingUp(view, project);
   const shape = items
@@ -536,7 +536,11 @@ export function Chat({
                   />
                 ),
               )}
-              {live === '' ? null : <li className="lines">{live}</li>}
+              {live === '' ? null : (
+                <li>
+                  <Reply top={2}>{live}</Reply>
+                </li>
+              )}
             </ol>
           </SettlingContext>
         </div>

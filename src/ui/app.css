@@ -1210,6 +1210,119 @@ legend {
   border-inline-start: 3px solid var(--act);
   outline: none;
 }
+/* Kiroの返答。Markdownの見出し、表、箇条書き、コード */
+.reply {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+/* 見出しの段は周りに合わせて変わるので、大きさは書かれた深さで決める */
+.reply :is(h2, h3, h4, h5, h6) {
+  margin: 4px 0 0;
+  font: 600 var(--body);
+}
+.reply .depth-1 {
+  font: var(--large);
+}
+.reply .depth-2 {
+  font: var(--head);
+}
+.reply :is(ul, ol) {
+  padding-inline-start: 24px;
+}
+.reply li + li,
+.reply li > * + :is(p, ul, ol, .code-box, .scroller, blockquote),
+.reply li > :is(ul, ol) {
+  margin-top: 4px;
+}
+.reply .contains-task-list {
+  list-style: none;
+  padding-inline-start: 4px;
+}
+.reply blockquote {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-inline-start: 3px solid var(--soft);
+  color: var(--mut);
+}
+.reply hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--soft);
+}
+.reply :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--hover);
+}
+.reply a {
+  color: var(--act);
+}
+.reply a > svg {
+  margin-inline-start: 2px;
+  vertical-align: -1px;
+}
+/* 文の中に向きを変える文字があっても、サイトの名前は正しい順で見せる */
+.reply .host {
+  unicode-bidi: isolate;
+  color: var(--mut);
+}
+/* 枠より広い表とコードは、この中だけで横に動く */
+.reply .scroller {
+  position: relative;
+  overflow: auto;
+}
+.reply table {
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+.reply :is(th, td) {
+  min-width: 72px;
+  padding: 6px 12px;
+  border: 1px solid var(--soft);
+  text-align: start;
+  vertical-align: top;
+}
+.reply th {
+  background: var(--zone);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pane .reply th {
+  background: var(--hover);
+}
+.reply .code-box {
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+  background: var(--zone);
+}
+.pane .reply .code-box {
+  background: var(--bg);
+}
+.reply .code-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 4px 2px 12px;
+  border-bottom: 1px solid var(--soft);
+  color: var(--mut);
+  font: var(--small);
+}
+.reply .code-box .scroller {
+  max-height: 480px;
+}
+.reply .code-box pre {
+  width: max-content;
+  min-width: 100%;
+  max-height: none;
+  overflow: visible;
+  background: none;
+  white-space: pre;
+}
 /* 入力欄と送るボタンを、1つの枠にまとめる */
 .composer {
   border: 1px solid var(--line);
@@ -1598,12 +1711,12 @@ dialog {
   box-shadow: 0 8px 24px #0004;
 }
 /* 中身が長くても、決めるボタンはいつも見せる。下の余白の分だけ、窓の端まで下げる */
-.said {
+.added {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.said > svg {
+.added > svg {
   color: var(--ok);
 }
 .dialog-end {
