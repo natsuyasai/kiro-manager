@@ -1143,12 +1143,34 @@ async function prompt(t: Talk, q: string): Promise<void> {
   else await finish(t, t.last);
 }
 
+/** 止まり方の名前と、答えない求め */
+const SILENT: Record<string, string> = {
+  initialize: 'mutestart',
+  'session/new': 'mutenew',
+  'session/set_config_option': 'muteset',
+  'session/prompt': 'muteprompt',
+};
+function silent(method: string): boolean {
+  const name = SILENT[method] ?? '';
+  return name !== '' && (bad(`${name}s`) || once(name));
+}
+
+/** 長く考える。考えている間は、知らせだけが届く */
+async function ponder(id: string): Promise<void> {
+  for (const end = Date.now() + 3000; Date.now() < end; await sleep(200)) {
+    const content = { type: 'text', text: '考え中' };
+    update(id, { sessionUpdate: 'agent_thought_chunk', content });
+  }
+}
+
 async function receive(m: Json): Promise<void> {
   const method = asText(m['method']);
   if (method === '') {
     waiting.get(asText(m['id']))?.(m['result']);
     return;
   }
+  // 生きたまま、何も答えない
+  if (silent(method)) return;
   const ok = (result: Json): void => raw({ jsonrpc: '2.0', id: m['id'], result });
   const no = (message: string): void =>
     raw({ jsonrpc: '2.0', id: m['id'], error: { code: -32_000, message } });
@@ -1198,6 +1220,13 @@ async function receive(m: Json): Promise<void> {
       if (bad('latelist')) tellOptions(talk);
       const servers = bad('mcp') ? [{ name: 'server-x', status: 'connected' }] : [];
       raw({ jsonrpc: '2.0', method: '_kiro/mcp/status', params: { sessionId: id, servers } });
+      if (once('deaf')) {
+        // 動いたまま、文を受け取らなくなる
+        // Windowsでは、Nodeが入力の取っ手を複製して使うので、両方を閉じる
+        process.stdin.destroy();
+        fs.closeSync(0);
+        setInterval(() => undefined, 1000);
+      }
       return;
     }
     case 'session/set_config_option': {
@@ -1236,6 +1265,19 @@ async function receive(m: Json): Promise<void> {
       }
       const t = talks.get(asText(params['sessionId']));
       const text = asText(dig(asList(params['prompt'])[0], 'text'));
+      // このモデルだけが、何も答えない
+      if (bad('muteb') && t?.model === 'practice-b') return;
+      if (once('nullid')) {
+        // 求めを読めなかった時の、番号のない誤り
+        raw({ jsonrpc: '2.0', id: null, error: { code: -32_600, message: 'Invalid Request' } });
+        return;
+      }
+      if (once('ratelimit')) {
+        const sessionId = params['sessionId'];
+        raw({ jsonrpc: '2.0', method: '_kiro/error/rate_limit', params: { sessionId } });
+        return;
+      }
+      if (t !== undefined && bad('ponder')) await ponder(t.id);
       const spent = bad('credit') || (bad('workcredit') && !text.includes(`${FENCE}manager`));
       if (t === undefined || spent) {
         no('Credit limit reached');

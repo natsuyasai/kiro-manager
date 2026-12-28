@@ -21,6 +21,7 @@ import { StateIcon } from '../common/icons.tsx';
 import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { QuietNotice } from './Quiet.tsx';
 import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
@@ -254,7 +255,7 @@ function TurnCard({
         ) : turn.kind === 'finish' && finish !== undefined ? (
           <FinishCard {...card} finish={finish} merges={merges} />
         ) : turn.kind !== 'main' ? null : (
-          <MainStoppedCard {...card} />
+          <MainStoppedCard {...card} view={view} />
         )}
       </CardOwner>
     </li>
@@ -597,6 +598,7 @@ export function Chat({
             </Button>
           </p>
         ) : null}
+        <QuietNotice view={view} project={project} />
         <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onStructure} />
         {turns.length === 0 ? null : (
           <p className="with-button waiting">

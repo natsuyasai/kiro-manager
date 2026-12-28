@@ -54,7 +54,12 @@ describe('入口の守り', () => {
       expect(await r.json()).toMatchObject({ error: expect.stringContaining('yes') });
       const plain = await x.fetch('/api/do', { method: 'POST', body: '{"op":"quit"}' });
       expect(plain.status).toBe(415);
-      expect((await x.raw('say', { project: 'j1', text: 'あ'.repeat(600_000) })).status).toBe(413);
+      for (const n of [600_000, 3_000_000]) {
+        // 途中で接続を切らず、理由を最後まで返す
+        const long = await x.raw('say', { project: 'j1', text: 'あ'.repeat(n) });
+        expect(long.status).toBe(413);
+        expect(await long.json()).toMatchObject({ error: expect.stringContaining('文字数') });
+      }
     });
   });
 

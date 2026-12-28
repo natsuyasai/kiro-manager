@@ -5,6 +5,7 @@ import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
 import type {
+  ActorView,
   DeletePreview,
   Finish,
   Job,
@@ -188,6 +189,25 @@ const writing = (w: ScreenWorld, live: string): void =>
     main: { live, tools: [], quiet: 0, use: null, stepUses: [] },
     projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
   }));
+/** Kiroが黙っている */
+const silent = (w: ScreenWorld, quiet: number, o: Partial<ActorView> = {}): void => {
+  const main: ActorView = {
+    live: '',
+    tools: [],
+    quiet,
+    stage: 'reply',
+    use: null,
+    stepUses: [],
+    ...o,
+  };
+  w.client.change((v) => ({
+    ...v,
+    models: MODELS,
+    main,
+    projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
+  }));
+};
+const modelId = (name: string): string => MODELS.find((m) => m.name === name)?.id ?? '?';
 /** 会話の中の、最後の返答 */
 const replyIn = (root: HTMLElement): HTMLElement => {
   const last = [...root.querySelectorAll<HTMLElement>('.reply')].at(-1);
@@ -1277,6 +1297,32 @@ export const screenSteps: Steps<ScreenWorld> = {
         p.id === 'j1' ? { ...p, main: 'running', jobs: [{ id: 'k1', title }] } : p,
       ),
     })),
+  'メインセッションが応答中で、Kiroから{}秒、何も届いていない': (w, n) => silent(w, Number(n)),
+  'メインセッションが「{}」で応答中で、Kiroから{}秒、何も届いていない': (w, name, n) =>
+    silent(w, Number(n), { use: { model: modelId(name), name, effort: '' } }),
+  'メインセッションがコマンドを実行中で、Kiroから{}秒、何も届いていない': (w, n) =>
+    silent(w, Number(n), { tools: [{ id: 'c1', title: 'npm test', status: 'in_progress' }] }),
+  'メインセッションが、「{}」という理由で停止している': (w, why) =>
+    w.client.change((v) => ({
+      ...v,
+      models: MODELS,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, main: 'stopped', mainWhy: why } : p,
+      ),
+      turns: [turn({ id: 'j1-main', kind: 'main', task: null, title: why })],
+    })),
+  '再開する時のモデルに「{}」を選ぶ': async (w, name) =>
+    await userEvent.selectOptions(
+      await w.canvas.findByLabelText('再開する時のモデル'),
+      modelId(name),
+    ),
+  'まだ、何もアプリに伝わっていない': async () => await expect(writes()).toEqual([]),
+  '同じモデルのままの再開が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('renewMain')).toEqual([{ project: 'j1' }])),
+  'モデルを「{}」に変える再開が、アプリに伝わる': async (_w, model) =>
+    await waitFor(() => expect(sent('renewMain')).toEqual([{ project: 'j1', model }])),
+  '停止した後に、モデルを「{}」に変える再開が、アプリに伝わる': async (_w, model) =>
+    await waitFor(() => expect(sent('resumeMain')).toEqual([{ project: 'j1', model }])),
   '作業「{}」が実行中で、3分以上Kiroから応答がない': (w, title) =>
     addTask(w.client, { title, act: { live: '', tools: [], quiet: 200, use: null, stepUses: [] } }),
   会話が長い: async (w) => {

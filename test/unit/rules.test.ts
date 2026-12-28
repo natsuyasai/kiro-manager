@@ -160,6 +160,14 @@ describe('コマンドのルール', () => {
     'echo `rm a`',
     'true & rm a',
     '& "rm" a',
+    'RM.EXE a',
+    'r^m a',
+    'r"m" a',
+    'CMD /C rm a',
+    'BASH -c "rm a"',
+    '  rm    a  ',
+    'nohup sudo env A=1 rm a',
+    'cmd /c bash -c "rm a"',
   ])('拒否「rm *」は、%s に効く', (command) => {
     const v = run(command, [allow('*'), deny('rm *')], { auto: true });
     expect(v).toEqual({ auto: 'reject', note: 'ルール: 拒否「rm *」（アプリ全体）' });
@@ -170,8 +178,17 @@ describe('コマンドのルール', () => {
       expect(run(command, [deny('rm *')]).auto).toBeNull();
     },
   );
+  test('読み切れないコマンドを通すのは、全文を書いた、コマンドの許可だけ', () => {
+    const odd = 'echo $(date)';
+    expect(run(odd, [allow(odd)]).auto).toBe('allow');
+    expect(run(` ${odd} `, [allow(odd)]).auto).toBe('allow');
+    expect(run(odd, [rule('ask', 'shell', [odd])]).auto).toBeNull();
+    expect(run(odd, [rule('allow', 'fs_write', [odd])]).auto).toBeNull();
+    expect(run(`${odd} a`, [allow(odd)]).auto).toBeNull();
+    expect(run(odd, [allow(odd), deny('date*')]).auto).toBe('reject');
+  });
   test('Gitのオプションを前に付けても、確認と拒否のルールは外れない', () => {
-    for (const c of ['git -C src reset --hard', 'git --no-pager -c a=b reset'])
+    for (const c of ['git -C src reset --hard', 'git --no-pager -c a=b reset', 'GIT -C a reset'])
       expect(run(c, [allow('git *'), deny('git reset *')]).auto).toBe('reject');
   });
 

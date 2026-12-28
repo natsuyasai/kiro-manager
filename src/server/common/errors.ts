@@ -12,6 +12,9 @@ const PASSING = new Set(['Kiroが途中で終了した', 'Kiroから応答がな
 /** 始め直せば続けられるかもしれない失敗。利用上限、サインイン、設定の誤りは、始め直しても直らない */
 export const isPassing = (e: unknown): boolean => e instanceof Fail && PASSING.has(e.kind);
 export const AGAIN = 'Kiroが途中で終了したため、1回だけ自動で再開します。';
+const NO_ANSWER = 'Kiroから応答がなかったため、1回だけ自動で再開します。';
+export const againText = (e: unknown): string =>
+  e instanceof Fail && e.kind === 'Kiroから応答がない' ? NO_ANSWER : AGAIN;
 
 /** 今はできない操作や、入力の誤り。文をそのまま画面に出す */
 export class Bad extends Error {

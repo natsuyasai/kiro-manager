@@ -7,7 +7,7 @@ import { questionsOf, requestsIn } from '../../shared/requests.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { AGAIN, Fail, isPassing, must, reasonOf } from '../common/errors.ts';
+import { againText, Fail, isPassing, must, reasonOf } from '../common/errors.ts';
 import { mainId, now } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerRule, readManager } from '../kiro/blocks.ts';
@@ -90,6 +90,11 @@ export class MainSession {
 
   /** Kiroが途中で終了した後、自動で始め直したプロジェクト。応答できたら消す */
   readonly #retried = new Set<string>();
+
+  /** 利用者が、停止して続きから再開するよう求めたプロジェクト */
+  readonly #renewing = new Set<string>();
+  /** 同じ文をもう一度渡すプロジェクト。上限から引き直さない */
+  readonly #again = new Set<string>();
 
   /** 1つずつ確認する進め方で、次の文の送り先に選んだ依頼。Kiroには番号を見せない */
   readonly #chosen = new Map<string, string>();
@@ -245,10 +250,14 @@ export class MainSession {
     if (this.#core.closing || this.#core.ending.has(id)) return;
     if (p.hidden || p.main !== 'idle' || p.inbox.length === 0) return;
     const { lead, jobs, own } = this.#parts;
-    if (!lead.mayThink(p, p.inbox.some(isFromUser), this.#causes.get(id) ?? new Set())) return;
+    const again = this.#again.delete(id);
+    if (!again && !lead.mayThink(p, p.inbox.some(isFromUser), this.#causes.get(id) ?? new Set()))
+      return;
     this.#awake.delete(id);
     const batch = [...p.inbox];
     // 応答の間に新しい依頼が届いても、この応答の操作は、今の依頼のものにする
+    const chosen = this.#chosen.get(id);
+    const causes = this.#causes.get(id);
     const talk = this.#talk(p, batch);
     this.#causes.delete(id);
     this.#turns.set(id, talk);
@@ -275,6 +284,7 @@ export class MainSession {
         readManager(t, key, known),
       );
       this.#retried.delete(id);
+      this.#renewing.delete(id);
       this.#core.setProject(p, { inbox: p.inbox.slice(batch.length) });
       if (read.ok) lead.declare(p, read.actions, talk);
       if (talk.draft !== null) own.belongs(p, talk.draft.id, talk.job?.id ?? '');
@@ -299,11 +309,17 @@ export class MainSession {
       await this.#parts.actors.stopActor(mainId(id));
       if (talk.draft !== null) own.belongs(p, talk.draft.id, talk.job?.id ?? '');
       own.settle(p);
-      if (isPassing(e) && lead.leads(p) && !this.#retried.has(id)) {
-        // 渡した文は残っている。記録から始め直して、もう一度渡す
-        this.#retried.add(id);
+      const renew = this.#renewing.delete(id);
+      const retry = isPassing(e) && lead.leads(p) && !this.#retried.has(id);
+      if (renew || retry) {
+        // 渡した文は残っている。記録から始め直して、同じ依頼のこととして、もう一度渡す
+        if (!renew) this.#retried.add(id);
+        this.#again.add(id);
+        for (const job of causes ?? []) this.#cause(id, job);
+        if (chosen !== undefined && !this.#chosen.has(id)) this.#chosen.set(id, chosen);
         this.#core.setProject(p, { main: 'idle' });
-        this.#core.log(id, 'manager', 'main', `メインセッションは、${AGAIN}`);
+        const why = renew ? '停止して、続きから再開しました。' : againText(e);
+        this.#core.log(id, 'manager', 'main', `メインセッションは、${why}`);
         this.#wake(id);
         return;
       }
@@ -393,9 +409,10 @@ export class MainSession {
     return true;
   }
 
-  resumeMain({ project }: Ops['resumeMain']): void {
+  resumeMain({ project, model }: Ops['resumeMain']): void {
     const p = this.#core.projectOf(project);
     must(p.main === 'stopped', 'メインセッションは停止していません。');
+    this.#use(project, model);
     const ask = '会話を引き継ぎました。今の状況を短くまとめ、次に要ることがあれば頼んでください。';
     this.#core.log(project, 'manager', 'main', 'メインセッションを再開しました。', {
       asked: p.mainAt ?? now(),
@@ -407,6 +424,21 @@ export class MainSession {
       inbox: p.inbox.length > 0 ? p.inbox : [ask],
     });
     this.#wake(project);
+  }
+
+  /** 再開する時に選んだモデル。エフォートは、そのモデルの既定にする */
+  #use(project: string, model: string | undefined): void {
+    if (model !== undefined)
+      this.#parts.models.setPick({ project, place: null, model, effort: '' });
+  }
+
+  /** Kiroが黙った時に、待つのをやめて、同じ文を新しい会話に渡す */
+  async renewMain({ project, model }: Ops['renewMain']): Promise<void> {
+    const p = this.#core.projectOf(project);
+    must(p.main === 'running', 'メインセッションは、もう応答を終えています。');
+    this.#use(project, model);
+    this.#renewing.add(project);
+    await this.#parts.actors.stopActor(mainId(project));
   }
 
   async stopMain({ project }: Ops['stopMain']): Promise<void> {

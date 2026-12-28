@@ -92,6 +92,10 @@ function target(a: Json): RuleBody['capability'] {
 }
 const byId = (a: Json): { id: string } => ({ id: text(a, 'id') });
 const byProject = (a: Json): { project: string } => ({ project: text(a, 'project') });
+const withModel = (a: Json): { project: string; model?: string } => ({
+  ...byProject(a),
+  ...(a['model'] === undefined ? {} : { model: text(a, 'model') }),
+});
 const byRequest = (a: Json): { project: string; job: string } => ({
   ...byProject(a),
   job: text(a, 'job'),
@@ -124,7 +128,8 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   stopAll: byProject,
   stopRequest: byRequest,
   setPace: (a) => ({ ...byProject(a), pace: pace(a) }),
-  resumeMain: byProject,
+  resumeMain: withModel,
+  renewMain: withModel,
   stopMain: byProject,
   keepGoing: byRequest,
   newProject: (a) => ({

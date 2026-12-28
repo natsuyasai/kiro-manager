@@ -41,6 +41,8 @@ const HEAD = {
 };
 const WAIT_MS = 25_000;
 const MAX_BODY = 1_000_000;
+/** これより長い本文は、読み捨てもしない */
+const DROP_BODY = 50_000_000;
 
 export interface Serving {
   url: string;
@@ -71,7 +73,7 @@ const json = (res: ServerResponse, code: number, body: unknown): void =>
 const no = (res: ServerResponse, code: number, error: string): void =>
   json(res, code, { error } satisfies OpError);
 
-/** 本文を読む。長すぎたらnull */
+/** 本文を読む。長すぎたらnull。途中でやめると接続が切れ、理由が画面に届かないので、残りは読み捨てる */
 async function readBody(req: IncomingMessage): Promise<string | null> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -79,10 +81,10 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
     const part: unknown = chunk;
     const data = Buffer.isBuffer(part) ? part : Buffer.from(String(part));
     size += data.length;
-    if (size > MAX_BODY) return null;
-    chunks.push(data);
+    if (size > DROP_BODY) return null;
+    if (size <= MAX_BODY) chunks.push(data);
   }
-  return Buffer.concat(chunks).toString();
+  return size > MAX_BODY ? null : Buffer.concat(chunks).toString();
 }
 
 export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {

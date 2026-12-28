@@ -11,12 +11,22 @@ import { descendants, killTree, procs, same } from '../common/proc.ts';
 import type { Proc } from '../common/proc.ts';
 import { LineReader } from '../common/text.ts';
 import { readOffer } from './offer.ts';
+import type { Line } from './trace.ts';
 import type { Offer, OptionId } from './offer.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
 /** ワークフローを止める求めと、様子を聞く求めの答えを待つ長さ */
 const FLOW_CALL_MS = 10_000;
+/** 入力を閉じたKiroが、自分で終わるのを待つ長さ */
+const DEAF_MS = 1000;
+
+/** 答えがなかった時に、画面に出す名前 */
+const CALL_NAME: Record<string, string> = {
+  initialize: 'Kiroの起動',
+  'session/new': '会話の開始',
+  'session/set_config_option': 'モデルの指定',
+};
 
 type Child = ChildProcessByStdio<Writable, Readable, Readable>;
 
@@ -37,6 +47,8 @@ export interface AgentOptions {
   /** 許可を求めないまま、道具の実行が終わった時 */
   onPassed: (tool: Json) => void;
   onDead: (reason: Fail) => void;
+  /** やり取りの種類と時刻の記録 */
+  trace: Line;
 }
 
 interface Waiter {
@@ -82,6 +94,10 @@ export class Agent {
   /** ワークフローを有効にした会話の、様子が変わった時に呼ぶもの */
   #onStep: (() => void) | null = null;
   #next = 1;
+  /** 最後に、会話の知らせか答えが届いた時刻 */
+  heard = 0;
+  /** Kiroが、利用の制限を知らせた。応答が進んだら消す */
+  limited = false;
   #dead: Fail | null = null;
   #stopping: Promise<void> | null = null;
 
@@ -96,10 +112,11 @@ export class Agent {
     });
     const child = this.#child;
     // 相手が先に閉じた時の書き込みの失敗は、終了の知らせで扱う
-    child.stdin.on('error', () => undefined);
-    child.stderr.resume();
+    child.stdin.on('error', () => this.#deaf());
+    child.stderr.on('data', (d: Buffer) => o.trace.note(`← 標準エラー出力 ${d.length}B`));
     child.on('error', (e) => this.#die(new Fail('Kiroを起動できない', messageOf(e))));
     child.on('exit', (code) => {
+      o.trace.note(`終了 code=${code}`);
       // こちらから終わらせた時は、途中で終了したことにしない。自動で再開させてしまう
       const fallen = new Fail('Kiroが途中で終了した', `code=${code}`);
       this.#die(this.#stopping === null ? fallen : new Fail(STOPPED));
@@ -171,7 +188,20 @@ export class Agent {
   }
 
   send(message: Json): void {
-    if (this.#child.stdin.writable) this.#child.stdin.write(`${JSON.stringify(message)}\n`);
+    const line = `${JSON.stringify(message)}\n`;
+    this.#o.trace.sent(message, Buffer.byteLength(line));
+    if (this.#child.stdin.writable) this.#child.stdin.write(line);
+    else this.#deaf();
+  }
+
+  /** 動いているのに、文を受け取らない。待っても答えは来ないので、終わったものとして扱う */
+  #deaf(): void {
+    if (this.#dead !== null || this.#stopping !== null) return;
+    this.#o.trace.note('Kiroが文を受け取らない');
+    setTimeout(() => {
+      if (this.#dead !== null || this.#stopping !== null) return;
+      this.abort(new Fail('Kiroが途中で終了した', '文を受け取らなくなりました'));
+    }, DEAF_MS);
   }
 
   async call(method: string, params: Json, ms?: number): Promise<unknown> {
@@ -180,7 +210,10 @@ export class Agent {
     return await new Promise((resolve, reject) => {
       const giveUp = (): void => {
         this.#waiting.delete(id);
-        reject(new Fail('Kiroから応答がない', method));
+        this.#o.trace.note(`待つのをやめた #${id} ${method}`);
+        const what = CALL_NAME[method] ?? method;
+        const waited = `${what}で、${Math.round((ms ?? 0) / 1000)}秒待ちました`;
+        reject(new Fail('Kiroから応答がない', waited));
       };
       const timer = ms === undefined ? undefined : setTimeout(giveUp, ms);
       this.#waiting.set(id, { resolve, reject, timer });
@@ -230,8 +263,25 @@ export class Agent {
 
   #receive(line: string): void {
     const m = parseJson(line);
-    if (!isJson(m)) return;
+    if (!isJson(m)) {
+      this.#o.trace.note(`← 読めない行 ${Buffer.byteLength(line)}B`);
+      return;
+    }
+    this.#o.trace.got(m, Buffer.byteLength(line));
     const method = asText(m['method']);
+    if (
+      method === '' ||
+      m['id'] !== undefined ||
+      /(^|\/)session\/update$|workflow\//.test(method)
+    ) {
+      this.heard = Date.now();
+      this.limited = false;
+    }
+    if (method.endsWith('/error/rate_limit')) this.limited = true;
+    if (method === '' && isJson(m['error']) && (m['id'] === undefined || m['id'] === null)) {
+      this.#lost(m['error']);
+      return;
+    }
     if (m['id'] !== undefined && m['id'] !== null) {
       if (method === '') this.#settle(m);
       else void this.#request(m['id'], method, asJson(m['params']));
@@ -261,6 +311,12 @@ export class Agent {
       if (old !== 'completed' && session?.asked.has(asText(done['toolCallId'])) === false)
         this.#o.onPassed(done);
     }
+  }
+
+  /** 番号のない誤り。Kiroは、求めを読めなかった時に、どれのことかを書けない。1つだけ待っていれば、それのこと */
+  #lost(error: Json): void {
+    const [only, ...others] = this.#waiting.keys();
+    if (only !== undefined && others.length === 0) this.#settle({ id: only, error });
   }
 
   #settle(m: Json): void {

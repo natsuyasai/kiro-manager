@@ -6,8 +6,9 @@ import type { Core } from '../common/core.ts';
 import { Fail, found } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
-import type { KiroUse } from '../../shared/types.ts';
+import type { KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
+import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
 import { Agent } from './acp.ts';
 import type { Session } from './acp.ts';
@@ -20,6 +21,9 @@ import { countMcp } from './mcp.ts';
 import { LISTER } from './models.ts';
 import { Tuner, nowUsing } from './offer.ts';
 import type { Choice } from './offer.ts';
+import { Trace } from './trace.ts';
+
+const plainVersion = (v: string): string => /^[\d.]+$/.exec(v)?.[0] ?? '（模擬か不明）';
 
 const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
 
@@ -35,6 +39,10 @@ export interface Actor {
   /** 使ったモデルを記録に残す */
   onUse: (use: KiroUse) => void;
   busy: boolean;
+  /** 今、Kiroの何を待っているか。待っていなければnull */
+  stage: KiroStage | null;
+  /** その段階を始めた時刻 */
+  staged: number;
   key: string;
   live: string;
   flows: Flows;
@@ -64,6 +72,11 @@ export interface ActorOptions {
   hooks?: boolean;
 }
 
+export function enter(actor: Actor, stage: KiroStage | null): void {
+  actor.stage = stage;
+  actor.staged = Date.now();
+}
+
 /** フォルダの中のファイルの名前と中身の印 */
 function fingerprint(dir: string): string {
   try {
@@ -80,10 +93,12 @@ export class Actors {
   readonly #core: Core;
   readonly #parts: Parts;
   readonly running = new Map<string, Actor>();
+  readonly trace: Trace;
 
   constructor(parts: Parts) {
     this.#core = parts.core;
     this.#parts = parts;
+    this.trace = new Trace(path.join(parts.core.options.data, 'kiro-log'));
   }
 
   #mcpFiles(cwd: string): string[] {
@@ -122,10 +137,14 @@ export class Actors {
     const before = fingerprint(agents);
     // oxlint-disable-next-line prefer-const -- 下のonFlowが、作り終わる前の自分を見る
     let actor: Actor;
+    const kind = id === LISTER ? 'モデルの一覧' : isMain(id) ? 'メインセッション' : '作業';
+    const trace = this.trace.open(kind);
+    trace.note(`起動 Kiro ${plainVersion(this.#core.options.kiro.version)} アプリ ${VERSION}`);
     const agent = new Agent({
       cmd: this.#core.options.kiro.cmd,
       args: [...this.#core.options.kiro.pre, 'acp', '--agent-engine=v3'],
       cwd,
+      trace,
       hooks: hooks && this.#core.settings().hooks,
       env: {
         ...process.env,
@@ -154,6 +173,8 @@ export class Actors {
       tune: async () => await Promise.resolve(),
       onUse,
       busy: false,
+      stage: 'boot',
+      staged: Date.now(),
       key: '',
       live: '',
       flows: new Flows({
@@ -186,9 +207,9 @@ export class Actors {
       const tuner = new Tuner(session);
       actor.session = session;
       actor.tune = async () => await tuner.apply(pick());
-      actor.procs = (await agent.tree()).map((p) =>
-        this.#core.store.put('proc', { id: `${p.pid}-${p.start}`, ...p }),
-      );
+      enter(actor, null);
+      // Windowsでは数秒かかることがある。片付けのための記録なので、文を渡すのを待たせない
+      void this.#remember(actor);
     } catch (e) {
       await this.stopActor(id);
       throw e;
@@ -198,6 +219,13 @@ export class Actors {
         'Kiroが起動した時に .kiro/agents の形式を書き換えました。コミットに含まれていないか確認してください。';
     }
     return actor;
+  }
+
+  /** 後で片付けられるように、起動したプロセスを残す */
+  async #remember(actor: Actor): Promise<void> {
+    const all = await actor.agent.tree();
+    if (this.running.get(actor.id) !== actor || actor.agent.dead) return;
+    actor.procs = all.map((p) => this.#core.store.put('proc', { id: `${p.pid}-${p.start}`, ...p }));
   }
 
   async stopActor(id: string): Promise<void> {
@@ -253,8 +281,10 @@ export class Actors {
       return r;
     };
     try {
+      enter(actor, 'model');
       await actor.tune();
       used();
+      enter(actor, 'reply');
       actor.key = random();
       const first = await once(text + rule(actor.key));
       const result = read(first.text, actor.key);
@@ -268,6 +298,7 @@ export class Actors {
       };
     } finally {
       actor.busy = false;
+      enter(actor, null);
       actor.used = Date.now();
       actor.live = '';
       used();

@@ -625,11 +625,18 @@ export interface ToolView {
   status: string;
 }
 
+/** boot: 起動 / model: モデルの指定 / reply: 応答 */
+export type KiroStage = 'boot' | 'model' | 'reply';
+
 export interface ActorView {
   live: string;
   tools: ToolView[];
   /** 最後の動きからの秒数。動いていなければ0 */
   quiet: number;
+  /** 今、Kiroの何を待っているか。待っていなければない */
+  stage?: KiroStage;
+  /** Kiroが、利用の制限を知らせている */
+  limited?: boolean;
   /** 今使っているモデル。Kiroが知らせていなければnull */
   use: KiroUse | null;
   /** ワークフローの段が使ったモデル。Kiroが知らせた段だけ */
@@ -708,6 +715,8 @@ export interface View {
   ruleSet: RuleSet;
   /** 選べるモデル。起動してから、まだKiroから受け取っていなければnull */
   models: ModelItem[] | null;
+  /** Kiroとのやり取りの種類と時刻を残すフォルダ */
+  logDir: string;
   /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト。なければnull */
   riskyDir: string | null;
   projects: ProjectView[];
@@ -835,6 +844,9 @@ interface ById {
 interface ByProject {
   project: string;
 }
+interface WithModel extends ByProject {
+  model?: string;
+}
 
 /** 画面から頼める操作と、その引数 */
 export interface Ops {
@@ -874,7 +886,10 @@ export interface Ops {
   importRules: { project: string | null; file: string; stamp: string };
   /** 実行せずに、どう判定されるかだけを調べる */
   tryRule: { project: string; target: RuleTarget; text: string };
-  resumeMain: ByProject;
+  /** modelがあれば、メインセッションのモデルを変えてから再開する */
+  resumeMain: WithModel;
+  /** 応答中のメインセッションを停止し、渡した文を残したまま、続きから再開する */
+  renewMain: WithModel;
   stopMain: ByProject;
   /** 完了の報告を確認済みにする。jobは依頼 */
   keepGoing: { project: string; job: string };

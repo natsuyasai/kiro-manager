@@ -45,9 +45,16 @@ export async function run(cmd: string, args: string[], o: RunOptions = {}): Prom
     const err: Buffer[] = [];
     p.stdout.on('data', (d: Buffer) => out.push(d));
     p.stderr.on('data', (d: Buffer) => err.push(d));
-    const timer = o.ms === undefined ? undefined : setTimeout(() => killTree(p.pid), o.ms);
+    let late: NodeJS.Timeout | undefined;
+    const giveUp = (): void => {
+      killTree(p.pid);
+      // 止めても終わらないものを、いつまでも待たない
+      late = setTimeout(() => end(-1), 1000);
+    };
+    const timer = o.ms === undefined ? undefined : setTimeout(giveUp, o.ms);
     const end = (code: number | null): void => {
       clearTimeout(timer);
+      clearTimeout(late);
       resolve({ code, out: Buffer.concat(out), err: Buffer.concat(err) });
     };
     p.on('error', (e) => {

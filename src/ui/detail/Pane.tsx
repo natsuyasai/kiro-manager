@@ -41,6 +41,7 @@ import {
   StatusChip,
   TaskChip,
 } from '../common/parts.tsx';
+import { isQuiet, quietNote } from '../../shared/quiet.ts';
 import { withoutHalf } from '../../shared/replies.ts';
 import { changeAhead, NO_PICK, usageText } from '../../shared/models.ts';
 import { Reply } from '../common/Reply.tsx';
@@ -65,7 +66,6 @@ import {
 } from '../common/select.ts';
 import type { Request, Selected } from '../common/select.ts';
 
-const QUIET_LIMIT = 120;
 const TOOL = {
   completed: { text: '完了', icon: Check },
   failed: { text: '拒否または失敗', icon: CircleSlash },
@@ -76,11 +76,12 @@ const toolState = (s: string): (typeof TOOL)[keyof typeof TOOL] =>
   s === 'completed' || s === 'failed' || s === 'in_progress' ? TOOL[s] : TOOL.pending;
 
 function Quiet({ actor }: { actor: ActorView | null }): ReactNode {
-  if (actor === null || actor.quiet < QUIET_LIMIT) return null;
+  if (!isQuiet(actor)) return null;
   return (
     <Care>
       {duration(actor.quiet * 1000)}
-      、Kiroから応答がありません。続くようなら、停止してから再開してください。
+      、Kiroから応答がありません。{actor.stage === undefined ? null : quietNote(actor)}
+      続くようなら、停止してから再開してください。モデルは、ワークスペースの「モデルとエフォート」で変えられます。
     </Care>
   );
 }

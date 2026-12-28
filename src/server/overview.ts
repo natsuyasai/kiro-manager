@@ -53,8 +53,9 @@ export class Overview {
     const s = a.session;
     const talks = s === null ? [] : [s, ...a.agent.steps];
     const tools = talks.flatMap((x) => [...x.tools.entries()]).slice(-12);
-    const last = Math.max(0, a.flows.last, ...talks.map((x) => x.last));
-    const quiet = a.busy && last > 0 && !talks.some((x) => x.asking);
+    const last = Math.max(a.staged, a.agent.heard, a.flows.last, ...talks.map((x) => x.last));
+    // 許可への回答を待っている間は、Kiroが黙っているのではない
+    const quiet = a.stage !== null && !talks.some((x) => x.asking);
     return {
       live: tailOf(a.live, 6000),
       tools: tools.map(([key, t]) => {
@@ -63,6 +64,8 @@ export class Overview {
         return { id: key, title: title.slice(0, 200), status: asText(t['status']) };
       }),
       quiet: quiet ? Math.round((Date.now() - last) / 1000) : 0,
+      ...(a.stage === null ? {} : { stage: a.stage }),
+      ...(a.agent.limited ? { limited: true } : {}),
       use: nowUsing(s?.offer ?? null),
       stepUses: a.agent.steps.flatMap((x) => {
         const use = nowUsing(x.offer);
@@ -178,6 +181,7 @@ export class Overview {
       settings: this.#core.settings(),
       ruleSet: this.#parts.book.setOf(null),
       models: this.#parts.models.items,
+      logDir: this.#parts.actors.trace.dir,
       riskyDir: this.riskyDir(),
       projects,
       shelf: this.#core.store

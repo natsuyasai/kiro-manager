@@ -23,6 +23,7 @@ import type {
   GuideKind,
   GuideView,
   Job,
+  KiroStage,
   Note,
   Permission,
   Plan,
@@ -35,6 +36,7 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
+import { STAGE_TEXT } from '../../src/shared/quiet.ts';
 import { fakeKiro, git, PLAIN, running, stillOurs, TMP } from '../support/boot.ts';
 import { drives, lock, systemPath } from '../support/places.ts';
 import type { Tool } from '../support/boot.ts';
@@ -154,6 +156,15 @@ const ACTS: Record<string, string> = {
   ワークフローを失敗で終える: 'flowfail',
   ワークフローの途中で質問する: 'flowask',
   計画にない段を足してワークフローを始める: 'flowextra',
+  起動の求めに一度答えない: 'mutestart',
+  会話の始まりに一度答えない: 'mutenew',
+  モデルの指定に一度答えない: 'ownmodel,muteset',
+  文を受け取った後に一度黙る: 'muteprompt',
+  練習用Bの時だけ黙る: 'muteb',
+  知らせを送りながら長く考える: 'ponder',
+  '動いたまま、文を一度受け取らなくなる': 'deaf',
+  番号のない誤りを一度返す: 'nullid',
+  利用の制限を知らせて一度黙る: 'ratelimit',
 };
 
 const list = (text: string): string[] => text.split('、');
@@ -411,7 +422,88 @@ const sets = async (w: AppWorld): Promise<string[]> =>
     .split('\n');
 const effortOf = (text: string): string => (text === 'なし' ? '' : text);
 
+// Kiroが黙った時
+const waitsAt = async (w: AppWorld, stage: KiroStage): Promise<void> => {
+  const x = await w.tool();
+  await x.until((v) => v.main?.stage === stage && v.main.quiet >= 1, `${stage}を待つ`);
+};
+const renew = async (w: AppWorld, change: { model?: string } = {}): Promise<void> => {
+  const x = await w.tool();
+  await x.do('renewMain', { project: x.project, ...change });
+};
+const selfResumed = (v: View): boolean => v.msgs.some((m) => m.text.includes('1回だけ自動で再開'));
+/** やり取りの記録の全文 */
+const traced = async (w: AppWorld): Promise<string> => {
+  const { logDir } = await w.view();
+  const files = fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), 'utf8'));
+  return files.join('');
+};
+
 export const appSteps: Steps<AppWorld> = {
+  'メインセッションは、「{}」を待っていると分かる': async (w, label) => {
+    const stage = (['boot', 'model', 'reply'] as const).find((s) => STAGE_TEXT[s] === label);
+    if (stage === undefined) throw new Error(`知らない段階です: ${label}`);
+    await waitsAt(w, stage);
+  },
+  '停止して、続きから再開する': async (w) => await renew(w),
+  // 入力が閉じたことを、Windowsでは知らせで受け取れない。その時は、黙っている知らせから再開する
+  '自動で再開しなければ、黙っている間に、停止して続きから再開する': async (w) => {
+    const x = await w.tool();
+    await x.until(
+      (v) => selfResumed(v) || (v.main?.stage === 'reply' && v.main.quiet >= 3),
+      '再開か沈黙',
+    );
+    if (!selfResumed(await x.view())) await renew(w);
+  },
+  '停止して、モデルを「{}」に変えて再開する': async (w, model) => await renew(w, { model }),
+  メインセッションの応答を停止する: async (w) => {
+    const x = await w.tool();
+    await x.do('stopMain', { project: x.project });
+  },
+  '「{}」と続けて依頼する': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text });
+  },
+  '記憶に「{}」が残る': async (w, text) => {
+    const x = await w.tool();
+    await x.until(
+      (v) => notesOf(v.projects.find((p) => p.id === x.project) ?? {}).some((n) => n.text === text),
+      `記憶「${text}」`,
+    );
+  },
+  '考えている間、黙っている長さは{}秒より短いまま': async (w, n) => {
+    const x = await w.tool();
+    let most = 0;
+    await x.until((v) => {
+      most = Math.max(most, v.main?.quiet ?? 0);
+      return v.projects.every((p) => p.main === 'idle') && v.msgs.some((m) => m.who === 'main');
+    }, '考え終わる');
+    expect(most).toBeLessThan(Number(n));
+  },
+  'しばらく待っても、黙っている長さは0秒のまま': async (w) => {
+    await sleep(1500);
+    expect((await w.view()).main).toMatchObject({ stage: 'reply', quiet: 0 });
+  },
+  'メインセッションのKiroが、利用の制限を知らせていると分かる': async (w) => {
+    await (await w.tool()).until((v) => v.main?.limited === true, '利用の制限の知らせ');
+  },
+  'やり取りの記録で、最後にKiroへ送ったものは「{}」': async (w, text) => {
+    const sentLines = (await traced(w)).split('\n').filter((l) => l.includes(' → '));
+    expect(sentLines.at(-1)).toContain(text);
+  },
+  'やり取りの記録に、「{}」と「{}」がある': async (w, ...texts) => {
+    const all = await traced(w);
+    for (const text of texts) expect(all).toContain(text);
+  },
+  'やり取りの記録に、文の中身、フォルダ、セッションの番号は1つもない': async (w) => {
+    const x = await w.tool();
+    const all = await traced(w);
+    const { dir = '?', name = '?' } = (await x.view()).projects[0] ?? {};
+    for (const text of ['JST', '覚えて', '日付', dir, name, path.basename(x.home)])
+      expect(all).not.toContain(text);
+    // 模擬のKiroのセッションの番号は「s」とプロセスの番号
+    expect(all).not.toMatch(/\bs\d+-\d+/);
+  },
   // モデルとエフォート
   モデルの一覧を読み込む: async (w) => {
     await (await w.tool()).do('loadModels', {});

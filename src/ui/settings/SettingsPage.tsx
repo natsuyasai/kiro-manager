@@ -9,7 +9,7 @@ import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
 import { StandardSection } from '../common/Models.tsx';
 import { FolderField } from '../common/FolderField.tsx';
-import { Alert, Button, Checkbox, megabytes } from '../common/parts.tsx';
+import { Alert, Button, Checkbox, megabytes, PathText } from '../common/parts.tsx';
 
 const RULES: readonly [string, string][] = [
   [
@@ -148,6 +148,13 @@ export function SettingsPage({
             </div>
           ))}
         </dl>
+      </section>
+      <section className="stack" aria-label="Kiroとのやり取りの記録">
+        <h2>Kiroとのやり取りの記録</h2>
+        <p>
+          止まった原因を調べるために、やり取りの種類、順番、時刻、大きさだけを、1日1つのファイルに残します。文の中身、コマンド、パス、名前は残しません。7日分を超えると、古いものから消します。
+        </p>
+        <PathText>{view.logDir}</PathText>
       </section>
       <section className="stack" aria-label="現在の状態">
         <h2>現在の状態</h2>

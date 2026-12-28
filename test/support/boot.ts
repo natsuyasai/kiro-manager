@@ -322,7 +322,9 @@ export async function launch(o: BootOptions = {}): Promise<Tool> {
   p.stderr.on('data', (d: Buffer) => {
     out += d.toString();
   });
-  for (let i = 0; i < 400 && !out.includes('#k=') && p.exitCode === null; i++) await sleep(50);
+  // 検査用のWindowsが混んでいると、起動だけで20秒を超えることがある
+  const until = Date.now() + (WIN ? 90_000 : 20_000);
+  while (!out.includes('#k=') && p.exitCode === null && Date.now() < until) await sleep(50);
   const kind = args.includes('--practice')
     ? 'practice'
     : args.includes('--sample')

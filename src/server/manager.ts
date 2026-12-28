@@ -82,6 +82,7 @@ const doerOf = (p: Parts): Doer => ({
   setAuto: (a) => p.permits.setAuto(a),
   say: (a) => p.main.say(a),
   resumeMain: (a) => p.main.resumeMain(a),
+  renewMain: async (a) => await p.main.renewMain(a),
   stopMain: async (a) => await p.main.stopMain(a),
   approvePlan: async (a) => await p.plans.approvePlan(a),
   dropPlan: (a) => p.plans.dropPlan(a),

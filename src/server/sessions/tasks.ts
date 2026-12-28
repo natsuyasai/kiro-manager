@@ -6,7 +6,7 @@ import type { Area, Message, Ops, Task } from '../../shared/types.ts';
 import { flowTool } from '../approvals/policy.ts';
 import { noCheck } from '../changes/checks.ts';
 import type { Core } from '../common/core.ts';
-import { AGAIN, Fail, found, isPassing, must, reasonOf } from '../common/errors.ts';
+import { againText, Fail, found, isPassing, must, reasonOf } from '../common/errors.ts';
 import { WIN, killTree } from '../common/proc.ts';
 import { cut } from '../common/text.ts';
 import { placesIn } from '../common/values.ts';
@@ -204,7 +204,7 @@ export class Tasks {
       if (this.#core.closing) return;
       if (halt === null && isPassing(e) && this.#parts.lead.mayRetry(t)) {
         this.#core.setTask(t, { retried: true });
-        this.#core.log(t.project, 'manager', 'main', `作業「${t.title}」は、${AGAIN}`, {
+        this.#core.log(t.project, 'manager', 'main', `作業「${t.title}」は、${againText(e)}`, {
           task: t.id,
         });
         this.#parts.queue.add(t, GO_ON);

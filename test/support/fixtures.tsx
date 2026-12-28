@@ -226,6 +226,7 @@ export const view = (o: Partial<View> = {}): View => ({
   },
   ruleSet: { rules: [], sources: [] },
   models: null,
+  logDir: 'C:\\Users\\me\\AppData\\Local\\kiro-manager\\data\\kiro-log',
   riskyDir: null,
   projects: [project()],
   shelf: [],

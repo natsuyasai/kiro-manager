@@ -4,6 +4,7 @@ import { END_FLOW, flowEnded } from '../../shared/states.ts';
 import type { FlowRun, Task } from '../../shared/types.ts';
 import { Fail, found } from '../common/errors.ts';
 import { random } from '../common/values.ts';
+import { enter } from '../kiro/actors.ts';
 import type { Actor } from '../kiro/actors.ts';
 import type { Session } from '../kiro/acp.ts';
 import { again, readReport, reportRule } from '../kiro/blocks.ts';
@@ -114,6 +115,7 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
   let tries = 0;
   let retried = false;
   actor.busy = true;
+  enter(actor, 'reply');
   try {
     const { run } = flows;
     if (run !== null && run.state === 'paused') {
@@ -163,6 +165,7 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
     }
   } finally {
     actor.busy = false;
+    enter(actor, null);
     actor.used = Date.now();
     actor.live = '';
   }

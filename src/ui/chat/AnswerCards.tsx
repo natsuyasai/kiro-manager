@@ -1,10 +1,11 @@
 // 作業かメインセッションが、利用者の返事を待っている時のカード。
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Finish, ProjectView, Question, Task } from '../../shared/types.ts';
+import type { Finish, ProjectView, Question, Task, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Card, clock, Field, StatusChip } from '../common/parts.tsx';
+import { ResumeModel } from './Quiet.tsx';
 
 const OWN = '自分で入力';
 
@@ -250,10 +251,15 @@ export function MainQuestionCard({
   );
 }
 
-export function MainStoppedCard({ project, onDone }: MainProps): ReactNode {
+/** モデルを変えれば続けられるかもしれない理由 */
+const MODEL_TROUBLE = /応答がない|モデル|エフォート/;
+
+export function MainStoppedCard({ project, view, onDone }: MainProps & { view?: View }): ReactNode {
   const action = useAction();
+  const [model, setModel] = useState('');
   const resume = async (): Promise<void> => {
-    if ((await action.run('resumeMain', { project: project.id })) !== null) onDone();
+    const change = model === '' ? {} : { model };
+    if ((await action.run('resumeMain', { project: project.id, ...change })) !== null) onDone();
   };
   return (
     <Card title="メインセッションが停止しています" chip={<StatusChip tone="ng">停止中</StatusChip>}>
@@ -261,6 +267,9 @@ export function MainStoppedCard({ project, onDone }: MainProps): ReactNode {
       <p className="mut">会話は残っています。再開すると、これまでの記録をKiroに渡して続けます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions">
+        {view === undefined || !MODEL_TROUBLE.test(project.mainWhy) ? null : (
+          <ResumeModel view={view} value={model} onChange={setModel} />
+        )}
         <Button tone="primary" disabled={action.busy} onClick={() => void resume()}>
           続きから再開
         </Button>
