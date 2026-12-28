@@ -20,7 +20,7 @@ export class Starts {
   newTask(
     p: Project,
     o: Pick<Task, 'place' | 'look' | 'kind' | 'title' | 'goal' | 'done' | 'after'> &
-      Pick<Partial<Task>, 'job' | 'direct'>,
+      Pick<Partial<Task>, 'job' | 'direct' | 'flow'>,
   ): Task {
     const at = now();
     const task = this.#core.store.put('task', {
@@ -79,6 +79,7 @@ export class Starts {
       after: null,
       job: job.id,
       direct: true,
+      ...(o.flow === true ? { flow: { approved: false, run: null } } : {}),
     });
     this.#parts.main.inform(
       p.id,
@@ -92,7 +93,8 @@ export class Starts {
     return { id: t.id };
   }
 
-  async approveStart({ id, title, goal, done, place }: Ops['approveStart']): Promise<void> {
+  async approveStart(o: Ops['approveStart']): Promise<void> {
+    const { id, title, goal, done, place } = o;
     const t = this.#core.taskOf(id);
     must(t.state === 'proposed', 'この作業は、もう開始しています。');
     must(title.trim() !== '', '作業名を入力してください。', 'title');
@@ -123,6 +125,9 @@ export class Starts {
     // 場所を調べる間に、同じ案が2回押されたかもしれない
     must(this.#core.taskOf(id).state === 'proposed', 'この作業は、もう開始しています。');
     const { since } = t;
+    // 共通仕様は、決める内容だけを1つの会話で書く
+    if (o.flow === true && t.kind !== 'agree') t.flow = { approved: false, run: null };
+    else delete t.flow;
     this.#start(t, where, { title: title.trim(), goal: goal.trim(), done: done.trim() });
     this.#core.chose(t, since, 'の開始を許可しました。');
   }

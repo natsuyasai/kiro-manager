@@ -5,7 +5,7 @@ import { expect, fn, userEvent } from 'storybook/test';
 import type { View } from '../../shared/types.ts';
 import { Tree } from './Tree.tsx';
 import { Field } from '../common/parts.tsx';
-import { project, task, turn, view } from '../../../test/support/fixtures.tsx';
+import { place, plainPlace, project, task, turn, view } from '../../../test/support/fixtures.tsx';
 
 const onOpen = fn();
 const onAct = fn();
@@ -25,8 +25,16 @@ const shape = view({
     task({ id: 't1', job: 'k1', title: 'API契約を決める', state: 'done' }),
     task({ id: 't2', job: 'k1', title: 'APIに項目を足す', state: 'running' }),
     task({ id: 't3', job: 'k1', title: '画面に配送日を出す', state: 'running', asking: true }),
-    task({ id: 't9', project: 'j2', job: 'k9', title: '1つにする', state: 'question' }),
+    task({
+      id: 't9',
+      project: 'j2',
+      place: 'l9',
+      job: 'k9',
+      title: '1つにする',
+      state: 'question',
+    }),
   ],
+  places: [place(), plainPlace(), place({ id: 'l9', project: 'j2', name: '手順書' })],
   turns: [
     turn({ id: 'a1', task: 't3', label: '許可待ち' }),
     turn({ id: 't9', project: 'j2', task: 't9', label: '回答待ち' }),
@@ -73,16 +81,18 @@ type Canvas = Parameters<NonNullable<Story['play']>>[0]['canvas'];
 const names = (canvas: Canvas): (string | null)[] =>
   canvas.getAllByRole('treeitem').map((n) => n.querySelector('.title')?.textContent ?? null);
 
-export const 三つの段で並ぶ: Story = {
+export const ワークスペースごとに並ぶ: Story = {
   play: async ({ canvas }) => {
-    // 済んだ依頼と、開いていないプロジェクトは閉じている
+    // 完了した作業と、開いていないプロジェクトは閉じている
     await expect(names(canvas)).toEqual([
       'ECサイト',
-      '注文に配送日を足して',
-      'API契約を決める',
-      'APIに項目を足す',
+      'メインセッション',
+      'backend',
       '画面に配送日を出す',
-      '在庫の警告を直して',
+      'APIに項目を足す',
+      '完了した作業',
+      '打ち合わせメモ',
+      'ワークスペースを追加',
       '社内ツール',
       '調べもの',
     ]);
@@ -121,14 +131,14 @@ export const キーボードで動ける: Story = {
     await userEvent.tab();
     // 開いている作業から始まり、Tabで止まるのは1か所だけ
     await expect(at(/画面に配送日/)).toHaveFocus();
-    await userEvent.keyboard('{ArrowUp}');
+    await userEvent.keyboard('{ArrowDown}');
     await expect(at(/APIに項目/)).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}');
-    await expect(at(/注文に配送日/)).toHaveFocus();
+    await expect(at(/^backend/)).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}');
-    await expect(at(/注文に配送日/)).toHaveAttribute('aria-expanded', 'false');
+    await expect(at(/^backend/)).toHaveAttribute('aria-expanded', 'false');
     await userEvent.keyboard('{ArrowRight}{ArrowRight}');
-    await expect(at(/API契約/)).toHaveFocus();
+    await expect(at(/画面に配送日/)).toHaveFocus();
     await userEvent.keyboard('{End}');
     await expect(at(/調べもの/)).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}{Home}');
@@ -141,10 +151,7 @@ export const キーボードで動ける: Story = {
     await expect(at(/社内ツール/)).toHaveFocus();
     // 行のボタンにもTabで届き、その次でツリーの外へ出る
     await userEvent.tab();
-    await expect(
-      canvas.getByRole('button', { name: '社内ツールに新しいセッションを追加' }),
-    ).toHaveFocus();
-    await userEvent.tab();
+    await expect(canvas.getByRole('button', { name: '社内ツールのメニューを開く' })).toHaveFocus();
     await userEvent.tab();
     await expect(canvas.getByRole('tree').contains(document.activeElement)).toBe(false);
   },
@@ -156,9 +163,16 @@ export const 押すと開く: Story = {
     await expect(onOpen).toHaveBeenLastCalledWith('j1', 't2');
     await userEvent.click(canvas.getByRole('treeitem', { name: /ECサイト/ }));
     await expect(onOpen).toHaveBeenLastCalledWith('j1', 'main');
-    await userEvent.click(canvas.getByRole('treeitem', { name: /在庫の警告/ }));
+    await userEvent.click(canvas.getByRole('treeitem', { name: /^メインセッション/ }));
+    await expect(onOpen).toHaveBeenLastCalledWith('j1', 'main');
+    await userEvent.click(canvas.getByRole('treeitem', { name: /^打ち合わせメモ/ }));
+    await expect(onOpen).toHaveBeenLastCalledWith('j1', 'l2');
+    // 完了した作業は、押すと開くだけ
+    await userEvent.click(canvas.getByRole('treeitem', { name: /^完了した作業/ }));
     await expect(canvas.getByRole('treeitem', { name: /警告の条件/ })).toBeVisible();
-    await expect(onOpen).toHaveBeenCalledTimes(2);
+    await expect(onOpen).toHaveBeenCalledTimes(4);
+    await userEvent.click(canvas.getByRole('treeitem', { name: 'ワークスペースを追加' }));
+    await expect(onAct).toHaveBeenLastCalledWith('j1', 'place');
   },
 };
 
@@ -182,8 +196,8 @@ export const 長い名前は1行に収める: Story = {
 
 export const 行のボタンとメニュー: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'ECサイトに新しいセッションを追加' }));
-    await expect(onAct).toHaveBeenLastCalledWith('j1', 'session');
+    await userEvent.click(canvas.getByRole('button', { name: 'backendに新しいセッションを追加' }));
+    await expect(onAct).toHaveBeenLastCalledWith('j1', 'session', 'l1');
     const open = canvas.getByRole('button', { name: '社内ツールのメニューを開く' });
     await userEvent.click(open);
     const items = canvas.getAllByRole('menuitem');
@@ -211,11 +225,17 @@ export const 前の依頼を検索する: Story = {
   play: async ({ canvas }) => {
     const box = canvas.getByLabelText('検索');
     await userEvent.type(box, '警告');
-    await expect(names(canvas)).toEqual(['ECサイト', '在庫の警告を直して', '警告の条件を直す']);
+    await expect(names(canvas)).toEqual([
+      'ECサイト',
+      'メインセッション',
+      'backend',
+      '完了した作業',
+      '警告の条件を直す',
+    ]);
     await userEvent.clear(box);
     await userEvent.type(box, 'どこにもない');
     await expect(canvas.getByText(/一致するものはありません/)).toBeVisible();
     await userEvent.clear(box);
-    await expect(names(canvas)).toHaveLength(8);
+    await expect(names(canvas)).toHaveLength(10);
   },
 };

@@ -1,7 +1,7 @@
 // 終わったと報告された作業の検査と、承認。
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { isLive, isOpen, stateAfterCheck } from '../../shared/states.ts';
+import { FLOW_LABEL, isLive, isOpen, stateAfterCheck } from '../../shared/states.ts';
 import type { Area, ChangedFile, Check, Ops, Task, TaskState } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, messageOf, must } from '../common/errors.ts';
@@ -32,7 +32,13 @@ interface CommandResult {
 }
 
 /** 途中で止まっている状態。確認しても、この状態のままにする */
-const PAUSED: ReadonlySet<TaskState> = new Set(['question', 'blocked', 'unread', 'stopped']);
+const PAUSED: ReadonlySet<TaskState> = new Set([
+  'plan',
+  'question',
+  'blocked',
+  'unread',
+  'stopped',
+]);
 
 /** 検査の結果を1行で */
 function checkLine(c: Check): string {
@@ -118,6 +124,14 @@ export class Checks {
   ): string[] {
     const notes: string[] = [];
     if (open > 0) notes.push('まだ終わっていないコマンドがあるかもしれません。');
+    const run = t.flow?.run;
+    if (run && run.state !== 'completed') {
+      notes.push(`ワークフローが最後まで終わっていません（${FLOW_LABEL[run.state]}）。`);
+    }
+    const extra = (run?.steps ?? []).filter((x) => x.extra === true).map((x) => x.title);
+    if (extra.length > 0) {
+      notes.push(`承認した計画にない段が、ワークフローに含まれていました: ${extra.join('、')}`);
+    }
     if (s.files.length === 0) notes.push('変更が1つもありません。');
     if (s.dirty.length > 0) notes.push(`コミットしていない変更が${s.dirty.length}件あります。`);
     const keep = this.#parts.areas.keepOf(w);

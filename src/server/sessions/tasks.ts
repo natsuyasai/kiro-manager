@@ -2,17 +2,21 @@
 import path from 'node:path';
 import { isLive, isOpen, stateAfterReport } from '../../shared/states.ts';
 import type { Area, Message, Ops, Task } from '../../shared/types.ts';
+import { flowTool } from '../approvals/policy.ts';
 import { noCheck } from '../changes/checks.ts';
 import type { Core } from '../common/core.ts';
 import { Fail, found, must, reasonOf } from '../common/errors.ts';
 import { WIN, killTree } from '../common/proc.ts';
 import { cut } from '../common/text.ts';
 import { placesIn } from '../common/values.ts';
-import type { Actor } from '../kiro/actors.ts';
+import type { Actor, ActorOptions } from '../kiro/actors.ts';
 import { readReport, reportRule } from '../kiro/blocks.ts';
 import type { ReadReport, Unread } from '../kiro/blocks.ts';
+import { flowHandover, flowIntro, NO_FLOW, planApproved } from '../kiro/flow-prompts.ts';
 import { taskHandover, taskParts } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
+import { talkWithFlow } from './flow-talk.ts';
+import type { Talked } from './flow-talk.ts';
 
 const MAX_RESULT = 8000;
 
@@ -34,7 +38,9 @@ export class Tasks {
       agreement: this.#parts.agreements.giveAgreement(t, a),
       windows: WIN,
     });
-    const intro = `${this.#parts.guides.fill('task', parts)}\n`;
+    const flows = t.flow === undefined ? [] : [{ text: flowIntro().trim() }];
+    const past = t.flow === undefined ? '' : flowHandover(t.flow);
+    const intro = `${this.#parts.guides.fill('task', [...parts, ...flows])}\n${past}`;
     if (!t.begun) return intro;
     const mine = (m: Message): boolean =>
       m.project === t.project && (m.who === t.id || m.to === t.id);
@@ -80,28 +86,60 @@ export class Tasks {
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
     const keep = this.#parts.areas.keepOf(w);
     const agreements = path.join(this.#core.options.data, 'agreements');
-    const actor = await this.#parts.actors.startActor(
-      t.id,
-      w.cwd,
-      async (tool) => {
-        const { remember } = this.#core.taskOf(t.id);
+    const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
+      onAsk: async (tool, session) => {
+        const { remember, flow } = this.#core.taskOf(t.id);
+        const starts = flowTool(tool) === 'run' && session === actor.session?.id;
+        // 計画は、もう利用者が承認している。同じことを2回は聞かない
+        if (starts && flow?.approved === true) return true;
         const edits = w.mode === 'read' ? 'read' : 'free';
-        return await this.#parts.permits.decide(
-          who,
+        const step = actor.flows.nameOf(session);
+        const yes = await this.#parts.permits.decide(
+          step === '' ? who : { ...who, label: `${who.label}、段「${step}」` },
           { root: w.dir, remember, edits, reads: [agreements] },
           w.cwd,
           tool,
           keep,
         );
+        if (yes && starts && flow !== undefined) {
+          this.#core.setTask(t, { flow: { ...flow, approved: true } });
+        }
+        return yes;
       },
-      (tool) => {
+      onDone: (tool) => {
         if (keep === null || tool['kind'] !== 'edit') return;
         for (const f of placesIn(w.dir, tool)) keep.edited(f);
       },
-    );
+      ...(t.flow === undefined ? {} : { flow: this.#flowOf(t) }),
+    });
     if (actor.note !== '') this.#core.setTask(t, { warn: actor.note });
     const order = text === '' ? '' : `\n今回の指示:\n${text}`;
     return { actor, text: (await this.#taskText(t, w)) + order };
+  }
+
+  /** 承認した計画を1回だけ使い、進み具合を記録に残す */
+  #flowOf(t: Task): NonNullable<ActorOptions['flow']> {
+    return {
+      admit: () => {
+        const { flow, report } = t;
+        if (flow?.approved !== true) return null;
+        this.#core.setTask(t, { flow: { ...flow, approved: false } });
+        return report?.plan ?? [];
+      },
+      onChange: (run) => this.#core.setTask(t, { flow: { approved: false, run } }),
+    };
+  }
+
+  async #talk(actor: Actor, t: Task, text: string): Promise<Talked> {
+    if (t.flow !== undefined) return await talkWithFlow(actor, t, text);
+    return await this.#parts.actors.converse(actor, text, reportRule, (said, key) =>
+      readReport(said, key),
+    );
+  }
+
+  /** 始まらなかった承認は、次に持ち越さない */
+  #spend(t: Task): void {
+    if (t.flow?.approved === true) this.#core.setTask(t, { flow: { ...t.flow, approved: false } });
   }
 
   async #runTask(t: Task, order: string): Promise<void> {
@@ -116,15 +154,16 @@ export class Tasks {
       if (halt !== null) throw new Fail(halt);
       this.#core.log(t.project, 'manager', t.id, text);
       this.#core.setTask(t, { state: 'running', begun: true });
-      let done = await this.#parts.actors.converse(actor, text, reportRule, readReport);
+      let done = await this.#talk(actor, t, text);
       // 応答の間に利用者が書いた指示があれば、報告として扱う前に渡す
       while ((t.queued ?? []).length > 0) {
         this.#core.log(t.project, t.id, 'manager', done.raw);
         text = `利用者からの追加の指示です。これまでの内容に加えて進め、もう一度報告してください。\n${(t.queued ?? []).join('\n\n')}`;
         this.#core.setTask(t, { queued: [] });
         this.#core.log(t.project, 'manager', t.id, text);
-        done = await this.#parts.actors.converse(actor, text, reportRule, readReport);
+        done = await this.#talk(actor, t, text);
       }
+      this.#spend(t);
       const { read, raw, open } = done;
       actor.seen = actor.session?.text.length ?? 0;
       actor.onLate = (late) => {
@@ -139,6 +178,7 @@ export class Tasks {
       const { halt } = t;
       const why = halt ?? reasonOf(e);
       await this.#parts.actors.stopActor(t.id);
+      this.#spend(t);
       this.#core.setTask(t, { halt: null });
       if (t.state === 'dropped') return;
       this.#core.setTask(t, { state: 'stopped', why });
@@ -173,6 +213,13 @@ export class Tasks {
       return;
     }
     this.#core.setTask(t, { report, why, state });
+    if (state === 'plan') {
+      const text = `作業 ${t.id} が、ワークフローの計画を出しました: ${report.summary} 承認は利用者が行います。`;
+      const shown = `作業「${t.title}」が、ワークフローの計画を出しました: ${report.summary}`;
+      this.#parts.main.report(t, text, shown, { hold: true });
+      this.#core.waitsForUser(t);
+      return;
+    }
     if (report.status === 'blocked') {
       const said = `続行できないと報告しました: ${report.summary}`;
       this.#parts.main.report(t, `作業 ${t.id} は${said}`, `作業「${t.title}」が、${said}`);
@@ -238,6 +285,20 @@ export class Tasks {
 
   dropProposal({ id }: Ops['dropProposal']): void {
     this.#core.setTask(this.#core.taskOf(id), { proposal: null });
+  }
+
+  answerPlan({ id, yes }: Ops['answerPlan']): void {
+    const t = this.#core.taskOf(id);
+    const { since, report } = t;
+    must(t.state === 'plan', 'この計画の確認は、もう終わっています。');
+    const plan = found(report?.plan, '計画の内容が見つかりません。');
+    const flow = { approved: yes, run: null };
+    this.begin(t, yes ? planApproved(plan) : NO_FLOW, { flow });
+    this.#core.chose(
+      t,
+      since,
+      yes ? 'の計画を承認しました。' : 'をワークフローを使わずに進めます。',
+    );
   }
 
   resume({ id }: Ops['resume']): void {

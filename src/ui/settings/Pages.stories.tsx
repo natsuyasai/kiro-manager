@@ -20,7 +20,7 @@ const onOpen = fn();
 const onGone = fn();
 const onMade = fn();
 const onClose = fn();
-const home = { project: project(), onOpen, onRequest: fn(), onNewProject: fn() };
+const home = { project: project(), onOpen, onRequest: fn(), onNewProject: fn(), onAddPlace: fn() };
 const two = [
   project(),
   project({ id: 'j2', name: '調べもの', live: 1, dir: 'C:\\tools\\projects\\調べもの' }),
@@ -351,6 +351,10 @@ export const 初めて使う時の案内: Story = {
     // 青いボタンは、次に押す1つだけ
     await userEvent.click(canvas.getByRole('button', { name: '依頼を入力する' }));
     await expect(home.onRequest).toHaveBeenCalled();
+    // 進んだ所までが分かり、別のプロジェクトも作れる
+    await expect(canvas.getByText(/「ECサイト」を作成しました/)).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'ワークスペースを追加' }));
+    await expect(home.onAddPlace).toHaveBeenCalledWith('j1');
     await userEvent.click(canvas.getByRole('button', { name: '新しいプロジェクト' }));
     await expect(home.onNewProject).toHaveBeenCalled();
   },

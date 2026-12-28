@@ -15,6 +15,7 @@
     "src/server/approvals/inside.ts",
     "src/server/common/json.ts",
     "src/server/changes/keep.ts",
+    "src/server/kiro/flows.ts",
     "src/server/kiro/mcp.ts",
     "src/server/approvals/policy.ts",
     "src/server/approvals/shell.ts",

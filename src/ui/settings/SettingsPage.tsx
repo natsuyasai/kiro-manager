@@ -9,8 +9,10 @@ import { FolderField } from '../common/FolderField.tsx';
 import { Alert, Button, Checkbox, megabytes } from '../common/parts.tsx';
 
 const RULES: readonly [string, string][] = [
-  ['MCP', '使いません。有効なMCPサーバーの登録があれば、Kiroを起動しません。'],
-  ['ワークフロー', '使いません。'],
+  [
+    'ワークフロー',
+    '開始する時に選んだ作業だけで使います。計画を承認するまで始まりません。段の中の操作も、下の同じルールで確認します。',
+  ],
   [
     '確認せずに許可',
     'ワークスペースの中の、通常のファイルの編集です。Gitのないワークスペースでは、元に戻せる編集だけを許可します。',

@@ -6,6 +6,7 @@ import type { Core } from '../common/core.ts';
 import { must } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
 import { managerRule, reportRule } from './blocks.ts';
+import { flowIntro } from './flow-prompts.ts';
 import { FIRST, mainParts, taskParts } from './prompts.ts';
 
 /** 設定で見せる例で、毎回変わる所に入れる文 */
@@ -16,6 +17,7 @@ const TASK_SAMPLES = [
   ['worktree', 'ファイルを変更する作業（Gitあり）'],
   ['plain', 'ファイルを変更する作業（Gitなし）'],
   ['read', '調査だけの作業'],
+  ['flow', 'ワークフローを使う作業（Gitあり）'],
 ] as const;
 
 export class Guides {
@@ -64,10 +66,19 @@ export class Guides {
       ]),
       task: this.#view(
         'task',
-        TASK_SAMPLES.map(([mode, label]) => {
+        TASK_SAMPLES.map(([type, label]) => {
+          const flow = type === 'flow';
+          const mode = flow ? 'worktree' : type;
           const task = { ...work, kind: mode === 'read' ? 'research' : 'work' } as const;
           const o = { task, project: { name }, place, mode, agreement: '', windows: true };
-          return { name: label, parts: [...taskParts(o), { text: reportRule(KEY).trim() }] };
+          return {
+            name: label,
+            parts: [
+              ...taskParts(o),
+              ...(flow ? [{ text: flowIntro().trim() }] : []),
+              { text: reportRule(KEY, flow).trim() },
+            ],
+          };
         }),
       ),
     };

@@ -26,6 +26,11 @@ const start = {
 };
 const manager = (...actions: unknown[]): string => wrap('manager', { v: 1, key: 'k', actions });
 
+const flowOf = (more: object): unknown => {
+  const r = readManager(manager({ ...start, ...more }), 'k', known);
+  return r.ok && r.actions[0]?.type === 'start' ? r.actions[0].flow : null;
+};
+
 describe('報告の枠', () => {
   prop.prop([plain, plain, fc.constantFrom('done', 'blocked')])(
     '本文に何が書いてあっても、最後の枠を読む',
@@ -94,7 +99,7 @@ describe('メインセッションの枠', () => {
     expect(r).toEqual({
       ok: true,
       body: '本文',
-      actions: [{ ...start, after: 't2' }, ...others],
+      actions: [{ ...start, after: 't2', flow: false }, ...others],
     });
   });
   test.each([
@@ -105,8 +110,13 @@ describe('メインセッションの枠', () => {
     [undefined, 'work'],
   ])('種類 %s は %s', (kind, expected) => {
     expect(readManager(manager({ ...start, kind }), 'k', known)).toMatchObject({
-      actions: [{ kind: expected, after: null }],
+      actions: [{ kind: expected, after: null, flow: false }],
     });
+  });
+  test('ワークフローは、頼まれた作業だけで使う。共通仕様を決める作業では使わない', () => {
+    expect(flowOf({ workflow: true })).toBe(true);
+    expect(flowOf({ workflow: 'true' })).toBe(false);
+    expect(flowOf({ workflow: true, kind: 'agree' })).toBe(false);
   });
   test.each([
     [{ ...start, place: '知らない名前' }, 'actions[0].place'],

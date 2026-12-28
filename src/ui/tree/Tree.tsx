@@ -1,9 +1,9 @@
-// 左のツリー。プロジェクト、依頼、作業を、1行ずつ並べる。
-import { ChevronRight, Ellipsis, Plus } from 'lucide-react';
+// 左のツリー。プロジェクト、メインセッションとワークスペース、作業を、1行ずつ並べる。
+import { ChevronRight, Ellipsis, Folder, FolderPlus, MessagesSquare, Plus } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { currentRow, moveBy, rowsOf, spoken } from '../../shared/tree.ts';
-import type { Row } from '../../shared/tree.ts';
+import type { Row, RowKind } from '../../shared/tree.ts';
 import type { View } from '../../shared/types.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { IconButton } from '../common/parts.tsx';
@@ -23,7 +23,8 @@ interface Props {
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (id: string, open: boolean) => void;
   onOpen: (project: string, picked: Selected | null) => void;
-  onAct: (project: string, action: RowAction) => void;
+  /** placeは、ワークスペースの行から始める時だけ */
+  onAct: (project: string, action: RowAction, place?: string) => void;
 }
 
 const MENU: readonly [RowAction, string][] = [
@@ -99,12 +100,22 @@ function RowMenu({
   );
 }
 
+/** 何の行かを示す絵。作業の行には、代わりに状態の印を出す */
+const KIND_ICON: Partial<Record<RowKind, typeof Folder>> = {
+  main: MessagesSquare,
+  place: Folder,
+  group: Folder,
+  add: FolderPlus,
+};
+
 function Line({ row }: { row: Row }): ReactNode {
+  const Icon = KIND_ICON[row.kind];
   return (
     <>
       <span className="twist" aria-hidden="true">
         {row.open === null ? null : <ChevronRight size={16} />}
       </span>
+      {Icon === undefined ? null : <Icon className="kind" size={16} aria-hidden="true" />}
       {row.kind === 'task' ? <StateIcon mark={row.mark} /> : null}
       <span className="title">{row.title}</span>
       {row.kind === 'task' ? null : row.mark === 'none' ? null : <StateIcon mark={row.mark} />}
@@ -134,17 +145,18 @@ export function Tree({
     if (back) box.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
   }, []);
   const dismiss = useCallback(() => closeMenu(), [closeMenu]);
-  const task = now === MAIN ? null : now;
-  const rows = rowsOf({
+  const input = {
     projects: view.projects,
+    places: view.treePlaces,
     tasks: view.tree,
     turns: view.turns,
     project,
-    task,
+    picked: now === MAIN ? null : now,
     toggled,
     find,
-  });
-  const current = currentRow(rows, project, task);
+  };
+  const rows = rowsOf(input);
+  const current = currentRow(rows, input);
   // Tabで入る行は1つだけ。動かした行が消えていたら、開いている行に戻す
   const stop = rows.some((r) => r.id === cursor) ? cursor : current;
   const wanted = useRef(false);
@@ -157,7 +169,10 @@ export function Tree({
     if (row.open !== null) onToggle(row.id, !row.open);
   };
   const pick = (row: Row): void => {
-    if (row.kind === 'job') toggle(row);
+    if (row.kind === 'group' || row.kind === 'done') toggle(row);
+    else if (row.kind === 'add') onAct(row.project, 'place');
+    else if (row.kind === 'main') onOpen(row.project, MAIN);
+    else if (row.kind === 'place') onOpen(row.project, row.id);
     // ほかのプロジェクトは、最初の画面から開く時と同じに、いちばん待っているものから開く
     else if (row.kind === 'project') onOpen(row.id, row.id === project ? MAIN : null);
     else onOpen(row.project, row.task);
@@ -186,13 +201,19 @@ export function Tree({
   };
   return (
     <nav aria-label="プロジェクトの一覧">
-      {rows.length === 0 ? <p className="mut pad">「{find}」に一致するものはありません。</p> : null}
+      {rows.length > 0 ? null : (
+        <p className="mut pad">
+          {find.trim() === ''
+            ? 'プロジェクトはまだありません。上の＋から作成します。'
+            : `「${find}」に一致するものはありません。`}
+        </p>
+      )}
       <div className="tree" role="tree" aria-label="プロジェクトと作業" ref={box}>
         {rows.map((row) => (
           <div
             key={row.id}
             role="treeitem"
-            className={`node ${row.kind}${row.level === 2 ? ' second' : ''}`}
+            className={`node ${row.kind} level${row.level}`}
             tabIndex={row.id === stop ? 0 : -1}
             aria-label={[row.title, spoken(row)].filter(Boolean).join(' ')}
             aria-level={row.level}
@@ -214,19 +235,23 @@ export function Tree({
               // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 中のボタンを押した時に、行まで開かないようにするだけ
               <span className="tools-of-row" onClick={(e) => e.stopPropagation()}>
                 <IconButton
-                  label={`${row.title}に新しいセッションを追加`}
-                  tabIndex={row.id === stop ? 0 : -1}
-                  onClick={() => onAct(row.id, 'session')}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                </IconButton>
-                <IconButton
                   label={`${row.title}のメニューを開く`}
                   tabIndex={row.id === stop ? 0 : -1}
                   menu={menu?.row.id === row.id}
                   onClick={(e) => setMenu({ row, at: e.currentTarget.getBoundingClientRect() })}
                 >
                   <Ellipsis size={16} aria-hidden="true" />
+                </IconButton>
+              </span>
+            ) : row.kind === 'place' ? (
+              // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 同じ理由
+              <span className="tools-of-row" onClick={(e) => e.stopPropagation()}>
+                <IconButton
+                  label={`${row.title}に新しいセッションを追加`}
+                  tabIndex={row.id === stop ? 0 : -1}
+                  onClick={() => onAct(row.project, 'session', row.id)}
+                >
+                  <Plus size={16} aria-hidden="true" />
                 </IconButton>
               </span>
             ) : null}

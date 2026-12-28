@@ -50,6 +50,7 @@ body {
 h1,
 h2,
 h3,
+h4,
 p,
 dl,
 dd,
@@ -65,7 +66,8 @@ h1 {
 h2 {
   font: var(--head);
 }
-h3 {
+h3,
+h4 {
   font: 600 var(--body);
 }
 fieldset {
@@ -389,6 +391,46 @@ select {
   display: grid;
   place-content: center;
   font-weight: 600;
+}
+/* 手順と図。広ければ横に並べ、スクロールせずに両方が見えるようにする */
+.guide {
+  display: grid;
+  gap: 24px 32px;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  align-items: start;
+}
+/* 終わった手順は薄く、次の手順だけを目立たせる */
+.setup {
+  gap: 12px;
+}
+.setup > li {
+  padding-block: 4px;
+}
+.setup > .done::before {
+  content: '';
+  border-color: var(--ok);
+}
+.step-done {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 6px;
+  color: var(--ok);
+}
+.setup > .now::before {
+  background: var(--act);
+  border-color: var(--act);
+  color: var(--on);
+}
+.setup > .later h3 {
+  color: var(--mut);
+}
+.step-state {
+  margin-inline-start: 8px;
+  font: 600 var(--small);
+  color: var(--act);
+}
+.done .step-state {
+  color: var(--ok);
 }
 .steps .actions {
   margin-top: 4px;
@@ -820,17 +862,24 @@ legend {
   cursor: pointer;
   user-select: none;
 }
-.node.job {
-  --in: 12px;
+.node.level2 {
+  --in: 8px;
 }
-.node.task {
-  --in: 32px;
+.node.level3 {
+  --in: 28px;
 }
-.node.task.second {
-  --in: 16px;
+.node.level4 {
+  --in: 44px;
 }
 .node.task .twist {
   display: none;
+}
+.node .kind {
+  color: var(--mut);
+}
+.node.add,
+.node.done {
+  color: var(--mut);
 }
 .node.project {
   font-weight: 600;
@@ -989,6 +1038,13 @@ legend {
 }
 .talk-top .one-line {
   min-width: 0;
+}
+.talk-top .spaces {
+  text-align: start;
+  text-decoration: none;
+}
+.talk-top .spaces:hover {
+  text-decoration: underline;
 }
 .messages {
   position: relative;
@@ -1181,6 +1237,10 @@ legend {
     display: inline-flex;
   }
   .columns:not(.listed) > .list {
+    display: none;
+  }
+  /* 上の帯と右の詳細で分かるので、見出しは短くする */
+  .talk-top .spaces {
     display: none;
   }
 }
@@ -1420,21 +1480,65 @@ legend {
 .folders .item > svg {
   flex: none;
 }
+/* 構成の図。上にメインセッション、矢印、下の枠の中にワークスペース */
 .map {
-  gap: 4px;
-  background: var(--zone);
+  margin: 0;
+  display: grid;
+  justify-items: stretch;
 }
-.map svg {
-  flex: none;
+.map-box {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raise);
+  text-align: start;
 }
-.branches {
-  gap: 0;
-  margin-inline-start: 7px;
+.map-box.main {
+  border: 2px solid var(--act);
+}
+li > .map-box {
+  height: 100%;
+}
+button.map-box {
+  cursor: pointer;
+}
+button.map-box:hover {
+  background: var(--hover);
+}
+.map-box > .path {
+  white-space: normal;
+}
+.map-arrow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+  color: var(--mut);
+}
+.map-spaces {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.map-spaces > ul {
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 8px;
   padding: 0;
-  border-inline-start: 2px solid var(--soft);
 }
-.branches > li {
-  padding: 4px 0 4px 16px;
+.map-spaces > ul:empty {
+  display: none;
+}
+.facts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
 }
 
 dialog {
@@ -1447,6 +1551,14 @@ dialog {
   background: var(--bg);
   color: var(--ink);
   box-shadow: 0 8px 24px #0004;
+}
+/* 中身が長くても、決めるボタンはいつも見せる。下の余白の分だけ、窓の端まで下げる */
+.dialog-end {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 12px 24px 24px;
+  background: var(--bg);
 }
 dialog::backdrop {
   background: #0008;

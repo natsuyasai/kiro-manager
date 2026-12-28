@@ -33,6 +33,7 @@ test('前の版の記録を引き継ぎ、起動し直すと自動承認はオ�
   const root = path.join(home, 'projects');
   const args = ['--kiro', fakeKiro(home), '--root', root];
   await withTool({ home, args }, async (x) => {
+    await x.makeFirst();
     x.project = (await x.view()).projects[0]?.id ?? '';
     await x.do('setAuto', { project: x.project, on: true });
   });
@@ -58,6 +59,7 @@ test('前の版の記録を引き継ぎ、起動し直すと自動承認はオ�
   });
   edit('project', (o) => {
     delete o['autoTold'];
+    delete o['named'];
     Object.assign(o, { name: '既定', dir: path.join(root, '既定') });
   });
   db.close();

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIRST_PROJECT } from '../shared/names.ts';
-import { isLive } from '../shared/states.ts';
+import { flowActive, isLive } from '../shared/states.ts';
 import type { View } from '../shared/types.ts';
 import { Permits } from './approvals/permits.ts';
 import { Agreements } from './changes/agreements.ts';
@@ -12,6 +12,7 @@ import { Undo } from './changes/undo.ts';
 import { Core } from './common/core.ts';
 import type { ManagerOptions } from './common/core.ts';
 import { killTree, procs, same } from './common/proc.ts';
+import { now } from './common/values.ts';
 import { Actors } from './kiro/actors.ts';
 import { Guides } from './kiro/guides.ts';
 import type { Doer } from './ops.ts';
@@ -84,6 +85,7 @@ const doerOf = (p: Parts): Doer => ({
   tell: (a) => p.tasks.tell(a),
   sendProposal: (a) => p.tasks.sendProposal(a),
   dropProposal: (a) => p.tasks.dropProposal(a),
+  answerPlan: (a) => p.tasks.answerPlan(a),
   resume: (a) => p.tasks.resume(a),
   stop: async (a) => await p.tasks.stop(a),
   asDone: (a) => p.tasks.asDone(a),
@@ -144,7 +146,8 @@ export class Manager {
     if (this.#core.store.get('kv', 'settings') === undefined)
       this.#core.store.put('kv', this.#core.settings());
     await this.#parts.projects.findMoved();
-    if (this.#core.store.all('project').length === 0)
+    // 本番では、フォルダを利用者が選んで作る。全部外した後に、勝手に作り直すこともしない
+    if (this.#core.options.sample && this.#core.store.all('project').length === 0)
       this.#parts.projects.makeFirst(FIRST_PROJECT.name, FIRST_PROJECT.folder);
     this.#parts.projects.renameOldFirst();
   }
@@ -153,6 +156,12 @@ export class Manager {
     for (const t of this.#core.store.all('task')) {
       if (isLive(t.state)) this.#core.setTask(t, { state: 'stopped', why, halt: null });
       else if (t.checking) this.#core.setTask(t, { checking: false });
+      // Kiroはもう動いていない。途中のワークフローも、続きからは動かない
+      const { flow } = t;
+      if (flow?.run && flowActive(flow.run)) {
+        const run = { ...flow.run, state: 'aborted' as const, ended: now() };
+        this.#core.setTask(t, { flow: { approved: false, run } });
+      }
     }
     for (const p of this.#core.store.all('project')) {
       if (p.main === 'running') this.#core.setProject(p, { main: 'stopped', mainWhy: why });

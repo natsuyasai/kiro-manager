@@ -7,7 +7,11 @@ const ROOT = path.join(import.meta.dirname, '../..');
 const read = (f: string): string => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 /** Kiroが読む文。画面の言葉ではない */
-const HIDDEN = new Set(['src/server/kiro/prompts.ts', 'src/server/kiro/blocks.ts']);
+const HIDDEN = new Set([
+  'src/server/kiro/prompts.ts',
+  'src/server/kiro/blocks.ts',
+  'src/server/kiro/flow-prompts.ts',
+]);
 
 const sources = fs
   .readdirSync(path.join(ROOT, 'src'), { recursive: true, encoding: 'utf8' })

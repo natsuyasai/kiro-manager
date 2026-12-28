@@ -11,6 +11,7 @@ import {
   calls,
   check,
   look,
+  place,
   project,
   task,
   turn,
@@ -53,6 +54,10 @@ const one = (selector: string): HTMLElement => {
   if (e === null) throw new Error(`${selector} がありません`);
   return e;
 };
+const stepNames = (state: 'done' | 'now'): (string | null | undefined)[] =>
+  [...document.querySelectorAll(`.setup > .${state} .step-name`)].map((e) => e.textContent);
+const levelOf = (row: Element): number => Number(row.getAttribute('aria-level'));
+const titleOf = (row: Element): string => row.querySelector('.title')?.textContent ?? '';
 const log = (): HTMLElement => one('.messages');
 const pane = (): HTMLElement => one('.pane');
 const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.turn')];
@@ -94,7 +99,7 @@ const onCard = async (card: () => HTMLElement, focused = true): Promise<void> =>
 
 const open = async (w: ScreenWorld, name: string): Promise<void> => {
   const list = within(await w.canvas.findByRole('region', { name: 'プロジェクト' }));
-  await userEvent.click(list.getByRole('button', { name: new RegExp(`^${name}`) }));
+  await userEvent.click(await list.findByRole('button', { name: new RegExp(`^${name}`) }, SLOW));
   await w.canvas.findByRole('main', { name: 'メインセッション' });
 };
 
@@ -158,6 +163,12 @@ const longView = (w: ScreenWorld): void => {
 };
 
 const pages = { light: 'rgb(255, 255, 255)', dark: 'rgb(23, 25, 30)' };
+
+const PLAN = [
+  { id: 'read', title: '今の画面を調べる', what: '一覧の作りを読む。', changes: false },
+  { id: 'edit', title: '画面を直す', what: '配送日の列を足す。', changes: true },
+  { id: 'review', title: '見直す', what: '変更を読み直す。', changes: false },
+];
 
 const three = (w: ScreenWorld): void => {
   w.client.change((v) => ({ ...v, msgs: talk(60) }));
@@ -395,7 +406,29 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.client.change((v) => ({
       ...v,
       msgs: [],
+      places: [],
+      treePlaces: [],
       projects: [project({ name: 'マイプロジェクト', started: false, jobs: [] })],
+    }));
+  },
+  'まだ何も依頼していない「{}」の会話を開いている': async (w, name) => {
+    w.client.change((v) => ({
+      ...v,
+      msgs: [],
+      places: [],
+      treePlaces: [],
+      projects: [project({ name, started: false, jobs: [] })],
+    }));
+    await open(w, name);
+  },
+  プロジェクトが1つもないアプリを開いている: (w) => {
+    w.client.change((v) => ({
+      ...v,
+      msgs: [],
+      places: [],
+      treePlaces: [],
+      areas: [],
+      projects: [],
     }));
   },
   '練習モードのアプリで、プロジェクト「{}」を開いている': async (w, name) => {
@@ -420,6 +453,75 @@ export const screenSteps: Steps<ScreenWorld> = {
     await right.findByRole('heading', { name: '1つ目の作業' });
     for (const d of pane().querySelectorAll('details')) d.open = true;
     await waitFor(() => expect(right.getAllByRole('table')).toHaveLength(3), SLOW);
+  },
+
+  // 構成と手順
+  '構成の図の「{}」に、「{}」と出ている': async (w, name, text) =>
+    await waitFor(() => {
+      const box = w.canvas.getByRole('figure', { name: '構成の図' });
+      const part = box.querySelector(`[data-box="${name}"]`);
+      if (part === null) throw new Error(`図に「${name}」がありません`);
+      void expect(shows(part, text)).toBe(true);
+    }, SLOW),
+  '窓の構成の図に、「{}」と出ている': async (w, text) =>
+    await waitFor(() => {
+      const dialog = within(w.canvas.getByRole('dialog'));
+      void expect(shows(dialog.getByRole('figure', { name: '構成の図' }), text)).toBe(true);
+    }, SLOW),
+  '構成の図で「{}」を選ぶ': async (w, name) => {
+    const box = within(await w.canvas.findByRole('figure', { name: '構成の図' }));
+    await userEvent.click(box.getByRole('button', { name: new RegExp(`^${name}`) }));
+  },
+  'ツリーの「{}」の下に、「{}」が並ぶ': async (w, parent, names) =>
+    await waitFor(() => {
+      const rows = w.canvas.getAllByRole('treeitem');
+      const at = rows.findIndex((r) => titleOf(r) === parent);
+      const top = rows[at];
+      if (top === undefined) throw new Error(`「${parent}」の行がありません`);
+      const after = rows.slice(at + 1);
+      const end = after.findIndex((r) => levelOf(r) <= levelOf(top));
+      const inside = end === -1 ? after : after.slice(0, end);
+      const direct = inside.filter((r) => levelOf(r) === levelOf(top) + 1);
+      void expect(direct.map((r) => titleOf(r))).toEqual(names.split('、'));
+    }, SLOW),
+  '依頼「{}」の作業が、「backend」と「打ち合わせメモ」に1つずつある': (w) => {
+    addTask(w.client, { title: '注文APIに配送日を足す' });
+    addTask(w.client, { id: 't2', place: 'l2', title: 'メモに決まったことを書く' });
+  },
+  '詳細の依頼「{}」に、2つの作業が並ぶ': async (_w, title) =>
+    await waitFor(() => {
+      const group = within(within(pane()).getByRole('region', { name: title }));
+      void expect(group.getAllByRole('button').map((b) => b.textContent)).toEqual([
+        expect.stringContaining('打ち合わせメモ'),
+        expect.stringContaining('backend'),
+      ]);
+    }, SLOW),
+  '「{}」のフォルダが、見つからなくなっている': (w, name) =>
+    w.client.change((v) => ({
+      ...v,
+      places: v.places.map((p) =>
+        p.name === name ? { ...p, disk: { found: false, kiro: false } } : p,
+      ),
+    })),
+  'ワークスペースが{}個ある': (w, count) => {
+    const places = Array.from({ length: Number(count) }, (_, i) =>
+      place({ id: `l${i + 1}`, name: `service-${i + 1}`, dir: `C:\\work\\service-${i + 1}` }),
+    );
+    w.client.change((v) => ({ ...v, places, treePlaces: places }));
+  },
+  '終わった手順は「{}」': async (_w, name) =>
+    await waitFor(() => expect(stepNames('done')).toEqual([name]), SLOW),
+  '次にする手順は「{}」': async (_w, name) =>
+    await waitFor(() => expect(stepNames('now')).toEqual([name]), SLOW),
+  '作業「{}」が、実行中になる': (w, title) => addTask(w.client, { title }),
+  '「{}」のページにいる': async (w, name) =>
+    await waitFor(() => expect(button(w, name)).toHaveAttribute('aria-current', 'page'), SLOW),
+  手順は出ていない: async () =>
+    await waitFor(() => expect(document.querySelector('.setup')).toBeNull(), SLOW),
+  'ホームの「{}」に、「{}」と出ている': async (w, name, text) => {
+    const list = within(await w.canvas.findByRole('region', { name: 'プロジェクト' }));
+    const row = list.getByRole('button', { name: new RegExp(`^${name}`) });
+    await expect(row).toHaveTextContent(text);
   },
 
   // 前提になる作業と確認
@@ -491,6 +593,23 @@ export const screenSteps: Steps<ScreenWorld> = {
       },
       true,
     ),
+  '作業「{}」のワークフローの計画が、承認を待っている': (w, title) => {
+    const report = { ...done, status: 'plan' as const, summary: '3段で進めます。', plan: PLAN };
+    const flow = { approved: false, run: null };
+    addTask(w.client, { title, state: 'plan', report: { ...report, options: [] }, flow }, true);
+  },
+  '作業「{}」のワークフローが、2つ目の段まで進んでいる': (w, title) => {
+    const states = ['completed', 'running', 'pending'] as const;
+    const steps = PLAN.map((p, i) => ({
+      id: p.id,
+      title: p.title,
+      agent: 'wf-coder',
+      state: states[i] ?? 'pending',
+    }));
+    const base = { id: 'wf1', name: 'x', question: '', asker: '', at: ago(60), ended: '' };
+    const run = { ...base, state: 'running' as const, steps };
+    addTask(w.client, { title, state: 'running', flow: { approved: false, run } });
+  },
   '作業「{}」が、「{}」という理由で停止している': (w, title, why) =>
     addTask(w.client, { title, state: 'stopped', why }, true),
   '作業「{}」が実行中': (w, title) =>
@@ -500,7 +619,6 @@ export const screenSteps: Steps<ScreenWorld> = {
         live: '',
         tools: [{ id: 'c1', title: 'node test.mjs', status: 'in_progress' }],
         quiet: 0,
-        flow: false,
       },
     }),
   '作業「{}」が実行中で、Kiroの返事「{}」と、許可したコマンド「{}」がある': (
@@ -551,7 +669,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       ),
     })),
   '作業「{}」が実行中で、3分以上Kiroから応答がない': (w, title) =>
-    addTask(w.client, { title, act: { live: '', tools: [], quiet: 200, flow: false } }),
+    addTask(w.client, { title, act: { live: '', tools: [], quiet: 200 } }),
   会話が長い: async (w) => {
     w.client.change((v) => ({ ...v, msgs: talk(60) }));
     await waitFor(() => expect(log().scrollHeight).toBeGreaterThan(log().clientHeight + 300));
@@ -619,7 +737,8 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '追加したワークスペースに「{}」と「{}」が並んでいる': async (w, one, two) =>
     await waitFor(() => {
-      const list = within(w.canvas.getByRole('list', { name: '作業するフォルダ' }));
+      const dialog = within(w.canvas.getByRole('dialog'));
+      const list = within(dialog.getByRole('list', { name: 'ワークスペースの一覧' }));
       const names = list.getAllByRole('listitem').map((li) => li.querySelector('b')?.textContent);
       void expect(names).toEqual([one, two]);
     }, SLOW),
@@ -658,9 +777,9 @@ export const screenSteps: Steps<ScreenWorld> = {
   '左のツリーで「{}」を選ぶ': async (w, title) => {
     await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
   },
-  '左のツリーで、終わった依頼を開いて「{}」を選ぶ': async (w, title) => {
+  '左のツリーで、完了した作業を開いて「{}」を選ぶ': async (w, title) => {
     await expect(w.canvas.queryByRole('treeitem', { name: new RegExp(`^${title}`) })).toBeNull();
-    await userEvent.click(await w.canvas.findByRole('treeitem', { name: /^注文に配送日を足して/ }));
+    await userEvent.click(await w.canvas.findByRole('treeitem', { name: /^完了した作業/ }));
     await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
   },
   '依頼の例「{}」を選ぶ': async (w, text) => await press(w, text),
@@ -905,6 +1024,24 @@ export const screenSteps: Steps<ScreenWorld> = {
       setTimeout(next, HOLD_MS / 4);
     });
     await expect(sent('permit')).toEqual([{ id: 'a1', yes: true, remember: false }]);
+  },
+  'ワークフローを使って開始することが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('approveStart')).toEqual([expect.objectContaining({ flow: true })]),
+    ),
+  'ワークフローを使わずに開始することが、アプリに伝わる': async () => {
+    await waitFor(() => expect(sent('approveStart')).toHaveLength(1));
+    await expect(sent('approveStart')).not.toEqual([expect.objectContaining({ flow: true })]);
+  },
+  '計画のカードに、段「{}」と、ファイルを変更する印がある': async (w, step) => {
+    const list = within(await w.canvas.findByRole('list', { name: 'ワークフローの計画' }));
+    const item = list.getByText(step).closest('li');
+    await expect(item).toHaveTextContent('ファイルを変更');
+  },
+  '許可と安全のルールに、「{}」はあり、「{}」はない': async (w, one, other) => {
+    const rules = within(await w.canvas.findByRole('region', { name: '許可と安全のルール' }));
+    await expect(rules.getByText(one)).toBeVisible();
+    await expect(rules.queryByText(other)).toBeNull();
   },
   'メッセージ「{}」だけが送信される': async (_w, text) => {
     await waitFor(() => expect(sent('say')).toEqual([{ project: 'j1', text }]));

@@ -1,42 +1,14 @@
 // ワークスペースを続けて追加する窓。プロジェクトを作った後、ツリー、会話の案内、プロジェクト設定から開く。
-import { Folder, MessagesSquare } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { foldName } from '../../shared/names.ts';
 import type { FolderItem, Look, PlaceInput, ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { FolderField } from '../common/FolderField.tsx';
-import { Alert, Button, FormDialog, PathText } from '../common/parts.tsx';
+import { Alert, Button, FormDialog } from '../common/parts.tsx';
+import { Structure } from '../common/Structure.tsx';
 import { inputOf, PlaceFields, WhatChanges } from './PlaceFields.tsx';
-
-/** メインセッションが動く所と、作業をする所の違いを、図の形で見せる */
-function Layout({ view, project }: { view: View; project: ProjectView }): ReactNode {
-  const places = view.places.filter((p) => p.project === project.id);
-  return (
-    <div className="box map">
-      <p className="row">
-        <MessagesSquare size={16} aria-hidden="true" />
-        <b>メインセッションが動くフォルダ</b>
-        <span className="mut">
-          <PathText>{project.dir}</PathText>
-        </span>
-      </p>
-      <p className="mut">依頼を受け、下のフォルダのセッションに作業を任せます。</p>
-      <ul className="plain branches" aria-label="作業するフォルダ">
-        {places.map((p) => (
-          <li key={p.id} className="row">
-            <Folder size={16} aria-hidden="true" />
-            <b>{p.name}</b>
-            <span className="mut">
-              <PathText>{p.dir}</PathText>
-            </span>
-          </li>
-        ))}
-        {places.length === 0 ? <li className="mut">作業するフォルダは、まだありません。</li> : null}
-      </ul>
-    </div>
-  );
-}
 
 export function AddPlacesDialog({
   view,
@@ -86,7 +58,7 @@ export function AddPlacesDialog({
   };
   return (
     <FormDialog
-      title={`「${project.name}」で作業するフォルダを追加`}
+      title={`「${project.name}」にワークスペースを追加`}
       action={look === null ? 'フォルダを確認' : 'このフォルダの使用を許可して追加'}
       leave={places.length === 0 ? '後で追加' : '完了'}
       ready={dir.trim() !== ''}
@@ -95,9 +67,9 @@ export function AddPlacesDialog({
       onSubmit={() => void (look === null ? check(dir) : add())}
       onClose={onClose}
     >
-      <Layout view={view} project={project} />
+      <Structure dir={project.dir} disk={project.disk} places={places} />
       <p>
-        フロントとバックのように、別々のフォルダをいくつでも追加できます。それぞれのフォルダにある
+        作業をするフォルダを選びます。フロントとバックのように、別々のフォルダをいくつでも追加できます。それぞれのフォルダにある
         .kiro を、その作業のKiroが読み込みます。
       </p>
       {rest.length === 0 ? null : (

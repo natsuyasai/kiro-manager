@@ -13,6 +13,8 @@ import { Agent } from './acp.ts';
 import type { Session } from './acp.ts';
 import { again, readReport } from './blocks.ts';
 import type { ReadReport, Unread } from './blocks.ts';
+import { Flows } from './flows.ts';
+import type { FlowsOptions } from './flows.ts';
 import { countMcp } from './mcp.ts';
 
 const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
@@ -27,7 +29,7 @@ export interface Actor {
   busy: boolean;
   key: string;
   live: string;
-  flow: boolean;
+  flows: Flows;
   note: string;
   procs: ProcRecord[];
   /** 最後に使った時刻 */
@@ -39,6 +41,14 @@ export interface Actor {
 }
 
 type Turn<T> = { read: T | Unread; raw: string; open: number };
+
+/** 会話の始め方 */
+export interface ActorOptions {
+  onAsk: (tool: Json, session: string) => Promise<boolean>;
+  onDone?: (tool: Json) => void;
+  /** ワークフローを使う作業だけ。なければ有効にせず、それでも始まったら止める */
+  flow?: Pick<FlowsOptions, 'admit' | 'onChange'>;
+}
 
 /** フォルダの中のファイルの名前と中身の印 */
 function fingerprint(dir: string): string {
@@ -79,8 +89,7 @@ export class Actors {
   async startActor(
     id: string,
     cwd: string,
-    onAsk: (tool: Json) => Promise<boolean>,
-    onDone: (tool: Json) => void = () => undefined,
+    { onAsk, onDone = () => undefined, flow }: ActorOptions,
   ): Promise<Actor> {
     await this.#coolDown(id);
     const bad = this.#mcpFiles(cwd);
@@ -106,8 +115,9 @@ export class Actors {
       },
       onAsk,
       onDone,
-      onFlow: (kind) => {
-        if (kind === 'run_start') actor.flow = true;
+      onFlow: (kind, params) => {
+        actor.flows.take(kind, params, actor.session?.id ?? '');
+        this.#core.touch();
       },
       onDead: () => {
         for (const a of this.#parts.permits.asks.values()) if (a.view.actor === id) a.answer(false);
@@ -121,7 +131,16 @@ export class Actors {
       busy: false,
       key: '',
       live: '',
-      flow: false,
+      flows: new Flows({
+        admit: flow?.admit ?? (() => null),
+        onChange: flow?.onChange ?? (() => undefined),
+        refuse: (run) => {
+          agent.cancelFlow(run).catch(() => {
+            const why = '承認していないワークフローを停止できないため、Kiroを停止した';
+            agent.abort(new Fail(why));
+          });
+        },
+      }),
       note: '',
       procs: [],
       used: Date.now(),
@@ -132,12 +151,13 @@ export class Actors {
     this.running.set(id, actor);
     try {
       await agent.boot();
-      actor.session = await agent.open(cwd, (when) => {
+      const onUpdate = (when: 'live' | 'late'): void => {
         // 応答の後に届いた知らせで、済んだ返答をもう一度「途中」として見せない
         if (when === 'late') this.#late(actor);
         else actor.live = actor.session?.text ?? '';
         this.#core.touch();
-      });
+      };
+      actor.session = await agent.open(cwd, onUpdate, flow !== undefined);
       actor.procs = (await agent.tree()).map((p) =>
         this.#core.store.put('proc', { id: `${p.pid}-${p.start}`, ...p }),
       );
@@ -156,7 +176,14 @@ export class Actors {
     const actor = this.running.get(id);
     if (actor === undefined) return;
     clearTimeout(actor.lateTimer);
-    await actor.agent.stop();
+    const { agent, flows } = actor;
+    // 先にワークフローを止める。Kiroを先に終えると、段の中のコマンドが取り残されることがある
+    if (flows.run !== null && flows.active && !agent.dead) {
+      const { id: run } = flows.run;
+      await agent.cancelFlow(run).catch(() => undefined);
+    }
+    await agent.stop();
+    flows.close();
     for (const p of actor.procs) this.#core.store.del('proc', p.id);
     if (this.running.get(id) === actor) this.running.delete(id);
     this.#core.touch();
@@ -165,7 +192,7 @@ export class Actors {
   /** 手の空いたKiroが多すぎたら、長く使っていない順に止める。次は記録から始め直す */
   async #coolDown(next: string): Promise<void> {
     const idle = [...this.running.values()]
-      .filter((a) => !a.busy && a.id !== next && isMain(a.id) === isMain(next))
+      .filter((a) => !a.busy && !a.flows.active && a.id !== next && isMain(a.id) === isMain(next))
       .toSorted((a, b) => a.used - b.used);
     const extra = idle.slice(0, Math.max(0, idle.length - WARM + 1));
     await Promise.all(extra.map(async (a) => await this.stopActor(a.id)));

@@ -36,6 +36,8 @@ export class AppWorld {
   changed: string[] = [];
   /** 自分のフォルダで使っている時の、フォルダの場所 */
   own = '';
+  /** 初めのプロジェクトを作らずに始める */
+  bare = false;
   /** 初めに起動した時のアドレスと鍵 */
   first: { url: string; key: string } | null = null;
   /** 断られた時の、番号と文 */
@@ -55,6 +57,8 @@ export class AppWorld {
     if (this.#tool !== null) return this.#tool;
     const x = await launch(this.options);
     this.#tool = x;
+    // どのシナリオにも要る初めのプロジェクトは、利用者が作ったことにする
+    if (this.first === null && !this.bare) await x.makeFirst();
     this.first ??= { url: x.url, key: x.key };
     x.project = (await x.view()).projects[0]?.id ?? '';
     for (const name of ['backend', 'frontend']) {
@@ -157,14 +161,14 @@ export class AppWorld {
   }
 
   /** 提案された作業を、表示されたままの内容で始める */
-  async start(title: string, change: Partial<PlaceInput> = {}): Promise<void> {
+  async start(title: string, change: Partial<PlaceInput> = {}, flow = false): Promise<void> {
     const t = await this.becomes(title, STATE_LABEL.proposed);
     const { look } = t;
     const place =
       look === null
         ? null
         : { ...PLAIN, name: look.name, base: look.git?.base ?? '', test: look.test, ...change };
-    const args = { id: t.id, title: t.title, goal: t.goal, done: t.done, place };
+    const args = { id: t.id, title: t.title, goal: t.goal, done: t.done, place, flow };
     await (await this.tool()).do('approveStart', args);
   }
 
