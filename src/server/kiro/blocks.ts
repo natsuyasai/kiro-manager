@@ -76,17 +76,28 @@ const MAX_FILES = 10;
 
 const unread = (why: string, miss: string[] = []): Unread => ({ ok: false, why, miss });
 
+/** 名前の合う枠。サンプルを写した後に書き直すことがあるので、最後のものを使う */
+const named = (text: string, name: string): RegExpExecArray | undefined =>
+  [
+    ...text.matchAll(
+      new RegExp(`${FENCE}${name}[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n?[ \\t]*${FENCE}`, 'g'),
+    ),
+  ].at(-1);
+
+/** 名前を書き間違えたか、書いていない枠。合言葉は応答ごとに変わるので、合っていれば、この応答の枠といえる */
+const misnamed = (text: string, key: string): RegExpExecArray | undefined =>
+  [...text.matchAll(/```[^\n`]*\n([\s\S]*?)\r?\n?[ \t]*```/g)].findLast((m) => {
+    const json = parseJson(m[1] ?? '');
+    return isJson(json) && json['key'] === key;
+  });
+
 function pick(
   text: string,
   name: string,
   key: string,
 ): Unread | { ok: true; json: Json; body: string } {
   if (text.includes('\uFFFD')) return unread('文字化けしている');
-  const pattern = new RegExp(
-    `${FENCE}${name}[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n?[ \\t]*${FENCE}`,
-    'g',
-  );
-  const last = [...text.matchAll(pattern)].at(-1);
+  const last = named(text, name) ?? misnamed(text, key);
   if (last === undefined) return unread('枠がない');
   const json = parseJson(last[1] ?? '');
   if (json === undefined) return unread('JSONが壊れている');
@@ -339,6 +350,29 @@ ${FENCE}manager
 ] }
 ${FENCE}
 使えるtypeは "request"、"plan"、"start"、"send"、"accept"、"ask_user"、"stop"、"resume"、"cancel"、"remember"、"forget"、"finish" です。要るものだけを書いてください。requestは、どの依頼のことかです。"request" は、利用者の文に新しい依頼がある時だけ書き、nameに好きな短い名前を付けて、同じ返答のほかの操作でその名前を使います。"stop"、"resume"、"cancel" は、利用者がその依頼の停止、再開、中止を頼んだ時だけ使えます。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。filesは、作業にファイルの写しを渡す時だけ、そのパスを書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
+
+const TYPES = ['start', 'send', 'ask_user', 'finish'];
+const LEAD_TYPES = [
+  'request',
+  'plan',
+  ...TYPES,
+  'accept',
+  'stop',
+  'resume',
+  'cancel',
+  'remember',
+  'forget',
+];
+
+/** 書き方の全文を渡した後の、同じ会話での短い念押し */
+export const managerBrief = (key: string, lead: boolean): string => `
+
+---
+返答のいちばん最後に、前に示した書き方の枠を1つだけ付けてください。枠の後には何も書かないでください。することがない時は "actions": [] のままにします。
+${FENCE}manager
+{ "v": 1, "key": "${key}", "actions": [] }
+${FENCE}
+使えるtypeは ${(lead ? LEAD_TYPES : TYPES).map((t) => `"${t}"`).join('、')} です。項目の書き方は、前に示したとおりです。keyは毎回変わるので、上の値をそのまま写してください。`;
 
 export const managerRule = (key: string, lead = false): string =>
   lead

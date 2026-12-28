@@ -10,7 +10,7 @@ import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
 import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
-import { managerRule, readManager } from '../kiro/blocks.ts';
+import { managerBrief, managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
 import { fromUser, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
 import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
@@ -326,7 +326,11 @@ export class MainSession {
         requests: requestsIn(p).map((j) => j.id),
         notes: notesOf(p).map((n) => n.id),
       };
-      const rule = (key: string): string => managerRule(key, known.lead);
+      const rule = {
+        full: (key: string) => managerRule(key, known.lead),
+        brief: (key: string) => managerBrief(key, known.lead),
+        kind: known.lead ? 'lead' : 'each',
+      };
       const { read, raw } = await this.#parts.actors.converse(actor, text, rule, (t, key) =>
         readManager(t, key, known),
       );

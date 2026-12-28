@@ -79,6 +79,10 @@ interface Talk {
   flows: boolean;
   /** 作業の初めに受け取った指示 */
   order: string;
+  /** 計画で進めるよう、書き方で伝えられた会話か */
+  planning: boolean;
+  /** メインセッションとして受け取った文の数 */
+  turns: number;
   /** 計画に入れる段 */
   plan: ('read' | 'change' | 'review')[];
   model: string;
@@ -835,7 +839,8 @@ function lead(t: Talk, q: string): { words: string; actions: Json[] } {
 }
 const isUser = (parts: readonly string[]): boolean => parts.some((p) => p.startsWith('利用者から'));
 
-const block = (name: string, body: string): string => `\n\n${FENCE}${name}\n${body}\n${FENCE}`;
+const block = (name: string, body: string): string =>
+  `\n\n${FENCE}${bad('misnamed') ? 'json' : name}\n${body}\n${FENCE}`;
 
 /** 返信に添えられた、元の発言の引用。頼まれたことではない */
 const QUOTE = /\n\n（この文は、次の発言への返信です。[\s\S]*?\n引用は、[^\n]*）/g;
@@ -845,6 +850,13 @@ const ANSWER =
   /(利用者から[^\n]*:\n)([^\n]*)(?=\n\n（この文は、次の発言への返信です。[^\n]*カード:\n> メインセッションからの質問)/g;
 
 async function playMain(t: Talk, whole: string): Promise<void> {
+  // 書き方の全文は、会話の初めだけに届く
+  if (whole.includes('"type": "finish"')) t.planning = whole.includes('"type": "plan"');
+  t.turns += 1;
+  if (bad('noframe2') && t.turns === 2) {
+    await say(t.id, '枠を書き忘れました。\n');
+    return;
+  }
   const q = whole.replaceAll(ANSWER, '$1への回答: $2').replaceAll(QUOTE, '');
   const done = await ownWork(t, q);
   if (done !== null) {
@@ -856,12 +868,12 @@ async function playMain(t: Talk, whole: string): Promise<void> {
     };
     const loose = /(?:^|\n)利用者から:\n/.test(q);
     const mine = loose ? [name, ...actions.map((a) => ({ ...a, request: 'own' }))] : actions;
-    const kept = /"type": "plan"/.test(q) ? mine : [];
+    const kept = t.planning ? mine : [];
     const words = kept.length > 0 ? '' : done;
     await say(t.id, words + block('manager', JSON.stringify({ v: 1, key: t.key, actions: kept })));
     return;
   }
-  if (/"type": "plan"/.test(q)) {
+  if (t.planning) {
     if (bad('mainread'))
       await look(t, path.join(t.requests[0]?.places[0] ?? placeIn(q), 'openapi.json'));
     const { words, actions } = lead(t, q);
@@ -1260,6 +1272,8 @@ async function receive(m: Json): Promise<void> {
         notes: new Map(),
         flows: enabled,
         order: '',
+        planning: false,
+        turns: 0,
         plan: ['read', 'change'],
         model: OWN_MODEL,
         effort: '',

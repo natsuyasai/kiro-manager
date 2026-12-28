@@ -157,7 +157,7 @@ export class Tasks {
   async #talk(actor: Actor, t: Task, text: string): Promise<Talked> {
     const done =
       t.flow === undefined
-        ? await this.#parts.actors.converse(actor, text, reportRule, (said, key) =>
+        ? await this.#parts.actors.converse(actor, text, { full: reportRule }, (said, key) =>
             readReport(said, key),
           )
         : await talkWithFlow(actor, t, text);

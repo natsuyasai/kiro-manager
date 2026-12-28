@@ -110,6 +110,8 @@ const ACTS: Record<string, string> = {
   コミットせずに完了と報告する: 'nocommit',
   操作が終わらないうちに報告する: 'background',
   報告を書かない: 'noreport',
+  '2つ目の返答で枠を書き忘れる': 'record,noframe2',
+  枠の名前を書き間違える: 'misnamed',
   壊れた報告を書く: 'malformed',
   ほかの合言葉で報告する: 'wrongkey',
   最初の一度だけ報告を書かない: 'noreport1',
@@ -2783,6 +2785,22 @@ export const appSteps: Steps<AppWorld> = {
     const hits = (await received(w)).flatMap((q, i) => (q.includes(text) ? [i + 1] : []));
     expect(hits).toEqual([Number(n)]);
   },
+  'メインセッションが受け取った文のうち、「{}」があるのは{}つ目と{}つ目': async (
+    w,
+    text,
+    one,
+    two,
+  ) => {
+    const hits = (await received(w)).flatMap((q, i) => (q.includes(text) ? [i + 1] : []));
+    expect(hits).toEqual([Number(one), Number(two)]);
+  },
+  'メインセッションが{}つ目に受け取った文は、{}文字より短い': async (w, n, size) => {
+    const said = (await received(w))[Number(n) - 1] ?? '';
+    expect(said).toContain('```manager');
+    expect(said.length).toBeLessThan(Number(size));
+  },
+  '会話に「{}」という文はない': async (w, text) =>
+    expect((await w.view()).msgs.filter((m) => m.text.includes(text))).toEqual([]),
   '会話に「{}」と残っている': async (w, text) =>
     expect((await w.view()).msgs.filter((m) => m.text.includes(text))).toHaveLength(1),
   'メインセッションの会話は、設定で見える全文で始まっている': async (w) => {

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   again,
   isFullPath,
+  managerBrief,
   managerRule,
   readManager,
   readReport,
@@ -38,6 +39,10 @@ const flowOf = (more: object): unknown => {
   return r.ok && r.actions[0]?.type === 'start' ? r.actions[0].flow : null;
 };
 
+/** 枠の説明が挙げている、使える操作 */
+const types = (text: string): string[] =>
+  [...(/使えるtypeは ([^。]*)/.exec(text)?.[1] ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1] ?? '');
+
 describe('報告の枠', () => {
   prop.prop([plain, plain, fc.constantFrom('done', 'blocked')])(
     '本文に何が書いてあっても、最後の枠を読む',
@@ -68,6 +73,14 @@ describe('報告の枠', () => {
   });
   test('Windowsの改行でも読む', () => {
     expect(readReport(wrap('report', report).replaceAll('\n', '\r\n'), 'k').ok).toBe(true);
+  });
+  test('枠の名前を書き間違えても、合言葉が合っていれば読む', () => {
+    for (const name of ['json', '', 'Report', 'manager'])
+      expect(readReport(`本文\n${wrap(name, report)}`, 'k')).toMatchObject({
+        ok: true,
+        body: '本文',
+      });
+    expect(readReport(wrap('json', report), '別')).toMatchObject({ why: '枠がない' });
   });
   test.each([
     ['', '枠がない', []],
@@ -230,6 +243,15 @@ describe('メインセッションの枠', () => {
     expect(r.ok && r.actions.length).toBe(20);
     const long = readManager(manager({ ...start, title: 'あ'.repeat(200) }), 'k', known);
     expect(long).toMatchObject({ actions: [{ title: 'あ'.repeat(120) }] });
+  });
+  test('短い念押しは、全文と同じ操作を挙げ、そのままでも読める', () => {
+    for (const lead of [true, false]) {
+      const [full, brief] = [managerRule('k', lead), managerBrief('k', lead)];
+      expect(brief.length).toBeLessThan(full.length / 2);
+      expect(readManager(brief, 'k', { ...known, lead })).toMatchObject({ ok: true, actions: [] });
+      const shown = [...full.matchAll(/"type": "(\w+)"/g)].map((m) => m[1] ?? '');
+      expect(types(brief)).toEqual(expect.arrayContaining([...shown, ...types(full)]));
+    }
   });
   test('サンプルの枠は、書き方どおりに読める', () => {
     const sample = managerRule('k')

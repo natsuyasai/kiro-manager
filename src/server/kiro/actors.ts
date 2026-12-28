@@ -32,6 +32,18 @@ const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
 /** 手が空いていても起動したままにするKiroの数。メインセッションと作業のそれぞれ */
 const WARM = 3;
 
+/** 返答の最後に付ける枠の書き方 */
+export interface Rule {
+  full: (key: string) => string;
+  /** 全文を渡した後の会話で使う、短い文。なければ、毎回全文を渡す */
+  brief?: (key: string) => string;
+  /** 書き方の種類。変わったら、全文を渡し直す */
+  kind?: string;
+}
+
+/** 長い会話で初めの文が薄れても守れるよう、この回数ごとに全文を渡し直す */
+const TEACH_EVERY = 12;
+
 export interface Actor {
   id: string;
   agent: Agent;
@@ -46,6 +58,8 @@ export interface Actor {
   /** その段階を始めた時刻 */
   staged: number;
   key: string;
+  /** この会話で全文を渡した書き方と、その後に短い文で済ませた回数 */
+  taught: { session: Session; kind: string; since: number } | null;
   live: string;
   flows: Flows;
   note: string;
@@ -62,6 +76,19 @@ export interface Actor {
   cut: boolean;
   /** 途中の指示を受け取れるか。まだ試していなければnull */
   steers: boolean | null;
+}
+
+/** 初めは全文、次からは短い文 */
+function ruleFor(actor: Actor, session: Session, rule: Rule): string {
+  const { taught } = actor;
+  const { full, brief, kind = '' } = rule;
+  const known = taught?.session === session && taught.kind === kind && taught.since < TEACH_EVERY;
+  if (brief === undefined || !known) {
+    actor.taught = { session, kind, since: 0 };
+    return full(actor.key);
+  }
+  taught.since += 1;
+  return brief(actor.key);
 }
 
 type Turn<T> = Spoken & { read: T | Unread; open: number };
@@ -184,6 +211,7 @@ export class Actors {
       stage: 'boot',
       staged: Date.now(),
       key: '',
+      taught: null,
       live: '',
       flows: new Flows({
         admit: flow?.admit ?? (() => null),
@@ -276,7 +304,7 @@ export class Actors {
   async converse<T extends { ok: true }>(
     actor: Actor,
     text: string,
-    rule: (key: string) => string,
+    rule: Rule,
     read: (text: string, key: string) => T | Unread,
   ): Promise<Turn<T>> {
     const session = found(actor.session, 'Kiroとの会話が始まっていません。');
@@ -302,11 +330,12 @@ export class Actors {
       used();
       enter(actor, 'reply');
       actor.key = random();
-      const first = await once(text + rule(actor.key));
+      const first = await once(text + ruleFor(actor, session, rule));
       // 止めて渡す指示があれば、報告は、それを渡した後に聞く
       if (first.read.ok || actor.cut) return first;
       actor.key = random();
-      const second = await once(again(first.read, rule(actor.key)));
+      const second = await once(again(first.read, rule.full(actor.key)));
+      actor.taught = { session, kind: rule.kind ?? '', since: 0 };
       return {
         read: second.read,
         ...joined([first, second], '\n\n――― 聞き直し ―――\n\n'),
