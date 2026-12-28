@@ -27,6 +27,13 @@ export class Bad extends Error {
   }
 }
 
+/** メインセッションが、フォルダがなくて止まった理由 */
+export const NO_FOLDER = 'プロジェクトのフォルダが見つからない';
+/** 利用者が動かしたか、名前を変えたか、ドライブが外れている */
+export const MISSING = 'フォルダが見つかりません: ';
+export const missingFolder = (dir: string): string =>
+  `${MISSING}${dir}。移動した時は、「フォルダを付け直す」で移動先を選んでください。`;
+
 export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function reasonOf(e: unknown): string {

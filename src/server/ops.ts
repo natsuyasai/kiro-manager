@@ -100,6 +100,12 @@ const byRequest = (a: Json): { project: string; job: string } => ({
   ...byProject(a),
   job: text(a, 'job'),
 });
+/** placeがnullなら、プロジェクトのフォルダ */
+const spot = (a: Json): Ops['lookMove'] => ({
+  ...byProject(a),
+  place: a['place'] === null ? null : text(a, 'place'),
+  dir: text(a, 'dir'),
+});
 const words = (a: Json): { id: string; text: string } => ({ ...byId(a), text: text(a, 'text') });
 const files = (a: Json): { id: string; files: string[] } => ({
   ...byId(a),
@@ -142,6 +148,8 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   browse: (a) => ({ dir: text(a, 'dir') }),
   renameProject: (a) => ({ ...byId(a), name: text(a, 'name') }),
   moveProject: (a) => ({ ...byId(a), folder: text(a, 'folder') }),
+  lookMove: spot,
+  relink: (a) => ({ ...spot(a), sure: yes(a, 'sure') }),
   showProject: byId,
   deleteProject: (a) => ({
     ...byId(a),

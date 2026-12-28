@@ -6,6 +6,7 @@ import type { Models } from './kiro/models.ts';
 import type { RuleBook } from './approvals/book.ts';
 import type { Permits } from './approvals/permits.ts';
 import type { Memory } from './projects/memory.ts';
+import type { Moves } from './projects/moves.ts';
 import type { Projects } from './projects/projects.ts';
 import type { Removal } from './projects/removal.ts';
 import type { Places } from './projects/places.ts';
@@ -32,6 +33,7 @@ export interface Parts {
   permits: Permits;
   book: RuleBook;
   projects: Projects;
+  moves: Moves;
   removal: Removal;
   memory: Memory;
   places: Places;

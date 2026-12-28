@@ -505,7 +505,7 @@ export class Lead {
 
   /** 何も動かず、誰も待っていない依頼が、黙って止まらないようにする。1度だけ促し、だめなら利用者のカードに戻す */
   #keepMoving(p: Project): void {
-    if (this.#core.closing || this.#core.ending.has(p.id) || p.main !== 'idle') return;
+    if (this.#core.closing || this.#core.isHeld(p.id) || p.main !== 'idle') return;
     const led = this.#core.tasksOf(p.id).filter((t) => t.led === true);
     const jobs = new Set([
       ...this.#parts.plans.going(p.id).map((x) => x.job),

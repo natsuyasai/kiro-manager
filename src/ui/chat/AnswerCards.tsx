@@ -280,13 +280,22 @@ export function MainStoppedCard({ project, view, onDone }: MainProps & { view?: 
   return (
     <Card title="メインセッションが停止しています" chip={<StatusChip tone="ng">停止中</StatusChip>}>
       <p>{project.mainWhy}</p>
+      {project.disk.found ? null : (
+        <p>
+          先に、会話の上の「フォルダを付け直す」で、移動先を選んでください。その後で、続きから再開できます。
+        </p>
+      )}
       <p className="mut">会話は残っています。再開すると、これまでの記録をKiroに渡して続けます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions">
         {view === undefined || !MODEL_TROUBLE.test(project.mainWhy) ? null : (
           <ResumeModel view={view} value={model} onChange={setModel} />
         )}
-        <Button tone="primary" disabled={action.busy} onClick={() => void resume()}>
+        <Button
+          {...(project.disk.found ? { tone: 'primary' as const } : {})}
+          disabled={action.busy}
+          onClick={() => void resume()}
+        >
           続きから再開
         </Button>
       </div>

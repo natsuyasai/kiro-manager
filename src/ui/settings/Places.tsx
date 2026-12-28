@@ -6,7 +6,7 @@ import type {
   Pace,
   Area,
   CleanupPreview,
-  Place,
+  PlaceView,
   PlaceInput,
   ProjectView,
   View,
@@ -27,6 +27,7 @@ import {
 } from '../common/parts.tsx';
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
+import { MissingPlace, MoveButton } from '../common/MoveDialog.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
 import { PageIndex } from './PageIndex.tsx';
 import { RuleSection } from './Rules.tsx';
@@ -35,7 +36,15 @@ import { ProjectMemory } from './Memory.tsx';
 import { isOwn, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
 
-function PlaceRow({ place, onSession }: { place: Place; onSession: () => void }): ReactNode {
+function PlaceRow({
+  project,
+  place,
+  onSession,
+}: {
+  project: ProjectView;
+  place: PlaceView;
+  onSession: () => void;
+}): ReactNode {
   const action = useAction();
   const [input, setInput] = useState<PlaceInput | null>(null);
   const save = async (): Promise<void> => {
@@ -57,6 +66,7 @@ function PlaceRow({ place, onSession }: { place: Place; onSession: () => void })
       <p>
         <code>{place.dir}</code>
       </p>
+      <MissingPlace project={project} place={place} />
       {input === null ? (
         <>
           <dl>
@@ -77,6 +87,7 @@ function PlaceRow({ place, onSession }: { place: Place; onSession: () => void })
             <Button label={`${place.name}の設定を編集`} onClick={() => setInput(inputOf(place))}>
               設定を編集
             </Button>
+            {place.disk.found ? <MoveButton project={project} place={place} /> : null}
             <span className="far" />
             <Button
               label={`${place.name}の使用許可を取り消す`}
@@ -254,26 +265,36 @@ function ProjectName({ view, project }: { view: View; project: ProjectView }): R
           await a.run('renameProject', { id, name });
         }}
       />
-      <Rename
-        key={`folder ${folder}`}
-        label="フォルダ名"
-        hint={`現在のパス: ${project.dir}。PCにあるフォルダの名前が変わります。このプロジェクトのメインセッションと作業を停止してから変更してください。`}
-        now={folder}
-        action="フォルダ名を変更"
-        field="folder"
-        problemOf={(v) =>
-          folderProblem(
-            v,
-            foldersBeside(
-              project.dir,
-              others.map((p) => p.dir),
-            ),
-          )
-        }
-        onSave={async (a, name) => {
-          await a.run('moveProject', { id, folder: name });
-        }}
-      />
+      {project.disk.found ? (
+        <Rename
+          key={`folder ${folder}`}
+          label="フォルダ名"
+          hint={`現在のパス: ${project.dir}。PCにあるフォルダの名前が変わります。このプロジェクトのメインセッションと作業を停止してから変更してください。`}
+          now={folder}
+          action="フォルダ名を変更"
+          field="folder"
+          problemOf={(v) =>
+            folderProblem(
+              v,
+              foldersBeside(
+                project.dir,
+                others.map((p) => p.dir),
+              ),
+            )
+          }
+          onSave={async (a, name) => {
+            await a.run('moveProject', { id, folder: name });
+          }}
+        />
+      ) : (
+        <Care>フォルダが見つかりません: {project.dir}</Care>
+      )}
+      <div className="with-button">
+        <p className="mut">
+          フォルダを、このアプリの外で移動したか、名前を変えた時は、移動先に付け直します。会話と記録は、そのまま続きます。
+        </p>
+        <MoveButton project={project} primary={!project.disk.found} />
+      </div>
     </section>
   );
 }
@@ -413,7 +434,7 @@ export function ProjectSettings({
         {view.places.length === 0 ? <p>まだありません。</p> : null}
         <ul className="plain">
           {view.places.map((p) => (
-            <PlaceRow key={p.id} place={p} onSession={() => setSession(p.id)} />
+            <PlaceRow key={p.id} project={project} place={p} onSession={() => setSession(p.id)} />
           ))}
         </ul>
         <div className="actions">

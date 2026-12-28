@@ -7,7 +7,7 @@ import { questionsOf, requestsIn } from '../../shared/requests.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { againText, Fail, isPassing, must, reasonOf } from '../common/errors.ts';
+import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
 import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerRule, readManager } from '../kiro/blocks.ts';
@@ -252,7 +252,7 @@ export class MainSession {
 
   async #pump(id: string): Promise<void> {
     const p = this.#core.projectOf(id);
-    if (this.#core.closing || this.#core.ending.has(id)) return;
+    if (this.#core.closing || this.#core.isHeld(id)) return;
     if (p.hidden || p.main !== 'idle' || p.inbox.length === 0) return;
     const { lead, jobs, own } = this.#parts;
     const again = this.#again.delete(id);
@@ -347,6 +347,8 @@ export class MainSession {
 
   /** メインセッションの会話。なければ始めて、これまでの経過を文に足す */
   async #mainActor(p: Project, text: string): Promise<{ actor: Actor; text: string }> {
+    // 前から動いているKiroでも、フォルダがなくなっていれば続けない
+    if (!fs.existsSync(p.dir)) throw new Fail(NO_FOLDER, p.dir);
     const id = mainId(p.id);
     const old = this.#parts.actors.running.get(id);
     const own = this.#parts.guides.fill('main', [...projectParts(p, true), ...OWN_PARTS]);
@@ -369,7 +371,6 @@ export class MainSession {
       return { actor: old, text: `${mainChange(own)}\n\n${text}` };
     }
     await this.#parts.actors.stopActor(id);
-    if (!fs.existsSync(p.dir)) throw new Fail('プロジェクトのフォルダが見つからない', p.dir);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),

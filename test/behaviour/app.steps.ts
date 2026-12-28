@@ -394,6 +394,48 @@ const shelved = async (w: AppWorld, name: string): Promise<ShelfProject> => {
   return hit;
 };
 
+// フォルダの付け直し
+/** 付け直すもの。「プロジェクト」か「ワークスペース」の名前で指す */
+const spot = async (
+  w: AppWorld,
+  kind: string,
+  name: string,
+): Promise<{ project: string; place: string | null }> => {
+  const x = await w.tool();
+  if (kind === 'プロジェクト') return { project: await projectId(w, name), place: null };
+  return { project: x.project, place: await placeId(w, name) };
+};
+const relink = async (
+  w: AppWorld,
+  kind: string,
+  name: string,
+  folder: string,
+  sure = false,
+): Promise<void> => {
+  const x = await w.tool();
+  const at = await spot(w, kind, name);
+  w.moved = await x.do('lookMove', { ...at, dir: w.at(folder) });
+  await x.do('relink', { ...at, dir: w.at(folder), sure });
+  x.project = at.project;
+};
+/** アプリを終了してフォルダを動かし、同じ記録で起動する */
+const whileClosed = async (w: AppWorld, change: () => void): Promise<void> => {
+  const { home } = await w.tool();
+  await w.close();
+  change();
+  await w.restart({ args: ['--kiro', fakeKiro(home)] });
+};
+const PLACES = { メモ: '別の場所/メモ', 店: '別の場所/支店' } as const;
+const memoPlan = async (w: AppWorld, name: string, folder: string): Promise<void> => {
+  const x = await w.tool();
+  const dir = path.join(await projectDir(w, name), folder);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.txt'), FIRST);
+  x.project = await projectId(w, name);
+  await x.do('say', { project: x.project, text: `「${dir}」のメモをまとめて。` });
+  await w.planned();
+};
+
 // Kiroへの指示
 const guideOf = async (w: AppWorld, kind: GuideKind): Promise<GuideView> => {
   const x = await w.tool();
@@ -2706,8 +2748,211 @@ export const appSteps: Steps<AppWorld> = {
   'プロジェクト「{}」の作業用コピーは、移動したリポジトリとつながっている': async (w, name) => {
     (await w.tool()).project = await projectId(w, name);
     const [area] = (await w.view()).areas;
-    const repo = path.join(w.own, name, 'api');
+    const repo = path.join(w.own, w.folders.get(name) ?? name, 'api');
     expect(git(repo, 'worktree', 'list', '--porcelain')).toContain(area?.dir.replaceAll('\\', '/'));
     expect(git(area?.dir ?? '', 'status', '--short')).toContain('?? まとめ.md');
   },
+
+  // フォルダの付け直し
+  'アプリを終了し、「{}」を「{}」へ移動して起動する': async (w, from, to) =>
+    await whileClosed(w, () => fs.renameSync(w.at(from), w.at(to))),
+  'アプリを終了し、「{}」を「{}」へコピーし、コピーから「{}」を消して起動する': async (
+    w,
+    from,
+    to,
+    gone,
+  ) =>
+    await whileClosed(w, () => {
+      fs.cpSync(w.at(from), w.at(to), { recursive: true });
+      fs.rmSync(path.join(w.at(to), gone), { recursive: true });
+    }),
+  '開いたまま、「{}」を「{}」へ移動する': (w, from, to) => {
+    fs.mkdirSync(path.dirname(w.at(to)), { recursive: true });
+    fs.renameSync(w.at(from), w.at(to));
+  },
+  'アプリを終了し、プロジェクト「メモ」と「店」のフォルダを、別々に移動して起動する': async (w) => {
+    const dirs = await Promise.all(Object.keys(PLACES).map(async (n) => await projectDir(w, n)));
+    await whileClosed(w, () => {
+      fs.mkdirSync(w.at('別の場所'));
+      for (const [i, to] of Object.values(PLACES).entries()) fs.renameSync(dirs[i] ?? '', w.at(to));
+    });
+    w.own = w.at('別の場所');
+  },
+  'プロジェクト「メモ」と「店」のフォルダを、移動先に付け直す': async (w) => {
+    for (const [name, to] of Object.entries(PLACES)) {
+      await relink(w, 'プロジェクト', name, to);
+      w.matches.push(w.moved?.match ?? '');
+    }
+    // 店は、移動した先で、フォルダの名前も変えている
+    w.folders.set('店', '支店');
+  },
+  'どちらの場所も、選ぶ時に「同じフォルダ」と分かっている': (w) =>
+    expect(w.matches).toEqual(['same', 'same']),
+  'プロジェクト「{}」の作業を承認し、マージ済みにできる': async (w, name) => {
+    const x = await w.tool();
+    x.project = await projectId(w, name);
+    const [t] = (await x.view()).tasks;
+    await x.do('accept', { id: t?.id ?? '' });
+    await x.do('merged', { id: t?.id ?? '' });
+    expect((await x.view()).tasks[0]?.state).toBe('done');
+  },
+  '{}「{}」のフォルダは、見つからないと分かる': async (w, kind, name) => {
+    const { project, place } = await spot(w, kind, name);
+    const v = await w.view();
+    const of = place === null ? v.projects : v.places;
+    expect(of.find((x) => x.id === (place ?? project))?.disk.found).toBe(false);
+  },
+  '{}「{}」のフォルダを、「{}」に付け直す': async (w, kind, name, folder) =>
+    await relink(w, kind, name, folder),
+  '別のフォルダと分かった上で、プロジェクト「{}」のフォルダを「{}」に付け直す': async (
+    w,
+    name,
+    folder,
+  ) => await relink(w, 'プロジェクト', name, folder, true),
+  '{}「{}」のフォルダに「{}」を選ぶと、「{}」と分かる': async (w, kind, name, folder, note) => {
+    const at = await spot(w, kind, name);
+    const { notes } = await (await w.tool()).do('lookMove', { ...at, dir: w.at(folder) });
+    expect(notes.join('\n')).toContain(note);
+  },
+  '{}「{}」のフォルダは、「{}」という理由で、「{}」に付け直せない': async (
+    w,
+    kind,
+    name,
+    why,
+    folder,
+  ) => {
+    const x = await w.tool();
+    const at = { ...(await spot(w, kind, name)), dir: w.at(folder) };
+    if (folder.startsWith('//')) at.dir = folder;
+    await expect(x.do('relink', { ...at, sure: true })).rejects.toThrow(why);
+  },
+  'プロジェクト「{}」のフォルダは、確かめずに「{}」へは付け直せない': async (w, name, folder) => {
+    const before = await projectDir(w, name);
+    await expect(relink(w, 'プロジェクト', name, folder)).rejects.toThrow('別のフォルダ');
+    expect(await projectDir(w, name)).toBe(before);
+  },
+  '空のフォルダ「{}」を置く': (w, folder) => {
+    fs.mkdirSync(w.at(folder), { recursive: true });
+  },
+  '「{}」の中身は空のまま': (w, folder) => expect(fs.readdirSync(w.at(folder))).toEqual([]),
+  'プロジェクト「{}」に、前の会話が残っている': async (w, name) => {
+    (await w.tool()).project = await projectId(w, name);
+    expect((await w.view()).msgs.some((m) => m.who === 'user')).toBe(true);
+  },
+  'プロジェクト「{}」に依頼し、次の返事を受け取る': async (w, name) => {
+    const x = await w.tool();
+    x.project = await projectId(w, name);
+    const before = replies(await x.view());
+    await x.do('say', { project: x.project, text: '今の様子を教えて。' });
+    await x.until((v) => replies(v) > before, '次の返事');
+  },
+  'プロジェクト「{}」の変更は、「{}」という理由で、元に戻すことも検査もできない': async (
+    w,
+    name,
+    why,
+  ) => {
+    const x = await w.tool();
+    x.project = await projectId(w, name);
+    const id = (await x.view()).tasks[0]?.id ?? '';
+    const files = ['まとめ.md'];
+    for (const force of [false, true])
+      await expect(x.do('undo', { id, files, force })).rejects.toThrow(why);
+    await expect(x.do('redo', { id, files })).rejects.toThrow(why);
+    await expect(x.do('recheck', { id })).rejects.toThrow(why);
+  },
+  'プロジェクト「{}」の元の場所に、フォルダはできていない': async (w, name) =>
+    expect(fs.existsSync(await projectDir(w, name))).toBe(false),
+  'プロジェクト「{}」の作業の結果に、「{}」が残っている': async (w, name, file) => {
+    (await w.tool()).project = await projectId(w, name);
+    const [t] = (await w.view()).tasks;
+    expect(t === undefined ? [] : changedIn(t)).toContain(file);
+    expect(t?.state).toBe('check');
+  },
+  'プロジェクト「{}」を、自動承認を残し、計画の承認を省く設定にする': async (w, name) => {
+    const x = await w.tool();
+    const project = await projectId(w, name);
+    await x.do('setAutoKeep', { project, on: true });
+    await x.do('setAuto', { project, on: true });
+    await x.do('setSkipPlan', { project, on: true });
+  },
+  'プロジェクト「{}」の自動承認も、計画の承認を省く設定も、オフになっている': async (w, name) => {
+    const p = (await w.view()).projects.find((x) => x.name === name);
+    expect([p?.auto, p?.skipPlan ?? false]).toEqual([false, false]);
+  },
+  'プロジェクト「{}」に、フォルダ「{}」の中への書き込みを拒否するルールがある': async (
+    w,
+    name,
+    folder,
+  ) => {
+    const project = await projectId(w, name);
+    const match = [`${w.at(folder).replaceAll('\\', '/')}/**`];
+    const rule: RuleBody = { capability: 'fs_write', effect: 'deny', match, exclude: [] };
+    await (await w.tool()).do('saveRule', { project, id: null, rule, sure: false });
+  },
+  'プロジェクト「{}」のルールは、フォルダ「{}」を指したまま': async (w, name, folder) => {
+    const p = (await w.view()).projects.find((x) => x.name === name);
+    const want = `${w.at(folder).replaceAll('\\', '/')}/**`;
+    expect(p?.ruleSet?.rules.map((r) => r.match)).toEqual([[want]]);
+  },
+  '「{}」の中に、プロジェクト「{}」の2つのワークスペース「{}」と「{}」がある': async (
+    w,
+    folder,
+    name,
+    one,
+    two,
+  ) => {
+    const x = await w.tool();
+    x.project = await projectId(w, name);
+    for (const n of [one, two]) {
+      const dir = path.join(w.at(folder), n);
+      fs.mkdirSync(dir);
+      await x.do('addPlace', { ...PLAIN, project: x.project, dir, name: n });
+    }
+  },
+  'ワークスペース「{}」のフォルダは「{}」になる': async (w, name, folder) =>
+    expect((await w.view()).places.find((p) => p.name === name)?.dir).toBe(w.at(folder)),
+  'フォルダ「{}」に、リポジトリ「{}」がある': (w, folder, name) =>
+    repo(path.join(w.at(folder), name)),
+  'フォルダ「{}」を、ワークスペース「{}」として追加し、作業用コピーのある作業を確認待ちまで進める':
+    async (w, folder, name) => {
+      const x = await w.tool();
+      w.answerAll(() => true);
+      const dir = w.at(folder);
+      const args = { ...PLAIN, project: x.project, dir, name, base: 'main' };
+      const { id } = await x.do('addPlace', args);
+      await w.session({ place: id, goal: 'メモをまとめる' });
+      await w.becomes('メモをまとめる', '結果の確認待ち');
+    },
+  'その作業で、コマンド「{}」を、次から確認しないことにしてある': async (w, command) => {
+    await ledger(w, (db) => {
+      const row = db.prepare("SELECT id, json FROM doc WHERE kind='task'").get();
+      const doc = { ...(JSON.parse(String(row?.['json'])) as TaskView), remember: [command] };
+      const save = db.prepare("UPDATE doc SET json=? WHERE kind='task' AND id=?");
+      save.run(JSON.stringify(doc), String(row?.['id']));
+    });
+    await w.restart();
+    expect((await w.view()).tasks[0]?.remember).toEqual([command]);
+  },
+  'その作業に、次から確認しないコマンドは1つもない': async (w) =>
+    expect((await w.view()).tasks[0]?.remember).toEqual([]),
+  'ワークスペース「{}」の作業用コピーは、「{}」とつながっている': async (w, name, folder) => {
+    const id = await placeId(w, name);
+    const area = (await w.view()).areas.find((a) => a.place === id);
+    const top = git(area?.dir ?? '', 'rev-parse', '--path-format=absolute', '--git-common-dir');
+    expect(path.resolve(top.trim())).toBe(path.join(w.at(folder), '.git'));
+    expect(git(w.at(folder), 'worktree', 'list')).toContain(area?.branch);
+  },
+  'プロジェクト「{}」の中の「{}」で、計画の作業が、コマンドの許可を待っている': async (
+    w,
+    name,
+    folder,
+  ) => {
+    await w.restart({ env: { KM_RUN: 'node -v' } });
+    await memoPlan(w, name, folder);
+    await approveAll(w);
+    await w.asked();
+  },
+  'プロジェクト「{}」の中の「{}」を初めて使う計画が、承認を待っている': memoPlan,
+  '「{}」に「{}」がある': (w, folder, file) =>
+    expect(fs.existsSync(path.join(w.at(folder), file))).toBe(true),
 };

@@ -1,14 +1,16 @@
 // 詳細の、ワークスペースを選んだ時の中身。
 import type { ReactNode } from 'react';
-import type { KiroPick, ModelItem, PlaceView, TaskView } from '../../shared/types.ts';
-import { Button, Care, PathText } from '../common/parts.tsx';
+import type { KiroPick, ModelItem, PlaceView, ProjectView, TaskView } from '../../shared/types.ts';
+import { Button, PathText } from '../common/parts.tsx';
 import { ModelSection } from '../common/Models.tsx';
+import { MissingPlace } from '../common/MoveDialog.tsx';
 import { gitText } from '../common/Structure.tsx';
 import { SessionList } from './SessionList.tsx';
 
 const command = (text: string): ReactNode => (text === '' ? 'なし' : <code>{text}</code>);
 
 export function PlacePane({
+  project,
   place,
   models,
   standard,
@@ -17,6 +19,7 @@ export function PlacePane({
   onSession,
   onSettings,
 }: {
+  project: ProjectView;
   place: PlaceView;
   models: readonly ModelItem[] | null;
   standard: KiroPick;
@@ -34,9 +37,7 @@ export function PlacePane({
             ? 'Gitがないため、バックアップを作成してから、このフォルダを直接変更します。'
             : '作業ごとに、作業用コピーを作成して変更します。元のフォルダは変わりません。'}
         </p>
-        {place.disk.found ? null : (
-          <Care>フォルダが見つかりません。移動した時は、元に戻すか、追加し直してください。</Care>
-        )}
+        <MissingPlace project={project} place={place} />
         <dl>
           <dt>フォルダ</dt>
           <dd>

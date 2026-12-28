@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isOpen } from '../../shared/states.ts';
 import type { Area, CleanupPreview, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { found, must } from '../common/errors.ts';
+import { found, missingFolder, must } from '../common/errors.ts';
 import { random } from '../common/values.ts';
 import type { Progress } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
@@ -28,12 +28,14 @@ export class Areas {
     if (old !== undefined && !old.gone) {
       must(
         fs.existsSync(old.cwd),
-        '作業フォルダが見つかりません。移動した場合は、元のフォルダに戻してください。',
+        old.mode === 'worktree'
+          ? `作業用コピーが見つかりません: ${old.cwd}。元の位置に戻してください。`
+          : missingFolder(old.cwd),
       );
       return old;
     }
     const place = this.#core.placeOf(t.place);
-    must(realDir(place.dir) !== null, `ワークスペースのフォルダが見つかりません: ${place.dir}`);
+    must(realDir(place.dir) !== null, missingFolder(place.dir));
     const id = `f${this.#core.store.next('area')}`;
     const common = { id, project: t.project, place: place.id, copied: [], bytes: 0, gone: false };
     let area: Area;

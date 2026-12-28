@@ -1300,6 +1300,49 @@ export const screenSteps: Steps<ScreenWorld> = {
         p.name === name ? { ...p, disk: { found: false, kiro: false } } : p,
       ),
     })),
+  'プロジェクトのフォルダが、見つからなくなっている': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, disk: { found: false, kiro: false } } : p,
+      ),
+    })),
+  '見つからないフォルダとして、「{}」と出ている': async (w, text) =>
+    await waitFor(() => {
+      const band = w.canvas.getByRole('region', { name: '見つからないフォルダ' });
+      void expect(shows(band, text)).toBe(true);
+    }, SLOW),
+  '見つからないフォルダは、もう出ていない': async (w) =>
+    await waitFor(
+      () => expect(w.canvas.queryByRole('region', { name: '見つからないフォルダ' })).toBeNull(),
+      SLOW,
+    ),
+  '選んだ場所は、記録と合わない': (w) => {
+    w.move = {
+      ...w.move,
+      match: 'differs',
+      notes: ['1つも見つかりません。'],
+      along: [{ name: 'api', dir: String.raw`D:\other\api`, found: false }],
+      stays: [],
+    };
+  },
+  '付け直した後の図に、「{}」と出ている': async (w, text) =>
+    await waitFor(() => {
+      const map = w.canvas.getByRole('figure', { name: '付け直した後のフォルダ' });
+      void expect(shows(map, text)).toBe(true);
+    }, SLOW),
+  'プロジェクトのフォルダを「{}」に付け直すことが、アプリに伝わる': async (_w, dir) =>
+    await waitFor(() =>
+      expect(sent('relink')).toEqual([{ project: 'j1', place: null, dir, sure: false }]),
+    ),
+  '別のフォルダと分かった上で「{}」に付け直すことが、アプリに伝わる': async (_w, dir) =>
+    await waitFor(() =>
+      expect(sent('relink')).toEqual([{ project: 'j1', place: null, dir, sure: true }]),
+    ),
+  'ワークスペース「{}」を「{}」に付け直すことが、アプリに伝わる': async (_w, _name, dir) =>
+    await waitFor(() =>
+      expect(sent('relink')).toEqual([{ project: 'j1', place: 'l1', dir, sure: false }]),
+    ),
   'ワークスペースが{}個ある': (w, count) => {
     const places = Array.from({ length: Number(count) }, (_, i) =>
       place({ id: `l${i + 1}`, name: `service-${i + 1}`, dir: `C:\\work\\service-${i + 1}` }),

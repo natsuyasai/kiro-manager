@@ -65,7 +65,7 @@ export class Queue {
   #mayGo(t: Task): boolean {
     // 検査の途中で始めると、書き換えている間のファイルを検査してしまう
     if (t.checking || isLive(t.state) || t.state === 'done' || t.state === 'dropped') return false;
-    if (this.#core.projectOf(t.project).hidden || this.#core.ending.has(t.project)) return false;
+    if (this.#core.projectOf(t.project).hidden || this.#core.isHeld(t.project)) return false;
     if (this.#planned(t)) return this.#core.store.get('plan', t.plan ?? '')?.state === 'active';
     return true;
   }

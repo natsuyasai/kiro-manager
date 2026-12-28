@@ -179,6 +179,29 @@ export async function removable(wt: Place): Promise<Removable> {
   return { gone: false, dirty: (await status(wt)).map((s) => s.file), ignored };
 }
 
+/** リポジトリに、このコミットかブランチがあるか */
+export const hasCommit = async (top: string, rev: string): Promise<boolean> =>
+  (await tryGit(top, ['cat-file', '-e', `${rev}^{commit}`])).code === 0;
+
+/** 作業用コピーの今のコミット。元のリポジトリとつながっていなければnull */
+export async function headOf(dir: string): Promise<string | null> {
+  const r = await tryGit(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  return r.code === 0 ? r.out.toString().trim() : null;
+}
+
+/** リポジトリを動かした後に、作業用コピーとつなぎ直す。つながったかを返す */
+export async function repairWorktrees(top: string, dirs: readonly string[]): Promise<boolean> {
+  await tryGit(top, ['worktree', 'repair', ...dirs]);
+  const common = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
+  const at = async (dir: string): Promise<string> => {
+    const r = await tryGit(dir, common);
+    return r.code === 0 ? foldPath(path.resolve(r.out.toString().trim())) : '';
+  };
+  const want = await at(top);
+  const all = await Promise.all(dirs.map(at));
+  return want !== '' && all.every((x) => x === want);
+}
+
 /** ブランチが、元のブランチに入っているか */
 export async function isMerged(top: string, branch: string, base: string): Promise<boolean> {
   const args = ['merge-base', '--is-ancestor', `refs/heads/${branch}`, `refs/heads/${base}`];

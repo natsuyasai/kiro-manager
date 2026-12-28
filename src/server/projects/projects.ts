@@ -10,8 +10,7 @@ import {
   labelProblem,
 } from '../../shared/names.ts';
 import { isLive } from '../../shared/states.ts';
-import type { Ops, Place, Project, ProjectLook } from '../../shared/types.ts';
-import * as Git from '../changes/git.ts';
+import type { Ops, Project, ProjectLook } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, found, messageOf, must } from '../common/errors.ts';
 import { mainId, now } from '../common/values.ts';
@@ -87,61 +86,28 @@ export class Projects {
       const dir = realDir(path.join(root, folderOf(p.dir)));
       if (dir === null || path.dirname(dir) !== realDir(root)) continue;
       if (all.some((x) => foldName(x.dir) === foldName(dir))) continue;
-      await this.#relocate(p, dir);
+      await this.#parts.moves.follow(p, dir);
       // 名前で見つけただけなので、このアプリが作ったフォルダとは言い切れない
       this.#core.setProject(p, { made: false });
     }
   }
 
-  /** プロジェクトのフォルダの場所が変わった後に、その中を指していた記録もそろえて直す */
-  async #relocate(p: Project, dir: string): Promise<void> {
-    const from = p.dir;
-    const moved = (at: string): string =>
-      within(from, at) ? path.join(dir, path.relative(from, at)) : at;
-    const gitMoved = (g: Place['git']): Place['git'] =>
-      g === null ? null : { ...g, top: moved(g.top) };
-    for (const x of this.#core.store.all('place', (y) => within(from, y.dir))) {
-      const place = { ...x, dir: moved(x.dir), git: gitMoved(x.git) };
-      this.#core.store.put('place', place);
-      // 作業用コピーは別の場所に残っているので、元のリポジトリとのつながりだけを直す
-      const copies = this.#core.store.all(
-        'area',
-        (a) => a.place === x.id && a.mode === 'worktree' && !a.gone && fs.existsSync(a.dir),
-      );
-      if (place.git !== null && copies.length > 0) {
-        await Git.tryGit(place.git.top, ['worktree', 'repair', ...copies.map((a) => a.dir)]);
-      }
-    }
-    for (const a of this.#core.store.all('area', (y) => y.mode !== 'worktree')) {
-      if (within(from, a.dir)) {
-        this.#parts.areas.keeps.delete(a.id);
-        this.#core.store.put('area', { ...a, dir: moved(a.dir), cwd: moved(a.cwd) });
-      }
-    }
-    for (const t of this.#core.store.all('task')) {
-      if (t.look !== null && within(from, t.look.dir)) {
-        const look = { ...t.look, dir: moved(t.look.dir), git: gitMoved(t.look.git) };
-        this.#core.setTask(t, { look });
-      }
-    }
-    this.#core.setProject(p, { dir });
-  }
-
-  #others(except = ''): Project[] {
+  /** 一覧にある、ほかのプロジェクト */
+  others(except = ''): Project[] {
     return this.#core.store.all('project', (p) => p.id !== except && !p.hidden);
   }
 
   #checkLabel(name: string, except = ''): void {
     const problem = labelProblem(
       name,
-      this.#others(except).map((p) => p.name),
+      this.others(except).map((p) => p.name),
     );
     if (problem !== null) throw new Bad(problem, 'name');
   }
 
   /** rootのすぐ下のフォルダ名として使えるか */
   #checkFolder(root: string, folder: string, except = ''): void {
-    const beside = this.#others(except).filter(
+    const beside = this.others(except).filter(
       (p) => foldName(path.dirname(p.dir)) === foldName(realOr(root)),
     );
     const problem = folderProblem(
@@ -206,7 +172,7 @@ export class Projects {
   }
 
   #mustBeFree(dir: string): void {
-    const why = projectRefusal(dir, this.#parts.places.grounds(this.#others()));
+    const why = projectRefusal(dir, this.#parts.places.grounds(this.others()));
     if (why !== null) throw new Bad(why, 'dir');
   }
 
@@ -272,7 +238,7 @@ export class Projects {
   #inRoot(folder: string): Target {
     const { root } = this.#core.settings();
     this.#checkFolder(root, folder);
-    const why = overlap(path.join(realAhead(root), folder), this.#others());
+    const why = overlap(path.join(realAhead(root), folder), this.others());
     if (why !== null) throw new Bad(why, 'folder');
     return this.#folderIn(folder);
   }
@@ -329,14 +295,14 @@ export class Projects {
         'folder',
       );
     }
-    await this.#relocate(p, dir);
+    await this.#parts.moves.follow(p, dir);
   }
 
   /** 前の版で一覧から外したプロジェクトを、一覧に戻す */
   showProject({ id }: Ops['showProject']): void {
     const p = this.#core.projectOf(id);
     must(p.hidden && p.deleting === undefined, 'このプロジェクトは、一覧にあります。');
-    const others = this.#others(id);
+    const others = this.others(id);
     const why = overlap(p.dir, others);
     must(why === null, why ?? '');
     const taken = new Set(others.map((x) => foldName(x.name)));

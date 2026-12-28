@@ -4,6 +4,7 @@ import type {
   Ask,
   DeletePreview,
   Message,
+  MoveLook,
   Op,
   OpResult,
   Ops,
@@ -223,6 +224,15 @@ class Acting extends FakeClient {
           treePlaces: [...v.treePlaces, made],
         };
       });
+    } else if (op === 'relink') {
+      const { project: of, place: at, dir } = args;
+      const disk = { found: true, kiro: true };
+      if (at === null) this.#project(of, { dir, disk });
+      else
+        this.change((v) => ({
+          ...v,
+          places: v.places.map((p) => (p.id === at ? { ...p, dir, disk } : p)),
+        }));
     } else if (op === 'setPick') {
       const { project: of, place: at, model, effort } = args;
       const pick = { model, effort };
@@ -356,6 +366,22 @@ export class ScreenWorld {
     wide: ['node -e 1'],
     replaces: 0,
   };
+  /** フォルダを付け直す前に見せる内容 */
+  move: Omit<MoveLook, 'from' | 'dir'> = {
+    match: 'same',
+    notes: [
+      '前と同じフォルダです。記録と比べた12件のうち、12件が見つかりました。',
+      '自動承認と、計画の承認を省く設定は、オフに戻します。',
+    ],
+    along: [{ name: 'api', dir: String.raw`D:\shop\api`, found: true }],
+    stays: [
+      {
+        name: 'web',
+        dir: String.raw`C:\Users\me\kiro-projects\ec-site\web`,
+        why: '移動先に、このフォルダがありません。',
+      },
+    ],
+  };
   readonly client = new Acting({
     answers: {
       saveRule: ({ rule, sure }) =>
@@ -367,6 +393,10 @@ export class ScreenWorld {
       importRules: () => ({ changed: false }),
       tryRule: () => ({ effect: 'ask', why: ['ルール: 確認「git reset *」（アプリ全体）'] }),
       ...FOLDERS,
+      lookMove: ({ dir }) =>
+        dir.startsWith('C:\\Windows')
+          ? refuse('Windowsやプログラムのフォルダは使えません。', 'dir')
+          : { ...this.move, dir, from: project().dir },
       ...this.guides.answers,
       quit: () => (this.noQuit === '' ? {} : refuse(this.noQuit)),
       loadModels: () => (this.noModels === '' ? {} : refuse(this.noModels)),

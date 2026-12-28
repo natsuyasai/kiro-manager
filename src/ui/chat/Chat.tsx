@@ -26,6 +26,7 @@ import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
+import { MissingBand } from '../common/MoveDialog.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
@@ -527,6 +528,7 @@ export function Chat({
           </button>
         )}
       </header>
+      <MissingBand project={project} places={view.places.filter((p) => p.project === project.id)} />
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 人が送った時だけ、追いかけるのをやめる */}
       <div
         className="messages"

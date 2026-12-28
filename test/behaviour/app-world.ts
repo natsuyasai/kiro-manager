@@ -10,6 +10,7 @@ import { isLive, STATE_LABEL } from '../../src/shared/states.ts';
 import type {
   Ask,
   DeletePreview,
+  MoveLook,
   NewSession,
   Pace,
   Plan,
@@ -64,6 +65,11 @@ export class AppWorld {
   kiro = '';
   yaml = '';
   changedFile = false;
+  /** 付け直す前に見えた内容と、その場所が同じフォルダらしいか */
+  moved: MoveLook | null = null;
+  readonly matches: string[] = [];
+  /** 動かした先で変えた、フォルダの名前。プロジェクトの表示名で引く */
+  readonly folders = new Map<string, string>();
   /** 広すぎる許可を足そうとした結果 */
   wide = { saved: true, wide: [] as string[] };
   readonly visitor = new Visitor();

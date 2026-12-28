@@ -826,6 +826,28 @@ legend {
   background: var(--you-bg);
 }
 
+/* 見つからないフォルダ。会話の上に、付け直すボタンと一緒に出す */
+.missing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--soft);
+  background: var(--you-bg);
+}
+.missing > svg {
+  color: var(--you);
+}
+@media (width < 700px) {
+  .missing {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .missing > button {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Kiroに送信する全文。変えられる部分だけ、色の帯を付ける */
 .whole {
   list-style: none;
@@ -1037,6 +1059,9 @@ legend {
 .talk {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.talk:has(> .missing) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .talk-top,
 .pane-top {
@@ -1844,6 +1869,15 @@ button.map-box:hover {
 }
 .map-box > .path {
   white-space: normal;
+}
+.map-box.old {
+  border-style: dashed;
+  background: none;
+}
+.follow > li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 .map-arrow {
   display: flex;

@@ -24,6 +24,7 @@ import { Overview } from './overview.ts';
 import type { Parts } from './parts.ts';
 import { browse } from './projects/browse.ts';
 import { homeDir } from './projects/place.ts';
+import { Moves } from './projects/moves.ts';
 import { Places } from './projects/places.ts';
 import { Projects } from './projects/projects.ts';
 import { Removal } from './projects/removal.ts';
@@ -52,6 +53,7 @@ function build(o: ManagerOptions): Parts {
     permits: new Permits(parts),
     book: new RuleBook(parts),
     projects: new Projects(parts),
+    moves: new Moves(parts),
     removal: new Removal(parts),
     memory: new Memory(parts),
     places: new Places(parts),
@@ -106,6 +108,8 @@ const doerOf = (p: Parts): Doer => ({
   browse: async (a) => await browse(a.dir, homeDir()),
   renameProject: (a) => p.projects.renameProject(a),
   moveProject: async (a) => await p.projects.moveProject(a),
+  lookMove: async (a) => await p.moves.lookMove(a),
+  relink: async (a) => await p.moves.relink(a),
   showProject: (a) => p.projects.showProject(a),
   deleteProject: async (a) => await p.removal.deleteProject(a),
   look: async (a) => await p.places.look(a),

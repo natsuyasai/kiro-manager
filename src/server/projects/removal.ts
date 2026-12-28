@@ -124,10 +124,10 @@ export class Removal {
     this.#parts = parts;
   }
 
-  /** 削除のために止めているプロジェクトには、新しい操作をさせない */
+  /** 削除か付け直しのために止めているプロジェクトには、新しい操作をさせない */
   mustStay(a: Json): void {
-    const { store, ending } = this.#core;
-    if (ending.size === 0) return;
+    const { store, ending, moving } = this.#core;
+    if (ending.size === 0 && moving.size === 0) return;
     const id = asText(a['project'] ?? a['id']);
     const owner =
       store.get('task', id)?.project ??
@@ -137,6 +137,10 @@ export class Removal {
       this.#parts.permits.asks.get(id)?.view.project ??
       id;
     must(!ending.has(owner), 'このプロジェクトは削除しています。');
+    must(
+      !moving.has(owner),
+      'フォルダを付け直しています。少し待ってから、もう一度試してください。',
+    );
   }
 
   async deleteProject({

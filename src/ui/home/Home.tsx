@@ -230,6 +230,9 @@ export function Home({
                       project={p}
                       turns={view.turns.filter((t) => t.project === p.id).length}
                     />
+                    {p.disk.found ? null : (
+                      <StatusChip tone="ng">フォルダが見つかりません</StatusChip>
+                    )}
                   </span>
                   <span className="mut one-line">プロジェクトのフォルダ: {p.dir}</span>
                   <span className="mut">

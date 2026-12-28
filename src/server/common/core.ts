@@ -53,10 +53,17 @@ export class Core {
   readonly onChose: ((project: string, job: string | undefined) => void)[] = [];
   /** 削除のために止めているプロジェクト。新しいことを始めない */
   readonly ending = new Set<string>();
+  /** フォルダを付け直している途中のプロジェクト。終わるまで、新しいことを始めない */
+  readonly moving = new Set<string>();
 
   constructor(o: ManagerOptions) {
     this.options = o;
     this.store = o.store;
+  }
+
+  /** 削除か、フォルダの付け直しの途中 */
+  isHeld(project: string): boolean {
+    return this.ending.has(project) || this.moving.has(project);
   }
 
   touch(): void {

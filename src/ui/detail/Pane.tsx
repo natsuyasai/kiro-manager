@@ -676,6 +676,7 @@ export function Pane({
           {top}
           {place !== undefined ? (
             <PlacePane
+              project={project}
               place={place}
               models={view.models}
               standard={view.settings.pick}

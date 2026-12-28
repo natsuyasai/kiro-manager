@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ChangedFile, UndoResult } from '../../shared/types.ts';
-import { messageOf } from '../common/errors.ts';
+import { Bad, messageOf, missingFolder } from '../common/errors.ts';
 import { run, WIN } from '../common/proc.ts';
 import { shorten } from '../common/text.ts';
 
@@ -282,8 +282,21 @@ export class Keep {
     this.#save();
   }
 
+  /** フォルダごとなくなっている時に、全部を消したと読んだり、元の場所にファイルを作ったりしない */
+  #mustExist(): void {
+    if (!fs.existsSync(this.#root)) throw new Bad(missingFolder(this.#root));
+  }
+
+  /** 記録にあるファイル。前後のどちらかで、中身のあったもの */
+  known(): string[] {
+    const { before, edits, after } = this.#book;
+    const all = [before, edits, after].flatMap((o) => Object.entries(o));
+    return [...new Set(all.filter(([, hash]) => hash !== null).map(([rel]) => rel))];
+  }
+
   /** 始める前と今を比べる。結果の中身も保管し、後で差分を出せるようにする */
   scan(skip: readonly string[] = []): ChangedFile[] {
+    this.#mustExist();
     const b = this.#book;
     const names = new Set([...Object.keys(b.before), ...Object.keys(b.edits)]);
     if (b.mode === 'full') {
@@ -415,6 +428,7 @@ export class Keep {
 
   /** 選んだファイルを始める前に戻す。調べた後に変わったものは、forceがなければ触らない */
   undo(files: readonly string[], force: boolean): UndoResult {
+    this.#mustExist();
     const b = this.#book;
     return this.#each(files, (rel) => {
       const after = own(b.after, rel);
@@ -432,6 +446,7 @@ export class Keep {
 
   /** 戻したファイルを、戻す直前の中身にする */
   redo(files: readonly string[]): UndoResult {
+    this.#mustExist();
     const b = this.#book;
     return this.#each(files, (rel) => {
       const last = own(b.undone, rel);

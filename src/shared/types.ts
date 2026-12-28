@@ -175,6 +175,22 @@ export interface ProjectLook {
   notes: string[];
 }
 
+/** same: 記録にあるファイルやコミットが見つかる / differs: 1つも見つからない / unknown: 比べられる記録がない */
+export type MoveMatch = 'same' | 'differs' | 'unknown';
+
+/** フォルダを付け直す前に見せる内容 */
+export interface MoveLook {
+  /** 記録にある、今の場所 */
+  from: string;
+  dir: string;
+  match: MoveMatch;
+  notes: string[];
+  /** 一緒に付いていくワークスペース。元にも先にもないものは、見つからないまま付いていく */
+  along: (FolderItem & { found: boolean })[];
+  /** 新しい場所には見つからず、元の場所のまま残すワークスペース */
+  stays: (FolderItem & { why: string })[];
+}
+
 export interface FolderItem {
   name: string;
   dir: string;
@@ -966,6 +982,10 @@ export interface Ops {
   renameProject: { id: string; name: string };
   /** フォルダの名前だけを変える */
   moveProject: { id: string; folder: string };
+  /** 利用者が移動したフォルダの、今の場所を調べる。placeがnullなら、プロジェクトのフォルダ。何も変えない */
+  lookMove: { project: string; place: string | null; dir: string };
+  /** 記録を、今の場所に付け直す。フォルダは動かさない。別のフォルダに見える時は、sureでなければ断る */
+  relink: { project: string; place: string | null; dir: string; sure: boolean };
   /** 前の版で一覧から外したプロジェクトを、一覧に戻す */
   showProject: ById;
   /** sureでなければ、消えるものを調べるだけ。folderなら、プロジェクトのフォルダも消す */
@@ -1041,6 +1061,7 @@ export interface OpResults {
   /** 削除した後はnull。changedなら、見せた後に変わったため、まだ何も消していない */
   deleteProject: { preview: DeletePreview | null; changed: boolean; left: Leftover[] };
   lookProject: ProjectLook;
+  lookMove: MoveLook;
   /** 保存しなかった時は、確認なしで動くようになるコマンドの例を返す */
   saveRule: { saved: boolean; wide: string[] };
   findRules: { files: RuleFile[] };

@@ -1,10 +1,11 @@
 // 終わったと報告された作業の検査と、承認。
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
 import { FLOW_LABEL, isLive, isOpen, stateAfterCheck } from '../../shared/states.ts';
 import type { Area, ChangedFile, Check, Ops, Task, TaskState } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { found, messageOf, must } from '../common/errors.ts';
+import { found, messageOf, missingFolder, must } from '../common/errors.ts';
 import { afterCheck } from '../kiro/lead-prompts.ts';
 import { killTree } from '../common/proc.ts';
 import { cut, Tail } from '../common/text.ts';
@@ -267,7 +268,10 @@ export class Checks {
     const t = this.#core.taskOf(id);
     const can = t.kind !== 'research' && isOpen(t.state) && !isLive(t.state);
     must(can && !t.checking, '今は検査できません。実行中の作業が終わってから試してください。');
-    void this.inspect(t, this.#core.areaOf(t), 0);
+    const area = this.#core.areaOf(t);
+    // 調べられないまま始めると、前の検査の結果を失う
+    must(fs.existsSync(area.dir), missingFolder(area.dir));
+    void this.inspect(t, area, 0);
   }
 
   /** 任されたメインセッションが、検査の結果を受け入れた。できない結果は、呼ぶ前に断ってある */
