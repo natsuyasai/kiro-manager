@@ -14,7 +14,7 @@ import {
   ReplyCard,
   StoppedCard,
 } from './AnswerCards.tsx';
-import { AutoSwitch } from './Auto.tsx';
+import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
@@ -628,6 +628,7 @@ export function Chat({
           />
           <div className="actions">
             <AutoSwitch view={view} project={project} />
+            <SkipSwitch project={project} />
             {open.length === 0 ? null : (
               <label className="send-to">
                 送り先

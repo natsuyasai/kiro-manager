@@ -87,6 +87,8 @@ const doerOf = (p: Parts): Doer => ({
   stopAll: async (a) => await p.plans.stopAll(a),
   stopRequest: async (a) => await p.plans.stopRequest(a),
   setPace: (a) => p.plans.setPace(a),
+  setAutoKeep: (a) => p.permits.setAutoKeep(a),
+  setSkipPlan: (a) => p.plans.setSkipPlan(a),
   keepGoing: (a) => p.jobs.keepGoing(a),
   newProject: (a) => p.projects.newProject(a),
   lookProject: async (a) => await p.projects.lookProject(a),
@@ -183,6 +185,7 @@ export class Manager {
     this.#stopAll(INTERRUPTED);
     this.#parts.jobs.migrate();
     this.#parts.own.recover();
+    this.#parts.permits.recover();
     // 初めの既定のフォルダを記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#core.store.get('kv', 'settings') === undefined)
       this.#core.store.put('kv', this.#core.settings());

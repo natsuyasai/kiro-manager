@@ -906,6 +906,23 @@ export const screenSteps: Steps<ScreenWorld> = {
     }));
     await open(w, name);
   },
+  '計画の承認を省いているプロジェクト「{}」を開いている': async (w, name) => {
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.name === name ? { ...p, skipPlan: true } : p)),
+    }));
+    await open(w, name);
+  },
+  '計画の承認を省く設定「{}」が、アプリに伝わる': async (_w, on) =>
+    await waitFor(() =>
+      expect(sent('setSkipPlan')).toEqual([{ project: 'j1', on: on === 'オン' }]),
+    ),
+  '自動承認を残す設定「{}」が、アプリに伝わる': async (_w, on) =>
+    await waitFor(() =>
+      expect(sent('setAutoKeep')).toEqual([{ project: 'j1', on: on === 'オン' }]),
+    ),
+  '「{}」のスイッチは、もう出ていない': async (w, name) =>
+    await waitFor(() => expect(w.canvas.queryByRole('switch', { name })).toBeNull()),
   '送信キーを「Ctrl＋Enter」にして、プロジェクト「{}」を開いている': async (w, name) => {
     w.client.change((v) => ({ ...v, settings: { ...v.settings, sendKey: 'ctrl-enter' } }));
     await open(w, name);

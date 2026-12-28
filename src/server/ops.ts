@@ -158,6 +158,8 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   setTheme: (a) => ({ theme: theme(a) }),
   setPane: (a) => ({ width: whole(a, 'width') }),
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
+  setAutoKeep: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
+  setSkipPlan: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
   newSession: (a) => ({
     ...byProject(a),
     place: a['place'] === null ? null : text(a, 'place'),

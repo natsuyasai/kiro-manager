@@ -19,6 +19,7 @@ export function AutoBand({ projects }: { projects: readonly ProjectView[] }): Re
       <ShieldOff size={16} aria-hidden="true" />
       <p>
         <b>自動承認がオンです。</b> コマンドを、確認を表示せずに許可しています。
+        {on.some((p) => p.autoKeep === true) ? '起動し直しても、オンのまま残ります。' : ''}
       </p>
       {on.map((p) => (
         <Button key={p.id} small disabled={action.busy} onClick={() => void stop(p.id)}>
@@ -77,7 +78,11 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
             <dt>常に拒否</dt>
             <dd>プッシュ。</dd>
             <dt>オフに戻る時</dt>
-            <dd>スイッチを押した時と、アプリを終了した時。</dd>
+            <dd>
+              {project.autoKeep === true
+                ? 'スイッチを押した時だけ。プロジェクト設定で、起動し直しても残す設定にしています。'
+                : 'スイッチを押した時と、アプリを終了した時。'}
+            </dd>
           </dl>
           <Care>
             テストやスクリプトの中で行われる操作は、事前に確認できません。ワークスペースの外への影響を、完全には防げません。
@@ -90,6 +95,29 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
           <Alert>{action.error}</Alert>
         </ConfirmDialog>
       ) : null}
+    </>
+  );
+}
+
+/** 計画の承認を省いている間だけ、入力欄のそばに出す。1回押せば、承認を待つようになる */
+export function SkipSwitch({ project }: { project: ProjectView }): ReactNode {
+  const action = useAction();
+  if (project.skipPlan !== true || project.pace === 'each') return null;
+  return (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked
+        className="switch"
+        disabled={action.busy}
+        onClick={() => void action.run('setSkipPlan', { project: project.id, on: false })}
+      >
+        <span className="knob" aria-hidden="true" />
+        計画の承認を省く
+        <span aria-hidden="true">オン</span>
+      </button>
+      <Alert>{action.error}</Alert>
     </>
   );
 }

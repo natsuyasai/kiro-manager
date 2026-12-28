@@ -29,6 +29,8 @@ export interface Talk {
   asked: boolean;
   /** この応答の前から出ていた質問 */
   questions: ReadonlySet<string>;
+  /** この応答で、承認を待たずに計画を始めた依頼 */
+  skipped: Set<string>;
   /** この応答で名前を付けた、新しい依頼 */
   names: Map<string, Job>;
 }
@@ -227,6 +229,7 @@ export class MainSession {
       draft: loose ? jobs.draft(text.replace(/^.*\n/, '')) : null,
       asked: said.length > 0,
       questions: new Set(questionsOf(p).map((q) => q.id ?? '')),
+      skipped: new Set(),
       names: new Map(),
     };
   }

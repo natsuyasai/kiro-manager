@@ -352,6 +352,8 @@ export interface Job {
   nudged?: boolean;
   /** 完了を報告した時の文。会話を始め直す時に引き継ぐ。2.15までの記録にはない */
   result?: string;
+  /** 利用者がこの依頼について書いた後、まだ計画を始めていない。承認を省く設定で、計画を1つだけ始められる */
+  free?: boolean;
 }
 
 /** user: 利用者の指示から残した / work: 作業の報告などから分かった */
@@ -405,6 +407,12 @@ export interface Project {
   free?: boolean;
   /** 自動承認の説明を見せた時の種類。plain: Gitのないワークスペースの注意も見せた。2.1までの記録にはない */
   autoTold?: 'git' | 'plain';
+  /** 自動承認を、起動し直しても残す。初めはオフ */
+  autoKeep?: boolean;
+  /** 残す設定の時だけ書く、今の自動承認の様子 */
+  autoLast?: boolean;
+  /** 計画の承認を省く。初めはオフ */
+  skipPlan?: boolean;
   /** メインセッションが使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
   /** メインセッションの、いちばん新しい応答が使ったモデル */
@@ -781,6 +789,8 @@ export interface Ops {
   /** 1つの依頼で動いているものだけを停止する */
   stopRequest: { project: string; job: string };
   setPace: { project: string; pace: Pace };
+  setAutoKeep: { project: string; on: boolean };
+  setSkipPlan: { project: string; on: boolean };
   resumeMain: ByProject;
   stopMain: ByProject;
   /** 完了の報告を確認済みにする。jobは依頼 */

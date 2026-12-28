@@ -66,6 +66,8 @@ export function chooseOption(options: unknown, yes: boolean): Json {
     : { outcome: 'selected', optionId: pick['optionId'] };
 }
 
+const STOPPED = '停止した';
+
 export class Agent {
   readonly #o: AgentOptions;
   readonly #child: Child;
@@ -95,7 +97,11 @@ export class Agent {
     child.stdin.on('error', () => undefined);
     child.stderr.resume();
     child.on('error', (e) => this.#die(new Fail('Kiroを起動できない', messageOf(e))));
-    child.on('exit', (code) => this.#die(new Fail('Kiroが途中で終了した', `code=${code}`)));
+    child.on('exit', (code) => {
+      // こちらから終わらせた時は、途中で終了したことにしない。自動で再開させてしまう
+      const fallen = new Fail('Kiroが途中で終了した', `code=${code}`);
+      this.#die(this.#stopping === null ? fallen : new Fail(STOPPED));
+    });
     const reader = new LineReader();
     child.stdout.on('data', (chunk: Buffer) => {
       for (const line of reader.push(chunk)) this.#receive(line);
@@ -306,7 +312,7 @@ export class Agent {
     if (!gone()) killTree(child.pid);
     const now = (await procs()) ?? [];
     for (const p of mine) if (now.some((n) => same(p, n))) killTree(p.pid);
-    this.#die(new Fail('停止した'));
+    this.#die(new Fail(STOPPED));
   }
 }
 

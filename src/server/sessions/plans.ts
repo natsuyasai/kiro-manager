@@ -128,7 +128,38 @@ export class Plans {
     );
   }
 
-  #approve(plan: Plan, steps: LeadStep[], how: string): void {
+  /** 承認を省く設定で始める。初めて使うフォルダがあれば始めず、承認を待つ */
+  skipApproval(plan: Plan): boolean {
+    if (this.#needsFolder(plan) || plan.steps.some((s) => s.look !== null)) return false;
+    const steps = plan.steps.map(
+      (s) => `- ${this.#core.placeOf(s.place).name}「${s.title}」: ${s.what}`,
+    );
+    const how = '止める時は、入力欄の上の「すべて停止」を押してください。';
+    this.#approve(
+      plan,
+      plan.steps,
+      '承認を省く設定',
+      `計画「${plan.goal}」を、承認を待たずに開始しました。${how}\n${steps.join('\n')}`,
+    );
+    return true;
+  }
+
+  setSkipPlan({ project, on }: Ops['setSkipPlan']): void {
+    const p = this.#core.projectOf(project);
+    if ((p.skipPlan ?? false) === on) return;
+    this.#core.setProject(p, { skipPlan: on });
+    this.#core.log(
+      project,
+      'manager',
+      'main',
+      on
+        ? '計画の承認を省く設定にしました。次の指示の計画から、承認を待たずに開始します。'
+        : '計画の承認を省く設定をやめました。次の計画から、承認を待ちます。',
+    );
+  }
+
+  /** shownがなければ、利用者が承認した時の記録を残す */
+  #approve(plan: Plan, steps: LeadStep[], how: string, shown?: string): void {
     const { since } = plan;
     const base = this.goingOf(plan.project, plan.job);
     const told = steps.map((s) => ({ ...s, place: this.#core.placeOf(s.place).name }));
@@ -145,9 +176,9 @@ export class Plans {
     this.#parts.main.inform(
       plan.project,
       planApproved(plan.goal, told, how),
-      `計画「${plan.goal}」を承認しました。`,
+      shown ?? `計画「${plan.goal}」を承認しました。`,
       false,
-      { asked: since, job: plan.job },
+      shown === undefined ? { asked: since, job: plan.job } : { job: plan.job },
     );
   }
 

@@ -457,6 +457,14 @@ function planFor(r: Request, text: string): { words: string; actions: Json[] } {
       ],
     );
   }
+  if (bad('mainscout') && r.title === '') {
+    // 先に調べ、結果を見てから計画を出す
+    r.waits = text;
+    r.title = '打ち合わせメモをまとめる';
+    const what = { title: 'メモの数を調べる', goal: '数える。', done: '数が分かること' };
+    const scout = { type: 'start', request: r.id, place: first, kind: 'research', ...what };
+    return { words: '先に調べます。', actions: [scout] };
+  }
   if (/まとめ/.test(text)) {
     return plans('メモを1つのファイルにまとめます。', '打ち合わせメモをまとめる', [
       step(
@@ -652,6 +660,11 @@ function toNews(r: Request, news: string): Answer {
   }
   if (bad('mainsilent')) return { actions: [] };
   // 調べるだけの依頼なら、分かったことを伝えて終える
+  if (/^調査 t\d+（.*が終わりました/.test(news) && bad('mainscout') && r.waits !== '') {
+    const text = r.waits;
+    r.waits = '';
+    return planFor(r, text);
+  }
   if (/^調査 t\d+（.*が終わりました/.test(news) && r.steps.size === 0)
     return { words: '調べ終わりました。', actions: [doneWith(r)] };
   if (/利用者が再開しました/.test(news)) {
@@ -739,6 +752,12 @@ function lead(t: Talk, q: string): { words: string; actions: Json[] } {
   const planned = actions.some((a) => a['type'] === 'plan');
   if (/と報告しました/.test(text) && !isUser(parts) && once('mainlearns'))
     actions.push({ type: 'remember', text: 'メモは3件ある。' });
+  const done = t.requests.find((r) => r.over.size > 0);
+  if (done !== undefined && !isUser(parts) && once('mainadds')) {
+    const title = '頼まれていない作業';
+    const steps = [step(done.places[0] ?? '', 'work', title, 'ついでに直す。')];
+    return { words, actions: [...actions, { type: 'plan', request: done.id, goal: title, steps }] };
+  }
   if (bad('mainresume') && !isUser(parts))
     actions.push(...t.requests.map((r) => ({ type: 'resume', request: r.id })));
   if (planned && bad('mainask2')) {

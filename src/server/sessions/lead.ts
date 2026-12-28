@@ -29,6 +29,9 @@ const NOT_NOW =
 /** 依頼を進める操作ではないもの */
 const ASIDE: ReadonlySet<Action['type']> = new Set(['request', 'remember', 'forget']);
 
+/** 計画の前にすること。利用者の指示に答えていれば、次に出す計画も、その指示のもの */
+const LEADS_TO_PLAN: ReadonlySet<Action['type']> = new Set(['start', 'ask_user']);
+
 const names = (tasks: readonly Task[]): string => tasks.map((t) => `「${t.title}」`).join('');
 
 export class Lead {
@@ -141,6 +144,7 @@ export class Lead {
           ? jobs.add(p, { ...draft, title: a.title })
           : jobs.add(p, { ...jobs.draft(a.title), title: a.title });
       if (blank) jobs.set(p.id, job.id, { title: a.title });
+      if (talk.asked) jobs.set(p.id, made.id, { free: true });
       talk.names.set(a.name, made);
       talk.names.set(made.id, made);
       if (draft !== null && made.id === draft.id) talk.job = made;
@@ -171,6 +175,8 @@ export class Lead {
     this.#refusals.delete(p.id);
     if (job === undefined) return;
     if (job.nudged === true) this.#parts.jobs.set(p.id, job.id, { nudged: undefined });
+    if (talk.asked && LEADS_TO_PLAN.has(a.type) && !talk.skipped.has(job.id))
+      this.#parts.jobs.set(p.id, job.id, { free: true });
     if (talk.asked && !ASIDE.has(a.type)) this.#parts.jobs.settled(p, job.id, talk.questions);
   }
 
@@ -183,7 +189,7 @@ export class Lead {
       case 'forget':
         return this.#parts.memory.forget(p, a.note);
       case 'plan':
-        return await this.#plan(p, a, job);
+        return await this.#plan(p, a, job, talk);
       case 'start':
         return a.step === null ? await this.#other(p, a, job) : this.#step(p, a, a.step, job);
       case 'send':
@@ -239,7 +245,17 @@ export class Lead {
     return true;
   }
 
-  async #plan(p: Project, a: Act<'plan'>, job: Job | undefined): Promise<boolean> {
+  /**
+   * 承認を省く設定で、計画を始めてよいか。利用者の指示1回につき、依頼ごとに1つまで。
+   * メインセッションが自分から計画を足し続けて、上限を延ばせないようにする
+   */
+  #maySkip(p: Project, job: Job | undefined, talk: Talk): boolean {
+    if (p.skipPlan !== true || p.pace === 'each' || job === undefined) return false;
+    if (talk.skipped.has(job.id) || this.#parts.plans.rests(p.id, job.id)) return false;
+    return talk.asked || this.#parts.jobs.find(p, job.id)?.free === true;
+  }
+
+  async #plan(p: Project, a: Act<'plan'>, job: Job | undefined, talk: Talk): Promise<boolean> {
     const steps = await this.#parts.plans.stepsOf(p, a.steps);
     if (typeof steps === 'string') {
       this.refuse(p, `この計画は使えません。${steps}`, `計画のフォルダを使えません。${steps}`, {
@@ -250,7 +266,11 @@ export class Lead {
     // 題名は、送った文の初めの一文より、計画の題名のほうが、何の依頼かが分かる
     if (job !== undefined && !this.#parts.plans.all(p.id).some((x) => x.job === job.id))
       this.#parts.jobs.set(p.id, job.id, { title: a.goal });
-    this.#parts.plans.propose(p, a.goal, steps, job);
+    const plan = this.#parts.plans.propose(p, a.goal, steps, job);
+    if (job === undefined || !this.#maySkip(p, job, talk)) return true;
+    if (!this.#parts.plans.skipApproval(plan)) return true;
+    talk.skipped.add(job.id);
+    this.#parts.jobs.set(p.id, job.id, { free: undefined });
     return true;
   }
 

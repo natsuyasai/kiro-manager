@@ -36,7 +36,7 @@ function detailOf(tool: Json): string {
 export class Permits {
   readonly #core: Core;
   readonly asks = new Map<string, PendingAsk>();
-  /** 自動承認がオンのプロジェクト。起動し直すとオフに戻るよう、記録には残さない */
+  /** 自動承認がオンのプロジェクト。残す設定でなければ、起動し直すとオフに戻る */
   readonly autoOn = new Set<string>();
 
   constructor(parts: Parts) {
@@ -148,6 +148,23 @@ export class Permits {
     a.answer(yes, 'あなた');
   }
 
+  setAutoKeep({ project, on }: Ops['setAutoKeep']): void {
+    const p = this.#core.projectOf(project);
+    if ((p.autoKeep ?? false) === on) return;
+    this.#core.setProject(p, { autoKeep: on, autoLast: on && this.autoOn.has(project) });
+    const next = on ? '残す' : '残さない（終了するとオフに戻る）';
+    this.#core.log(project, 'manager', 'main', `自動承認を、起動し直しても${next}設定にしました。`);
+  }
+
+  /** 起動した時に、残す設定のプロジェクトだけを、前に終了した時の様子に戻す */
+  recover(): void {
+    for (const p of this.#core.store.all('project', (x) => !x.hidden)) {
+      if (p.autoKeep !== true || p.autoLast !== true) continue;
+      this.autoOn.add(p.id);
+      this.#core.log(p.id, 'manager', 'main', '自動承認は、前に終了した時のままオンです。');
+    }
+  }
+
   setAuto({ project, on }: Ops['setAuto']): void {
     const p = this.#core.projectOf(project);
     if (on === this.autoOn.has(project)) return;
@@ -156,6 +173,7 @@ export class Permits {
       const plain = this.#core.placesOf(project).some((x) => x.git === null);
       this.#core.setProject(p, { autoTold: plain ? 'plain' : (p.autoTold ?? 'git') });
     } else this.autoOn.delete(project);
+    if (p.autoKeep === true) this.#core.setProject(p, { autoLast: on });
     this.#core.log(project, 'manager', 'main', `自動承認を${on ? 'オン' : 'オフ'}にしました。`);
   }
 }

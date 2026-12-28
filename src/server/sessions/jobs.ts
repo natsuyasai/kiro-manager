@@ -30,6 +30,7 @@ interface JobChange {
   over?: string | undefined;
   nudged?: boolean | undefined;
   result?: string;
+  free?: boolean | undefined;
 }
 
 /** 利用者の文の行き先。looseなら、続きか新しい依頼かを、メインセッションが決める */
@@ -75,6 +76,10 @@ export class Jobs {
       if ('nudged' in change) {
         if (change.nudged === undefined) delete next.nudged;
         else next.nudged = change.nudged;
+      }
+      if ('free' in change) {
+        if (change.free === true) next.free = true;
+        else delete next.free;
       }
       return next;
     });

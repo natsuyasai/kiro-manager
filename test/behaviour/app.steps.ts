@@ -30,7 +30,7 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
-import { fakeKiro, git, PLAIN, running, TMP } from '../support/boot.ts';
+import { fakeKiro, git, PLAIN, running, stillOurs, TMP } from '../support/boot.ts';
 import { drives, lock, systemPath } from '../support/places.ts';
 import type { Tool } from '../support/boot.ts';
 import type { AppWorld } from './app-world.ts';
@@ -80,6 +80,8 @@ const ACTS: Record<string, string> = {
   '依頼ごとに、先に質問をする': 'mainaskfirst',
   メモの作業に何度も同じ指示を送る: 'memoloop',
   '作業の報告を受けて、分かったことを記憶に残す': 'mainlearns',
+  '作業の報告を受けて、頼まれていない計画を追加しようとする': 'mainadds',
+  '調べてから計画を出し、後で、頼まれていない計画も追加しようとする': 'mainscout,mainadds',
   メインセッションでワークスペースのファイルを読む: 'mainread',
   受け取った文を書き残す: 'record',
   受け取った指定を書き残す: 'setlog',
@@ -1409,6 +1411,26 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.do('setAuto', { project: x.project, on: on === 'オン' });
   },
+  自動承認はオンになっている: async (w) => {
+    expect((await w.view()).projects.map((p) => p.auto)).toEqual([true]);
+  },
+  '起動し直しても自動承認を残す設定を、{}にする': async (w, on) => {
+    const x = await w.tool();
+    await x.do('setAutoKeep', { project: x.project, on: on === 'オン' });
+  },
+  '計画の承認を省くを、{}にする': async (w, on) => {
+    const x = await w.tool();
+    await x.do('setSkipPlan', { project: x.project, on: on === 'オン' });
+  },
+  '計画の承認を省くは、{}になっている': async (w, on) => {
+    const x = await w.tool();
+    const p = (await x.view()).projects.find((n) => n.id === x.project);
+    expect(p?.skipPlan === true).toBe(on === 'オン');
+  },
+  '打ち合わせメモのフォルダは、もうワークスペースになっている': async (w) => {
+    const x = await w.tool();
+    await x.do('addPlace', { project: x.project, ...(await w.folder('打ち合わせメモ')) });
+  },
   自動承認はオフになっている: async (w) => {
     expect((await w.view()).projects.map((p) => p.auto)).toEqual([false]);
   },
@@ -2190,7 +2212,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     const left = (): number[] => running(x).map((p) => p.pid);
     for (let i = 0; i < 50 && left().length > 1; i++) await sleep(100);
-    expect(left()).toEqual([x.process.pid]);
+    expect(await stillOurs(x, left())).toEqual([x.process.pid]);
   },
   'プロジェクト「メモ」と「店」に、確認待ちの作業がある': async (w) => {
     const home = fs.mkdtempSync(path.join(TMP, 'move-'));

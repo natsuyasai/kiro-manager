@@ -286,6 +286,7 @@ export class Removal {
   async #stopAll(p: Project): Promise<void> {
     const { actors, checks } = this.#parts;
     this.#parts.permits.autoOn.delete(p.id);
+    this.#core.setProject(p, { autoLast: false });
     // 削除をやめた時に、1枚のカードから続きを再開できるようにする
     for (const t of this.#core.tasksOf(p.id))
       if (isLive(t.state) || t.checking) this.#parts.plans.keepForResume(t);

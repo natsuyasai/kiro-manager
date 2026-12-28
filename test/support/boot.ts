@@ -19,7 +19,7 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
-import { WIN } from '../../src/server/common/proc.ts';
+import { procs, WIN } from '../../src/server/common/proc.ts';
 import { FIRST_PROJECT } from '../../src/shared/names.ts';
 import { tempDir } from './places.ts';
 import { VERSION } from '../../src/shared/version.ts';
@@ -114,7 +114,12 @@ export class Tool {
 
   async fetch(where: string, init: RequestInit = {}): Promise<Response> {
     const own = { 'x-key': this.key, 'x-app': VERSION };
-    const headers = { ...own, ...(init.headers as Record<string, string> | undefined) };
+    // つないだままにすると、間が空いた時に、相手が閉じるのと重なって失敗することがある
+    const headers = {
+      connection: 'close',
+      ...own,
+      ...(init.headers as Record<string, string> | undefined),
+    };
     return await fetch(this.url + where, { ...init, headers });
   }
 
@@ -350,6 +355,19 @@ export function running(x: Tool): { pid: number; cwd: string }[] {
     } catch {
       return false;
     }
+  });
+}
+
+/** 残っている番号のうち、記録した後に始まった、別のプログラムのものを除く。Windowsは番号をすぐに使い回す */
+export async function stillOurs(x: Tool, pids: readonly number[]): Promise<number[]> {
+  const all = WIN ? await procs() : null;
+  if (all === null) return [...pids];
+  return pids.filter((pid) => {
+    const file = path.join(x.home, 'here', String(pid));
+    if (pid === x.process.pid || !fs.existsSync(file)) return true;
+    // 1601年からの100ナノ秒単位を、1970年からのミリ秒に直す
+    const began = Number(all.find((p) => p.pid === pid)?.start ?? 0) / 10_000 - 11_644_473_600_000;
+    return began <= fs.statSync(file).mtimeMs + 1000;
   });
 }
 

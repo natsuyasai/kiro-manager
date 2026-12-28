@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Area, ChangedFile, Commit, CopiedFile, GitPlace } from '../../shared/types.ts';
-import { run, WIN } from '../common/proc.ts';
+import { foldPath, run, WIN } from '../common/proc.ts';
 import type { RunResult } from '../common/proc.ts';
 import { shorten } from '../common/text.ts';
 
@@ -213,5 +213,22 @@ export async function removeWorktree(repo: GitPlace, wt: Place): Promise<void> {
     if (tracked.trim() === '') fs.unlinkSync(path.join(wt.dir, rel));
   }
   // --forceは使わない。ブランチは残る
-  await git(repo.top, ['worktree', 'remove', wt.dir]);
+  try {
+    await git(repo.top, ['worktree', 'remove', wt.dir]);
+  } catch (e) {
+    // Windowsでは、終わったばかりのプログラムがフォルダをつかんでいて、最後に消せないことがある。
+    // Gitが確かめ終えて登録を消した後なら、残りのフォルダだけを、少し待ちながら消す
+    if (await isListed(repo, wt.dir)) throw e;
+    await fs.promises.rm(wt.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+}
+
+/** リポジトリに、作業用コピーとして登録されているか。分からなければ、登録されていることにする */
+async function isListed(repo: GitPlace, dir: string): Promise<boolean> {
+  const r = await tryGit(repo.top, ['worktree', 'list', '--porcelain', '-z']);
+  if (r.code !== 0) return true;
+  const same = foldPath(path.resolve(dir));
+  return splitZero(r.out.toString()).some(
+    (l) => l.startsWith('worktree ') && foldPath(path.resolve(l.slice(9))) === same,
+  );
 }
