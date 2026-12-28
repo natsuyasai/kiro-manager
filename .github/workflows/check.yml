@@ -47,8 +47,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: アプリのシナリオ（模擬のKiro）
+          - name: アプリのシナリオ 1（模擬のKiro）
+            files: test/behaviour/app.test.ts
+            part: 1/3
+          - name: アプリのシナリオ 2（模擬のKiro）
+            files: test/behaviour/app.test.ts
+            part: 2/3
+          - name: アプリのシナリオ 3と、入口（模擬のKiro）
             files: --exclude test/behaviour/update.test.ts
+            part: 3/3
           - name: 更新のシナリオ
             files: test/behaviour/update.test.ts
     steps:
@@ -67,6 +74,8 @@ jobs:
       # 組み立てた後の形で動くことも、この中で確かめる
       - run: pnpm run build
       - run: pnpm exec vitest run --project e2e ${{ matrix.files }}
+        env:
+          KM_PART: ${{ matrix.part || '1/1' }}
 
   screens:
     name: 画面（本物のChromium）

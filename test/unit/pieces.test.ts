@@ -10,7 +10,8 @@ import { dig } from '../../src/server/common/json.ts';
 import { countMcp, runningMcp } from '../../src/server/kiro/mcp.ts';
 import { descendants, parsePs, parseWinProcs, same } from '../../src/server/common/proc.ts';
 import type { Proc } from '../../src/server/common/proc.ts';
-import { recent } from '../../src/server/overview.ts';
+import { past, recent } from '../../src/server/overview.ts';
+import { joined } from '../../src/ui/chat/past.ts';
 import { Store, unsaved } from '../../src/server/common/store.ts';
 import { cut, decodeOutput, LineReader, shorten, Tail } from '../../src/server/common/text.ts';
 import { parseDiff } from '../../src/shared/diff.ts';
@@ -231,6 +232,15 @@ describe('長いもの', () => {
     expect(got.msgs.map((x) => x.id)).toEqual(['m1', 'm2', 'm16', 'm17', 'm18']);
     expect(got.older).toBe(0);
     expect(recent([...talk, m(3, 'user', 'main'), ...work], 2).older).toBe(1);
+  });
+  test('前に渡した分より古い会話を、続きから読める。重なりも、抜けもない', () => {
+    const talk = Array.from({ length: 7 }, (_, i) => m(i, i % 2 === 0 ? 'user' : 'main', 'main'));
+    const now = recent(talk, 3);
+    const a = past(talk, now.msgs[0]?.id ?? '', 3);
+    const b = past(talk, a.msgs[0]?.id ?? '', 3);
+    expect([now.older, a.older, b.older]).toEqual([4, 1, 0]);
+    expect(joined(b.msgs, joined(a.msgs, now.msgs))).toEqual(talk);
+    expect(past(talk, 'ない', 3)).toEqual({ msgs: [], older: 0 });
   });
 });
 

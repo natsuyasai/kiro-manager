@@ -16,6 +16,8 @@ const message = (id: string, n: number, o: Partial<Message> = {}): Message => ({
   at: at(n),
   ...o,
 });
+const chose = (id: string, n: number, text: string): Message =>
+  message(id, n, { who: 'manager', to: 'main', text, asked: at(n) });
 const turn = (id: string, n: number): Turn => ({
   id,
   project: 'j1',
@@ -85,6 +87,23 @@ describe('確認のいらない進行の記録', () => {
     expect(
       items.map((i) => (i.kind === 'quiet' ? i.messages.map((m) => m.id).join('+') : i.id)),
     ).toEqual(['a+b', 'c', 'd', 'x', 'e']);
+  });
+
+  test('許可したコマンドはまとめ、拒否したものと、ほかの答えは、1行ずつ残す', () => {
+    const items = timeline(
+      [
+        chose('a', 1, '作業「x」のコマンドを許可しました: npm test'),
+        chose('b', 2, '作業「x」のコマンドを許可しました（次から確認しない）: npm test'),
+        chose('c', 3, '作業「x」のコマンドを拒否しました: npm test'),
+        chose('d', 4, '計画「x」を承認しました。'),
+        chose('e', 5, 'メインセッションの操作を許可しました: a.md'),
+      ],
+      [],
+    );
+    expect(
+      items.map((i) => (i.kind === 'quiet' ? i.messages.map((m) => m.id).join('+') : i.id)),
+    ).toEqual(['a+b', 'c', 'd', 'e']);
+    expect(items.at(-1)?.kind).toBe('quiet');
   });
 
   test('まとめても、何も失わず、順番も変わらない。隣り合うまとまりはない', () => {

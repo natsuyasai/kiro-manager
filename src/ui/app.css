@@ -391,7 +391,7 @@ select {
   list-style: none;
   counter-reset: step;
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 .steps > li {
   counter-increment: step;
@@ -1036,7 +1036,11 @@ legend {
   display: grid;
 }
 .messages .older {
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
   padding-bottom: 12px;
 }
 .examples {
@@ -1149,17 +1153,62 @@ legend {
 }
 .foot-rows > .slim {
   padding-block: 3px;
-  flex: 1 1 240px;
 }
-.foot-rows > .slim + .waiting {
-  flex: 0 1 auto;
+.foot-rows > .thinking,
+.foot-rows > .waiting {
+  flex: 1 1 auto;
 }
 .slim .strip-foot,
-.slim .running {
+.slim .running,
+.slim summary .row {
   flex-wrap: nowrap;
+}
+.slim .strip-foot > * {
+  flex: none;
+}
+.slim .strip-foot > .far {
+  flex: 1 0 0;
+}
+.slim .strip-foot > ul {
+  flex: 1 1 60%;
+  min-width: 0;
+}
+.slim .strip-foot > .running {
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 0;
+}
+/* 題名が長い時は、題名だけを省く。状態と数は残す */
+.slim summary > span {
+  min-width: 0;
+  overflow: hidden;
+}
+.slim .strip-foot > ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.slim summary .row > * {
+  flex: none;
+}
+.slim summary .row > b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .slim .running > span {
   flex: none;
+}
+.strip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  color: inherit;
+}
+.strip-open[aria-expanded='true'] .twist {
+  rotate: 90deg;
 }
 .strip .steps {
   max-height: 30vh;
@@ -1233,6 +1282,14 @@ legend {
 }
 .turn {
   scroll-margin-top: 12px;
+}
+/* 長いカードでも、会話の下の端に残るボタン */
+.messages .stuck {
+  position: sticky;
+  bottom: 0;
+  background: var(--raise);
+  padding-block: 12px;
+  margin-block-end: -12px;
 }
 /* 完了の報告の、変わった場所の一覧 */
 .made > li {
@@ -1517,10 +1574,18 @@ legend {
   border-color: var(--act);
   box-shadow: 0 0 0 1px var(--act);
 }
-.composer label {
-  padding: 0 4px;
+
+.composer .send-to {
   font: var(--small);
   color: var(--mut);
+}
+/* 欄の名前は、入力欄の中の薄い文字で足りる。読み上げには残す */
+.composer > .field > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .composer textarea {
   border: 0;

@@ -45,6 +45,18 @@ export function recent(all: readonly Message[], max = MAX_TALK): Pick<View, 'msg
   return { msgs: all.filter((m) => kept.has(m)), older: Math.max(0, talk.length - max) };
 }
 
+/** 前に渡した分より古い会話。新しいほうから、一度に渡す分だけ */
+export function past(
+  all: readonly Message[],
+  before: string,
+  max = MAX_TALK,
+): Pick<View, 'msgs' | 'older'> {
+  const talk = all.filter(inTalk);
+  const at = talk.findIndex((m) => m.id === before);
+  const old = at === -1 ? [] : talk.slice(0, at);
+  return { msgs: old.slice(-max), older: Math.max(0, old.length - max) };
+}
+
 export class Overview {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -244,6 +256,13 @@ export class Overview {
       over.filter((r, i) => i < MAX_OVER || r.report !== undefined || r.merges > 0),
     );
     return all.filter((r) => kept.has(r) || !over.includes(r));
+  }
+
+  past(project: string, before: string): Pick<View, 'msgs' | 'older'> {
+    return past(
+      this.#core.store.all('msg', (m) => m.project === project),
+      before,
+    );
   }
 
   view(project: string, temporary: boolean): View {

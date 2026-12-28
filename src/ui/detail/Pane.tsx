@@ -446,10 +446,7 @@ function RequestBox({
       </div>
       {plan === undefined ? null : (
         <>
-          <p className="mut">
-            {countText(stepsOver(plan, view.tasks))}。続けて動いた回数は、
-            {plan.max}回のうち{plan.used}回です。
-          </p>
+          <p className="mut">{countText(stepsOver(plan, view.tasks))}</p>
           <PlanSteps plan={plan} places={spots(view)} tasks={view.tasks} onOpen={onOpen} />
         </>
       )}
@@ -506,34 +503,52 @@ function Requests({
   );
 }
 
-/** 何も選んでいない時。プロジェクトの構成の図と、依頼ごとの作業 */
+/** 何も選んでいない時。依頼ごとの作業。構成の図は、依頼が始まったらたたむ */
 function Overview({
   view,
   project,
+  mapped,
   onOpen,
   onAddPlace,
 }: {
   view: View;
   project: ProjectView;
+  /** 構成の図を、頼まれて開いた回数 */
+  mapped: number;
   onOpen: (picked: Selected) => void;
   onAddPlace: () => void;
 }): ReactNode {
   const { agreement } = project;
+  const places = view.places.filter((p) => p.project === project.id);
+  const idle = !view.tasks.some(visible) && openRequests(view, project).length === 0;
   const use = view.main?.use ?? project.used;
   return (
     <>
       <Requests view={view} project={project} onOpen={onOpen} />
       <OwnWork tasks={view.tasks.filter((t) => isOwn(t) && visible(t))} onOpen={onOpen} />
-      <Structure
-        dir={project.dir}
-        disk={project.disk}
-        main={project.main}
-        places={view.places}
-        tasks={view.tasks}
-        empty="ありません。なくても、メインセッションだけで依頼を進められます。追加するか、依頼に書いたフォルダを許可すると、ここに出ます。"
-        onPick={onOpen}
-        onAdd={onAddPlace}
-      />
+      <Fold
+        key={mapped}
+        open={mapped > 0 || idle}
+        title={
+          <>
+            <b>構成</b>{' '}
+            <span className="mut">
+              {places.length === 0 ? 'ワークスペースなし' : `ワークスペース ${places.length}つ`}
+            </span>
+          </>
+        }
+      >
+        <Structure
+          dir={project.dir}
+          disk={project.disk}
+          main={project.main}
+          places={places}
+          tasks={view.tasks}
+          empty="ありません。なくても、メインセッションだけで依頼を進められます。追加するか、依頼に書いたフォルダを許可すると、ここに出ます。"
+          onPick={onOpen}
+          onAdd={onAddPlace}
+        />
+      </Fold>
       <ModelSection
         target={{
           name: 'メインセッション',
@@ -609,6 +624,7 @@ interface Props {
   now: Selected;
   /** 会話の中から開くたびに増える。作業の今の様子に合うほうを、改めて見せる */
   opened: number;
+  mapped: number;
   width: number;
   onWidth: (width: number) => void;
   onKeep: (width: number) => void;
@@ -627,6 +643,7 @@ export function Pane({
   project,
   now,
   opened,
+  mapped,
   width,
   onWidth,
   onKeep,
@@ -654,7 +671,7 @@ export function Pane({
             )}
           </p>
         )}
-        <h2>{title ?? `${project.name}の構成`}</h2>
+        <h2>{title ?? project.name}</h2>
       </div>
       <IconButton label="詳細を閉じる" onClick={onClose}>
         <X size={16} aria-hidden="true" />
@@ -689,7 +706,13 @@ export function Pane({
               onSettings={onSettings}
             />
           ) : task === undefined ? (
-            <Overview view={view} project={project} onOpen={onPick} onAddPlace={onAddPlace} />
+            <Overview
+              view={view}
+              project={project}
+              mapped={mapped}
+              onOpen={onPick}
+              onAddPlace={onAddPlace}
+            />
           ) : (
             <OwnPane key={task.id} view={view} task={task} />
           )}

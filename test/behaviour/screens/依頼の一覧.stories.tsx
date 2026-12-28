@@ -2,9 +2,9 @@ import { meta, scenario } from './scenario.tsx';
 
 export default { ...meta, title: 'ふるまい/依頼の一覧' };
 
-export const 進めている依頼の状態が_入力欄の上に並ぶ_確認を待つものが上になる = scenario(
+export const 進めている依頼が_入力欄の上の1行にまとまる_開くと_確認を待つものから並ぶ = scenario(
   '依頼の一覧',
-  '進めている依頼の状態が、入力欄の上に並ぶ。確認を待つものが上になる',
+  '進めている依頼が、入力欄の上の1行にまとまる。開くと、確認を待つものから並ぶ',
 );
 export const 一つの依頼だけを停止する = scenario('依頼の一覧', '1つの依頼だけを停止する');
 export const 停止した依頼を_一覧から再開する = scenario(

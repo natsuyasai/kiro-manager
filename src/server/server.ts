@@ -161,6 +161,8 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       json(res, 200, m.view(param('project'), !fixed));
     } else if (req.method === 'GET' && at === '/api/hello') {
       json(res, 200, {});
+    } else if (req.method === 'GET' && at === '/api/past') {
+      json(res, 200, m.past(param('project'), param('before')));
     } else if (req.method === 'GET' && at === '/api/diff') {
       json(res, 200, { text: await m.diff(param('id'), param('file')) });
     } else if (req.method === 'POST' && at === '/api/do') await operate(req, res);

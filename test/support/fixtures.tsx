@@ -24,7 +24,7 @@ import type {
 import { GUIDE_MAX } from '../../src/shared/guides.ts';
 import { dig } from '../../src/server/common/json.ts';
 import { ClientContext, Refused } from '../../src/ui/common/client.ts';
-import type { Client } from '../../src/ui/common/client.ts';
+import type { Client, Past } from '../../src/ui/common/client.ts';
 import { placeName } from '../../src/ui/common/select.ts';
 
 export const ago = (seconds: number): string => new Date(Date.now() - seconds * 1000).toISOString();
@@ -299,6 +299,7 @@ export interface FakeOptions {
   /** 操作ごとの返事。書かなければ空の結果を返す */
   answers?: Answers;
   diff?: string;
+  past?: Past;
   view?: View;
 }
 
@@ -400,6 +401,10 @@ export class FakeClient implements Client {
 
   async diff(): Promise<string> {
     return await Promise.resolve(this.#o.diff ?? DIFF);
+  }
+
+  async past(): Promise<Past> {
+    return await Promise.resolve(this.#o.past ?? { msgs: [], older: 0 });
   }
 
   async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {

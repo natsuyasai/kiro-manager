@@ -2,7 +2,7 @@
 import type { Message, Turn } from './types.ts';
 
 export type Item =
-  /** 利用者が何もしなくてよい、進行の記録。続いた分を1つにまとめる */
+  /** 利用者が何もしなくてよい、進行の記録と、許可したコマンド。続いた分を1つにまとめる */
   | { kind: 'quiet'; id: string; messages: Message[] }
   | { kind: 'message'; id: string; message: Message }
   /** 利用者が答えるカード */
@@ -28,12 +28,18 @@ export function timeline(messages: readonly Message[], turns: readonly Turn[]): 
   );
 }
 
+const PERMITTED = /の(?:コマンド|操作)を許可しました(?:（[^）]*）)?: /;
+
+/** 読み返さなくてよい記録か。拒否したものと、計画や結果への答えは、1行ずつ残す */
+const isRoutine = (m: Message): boolean =>
+  m.quiet === true || (m.asked !== undefined && m.who === 'manager' && PERMITTED.test(m.text));
+
 /** 続いた進行の記録を、1つにまとめる。間に会話やカードがあれば、そこで分ける */
 function gathered(items: readonly Item[]): Item[] {
   const out: Item[] = [];
   for (const i of items) {
     const before = out.at(-1);
-    if (i.kind !== 'message' || i.message.quiet !== true) out.push(i);
+    if (i.kind !== 'message' || !isRoutine(i.message)) out.push(i);
     else if (before?.kind === 'quiet') before.messages.push(i.message);
     else out.push({ kind: 'quiet', id: i.id, messages: [i.message] });
   }

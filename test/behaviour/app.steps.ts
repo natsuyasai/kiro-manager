@@ -1645,6 +1645,15 @@ export const appSteps: Steps<AppWorld> = {
     w.options = { bad: 'record', env: { KM_FILLED: percent } };
   },
 
+  '会話の「{}」より古い分を読むと、「{}」とその返事だけが返る': async (w, now, before) => {
+    const x = await w.tool();
+    const at = (await x.view()).msgs.find((m) => m.who === 'user' && m.text === now)?.id ?? '';
+    const r = await x.fetch(`/api/past?project=${x.project}&before=${at}`);
+    const { msgs, older } = (await r.json()) as Pick<View, 'msgs' | 'older'>;
+    expect(msgs.map((m) => m.who)).toEqual(['user', 'main']);
+    expect([msgs[0]?.text, older]).toEqual([before, 0]);
+  },
+
   // 複数の依頼
   '配送日の追加とメモのまとめを、1つの文で依頼する': async (w) => {
     const x = await w.tool();

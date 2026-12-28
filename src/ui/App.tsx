@@ -126,6 +126,12 @@ function ProjectPage({
   refresh: () => void;
 }): ReactNode {
   const [opened, setOpened] = useState(0);
+  /** 構成の図を、頼まれて開いた回数 */
+  const [mapped, setMapped] = useState(0);
+  const overview = (): void => {
+    onPick(MAIN);
+    onPaned(true);
+  };
   const open = useCallback(
     (task: string) => {
       onPick(task);
@@ -147,9 +153,10 @@ function ProjectPage({
         onOpen={open}
         onAnswered={refresh}
         onAddPlace={onAddPlace}
+        onMore={overview}
         onStructure={() => {
-          onPick(MAIN);
-          onPaned(true);
+          setMapped((n) => n + 1);
+          overview();
         }}
       />
       {paned ? (
@@ -158,6 +165,7 @@ function ProjectPage({
           project={project}
           now={now}
           opened={opened}
+          mapped={mapped}
           width={width}
           onWidth={onWidth}
           onKeep={onKeep}

@@ -34,6 +34,7 @@ import {
   turn,
   view,
 } from '../../support/fixtures.tsx';
+import type { Past } from '../../../src/ui/common/client.ts';
 import type { FakeOptions } from '../../support/fixtures.tsx';
 import { FakeBrowser, FakeShell } from '../../support/browser.ts';
 
@@ -59,6 +60,8 @@ class Acting extends FakeClient {
   /** 答えた後に、すぐに届く次の許可 */
   next: Ask | null = null;
   text = DIFF;
+  /** 画面に渡していない、古い会話 */
+  old: Message[] = [];
   /** 削除する前に見せるもの */
   loss = deletion();
   /** 削除しようとした時に、変わっている内容 */
@@ -74,6 +77,10 @@ class Acting extends FakeClient {
       msgs: v.msgs.filter(mine),
       places: v.places.filter(mine),
     };
+  }
+
+  override async past(): Promise<Past> {
+    return await Promise.resolve({ msgs: this.old, older: 0 });
   }
 
   override async diff(): Promise<string> {

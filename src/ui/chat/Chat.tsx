@@ -13,18 +13,9 @@ import {
 } from '../../shared/reply-to.ts';
 import type { Target } from '../../shared/reply-to.ts';
 import { askedNow, finishesOf, pressing, requestsIn } from '../../shared/requests.ts';
-import type {
-  Job,
-  Message,
-  Plan,
-  ProjectView,
-  ReplyTo,
-  TaskView,
-  Turn,
-  View,
-} from '../../shared/types.ts';
+import type { Job, Plan, ProjectView, ReplyTo, TaskView, Turn, View } from '../../shared/types.ts';
 import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
-import { nameIn, timeline } from '../../shared/timeline.ts';
+import { timeline } from '../../shared/timeline.ts';
 import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
@@ -32,15 +23,18 @@ import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Menu } from '../common/Menu.tsx';
-import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '../common/parts.tsx';
+import { Alert, Button, CardOwner, Field, PlaceTag } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
-import { Original, ReplyBand, ReplyContext, SayMenu } from './Replying.tsx';
+import { ReplyBand, ReplyContext, SayMenu } from './Replying.tsx';
 import { QuietNotice } from './Quiet.tsx';
+import { Bubble, placeOf, Quiet } from './Says.tsx';
+import type { Open } from './Says.tsx';
 import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
+import { usePast } from './past.ts';
 import { MissingBand } from '../common/MoveDialog.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
@@ -56,126 +50,6 @@ export interface Jump {
   /** 見出しまで移る。左のツリーから開いた時は、ツリーに残す */
   focus: boolean;
   count: number;
-}
-
-type Open = (task: string) => void;
-
-/** 出来事の文。作業の名前から、詳細を開ける */
-function EventText({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
-  const { task } = m;
-  const [first = '', ...rest] = m.text.split('\n');
-  const parts = task === undefined ? null : nameIn(first);
-  const line =
-    parts === null || task === undefined ? (
-      <Prose>{first}</Prose>
-    ) : (
-      <>
-        {parts.before}
-        <button type="button" className="link" onClick={() => onOpen(task)}>
-          {parts.name}
-        </button>
-        <Prose>{parts.after}</Prose>
-      </>
-    );
-  return (
-    <>
-      <p className="lines">{line}</p>
-      {rest.length === 0 ? null : (
-        <Fold title="続きを表示">
-          <p className="lines">
-            <Prose>{rest.join('\n')}</Prose>
-          </p>
-        </Fold>
-      )}
-    </>
-  );
-}
-
-interface SaidProps {
-  m: Message;
-  tasks: readonly TaskView[];
-  onOpen: Open;
-}
-
-/** 発言の時刻と、メニュー */
-function When({ m, tasks, folded }: Omit<SaidProps, 'onOpen'> & { folded?: boolean }): ReactNode {
-  return (
-    <p className="when">
-      <time dateTime={m.at}>{clock(m.at)}</time>
-      <SayMenu target={messageTarget(m, tasks)} folded={folded ?? false} />
-    </p>
-  );
-}
-
-/** 元の発言へ移る時の、行き先の番号 */
-const placeOf = (message: string): string => `msg-${message}`;
-
-function Bubble({ m, tasks, onOpen }: SaidProps): ReactNode {
-  const spot = { id: placeOf(m.id), tabIndex: -1 };
-  if (m.who === 'user') {
-    return (
-      <li className="me" {...spot}>
-        <span className="sr">あなた: </span>
-        {m.reply === undefined ? null : <Original to={m.reply} />}
-        <p className="lines">
-          <Prose>{m.text}</Prose>
-        </p>
-        <When m={m} tasks={tasks} />
-      </li>
-    );
-  }
-  if (m.who === 'main') {
-    return (
-      <li className="said" {...spot}>
-        <span className="sr">メインセッション: </span>
-        {m.bad === '' ? null : <Care>{m.bad}</Care>}
-        <Reply top={2}>{m.text}</Reply>
-        <When m={m} tasks={tasks} />
-      </li>
-    );
-  }
-  const chosen = m.asked !== undefined;
-  return (
-    <li className={chosen ? 'event chosen' : 'event'} {...spot}>
-      {chosen ? <StateIcon mark="done" /> : null}
-      <div>
-        <EventText m={m} onOpen={onOpen} />
-      </div>
-      <When m={m} tasks={tasks} />
-    </li>
-  );
-}
-
-/** 利用者が何もしなくてよい記録。最後の1つだけ見せ、前の分はたたむ */
-function Quiet({
-  messages,
-  tasks,
-  onOpen,
-}: Omit<SaidProps, 'm'> & { messages: Message[] }): ReactNode {
-  const now = messages.at(-1);
-  const before = messages.slice(0, -1);
-  if (now === undefined) return null;
-  return (
-    <>
-      {before.length === 0 ? null : (
-        <li className="event">
-          <Fold title={`ほかの進行の記録 ${before.length}件`}>
-            <ol className="plain">
-              {before.map((m) => (
-                <li key={m.id} className="event" id={placeOf(m.id)} tabIndex={-1}>
-                  <div>
-                    <EventText m={m} onOpen={onOpen} />
-                  </div>
-                  <When m={m} tasks={tasks} folded />
-                </li>
-              ))}
-            </ol>
-          </Fold>
-        </li>
-      )}
-      <Bubble m={now} tasks={tasks} onOpen={onOpen} />
-    </>
-  );
 }
 
 function TaskCard({
@@ -388,6 +262,8 @@ interface Props {
   onAddPlace?: () => void;
   /** 構成の図を、詳細に出す */
   onStructure?: () => void;
+  /** すべての依頼を、詳細に出す */
+  onMore?: () => void;
 }
 
 const nothing = (): void => undefined;
@@ -439,7 +315,7 @@ function replyNote(tied: Job | undefined, to: string, title: string | undefined)
 const SAY_MENU = [['reply', '返信']] as const;
 
 export function Chat({
-  view,
+  view: latest,
   project,
   composing = false,
   onComposed = nothing,
@@ -450,8 +326,11 @@ export function Chat({
   onAnswered = nothing,
   onAddPlace = nothing,
   onStructure = nothing,
+  onMore = nothing,
 }: Props): ReactNode {
   const action = useAction();
+  const past = usePast(latest, project.id);
+  const { view } = past;
   const open = sendTargets(view, project);
   const form = useRef<HTMLFormElement>(null);
   const [text, setText, sent] = useDraft(`say:${project.id}`);
@@ -506,6 +385,15 @@ export function Chat({
   const touched = (): void => {
     hand.current = performance.now();
   };
+  /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
+  const held = useRef<number | null>(null);
+  const first = view.msgs[0]?.id;
+  useLayoutEffect(() => {
+    const box = log.current;
+    if (box === null || held.current === null) return;
+    box.scrollTop = box.scrollHeight - held.current;
+    held.current = null;
+  }, [first]);
   const [settling, setSettling] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -708,7 +596,22 @@ export function Chat({
             />
           ) : null}
           {view.older === 0 ? null : (
-            <p className="mut older">これより古い{view.older}件は表示していません。</p>
+            <div className="older">
+              <span className="mut">これより古い会話が{view.older}件あります。</span>
+              <Button
+                small
+                disabled={past.busy}
+                onClick={() => {
+                  stick.current = false;
+                  const box = log.current;
+                  held.current = box === null ? null : box.scrollHeight - box.scrollTop;
+                  void past.load();
+                }}
+              >
+                前の会話を表示
+              </Button>
+              <Alert>{past.error}</Alert>
+            </div>
           )}
           <ReplyContext value={replying}>
             <SettlingContext value={settling}>
@@ -754,27 +657,27 @@ export function Chat({
         />
       )}
       <div className="talk-foot" ref={foot}>
-        {project.main === 'running' ? (
-          <p className="with-button thinking">
-            <span>
-              <StateIcon mark="run" /> メインセッションが応答しています
-            </span>
-            <Button small disabled={action.busy} onClick={() => void stop()}>
-              応答を停止
-            </Button>
-          </p>
-        ) : null}
         <QuietNotice view={view} project={project} />
         <div className="foot-rows">
-          <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onStructure} />
+          <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onMore} />
+          {project.main === 'running' ? (
+            <p className="with-button thinking">
+              <span>
+                <StateIcon mark="run" /> メインセッションが応答しています
+              </span>
+              <Button small disabled={action.busy} onClick={() => void stop()}>
+                応答を停止
+              </Button>
+            </p>
+          ) : null}
           {waiting === 0 ? null : (
             <p className="with-button waiting">
               <span>
                 <CircleAlert size={16} aria-hidden="true" /> 確認が必要です: {waiting}件
               </span>
-              <Button small onClick={() => show(null, true)}>
+              <Button small label="いちばん古いものへ移動" onClick={() => show(null, true)}>
                 <ArrowUp size={16} aria-hidden="true" />
-                いちばん古いものへ移動
+                移動
               </Button>
             </p>
           )}
@@ -807,6 +710,7 @@ export function Chat({
           )}
           <Field
             label="メインセッションに依頼や指示を入力"
+            placeholder="依頼や指示を入力"
             rows={2}
             onSend={() => void send()}
             hint={

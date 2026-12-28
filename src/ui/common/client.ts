@@ -3,10 +3,14 @@ import { createContext, useCallback, useContext, useState } from 'react';
 import { VERSION } from '../../shared/version.ts';
 import type { Op, OpError, OpResult, Ops, View } from '../../shared/types.ts';
 
+export type Past = Pick<View, 'msgs' | 'older'>;
+
 export interface Client {
   /** revがあれば、それより新しくなるまで待って返す */
   view(project: string, rev?: number, signal?: AbortSignal): Promise<View>;
   diff(task: string, file: string): Promise<string>;
+  /** 会話のうち、beforeの番号の発言より古い分 */
+  past(project: string, before: string): Promise<Past>;
   do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>>;
 }
 
@@ -48,6 +52,9 @@ export function httpClient(key: () => string): Client {
     async diff(id, file) {
       return (await call<{ text: string }>(`/api/diff?${new URLSearchParams({ id, file })}`)).text;
     },
+    async past(project, before) {
+      return await call<Past>(`/api/past?${new URLSearchParams({ project, before })}`);
+    },
     async do(op, args) {
       return await call(`/api/do`, {
         method: 'POST',
@@ -62,7 +69,12 @@ const missing = async (): Promise<never> => {
   await Promise.resolve();
   throw new Error('アプリに接続していません。');
 };
-export const ClientContext = createContext<Client>({ view: missing, diff: missing, do: missing });
+export const ClientContext = createContext<Client>({
+  view: missing,
+  diff: missing,
+  past: missing,
+  do: missing,
+});
 
 export interface Action {
   busy: boolean;

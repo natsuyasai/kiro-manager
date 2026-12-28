@@ -183,6 +183,10 @@ export class Manager {
   view(project: string, temporary = false): View {
     return this.#parts.overview.view(project, temporary);
   }
+  /** 画面に渡していない、古い会話 */
+  past(project: string, before: string): Pick<View, 'msgs' | 'older'> {
+    return this.#parts.overview.past(project, before);
+  }
   async wait(rev: number, ms: number): Promise<void> {
     await this.#core.wait(rev, ms);
   }

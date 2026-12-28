@@ -1,5 +1,5 @@
 // メインセッションの計画を承認するカードと、一時停止した計画のカード、入力欄の上の依頼の一覧。
-import { Play, Square } from 'lucide-react';
+import { ChevronRight, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isLive } from '../../shared/states.ts';
@@ -89,11 +89,11 @@ export function PlanSteps({
                   <StatusChip tone={TONE[mark]}>{STEP_LABEL[mark]}</StatusChip>
                 </span>
               )}
-            </span>
-            <span className="row mut">
-              <PlaceTag>{placeOf(s, places)?.name ?? s.look?.name ?? ''}</PlaceTag>
-              <span>{KIND[s.kind]}</span>
-              {s.flow === true ? <span>ワークフローを使う</span> : null}
+              <span className="row mut">
+                <PlaceTag>{placeOf(s, places)?.name ?? s.look?.name ?? ''}</PlaceTag>
+                <span>{KIND[s.kind]}</span>
+                {s.flow === true ? <span>ワークフローを使う</span> : null}
+              </span>
             </span>
             {tasks === undefined ? <span className="lines">{s.what}</span> : null}
           </li>
@@ -232,10 +232,7 @@ export function ProposedCard({
           ) : null}
           <dl>
             <dt>承認すると</dt>
-            <dd>
-              作業の開始、Kiroの質問への回答、結果の確認を、メインセッションが進めます。続けて動くのは、Kiroの応答
-              {plan.max}回分までです。
-            </dd>
+            <dd>作業の開始、Kiroの質問への回答、結果の確認を、メインセッションが進めます。</dd>
             <dt>承認した後も確認するもの</dt>
             <dd>コマンド、計画にない作業、元に戻せない変更、マージ。</dd>
           </dl>
@@ -259,7 +256,8 @@ export function ProposedCard({
           </Fold>
           <Alert>{action.general(['name', 'base'])}</Alert>
           <p className="mut">変更したい時は、下の入力欄に、そのまま書いてください。</p>
-          <div className="actions">
+          {/* 初めて使うフォルダの設定は、読んでから許可してもらう。それ以外は、長い計画でもボタンを見せておく */}
+          <div className={looks.length > 0 ? 'actions' : 'actions stuck'}>
             <Button type="submit" tone="primary" disabled={action.busy}>
               {looks.length > 0 ? 'このフォルダの使用を許可して進める' : 'この計画で進める'}
             </Button>
@@ -358,7 +356,8 @@ function RequestRow({
   };
   const head = (
     <span className="row">
-      <RequestChip state={state} />
+      {/* 1つだけで動いている時は、手順の数で分かる */}
+      {alone && state !== 'paused' ? null : <RequestChip state={state} />}
       <b>{job.title}</b>
       {plan === undefined ? null : (
         <span className="mut">{countText(stepsOver(plan, view.tasks))}</span>
@@ -400,7 +399,17 @@ function RequestRow({
   );
 }
 
-/** 入力欄の上に、進めている依頼と、すべてを止めるボタンを出す */
+/** たたんだ時に出す、状態ごとの数。「要確認 1・進行中 2」 */
+function Counts({ all }: { all: readonly Request[] }): ReactNode {
+  const states = [...new Set(all.map((r) => r.state))];
+  return states.map((state) => (
+    <StatusChip key={state} tone={REQUEST_TONE[state]}>
+      {REQUEST_LABEL[state]} {all.filter((r) => r.state === state).length}
+    </StatusChip>
+  ));
+}
+
+/** 入力欄の上に、進めている依頼と、すべてを止めるボタンを出す。会話に高さを譲り、いつもは1行にする */
 export function RequestStrip({
   view,
   project,
@@ -414,6 +423,7 @@ export function RequestStrip({
   onMore: () => void;
 }): ReactNode {
   const action = useAction();
+  const [shown, setShown] = useState(false);
   const all = openRequests(view, project);
   const active = all.some((r) => r.plan?.state === 'active');
   const mine = view.tasks.filter((t) => t.project === project.id && t.own !== true);
@@ -424,59 +434,83 @@ export function RequestStrip({
   const stoppable = active || groups.length > 0;
   // 1つだけで、動いていなければ、会話のカードで足りる
   if (all.length < 2 && !stoppable) return null;
-  // 計画のない依頼が1つだけなら、動いている作業の名前で足りる
-  const slim = all.length < 2 && all[0]?.plan === undefined;
+  const many = all.length > 1;
+  const open = many && shown;
+  const [only] = all;
   const stop = async (): Promise<void> => {
     await action.run('stopAll', { project: project.id });
   };
-  return (
-    <section className={slim ? 'strip slim' : 'strip'} aria-label="進めている依頼">
-      {slim ? null : (
-        <ul className="plain">
-          {all.slice(0, MAX_ROWS).map((r) => (
-            <RequestRow
-              key={r.job.id}
-              view={view}
-              project={project.id}
-              request={r}
-              alone={all.length === 1}
-              onOpen={onOpen}
-            />
-          ))}
-        </ul>
+  const row = (r: Request): ReactNode => (
+    <RequestRow
+      key={r.job.id}
+      view={view}
+      project={project.id}
+      request={r}
+      alone={!many}
+      onOpen={onOpen}
+    />
+  );
+  // 計画があれば、開いた手順から作業へ移れる。なければ、動いている作業の名前を出す
+  const works = groups.map((g) => (
+    <p key={g.name} className="row running">
+      {only?.plan !== undefined && !many && g.name === '作業中' ? null : (
+        <span className="mut">{g.name}:</span>
       )}
-      {stoppable || all.length > MAX_ROWS ? (
-        <div className="row strip-foot">
-          {groups.map((g) => (
-            <p key={g.name} className="row running">
-              <span className="mut">{g.name}:</span>
-              {g.tasks.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className="link one-line"
-                  title="このセッションの会話を開く"
-                  onClick={() => onOpen(t.id)}
-                >
-                  {t.title}
-                </button>
-              ))}
-            </p>
-          ))}
-          <span className="far" />
-          {all.length > MAX_ROWS ? (
-            <button type="button" className="link" onClick={onMore}>
-              ほかの依頼 {all.length - MAX_ROWS}件
-            </button>
-          ) : null}
-          {stoppable ? (
-            <Button small disabled={action.busy} onClick={() => void stop()}>
-              <Square size={12} aria-hidden="true" />
-              すべて停止
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      {g.tasks.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className="link one-line"
+          title="このセッションの会話を開く"
+          onClick={() => onOpen(t.id)}
+        >
+          {t.title}
+        </button>
+      ))}
+    </p>
+  ));
+  return (
+    <section className={open ? 'strip' : 'strip slim'} aria-label="進めている依頼">
+      {open ? <ul className="plain">{all.slice(0, MAX_ROWS).map(row)}</ul> : null}
+      <div className="row strip-foot">
+        {many ? (
+          <button
+            type="button"
+            className="link strip-open"
+            aria-expanded={shown}
+            onClick={() => setShown(!shown)}
+          >
+            <ChevronRight className="twist" size={16} aria-hidden="true" />
+            進めている依頼 {all.length}件
+          </button>
+        ) : null}
+        {many ? (
+          open ? (
+            works
+          ) : (
+            <Counts all={all} />
+          )
+        ) : only?.plan === undefined ? (
+          works
+        ) : (
+          <>
+            <ul className="plain">{row(only)}</ul>
+            {works}
+          </>
+        )}
+        <span className="far" />
+        {open && all.length > MAX_ROWS ? (
+          <button type="button" className="link" onClick={onMore}>
+            ほかの依頼 {all.length - MAX_ROWS}件
+          </button>
+        ) : null}
+        {stoppable ? (
+          <Button small disabled={action.busy} onClick={() => void stop()}>
+            <Square size={12} aria-hidden="true" />
+            すべて停止
+          </Button>
+        ) : null}
+      </div>
       <Alert>{action.error}</Alert>
     </section>
   );

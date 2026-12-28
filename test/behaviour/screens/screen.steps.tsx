@@ -1053,6 +1053,54 @@ export const screenSteps: Steps<ScreenWorld> = {
     }, SLOW),
   'メインセッションが、利用者に聞かずに「{}」「{}」「{}」と進めている': (w, ...texts) =>
     w.client.change((v) => ({ ...v, msgs: [...v.msgs, ...texts.map(quietly)] })),
+  '作業「{}」で、コマンド「{}」「{}」を許可した間に、「{}」と進んでいる': (
+    w,
+    title,
+    a,
+    b,
+    text,
+  ) => {
+    const yes = (command: string, at: string): Message => {
+      const line = `作業「${title}」のコマンドを許可しました: ${command}`;
+      return said({ who: 'manager', to: 'main', text: line, asked: at, at });
+    };
+    const now = said({ who: 'manager', to: 'main', text, quiet: true, at: ago(20) });
+    w.client.change((v) => ({ ...v, msgs: [...v.msgs, yes(a, ago(30)), now, yes(b, ago(10))] }));
+  },
+  '会話の出来事は「{}」の1行になる': async (_w, text) =>
+    await waitFor(() => {
+      const shown = [...log().querySelectorAll('ol > .event')].filter(
+        (e) => e.closest('details') === null && e.querySelector('details') === null,
+      );
+      void expect(shown.map((e) => e.querySelector('.lines')?.textContent)).toEqual([
+        expect.stringContaining(text),
+      ]);
+    }, SLOW),
+  'メインセッションが、手順が{}つある計画「{}」を出している': (w, count, goal) => {
+    const steps = Array.from({ length: Number(count) }, (_, i) =>
+      leadStep({ id: `s${i}`, title: `${i + 1}つ目の手順`, what: 'ファイルを読み、直す。' }),
+    );
+    addPlan(w, leadPlan({ goal, steps }));
+  },
+  '「{}」が、会話の見える範囲にある': async (w, name) =>
+    await waitFor(() => {
+      const b = button(w, name).getBoundingClientRect();
+      const box = log().getBoundingClientRect();
+      void expect(b.top).toBeGreaterThan(box.top);
+      void expect(b.bottom).toBeLessThanOrEqual(box.bottom);
+    }, SLOW),
+  進めている依頼の一覧を開く: async (w) =>
+    await userEvent.click(
+      await w.canvas.findByRole('button', { name: /^進めている依頼 \d+件$/ }, SLOW),
+    ),
+  '会話に、「{}」が増える': async (_w, text) => await isShown(log, text),
+  '前に読んでいた所が、見えたままになっている': async () => {
+    // 足した分だけ、上に送れるようになる。いちばん上には移らない
+    await waitFor(() => expect(log().scrollTop).toBeGreaterThan(100), SLOW);
+    await expect(shows(log(), '1つ目の返事です。')).toBe(true);
+  },
+  '詳細に、「{}」は出ていない': async (_w, text) =>
+    await waitFor(() => expect(shows(pane(), text)).toBe(false), SLOW),
   '会話に「{}」は、まだ見えていない': async (_w, text) => {
     const line = [...log().querySelectorAll('details')].find((d) => d.textContent.includes(text));
     await expect(line?.open).toBe(false);
@@ -1655,8 +1703,15 @@ export const screenSteps: Steps<ScreenWorld> = {
     const m = said({ text, at: ago(48 * 3600) });
     w.client.change((v) => ({ ...v, msgs: [m, ...v.msgs] }));
   },
-  '会話が長すぎて、古い{}件を省略している': (w, count) =>
-    w.client.change((v) => ({ ...v, msgs: talk(60), older: Number(count) })),
+  '会話が長すぎて、古い{}件を省略している': (w, count) => {
+    const n = Number(count);
+    w.client.old = talk(n, 9000).map((m, i) => ({
+      ...m,
+      id: `old${i}`,
+      text: `省略されていた${m.text}`,
+    }));
+    w.client.change((v) => ({ ...v, msgs: talk(60), older: n }));
+  },
   'プロジェクトが{}個ある': (w, count) =>
     w.client.change((v) => ({
       ...v,
