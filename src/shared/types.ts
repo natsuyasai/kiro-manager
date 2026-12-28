@@ -53,6 +53,18 @@ export interface FlowStep {
   state: FlowState | 'pending' | 'skipped';
   /** 承認した計画になかった段 */
   extra?: boolean;
+  /** 始まりの知らせが届いた時刻。2.29までの記録にはない */
+  at?: string;
+  /** 終わりの知らせが届いた時刻。様子を聞いて終わりが分かった時は、分からないので付けない */
+  ended?: string;
+  /** 何回目か。2回目からだけ */
+  round?: number;
+  /** 並べて進む段のまとまりと、その中の何列目か */
+  side?: { id: string; lane: number };
+  /** 繰り返しの中の段 */
+  loop?: true;
+  /** 自分では作業せず、外の変化を待つ段 */
+  watch?: true;
 }
 
 export interface FlowRun {
@@ -595,6 +607,10 @@ export interface StepTalk {
   id: string;
   title: string;
   state: FlowStep['state'];
+  /** 許可への回答を待っている */
+  asking?: boolean;
+  /** この段から、最後に知らせが届いた時刻 */
+  heard?: string;
   text: string;
   marks: Mark[];
 }
@@ -749,6 +765,14 @@ export interface ActorView {
   stepUses: { title: string; use: KiroUse }[];
 }
 
+/** 動いているワークフローが、本当に動いているかの手がかり */
+export interface FlowSign {
+  /** 最後に、ワークフローか段の知らせが届いた時刻 */
+  heard: string;
+  /** 知らせがしばらく届かない間に、様子をKiroに聞いた時刻と答え。分からなければnull */
+  asked?: { at: string; state: FlowState | null };
+}
+
 /** 動いている作業の会話のうち、まだ記録になっていない分 */
 export interface TalkView {
   /** 今の応答。アプリが読む枠も入っている */
@@ -756,6 +780,8 @@ export interface TalkView {
   marks: Mark[];
   /** ワークフローの段の会話。始まった段だけ */
   steps: StepTalk[];
+  /** ワークフローが動いている間だけ */
+  flow?: FlowSign;
   /** 途中の指示を受け取れるか。まだ試していなければnull */
   steers: boolean | null;
   /** 今の操作を止めて、指示を渡せる */

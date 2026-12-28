@@ -34,6 +34,7 @@ import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
+import { FlowLines } from './FlowLines.tsx';
 import { usePast } from './past.ts';
 import { MissingBand } from '../common/MoveDialog.tsx';
 import { Structure } from '../common/Structure.tsx';
@@ -660,6 +661,7 @@ export function Chat({
         <QuietNotice view={view} project={project} />
         <div className="foot-rows">
           <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onMore} />
+          <FlowLines view={view} project={project} onOpen={onOpen} onMore={onMore} />
           {project.main === 'running' ? (
             <p className="with-button thinking">
               <span>

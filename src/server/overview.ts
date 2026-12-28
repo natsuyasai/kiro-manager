@@ -8,6 +8,7 @@ import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
 import type {
   ActorView,
   Disk,
+  FlowSign,
   Message,
   Plan,
   Project,
@@ -18,6 +19,7 @@ import type {
   View,
 } from '../shared/types.ts';
 import type { Core } from './common/core.ts';
+import type { Actor } from './kiro/actors.ts';
 import { nowUsing } from './kiro/offer.ts';
 import { clipped, spoken, toolView } from './kiro/spoken.ts';
 import { mainId } from './common/values.ts';
@@ -57,6 +59,14 @@ export function past(
   return { msgs: old.slice(-max), older: Math.max(0, old.length - max) };
 }
 
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** ワークフローが動いているかの手がかり。作業の会話の知らせは数えない */
+function signOf({ staged, flows, agent }: Actor): FlowSign {
+  const heard = iso(Math.max(staged, flows.last, ...agent.steps.map((s) => s.last)));
+  return { heard, ...(flows.asked === undefined ? {} : { asked: flows.asked }) };
+}
+
 export class Overview {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -74,7 +84,9 @@ export class Overview {
     const s = a.session;
     const talks = s === null ? [] : [s, ...a.agent.steps];
     const tools = talks.flatMap((x) => [...x.tools.entries()]).slice(-12);
-    const last = Math.max(a.staged, a.agent.heard, a.flows.last, ...talks.map((x) => x.last));
+    // ワークフローの間は、こちらから様子を聞いた答えも届く。それだけでは、進んでいるとは分からない
+    const heard = a.flows.active ? a.flows.last : a.agent.heard;
+    const last = Math.max(a.staged, heard, ...talks.map((x) => x.last));
     // 許可への回答を待っている間は、Kiroが黙っているのではない
     const quiet = a.stage !== null && !talks.some((x) => x.asking);
     return {
@@ -107,9 +119,20 @@ export class Overview {
             const session = a.agent.steps.findLast((x) => a.flows.idOf(x.id) === step.id);
             if (session === undefined) return [];
             const { raw: text, marks } = clipped(spoken(session), MAX_LIVE);
-            return [{ id: step.id, title: step.title, state: step.state, text, marks }];
+            return [
+              {
+                id: step.id,
+                title: step.title,
+                state: step.state,
+                text,
+                marks,
+                heard: iso(Math.max(session.last, a.staged)),
+                ...(session.asking ? { asking: true } : {}),
+              },
+            ];
           })
         : [],
+      ...(a.flows.active ? { flow: signOf(a) } : {}),
       steers: a.steers,
       canCut: s?.turn === true && !a.flows.active && !a.cut,
     };

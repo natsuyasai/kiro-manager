@@ -2,6 +2,7 @@
   "include": [
     "src/shared/commands.ts",
     "src/shared/diff.ts",
+    "src/shared/flow-view.ts",
     "src/shared/guides.ts",
     "src/shared/keys.ts",
     "src/shared/models.ts",

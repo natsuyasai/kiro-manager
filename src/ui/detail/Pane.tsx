@@ -30,7 +30,7 @@ import { DropTask } from '../common/DropTask.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
 import { ChatList, TaskChat } from './Chats.tsx';
-import { FlowSteps } from './FlowSteps.tsx';
+import { FlowMap } from './FlowMap.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { SessionList } from './SessionList.tsx';
 import { Talk } from './Talk.tsx';
@@ -38,6 +38,7 @@ import { Structure } from '../common/Structure.tsx';
 import { PlanSteps, RequestChip } from '../chat/LeadCards.tsx';
 import { isRunning } from '../../shared/requests.ts';
 import { countText, stepsOver } from '../../shared/plan.ts';
+import { flowGoing, flowShown } from '../../shared/flow-view.ts';
 import {
   isOwn,
   MAIN,
@@ -148,7 +149,7 @@ const READS: ReadonlySet<TaskView['state']> = new Set([
 /** 会話は、今話しているか、返事を待っている作業で先に見せる。結果が出た後は、変更を先に見せる */
 const talksFirst = (task: TaskView): boolean => !task.checking && !READS.has(task.state);
 
-type Tab = 'talk' | 'info';
+type Tab = 'talk' | 'flow' | 'info';
 /** 段を選んでいない時の、会話の相手 */
 const WHOLE = '';
 
@@ -242,7 +243,12 @@ function TaskPane({
   onPick: (task: string) => void;
   onShow: (now: Selected, turn?: string) => void;
 }): ReactNode {
-  const [tab, setTab] = useState<Tab>(talksFirst(task) ? 'talk' : 'info');
+  const flow = flowShown(task);
+  // ワークフローの間は、段ごとの様子から見せる。会話へは、そこから入れる
+  const [picked, setTab] = useState<Tab>(
+    flowGoing(task) ? 'flow' : talksFirst(task) ? 'talk' : 'info',
+  );
+  const tab = picked === 'flow' && flow === null ? 'talk' : picked;
   const steps = stepsOf(view, task);
   const running = steps.find((s) => s.state === 'running')?.id ?? WHOLE;
   /** 選ぶまでは、動いている段を追いかける */
@@ -257,6 +263,7 @@ function TaskPane({
       : undefined;
   const tabs: readonly [Tab, string][] = [
     ['talk', '会話'],
+    ...(flow === null ? [] : [['flow', 'ワークフロー'] as [Tab, string]]),
     ['info', '変更と情報'],
   ];
   return (
@@ -316,6 +323,16 @@ function TaskPane({
       </div>
       {tab === 'talk' ? (
         <Talk key={step?.id ?? WHOLE} view={view} task={task} step={step} />
+      ) : tab === 'flow' && flow !== null ? (
+        <FlowMap
+          task={task}
+          flow={flow}
+          talks={new Set(steps.map((s) => s.id))}
+          onTalk={(id) => {
+            setChosen(id);
+            setTab('talk');
+          }}
+        />
       ) : (
         <Info view={view} task={task} area={area} />
       )}
@@ -338,7 +355,6 @@ function Info({ view, task, area }: { view: View; task: TaskView; area: Area | n
           {task.warn === '' ? null : <Care>{task.warn}</Care>}
         </div>
       )}
-      {task.flow?.run ? <FlowSteps run={task.flow.run} uses={task.act?.stepUses ?? []} /> : null}
       <About task={task} place={place} area={area} />
       {task.prep === null || task.prep.ok ? null : (
         <Fold open title="準備コマンドの出力">

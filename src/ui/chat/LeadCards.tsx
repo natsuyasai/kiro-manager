@@ -33,6 +33,7 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
+import { FlowNote } from '../common/Flow.tsx';
 import { openRequests, spots } from '../common/select.ts';
 import type { Request } from '../common/select.ts';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
@@ -96,6 +97,7 @@ export function PlanSteps({
               </span>
             </span>
             {tasks === undefined ? <span className="lines">{s.what}</span> : null}
+            <FlowNote task={tasks?.find((t) => t.id === task)} />
           </li>
         );
       })}

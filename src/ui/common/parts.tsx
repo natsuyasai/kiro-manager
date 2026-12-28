@@ -181,13 +181,19 @@ export function duration(ms: number): string {
   return h < 24 ? `${h}時間${m % 60}分` : `${Math.floor(h / 24)}日`;
 }
 
-/** その時刻から今までの長さ。1秒ごとに進む */
-export function Elapsed({ since }: { since: string }): ReactNode {
+/** 今の時刻。1秒ごとに進む */
+export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  return now;
+}
+
+/** その時刻から今までの長さ。1秒ごとに進む */
+export function Elapsed({ since }: { since: string }): ReactNode {
+  const now = useNow();
   return <time dateTime={since}>{duration(now - Date.parse(since))}</time>;
 }
 

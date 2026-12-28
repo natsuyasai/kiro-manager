@@ -1196,6 +1196,163 @@ legend {
 .slim .running > span {
   flex: none;
 }
+/* 動いているワークフロー。1つ1行で、全体を押せる */
+.flow-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 3px 8px 3px 12px;
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.flow-line:hover {
+  background: var(--hover);
+}
+.flow-line > * {
+  flex: none;
+}
+.flow-line > b,
+.flow-line > .at {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.flow-line.silent > .at {
+  flex-shrink: 0.2;
+}
+.flow-line > .far {
+  flex: 1 0 0;
+}
+.flow-line.asking,
+.flow-line.paused,
+.flow-line.silent {
+  color: var(--you);
+}
+/* 段の数だけ並ぶ印。色のほかに、塗りと高さでも見分ける */
+.flow-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.flow-bar > span {
+  width: 12px;
+  height: 8px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.flow-bar > .completed,
+.flow-bar > .skipped {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.flow-bar > .running {
+  height: 12px;
+  background: var(--act);
+  border-color: var(--act);
+}
+.flow-bar > .asking,
+.flow-bar > .paused {
+  height: 12px;
+  background: var(--you);
+  border-color: var(--you);
+}
+.flow-bar > .failed {
+  background: var(--ng);
+  border-color: var(--ng);
+}
+.flow-note {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.flow-note > .flow-bar {
+  flex: none;
+}
+/* 段の図。印を縦の線でつなぐ */
+.flow-map {
+  gap: 0;
+}
+.flow-map ol {
+  gap: 0;
+}
+.flow-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 0 12px;
+  padding: 0 0 16px;
+}
+.flow-step > svg {
+  margin-top: 3px;
+  color: var(--mut);
+}
+.flow-step:not(:last-child)::before,
+.flow-side:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-block: 22px 0;
+  inset-inline-start: 7px;
+  border-inline-start: 2px solid var(--line);
+}
+.flow-step .head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  justify-content: space-between;
+}
+.flow-step .look {
+  color: var(--mut);
+}
+.flow-step .facts-line {
+  font: var(--small);
+}
+.flow-step code {
+  overflow-wrap: anywhere;
+}
+.flow-step.running > svg,
+.flow-step.running .look {
+  color: var(--act);
+}
+.flow-step.completed > svg,
+.flow-step.completed .look {
+  color: var(--ok);
+}
+.flow-step:is(.asking, .paused, .lost) > svg,
+.flow-step:is(.asking, .paused, .lost) .look {
+  color: var(--you);
+}
+.flow-step:is(.failed, .aborted, .cut) > svg,
+.flow-step:is(.failed, .aborted, .cut) .look {
+  color: var(--ng);
+}
+.flow-side {
+  position: relative;
+  padding-bottom: 16px;
+}
+.flow-side:not(:last-child)::before {
+  inset-block: auto 0;
+  height: 16px;
+}
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+.lanes > ol {
+  align-content: start;
+  padding: 8px 12px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
 .strip-open {
   display: inline-flex;
   align-items: center;
@@ -1800,6 +1957,10 @@ button.original:hover {
   }
 }
 @media (max-width: 719px) {
+  /* 段の数は、印で分かる */
+  .flow-line > .over {
+    display: none;
+  }
   /* 狭い画面では、左の欄はボタンで開く */
   .menu-button {
     display: inline-flex;
@@ -2178,7 +2339,8 @@ dialog ul {
     transition: transform 0.12s;
   }
   .mark.run,
-  .tools .in_progress svg {
+  .tools .in_progress svg,
+  .flow-step.running > svg {
     animation: turn 1.6s linear infinite;
   }
 }

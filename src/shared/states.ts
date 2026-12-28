@@ -121,7 +121,7 @@ export const lastJob = (p: Pick<Project, 'jobs'>): Job | undefined =>
   p.jobs?.findLast((j) => j.direct !== true);
 
 export const FLOW_LABEL: Record<FlowStep['state'], string> = {
-  pending: '待機中',
+  pending: '開始前',
   running: '実行中',
   paused: '回答待ち',
   completed: '完了',

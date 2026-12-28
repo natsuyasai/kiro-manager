@@ -9,6 +9,8 @@ import type {
   ActorView,
   DeletePreview,
   Finish,
+  FlowRun,
+  FlowStep,
   Job,
   KiroChat,
   LeadStep,
@@ -280,6 +282,80 @@ const PLAN = [
   { id: 'edit', title: '画面を直す', what: '配送日の列を足す。', changes: true },
   { id: 'review', title: '見直す', what: '変更を読み直す。', changes: false },
 ];
+
+const ALL_DONE = ['completed', 'completed', 'completed'] as const;
+/** ワークフローの動いている作業。1つ目の段は40秒かかり、2つ目の段が動いている */
+function flowTask(
+  title: string,
+  {
+    state = 'running',
+    states = ['completed', 'running'],
+    command = 'npm test',
+    asking = false,
+    question = '',
+    side = false,
+    heard = 5,
+    answer,
+  }: {
+    state?: FlowRun['state'];
+    states?: readonly FlowStep['state'][];
+    command?: string;
+    asking?: boolean;
+    question?: string;
+    side?: boolean;
+    /** 最後の知らせからの秒数 */
+    heard?: number;
+    /** 様子を聞いた答え。聞いていなければ省く */
+    answer?: FlowRun['state'] | null;
+  } = {},
+): Partial<TaskView> {
+  const steps = PLAN.map((p, i): FlowStep => ({
+    id: p.id,
+    title: p.title,
+    agent: 'wf-coder',
+    state: states[i] ?? 'pending',
+    ...((states[i] ?? 'pending') === 'pending' ? {} : { at: ago(300 - i * 50) }),
+    ...(states[i] === 'completed' ? { ended: ago(260 - i * 50) } : {}),
+    ...(side && i > 0 ? { side: { id: 'both', lane: i - 1 } } : {}),
+  }));
+  const ended = state === 'running' || state === 'paused' ? '' : ago(0);
+  const base = { id: 'wf1', name: 'x', question, asker: '', at: ago(300) };
+  const quiet = heard > 100;
+  const tool = { id: 'c1', title: command, status: quiet ? 'completed' : 'in_progress' };
+  const talks = steps
+    .filter((s) => s.state === 'running' || s.state === 'paused')
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      state: s.state,
+      text: '列を足しています。',
+      marks: [{ pos: 0, tool }],
+      heard: ago(heard),
+      ...(asking ? { asking } : {}),
+    }));
+  const sign = {
+    heard: ago(heard),
+    ...(answer === undefined ? {} : { asked: { at: ago(20), state: answer } }),
+  };
+  return {
+    title,
+    state: 'running',
+    flow: { approved: false, run: { ...base, ended, state, steps } },
+    talk: { ...talkOf(''), canCut: false, steps: talks, flow: sign },
+  };
+}
+const flowLine = (title: string): HTMLElement => {
+  const all = [...document.querySelectorAll<HTMLElement>('.flow-line')];
+  const line = all.find((e) => e.textContent.includes(title));
+  if (line === undefined) throw new Error(`ワークフロー「${title}」がありません`);
+  return line;
+};
+const flowStep = (title: string): HTMLElement => {
+  const all = [...document.querySelectorAll<HTMLElement>('.flow-step')];
+  const step = all.find((e) => e.querySelector('b')?.textContent === title);
+  if (step === undefined) throw new Error(`段「${title}」がありません`);
+  return step;
+};
 
 const three = (w: ScreenWorld): void => {
   w.client.change((v) => ({ ...v, msgs: talk(60) }));
@@ -1118,6 +1194,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.click(
       await w.canvas.findByRole('button', { name: /^進めている依頼 \d+件$/ }, SLOW),
     ),
+  '会話のカードに、「{}」と出ている': async (_w, text) =>
+    await isShown(() => one('.talk .turn'), text),
   '会話に、「{}」が増える': async (_w, text) => await isShown(log, text),
   '前に読んでいた所が、見えたままになっている': async () => {
     // 足した分だけ、上に送れるようになる。いちばん上には移らない
@@ -1790,17 +1868,63 @@ export const screenSteps: Steps<ScreenWorld> = {
     const flow = { approved: false, run: null };
     addTask(w.client, { title, state: 'plan', report: { ...report, options: [] }, flow }, true);
   },
-  '作業「{}」のワークフローが、2つ目の段まで進んでいる': (w, title) => {
-    const states = ['completed', 'running', 'pending'] as const;
-    const steps = PLAN.map((p, i) => ({
-      id: p.id,
-      title: p.title,
-      agent: 'wf-coder',
-      state: states[i] ?? 'pending',
+  '作業「{}」のワークフローが、2つ目の段で「{}」を実行している': (w, title, command) =>
+    addTask(w.client, flowTask(title, { command })),
+  '作業「{}」の計画を承認し、ワークフローの始まりを待っている': (w, title) => {
+    const report = { ...done, status: 'plan' as const, options: [], plan: PLAN };
+    addTask(w.client, { title, report, flow: { approved: true, run: null } });
+  },
+  '作業「{}」のワークフローの2つ目の段が、許可を待っている': (w, title) => {
+    addTask(w.client, { ...flowTask(title, { asking: true }), asking: true });
+    addAsk(w.client, ask({ actor: 't1' }));
+  },
+  '作業「{}」のワークフローの2つ目の段が、「{}」と質問して止まっている': (w, title, question) => {
+    const report = { ...done, status: 'question' as const, options: [], question };
+    const o = flowTask(title, { state: 'paused', states: ['completed', 'paused'], question });
+    addTask(w.client, { ...o, state: 'question', report }, true);
+  },
+  '作業「{}」のワークフローで、「{}」と「{}」が並べて進んでいる': (w, title) =>
+    addTask(w.client, flowTask(title, { states: ['completed', 'running', 'running'], side: true })),
+  '作業「{}」のワークフローが、2つ目の段で3分黙っていて、様子を聞くと「{}」と答えている': (
+    w,
+    title,
+  ) => addTask(w.client, flowTask(title, { heard: 180, answer: 'running' })),
+  '作業「{}」のワークフローで、「{}」は進み、並べて進む「{}」は3分黙っている': (
+    w,
+    title,
+    _one,
+    two,
+  ) => {
+    addTask(w.client, flowTask(title, { states: ['completed', 'running', 'running'], side: true }));
+    talkTo(w, (talk) => ({
+      ...talk,
+      steps: talk.steps.map((s) => (s.title === two ? { ...s, heard: ago(180) } : s)),
     }));
-    const base = { id: 'wf1', name: 'x', question: '', asker: '', at: ago(60), ended: '' };
-    const run = { ...base, state: 'running' as const, steps };
-    addTask(w.client, { title, state: 'running', flow: { approved: false, run } });
+  },
+  '作業「{}」のワークフローが、2つ目の段で3分黙っていて、様子を聞いても答えない': (w, title) =>
+    addTask(w.client, flowTask(title, { heard: 180, answer: null })),
+  '作業「{}」のワークフローが、すべて終わっている': (w, title) =>
+    addTask(w.client, {
+      ...flowTask(title, { state: 'completed', states: ALL_DONE }),
+      state: 'done',
+      talk: null,
+    }),
+  '作業「{}」のワークフローを、2つ目の段の途中で停止している': (w, title) => {
+    const o = { ...flowTask(title, { state: 'aborted' }), state: 'stopped' as const, talk: null };
+    addTask(w.client, { ...o, why: '停止しました' }, true);
+  },
+  '作業「{}」に、2.29の版で終わったワークフローの記録がある': (w, title) => {
+    const o = flowTask(title, { state: 'completed', states: ALL_DONE });
+    const run = o.flow?.run ?? null;
+    if (run === null) throw new Error('ワークフローがありません');
+    const steps = run.steps.map((s) => ({
+      id: s.id,
+      title: s.title,
+      agent: s.agent,
+      state: s.state,
+    }));
+    const flow = { approved: false, run: { ...run, steps } };
+    addTask(w.client, { ...o, state: 'done', talk: null, flow });
   },
   '作業「{}」が、「{}」という理由で停止している': (w, title, why) =>
     addTask(w.client, { title, state: 'stopped', why }, true),
@@ -1987,6 +2111,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.selectOptions(await w.canvas.findByLabelText('会話の相手'), [
       await within(pane()).findByRole('option', { name: new RegExp(name) }),
     ]),
+  '入力欄の上のワークフロー「{}」を押す': async (_w, title) =>
+    await userEvent.click(await waitFor(() => flowLine(title), SLOW)),
   '入力欄の上の、作業中の「{}」を押す': async (_w, name) => {
     const row = await waitFor(() => one('.strip .running'), SLOW);
     await userEvent.click(within(row).getByRole('button', { name }));
@@ -2347,6 +2473,38 @@ export const screenSteps: Steps<ScreenWorld> = {
   入力欄は空になる: async (w) => await waitFor(() => expect(composer(w)).toHaveValue('')),
   '入力欄に、キーボードの位置がある': async (w) =>
     await waitFor(() => expect(composer(w)).toHaveFocus()),
+  '入力欄の上のワークフロー「{}」に、「{}」と「{}」が出ている': async (_w, title, one, two) => {
+    await isShown(() => flowLine(title), one);
+    await isShown(() => flowLine(title), two);
+  },
+  '入力欄の上に、ワークフローは出ていない': async () => {
+    await waitFor(() => one('.composer'), SLOW);
+    await expect(document.querySelector('.flow-line')).toBeNull();
+  },
+  'ワークフローの図の段は、上から「{}」「{}」「{}」になっている': async (_w, ...labels) =>
+    await waitFor(
+      () =>
+        expect(
+          [...document.querySelectorAll('.flow-step .look')].map((e) => e.textContent),
+        ).toEqual(labels),
+      SLOW,
+    ),
+  '図の段「{}」に、「{}」と「{}」が出ている': async (_w, title, one, two) => {
+    await isShown(() => flowStep(title), one);
+    await isShown(() => flowStep(title), two);
+  },
+  '図の段に、かかった時間は出ていない': async () => {
+    for (const e of document.querySelectorAll('.flow-step'))
+      await expect(e).not.toHaveTextContent('かかった時間');
+  },
+  '図の段「{}」と「{}」は、同じ高さに横に並んでいる': async (_w, one, two) => {
+    const [a, b] = await waitFor(
+      () => [flowStep(one), flowStep(two)].map((e) => e.getBoundingClientRect()),
+      SLOW,
+    );
+    await expect(Math.abs((a?.top ?? 0) - (b?.top ?? 99))).toBeLessThan(2);
+    await expect(b?.left ?? 0).toBeGreaterThanOrEqual(a?.right ?? Infinity);
+  },
   '詳細に、「{}」と出ている': async (_w, text) => await isShown(pane, text),
   '詳細に、変更の前後の行が出ている': async () => {
     await isShown(pane, 'name: o.name };');

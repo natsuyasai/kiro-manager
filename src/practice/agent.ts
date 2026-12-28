@@ -11,6 +11,8 @@ import { LineReader } from '../server/common/text.ts';
 const BAD = new Set((process.env['KM_BAD'] ?? '').split(',').filter((x) => x !== ''));
 const bad = (name: string): boolean => BAD.has(name);
 const SLOW = Number(process.env['KM_SLOW'] ?? 250);
+/** ワークフローの途中で、続きの合図を待つ長さの上限 */
+const HOLD_MS = Number(process.env['KM_FLOW_QUIET'] ?? 60_000);
 /** 応答のたびに知らせる、コンテキスト使用量。なければ応答のたびに少しずつ増やし、noneなら知らせない */
 const FILLED = process.env['KM_FILLED'];
 const MARK = process.env['KM_PRACTICE'] ?? '';
@@ -1063,7 +1065,10 @@ const turnNote = (id: string, kind: 'turn_start' | 'turn_end'): void =>
 
 function runStart(f: Flow): void {
   f.status = 'running';
-  const nodeTree = f.steps.map(({ nodeId }) => ({ nodeId, type: 'step', agentName: 'wf-coder' }));
+  const nodes = f.steps.map(({ nodeId }) => ({ nodeId, type: 'step', agentName: 'wf-coder' }));
+  const [first, ...rest] = nodes;
+  const together = { nodeId: 'together', type: 'parallel', branches: rest };
+  const nodeTree = bad('flowside') ? [first, together] : nodes;
   flowNote(f, 'run_start', { workflowName: '練習のワークフロー', nodeTree });
 }
 
@@ -1098,10 +1103,16 @@ async function askInFlow(f: Flow, step: Json, sessionId: string): Promise<void> 
   if (!f.over) runStart(f);
 }
 
+/** 続けてよいという合図のファイルができるまで、何も知らせずに待つ */
+async function held(): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < HOLD_MS && !fs.existsSync(`${MARK}flowgo`)) await sleep(50);
+}
+
 /** 段を順に進める。変更する段だけが、ふだんの作業と同じことをする */
 async function runFlow(f: Flow, q: string): Promise<void> {
   const { parent } = f;
-  for (const step of f.steps) {
+  const run = async (step: Json): Promise<void> => {
     const nodeId = asText(step['nodeId']);
     const child: Talk = { ...parent, id: `${parent.id}-${nodeId}-${f.id}`, steers: [], stop: null };
     talks.set(child.id, child);
@@ -1113,7 +1124,10 @@ async function runFlow(f: Flow, q: string): Promise<void> {
     child.busy = true;
     turnNote(child.id, 'turn_start');
     await sleep(SLOW);
+    // 並べて進む様子か、黙っている様子を見せたまま、合図を待つ
+    if (nodeId !== 'read' && bad('flowside')) await held();
     if (nodeId === 'change') {
+      if (bad('flowquiet') || bad('flowmute')) await held();
       if (bad('flowask')) await askInFlow(f, step, child.id);
       if (!f.over) parent.last = await work(child, q);
       if (child.body !== '') parent.body = child.body;
@@ -1124,7 +1138,18 @@ async function runFlow(f: Flow, q: string): Promise<void> {
     if (f.over) return;
     step['status'] = 'completed';
     flowNote(f, 'node_complete', { nodeId, status: 'completed' });
+  };
+  if (bad('flowside')) {
+    const [first, ...rest] = f.steps;
+    if (first !== undefined) await run(first);
+    await Promise.all(rest.map(run));
+  } else {
+    for (const step of f.steps) {
+      await run(step);
+      if (f.over) return;
+    }
   }
+  if (f.over) return;
   f.over = true;
   f.status = bad('flowfail') ? 'failed' : 'completed';
   if (bad('flowlost')) return;
@@ -1188,7 +1213,7 @@ async function playFlow(t: Talk, q: string): Promise<void> {
     await say(t.id, 'すぐに始めました。\n');
     return;
   }
-  if (/見直し/.test(q)) t.plan.push('review');
+  if (/見直し/.test(q) || bad('flowside')) t.plan.push('review');
   const steps = t.plan.map((id) => ({ id, ...STEPS[id], changes: id === 'change' }));
   await finish(t, { status: 'plan', summary: `${steps.length}段で進めます。`, steps });
 }
@@ -1350,6 +1375,10 @@ async function receive(m: Json): Promise<void> {
       const f = flows.get(asText(params['workflowId']));
       if (f === undefined || (method.endsWith('cancel') && bad('flowstuck'))) {
         no('Unknown workflow');
+        return;
+      }
+      if (method.endsWith('inspect') && bad('flowmute')) {
+        no('Not available');
         return;
       }
       if (method.endsWith('cancel')) cancelFlow(f);

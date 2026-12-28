@@ -8,6 +8,7 @@ import { compose } from '../../src/shared/guides.ts';
 import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
+import { flowRows } from '../../src/shared/flow-view.ts';
 import { FLOW_LABEL, STATE_LABEL } from '../../src/shared/states.ts';
 import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
@@ -31,6 +32,7 @@ import type {
   KiroStage,
   Note,
   OrderWay,
+  FlowSign,
   Permission,
   Plan,
   Project,
@@ -165,6 +167,9 @@ const ACTS: Record<string, string> = {
   ワークフローを失敗で終える: 'flowfail',
   ワークフローの途中で質問する: 'flowask',
   計画にない段を足してワークフローを始める: 'flowextra',
+  ワークフローの2つの段を並べて進める: 'flowside',
+  ワークフローの途中で長く黙る: 'flowquiet',
+  'ワークフローの途中で長く黙り、様子を聞いても答えない': 'flowmute',
   途中の指示を受け取れない: 'nosteer',
   '途中の指示を受け取ったのに、読まずに終える': 'steerlost',
   報告を書いた後で途中の指示を読む: 'steerlate',
@@ -560,6 +565,10 @@ const traced = async (w: AppWorld): Promise<string> => {
   const files = fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), 'utf8'));
   return files.join('');
 };
+
+/** 合図を待っている模擬のKiroに、続きを始めさせる */
+const letGo = async (w: AppWorld): Promise<void> =>
+  fs.writeFileSync(path.join((await w.tool()).data, 'practice-flowgo'), '');
 
 export const appSteps: Steps<AppWorld> = {
   'メインセッションは、「{}」を待っていると分かる': async (w, label) => {
@@ -994,6 +1003,65 @@ export const appSteps: Steps<AppWorld> = {
     const run = (await w.task(title)).flow?.run;
     expect(run && FLOW_LABEL[run.state]).toBe(label);
     expect(run?.steps.map((s) => s.state)).toEqual(['completed', 'completed']);
+  },
+  '作業「{}」のワークフローの段「{}」は、知らせのとおりに始まりと終わりの時刻が残る': async (
+    w,
+    title,
+    name,
+  ) => {
+    const run = (await w.task(title)).flow?.run;
+    const step = run?.steps.find((s) => s.title === name);
+    const times = [run?.at, step?.at, step?.ended, run?.ended].map((t) => t ?? '');
+    expect(times).not.toContain('');
+    expect(times).toEqual(times.toSorted());
+  },
+  '作業「{}」のワークフローで、段「{}」と「{}」が同時に「{}」になる': async (
+    w,
+    title,
+    one,
+    two,
+    label,
+  ) => {
+    const t = await (
+      await w.tool()
+    ).until(
+      (v) =>
+        v.tasks.find((x) => {
+          const steps = x.flow?.run?.steps ?? [];
+          const now = (name: string): string | undefined =>
+            steps.find((s) => s.title === name && FLOW_LABEL[s.state] === label)?.id;
+          return x.title === title && now(one) !== undefined && now(two) !== undefined;
+        }),
+      '並べて進む段',
+      40_000,
+    );
+    // 図では、同じまとまりの、別の列に入る
+    const rows = flowRows(t.flow?.run?.steps ?? []);
+    const lanes = rows.flatMap((r) => ('lanes' in r ? [r.lanes] : []));
+    expect(lanes.map((l) => l.map((x) => x.map((s) => s.title)))).toEqual([[[one], [two]]]);
+    await letGo(w);
+  },
+  '作業「{}」に様子を聞いた答えは「{}」で、最後の知らせの時刻は変わらない': async (
+    w,
+    title,
+    label,
+  ) => {
+    const x = await w.tool();
+    const signOf = async (want: (s: FlowSign) => boolean): Promise<FlowSign> =>
+      await x.until(
+        (v) => {
+          const sign = v.tasks.find((t) => t.title === title)?.talk?.flow;
+          return sign?.asked !== undefined && want(sign) ? sign : undefined;
+        },
+        '様子を聞いた答え',
+        40_000,
+      );
+    const first = await signOf((s) => (s.asked?.at ?? '') > s.heard);
+    const next = await signOf((s) => (s.asked?.at ?? '') > (first.asked?.at ?? ''));
+    const { state = null } = next.asked ?? {};
+    expect(state === null ? '不明' : FLOW_LABEL[state]).toBe(label);
+    expect(next.heard).toBe(first.heard);
+    await letGo(w);
   },
   '作業「{}」のワークフローは「{}」になっている': async (w, title, label) => {
     const run = (await w.task(title)).flow?.run;

@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { isLive, needsUser } from '../../shared/states.ts';
 import type { TaskView } from '../../shared/types.ts';
+import { FlowNote } from '../common/Flow.tsx';
 import { TaskChip } from '../common/parts.tsx';
 import { resultText } from '../common/Structure.tsx';
 
@@ -32,6 +33,7 @@ export function SessionList({
                 {placeOf === undefined ? null : <span className="mut">{placeOf(t)}</span>}
                 <span className="mut">{resultText(t)}</span>
               </span>
+              <FlowNote task={t} />
             </button>
           </li>
         ))}

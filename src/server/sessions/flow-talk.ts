@@ -56,6 +56,7 @@ async function settled(actor: Actor, flows: Flows): Promise<void> {
     } catch {
       // 聞けなければ、知らせを待ち続ける。長く静かなら、画面に注意が出る
       if (actor.agent.reason !== null) throw actor.agent.reason;
+      flows.sync(null);
     }
   }
 }

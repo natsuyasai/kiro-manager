@@ -84,7 +84,7 @@ export class Starts {
     this.#parts.main.inform(
       p.id,
       `利用者が、あなたを通さずに、作業 ${t.id}（${place.name}「${title}」）を用意しました。すること: ${goal}\n同じ作業を重ねて提案しないでください。`,
-      `セッション「${title}」をを追加しました。`,
+      `セッション「${title}」を追加しました。`,
       true,
       { task: t.id },
     );

@@ -250,6 +250,7 @@ export class Actors {
       flows: new Flows({
         admit: flow?.admit ?? (() => null),
         onChange: flow?.onChange ?? (() => undefined),
+        onAsked: () => this.#core.touch(),
         refuse: (run) => {
           agent.cancelFlow(run).catch(() => {
             const why = '承認していないワークフローを停止できないため、Kiroを停止した';

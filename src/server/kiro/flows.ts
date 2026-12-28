@@ -1,6 +1,6 @@
 // Kiroのワークフローの見張り。承認した1つだけを受け入れ、終わりの合図が来るまで「動いている」とみなす。
 import { flowActive, flowEnded } from '../../shared/states.ts';
-import type { FlowRun, FlowState, FlowStep, PlanStep } from '../../shared/types.ts';
+import type { FlowRun, FlowSign, FlowState, FlowStep, PlanStep } from '../../shared/types.ts';
 import { asJson, asList, asText, dig, isJson } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
 import { now } from '../common/values.ts';
@@ -23,20 +23,42 @@ const MAX_QUESTION = 2000;
 const LEAVES: readonly string[] = ['step', 'watch'];
 const idOf = (node: unknown): string => asText(dig(node, 'nodeId') ?? dig(node, 'id'));
 
+/** 段が、どのまとまりの中にあるか */
+type Inside = Pick<FlowStep, 'side' | 'loop'>;
+/** 始まる前でも、途中でもない */
+const isOver = (s: FlowStep['state']): boolean =>
+  s === 'skipped' || (s !== 'pending' && flowEnded(s));
+
 /** 入れ子の計画を、上から順の段の一覧にする。同じ段の繰り返しは1つにまとめ、新しい状態を残す */
-export function leavesOf(nodes: unknown, depth = 0): FlowStep[] {
+export function leavesOf(nodes: unknown, depth = 0, inside: Inside = {}): FlowStep[] {
   if (depth > MAX_DEPTH) return [];
-  const all = asList(nodes).flatMap((node): FlowStep[] => {
+  const all = (isJson(nodes) ? [nodes] : asList(nodes)).flatMap((node): FlowStep[] => {
     const id = idOf(node);
-    if (LEAVES.includes(asText(dig(node, 'type')))) {
+    const type = asText(dig(node, 'type'));
+    if (LEAVES.includes(type)) {
       const state = asText(dig(node, 'status'));
       const agent = asText(dig(node, 'agentName') ?? dig(node, 'agent'));
       return id === ''
         ? []
-        : [{ id, title: id, agent, state: isStepState(state) ? state : 'pending' }];
+        : [
+            {
+              id,
+              title: id,
+              agent,
+              state: isStepState(state) ? state : 'pending',
+              ...inside,
+              ...(type === 'watch' ? { watch: true } : {}),
+            },
+          ];
     }
-    const inside = ['children', 'steps', 'branches'].map((k) => dig(node, k)).find(Array.isArray);
-    return leavesOf(inside, depth + 1);
+    const children = ['children', 'steps', 'branches'].map((k) => dig(node, k)).find(Array.isArray);
+    // 並べて進むまとまりの中の入れ子は、いちばん外の列にそろえる
+    if (type === 'parallel' && inside.side === undefined) {
+      return asList(children).flatMap((branch, lane) =>
+        leavesOf([branch], depth + 1, { ...inside, side: { id, lane } }),
+      );
+    }
+    return leavesOf(children, depth + 1, type === 'repeat' ? { ...inside, loop: true } : inside);
   });
   return [...new Map(all.map((s) => [s.id, s])).values()];
 }
@@ -44,8 +66,26 @@ export function leavesOf(nodes: unknown, depth = 0): FlowStep[] {
 /** 新しい状態で、今の一覧を上書きする。一覧にない段は、後ろに足す */
 function merge(steps: readonly FlowStep[], fresh: readonly FlowStep[]): FlowStep[] {
   const byId = new Map(steps.map((s) => [s.id, s]));
-  for (const f of fresh) byId.set(f.id, { ...f, agent: f.agent || (byId.get(f.id)?.agent ?? '') });
+  for (const f of fresh) {
+    const { at, ended, ...old } = byId.get(f.id) ?? f;
+    // やり直しが始まったら、前の回の時刻は使わない
+    const again = isOver(old.state) && !isOver(f.state);
+    const times = {
+      ...(at === undefined ? {} : { at }),
+      ...(ended === undefined ? {} : { ended }),
+    };
+    byId.set(f.id, { ...old, ...(again ? {} : times), ...f, agent: f.agent || old.agent });
+  }
   return [...byId.values()];
+}
+
+/** 知らせが届いた時に、段の始まりと終わりの時刻と、何回目かを書き足す */
+function stamped(old: FlowStep | undefined, next: FlowStep): FlowStep {
+  const again = old !== undefined && isOver(old.state);
+  if (next.state === 'running' && (again || old?.at === undefined)) {
+    return { ...next, at: now(), ...(again ? { round: (old.round ?? 1) + 1 } : {}) };
+  }
+  return isOver(next.state) && !again && old !== undefined ? { ...next, ended: now() } : next;
 }
 
 const NODE_STATE: Record<string, FlowStep['state']> = {
@@ -87,7 +127,12 @@ export function startOf(params: unknown): FlowRun {
 export function fold(run: FlowRun, kind: string, params: Json): FlowRun {
   if (flowEnded(run.state)) return run;
   if (kind === 'run_start') {
-    return withState({ ...run, steps: merge(leavesOf(params['nodeTree']), run.steps) }, 'running');
+    const steps = merge(leavesOf(params['nodeTree']), run.steps);
+    // 止まっていた段も、続きから動き始める
+    const going = steps.map((s) =>
+      s.state === 'paused' ? { ...s, state: 'running' as const } : s,
+    );
+    return withState({ ...run, steps: going }, 'running');
   }
   if (kind === 'notify') {
     if (params['severity'] !== 'warning') return run;
@@ -113,10 +158,8 @@ export function fold(run: FlowRun, kind: string, params: Json): FlowRun {
   if (id === '' || (known === undefined && !LEAVES.includes(asText(params['type'])))) return run;
   const status = asText(params['status']);
   const state = isStepState(status) ? status : usual;
-  return {
-    ...run,
-    steps: merge(run.steps, [{ id, title: id, agent: asText(params['agentName']), state }]),
-  };
+  const next = stamped(known, { id, title: id, agent: asText(params['agentName']), state });
+  return { ...run, steps: merge(run.steps, [next]) };
 }
 
 export interface FlowsOptions {
@@ -125,6 +168,8 @@ export interface FlowsOptions {
   /** 承認していないワークフローを止める */
   refuse: (id: string) => void;
   onChange: (run: FlowRun) => void;
+  /** こちらから様子を聞いた結果が分かった */
+  onAsked?: () => void;
 }
 
 /** 1つのKiroの中のワークフロー */
@@ -140,6 +185,8 @@ export class Flows {
   refusals = 0;
   /** 最後に知らせが届いた時刻 */
   last = 0;
+  /** 最後に、こちらから様子を聞いた結果 */
+  asked: FlowSign['asked'];
 
   constructor(o: FlowsOptions) {
     this.#o = o;
@@ -178,6 +225,7 @@ export class Flows {
     const plan = own && !this.active ? this.#o.admit() : null;
     if (plan !== null) {
       this.#titles = new Map(plan.map((p) => [p.id, p.title]));
+      this.asked = undefined;
       this.#set(startOf(params));
       return;
     }
@@ -186,9 +234,12 @@ export class Flows {
     this.#o.refuse(id);
   }
 
-  /** 状態を聞いた答えを取り込む */
+  /** 状態を聞いた答えを取り込む。答えがなければnullを渡す */
   sync(answer: unknown): void {
     const state = dig(answer, 'state');
+    const said = asText(dig(state, 'status'));
+    this.asked = { at: now(), state: isRunState(said) ? said : null };
+    this.#o.onAsked?.();
     if (this.run !== null && this.active && isJson(state)) this.#set(readState(this.run, state));
   }
 
