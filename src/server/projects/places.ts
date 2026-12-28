@@ -141,13 +141,12 @@ export class Places {
 
   async addPlace({ project, dir, ...input }: Ops['addPlace']): Promise<{ id: string }> {
     const place = await this.allowPlace(project, dir, input);
-    const shown = `ワークスペース「${place.name}」を追加しました。`;
-    // まだ始まっていなければ、初めに渡す文に入る
-    if (this.#core.projectOf(project).started) {
-      const about = place.about === '' ? '' : `説明: ${place.about}`;
-      const text = `利用者がワークスペースを追加しました。名前: ${place.name}、フォルダ: ${place.dir}。${about}\n次の依頼から使えます。今は、作業を提案しなくてかまいません。`;
-      this.#parts.main.inform(project, text, shown, true);
-    } else this.#core.log(project, 'manager', 'main', shown);
+    const about = place.about === '' ? '' : `説明: ${place.about}`;
+    this.#tell(
+      project,
+      `利用者がワークスペースを追加しました。名前: ${place.name}、フォルダ: ${place.dir}。${about}\n次の依頼から使えます。今は、作業を提案しなくてかまいません。`,
+      `ワークスペース「${place.name}」を追加しました。`,
+    );
     return { id: place.id };
   }
 
@@ -159,7 +158,22 @@ export class Places {
       ...rest,
       git: p.git === null ? null : { ...p.git, base },
     });
+    const about = rest.about === '' ? 'なし' : rest.about;
+    if (rest.name !== p.name || rest.about !== p.about)
+      this.#tell(
+        p.project,
+        `利用者が、ワークスペース「${p.name}」（${p.dir}）の設定を変えました。名前: ${rest.name}、説明: ${about}。次からは、この名前で書いてください。`,
+        rest.name === p.name
+          ? `ワークスペース「${p.name}」の説明を変えました。`
+          : `ワークスペース「${p.name}」の名前を「${rest.name}」に変えました。`,
+      );
     this.#core.touch();
+  }
+
+  /** 続いている会話に、使えるワークスペースが変わったことを伝える。始まる前なら、初めに渡す文に入る */
+  #tell(project: string, text: string, shown: string): void {
+    if (this.#core.projectOf(project).started) this.#parts.main.inform(project, text, shown, true);
+    else this.#core.log(project, 'manager', 'main', shown);
   }
 
   removePlace({ id }: Ops['removePlace']): void {
@@ -171,7 +185,7 @@ export class Places {
       used.length === 0,
       'このワークスペースに、終わっていない作業があります。完了か中止にしてから外してください。',
     );
-    const { project } = this.#core.placeOf(id);
+    const { project, name, dir } = this.#core.placeOf(id);
     const { plans } = this.#parts;
     const uses = [...plans.going(project), ...plans.proposed(project)].some((p) =>
       p.steps.some((s) => s.place === id),
@@ -186,6 +200,11 @@ export class Places {
       this.#core.setTask(t, { state: 'dropped' });
     }
     this.#core.store.del('place', id);
+    this.#tell(
+      project,
+      `利用者が、ワークスペース「${name}」（${dir}）の使用許可を取り消しました。使えるワークスペースから外してください。`,
+      `ワークスペース「${name}」の使用許可を取り消しました。`,
+    );
     this.#core.touch();
   }
 }

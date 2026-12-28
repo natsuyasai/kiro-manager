@@ -8,7 +8,7 @@ import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, reasonOf } from '../common/errors.ts';
-import { mainId, now } from '../common/values.ts';
+import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
@@ -98,6 +98,9 @@ export class MainSession {
 
   /** 1つずつ確認する進め方で、次の文の送り先に選んだ依頼。Kiroには番号を見せない */
   readonly #chosen = new Map<string, string>();
+
+  /** 利用者が応答を止めたプロジェクト */
+  readonly #halted = new Set<string>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -263,10 +266,13 @@ export class MainSession {
     const talk = this.#talk(p, batch);
     this.#causes.delete(id);
     this.#turns.set(id, talk);
-    this.#core.setProject(p, { main: 'running', mainWhy: '' });
+    this.#halted.delete(id);
+    this.#core.setProject(p, { main: 'running', mainWhy: '', mainWith: false });
     const which = talk.draft === null ? '' : whichRequest(jobs.outline(p));
     try {
       const { actor, text } = await this.#mainActor(p, `${batch.join('\n\n')}${which}`);
+      // Kiroを起動する間に止められた
+      if (this.#halted.has(id)) throw new Fail(STOPPED);
       const tasks = this.#core.tasksOf(id);
       const known = {
         places: [...this.#core.placesOf(id).map((x) => x.name), HOME_NAME],
@@ -312,7 +318,8 @@ export class MainSession {
       if (talk.draft !== null) own.belongs(p, talk.draft.id, talk.job?.id ?? '');
       own.settle(p);
       const renew = this.#renewing.delete(id);
-      const retry = isPassing(e) && lead.leads(p) && !this.#retried.has(id);
+      const halted = this.#halted.delete(id);
+      const retry = !halted && isPassing(e) && lead.leads(p) && !this.#retried.has(id);
       if (renew || retry) {
         // 渡した文は残っている。記録から始め直して、同じ依頼のこととして、もう一度渡す
         if (!renew) this.#retried.add(id);
@@ -326,8 +333,16 @@ export class MainSession {
         return;
       }
       this.#retried.delete(id);
-      this.#core.setProject(p, { main: 'stopped', mainWhy: reasonOf(e) });
+      this.#core.setProject(p, {
+        main: 'stopped',
+        mainWhy: this.#whyStopped(halted, e),
+      });
     }
+  }
+
+  #whyStopped(halted: boolean, e: unknown): string {
+    if (this.#core.closing) return CLOSED;
+    return halted ? STOPPED : reasonOf(e);
   }
 
   /** メインセッションの会話。なければ始めて、これまでの経過を文に足す */
@@ -444,6 +459,7 @@ export class MainSession {
   }
 
   async stopMain({ project }: Ops['stopMain']): Promise<void> {
+    if (this.#core.projectOf(project).main === 'running') this.#halted.add(project);
     await this.#parts.actors.stopActor(mainId(project));
   }
 }

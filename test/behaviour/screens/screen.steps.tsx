@@ -490,7 +490,172 @@ const openProject = async (w: ScreenWorld, name: string): Promise<void> => {
 };
 const boxOf = (title: string): HTMLElement => within(pane()).getByRole('region', { name: title });
 
+/** 計画のない依頼が1つだけ */
+const soleRequest = (w: ScreenWorld, title: string, o: Partial<TaskView>): void => {
+  w.client.change((v) => ({
+    ...v,
+    projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, jobs: [{ id: 'k1', title }] } : p)),
+  }));
+  addTask(w.client, { title: `${title}の作業`, ...o });
+};
+/** 上下の中心がほぼ同じ高さ */
+const inLine = (a: Element, b: Element): boolean => {
+  const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+  return Math.abs(x.top + x.height / 2 - y.top - y.height / 2) < 14;
+};
+
 export const screenSteps: Steps<ScreenWorld> = {
+  // 点検で見つけた分
+  '作業「{}」が、「{}」という理由で順番を待っている': (w, title, why) =>
+    addTask(w.client, { title, state: 'queued', begun: false, area: null, why }),
+  '計画のない依頼「{}」と「{}」の作業が、どちらも実行中': (w, first, second) => {
+    twoRequests(w);
+    addTask(w.client, { id: 't8', title: `${first}の作業`, job: 'k1' });
+    addTask(w.client, { id: 't9', title: `${second}の作業`, job: 'k2' });
+  },
+  '計画のない依頼「{}」の作業が実行中': (w, title) => soleRequest(w, title, {}),
+  '計画のない依頼「{}」の作業が、順番を待っている': (w, title) =>
+    soleRequest(w, title, { state: 'queued', begun: false, area: null, why: '順番です。' }),
+  '会話が長く、依頼「{}」が「{}」、依頼「{}」が「{}」と、別々の時に質問している': (
+    w,
+    _one,
+    first,
+    _two,
+    second,
+  ) => {
+    twoRequests(w);
+    w.client.change((v) => ({
+      ...v,
+      msgs: talk(60),
+      projects: v.projects.map((p) =>
+        p.id === 'j1'
+          ? { ...p, question: askedIn('q1', 'k1', first), more: [askedIn('q2', 'k2', second)] }
+          : p,
+      ),
+      turns: [
+        { ...mainCard('question', 'k1', first), since: ago(850) },
+        { ...mainCard('question', 'k2', second), since: ago(500) },
+      ],
+    }));
+  },
+  '「{}」のカードが見えていて、そこにキーボードの位置がある': async (_w, text) =>
+    await onCard(() => cardOf(text)),
+  '依頼「{}」は一時停止していて、作業「{}」も止まっている': (w, goal, title) => {
+    const why = 'あなたが停止しました';
+    twoRequests(w);
+    midway(w, goal, { state: 'paused', pause: { by: 'stop', why } });
+    addTask(w.client, {
+      id: 't9',
+      title,
+      plan: 'n1',
+      led: true,
+      state: 'stopped',
+      paused: true,
+      why,
+    });
+    addPlan(w, memoPlan());
+  },
+  '「{}」のカードの「{}」は、作業名と同じ行にある': async (_w, title, name) =>
+    await waitFor(() => {
+      const card = cardOf(title);
+      const [head, end] = [
+        card.querySelector('.meta b'),
+        within(card).getByRole('button', { name }),
+      ];
+      void expect(head === null ? false : inLine(head, end)).toBe(true);
+    }, SLOW),
+  '送信が届くまでに、少し時間がかかる': (w) => {
+    w.client.slow = 400;
+  },
+  'Enterを押し、すぐに「{}」と書き足す': async (w, text) => {
+    await userEvent.type(composer(w), `{Enter}${text}`);
+  },
+  'アプリは、「{}」という理由で終了を断る': (w, why) => {
+    w.noQuit = why;
+  },
+  '既定のフォルダが、ほかの画面で「{}」に変わる': (w, root) =>
+    w.client.change((v) => ({ ...v, settings: { ...v.settings, root } })),
+  '同時に実行する数「{}」と既定のフォルダ「{}」が、アプリに伝わる': async (_w, n, root) =>
+    await waitFor(
+      () =>
+        expect(sent('setSettings')).toEqual([expect.objectContaining({ max: Number(n), root })]),
+      SLOW,
+    ),
+  '終わった作業「{}」の作業用コピーと、メインセッションの成果物「{}」のバックアップがある': (
+    w,
+    work,
+    own,
+  ) => {
+    addTask(w.client, { title: work, state: 'done' });
+    addTask(w.client, {
+      id: 't2',
+      title: own,
+      state: 'done',
+      own: true,
+      place: homeId('j1'),
+      area: 'f2',
+    });
+    w.client.change((v) => ({
+      ...v,
+      areas: [area(), area({ id: 'f2', place: homeId('j1'), mode: 'plain', branch: '' })],
+    }));
+  },
+  '不要なデータの一覧は「{}」になる': async (w, names) =>
+    await waitFor(() => {
+      const box = w.canvas.getByRole('region', { name: '不要なデータの削除' });
+      const all = [...box.querySelectorAll('li [data-what]')].map((e) => e.textContent);
+      void expect(all.join('、')).toBe(names);
+    }, SLOW),
+  '長い名前のワークスペースが並ぶプロジェクト「{}」で、長い題名の依頼が2つ進んでいる': async (
+    w,
+    name,
+  ) => {
+    twoRequests(w);
+    midway(w, FIRST);
+    addPlan(w, memoPlan());
+    w.client.change((v) => ({
+      ...v,
+      msgs: talk(30),
+      projects: v.projects.map((p) => ({ ...p, skipPlan: true })),
+      places: ['注文を受け付けるサーバー', '管理画面とお客様の画面', '社内の打ち合わせのメモ'].map(
+        (n, i) => ({ ...place(), id: `l${i + 1}`, name: n }),
+      ),
+    }));
+    await open(w, name);
+  },
+  '上の帯の中は、互いに重なっていない': async () =>
+    await waitFor(() => {
+      const parts = [
+        ...document.querySelectorAll('.bar nav > .tab, .bar .theme, .bar > .button, .bar .badge'),
+      ]
+        .filter(seen)
+        .map((e) => e.getBoundingClientRect())
+        .toSorted((a, b) => a.left - b.left);
+      void expect(parts.length).toBeGreaterThan(5);
+      for (const [i, b] of parts.entries())
+        if (i > 0) void expect(parts[i - 1]?.right).toBeLessThanOrEqual(b.left + 1);
+    }, SLOW),
+  '会話の上の見出しは、互いに重なっていない': async () => {
+    await waitFor(() => {
+      const parts = [...document.querySelectorAll('.talk-top > :not(.far)')].filter(seen);
+      for (const [i, part] of parts.entries()) {
+        void expect(part.scrollWidth - part.clientWidth <= 1 || part.matches('.one-line')).toBe(
+          true,
+        );
+        const next = parts[i + 1];
+        if (next === undefined) continue;
+        const [a, b] = [part.getBoundingClientRect(), next.getBoundingClientRect()];
+        void expect(a.right).toBeLessThanOrEqual(b.left + 1);
+      }
+    }, SLOW);
+  },
+  '「{}」は、自動承認のスイッチと同じ行にある': async (w, name) =>
+    await waitFor(() => {
+      void expect(inLine(one('.composer .switch'), button(w, name))).toBe(true);
+    }, SLOW),
+  '会話は、画面の3分の1より高く見えている': async () =>
+    await waitFor(() => expect(log().clientHeight).toBeGreaterThan(window.innerHeight / 3), SLOW),
+
   // 複数の依頼
   '依頼「{}」は手順の2つ目が実行中で、依頼「{}」は計画の承認を待っている': (w, goal) => {
     twoRequests(w);
@@ -549,6 +714,8 @@ export const screenSteps: Steps<ScreenWorld> = {
       );
       void expect(all.join('、')).toBe(rows);
     }, SLOW),
+  '入力欄の上に、「{}」と出ている': async (_w, text) =>
+    await waitFor(() => expect(one('.strip')).toHaveTextContent(text), SLOW),
   '入力欄の上の「{}」に、「{}」と出ている': async (_w, title, text) => {
     const row = [...document.querySelectorAll('.strip > ul > li')].find((e) =>
       e.textContent.includes(title),
@@ -688,7 +855,8 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(one('.strip')).toHaveTextContent(goal);
       void expect(one('.strip')).toHaveTextContent(count);
     }, SLOW),
-  計画の手順を開く: async () => await userEvent.click(one('.strip summary')),
+  計画の手順を開く: async () =>
+    await userEvent.click(await waitFor(() => one('.strip summary'), SLOW)),
   '計画の手順は「{}」': async (_w, states) =>
     await waitFor(() => {
       const marks = [...document.querySelectorAll('.strip [data-step]')].map((e) => e.textContent);
@@ -1571,6 +1739,16 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
   },
   '依頼の例「{}」を選ぶ': async (w, text) => await press(w, text),
+  '見出し「{}」が見えていて、そこにキーボードの位置がある': async (w, name) =>
+    await waitFor(() => {
+      const head = w.canvas.getByRole('heading', { name });
+      const { top, bottom } = head.getBoundingClientRect();
+      void expect(top).toBeGreaterThanOrEqual(0);
+      void expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+      void expect(head).toHaveFocus();
+    }, SLOW),
+  ホームを開く: async (w) =>
+    await userEvent.click(w.canvas.getByRole('button', { name: /^ホーム/ })),
   'ホームで、「{}」の確認を選ぶ': async (w, name) => {
     const list = within(w.canvas.getByRole('region', { name: '確認が必要なもの' }));
     await userEvent.click(list.getByRole('button', { name: new RegExp(name) }));
@@ -1909,7 +2087,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '「{}」での「{}」というセッションの追加が、アプリに伝わる': async (_w, _place, goal) =>
     await waitFor(() =>
       expect(sent('newSession')).toEqual([
-        expect.objectContaining({ project: 'j1', place: 'l1', kind: 'work', goal, later: false }),
+        expect.objectContaining({ project: 'j1', place: 'l1', kind: 'work', goal }),
       ]),
     ),
   '既定のフォルダの中の「{}」に作ることが、アプリに伝わる': async (_w, name) =>

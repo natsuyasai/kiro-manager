@@ -225,7 +225,7 @@ export class AppWorld {
 
   async session(change: Partial<NewSession>): Promise<string> {
     const x = await this.tool();
-    const base = { project: x.project, place: null, folder: null, done: '', later: false } as const;
+    const base = { project: x.project, place: null, folder: null, done: '' } as const;
     const args = { ...base, kind: 'work', goal: 'メモをまとめる', ...change } as const;
     return (await x.do('newSession', args)).id;
   }

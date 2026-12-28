@@ -9,7 +9,13 @@ import { Structure } from '../common/Structure.tsx';
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { Setup } from './Setup.tsx';
 
-export type OpenProject = (project: string, picked: Selected | null, focus?: boolean) => void;
+export type OpenProject = (
+  project: string,
+  picked: Selected | null,
+  focus?: boolean,
+  /** 見せるカード */
+  turn?: string,
+) => void;
 
 function State({ project, turns }: { project: ProjectView; turns: number }): ReactNode {
   if (turns > 0) return <StatusChip tone="you">確認が必要 {turns}</StatusChip>;
@@ -194,7 +200,7 @@ export function Home({
                 <button
                   type="button"
                   className="item wide"
-                  onClick={() => onOpen(t.project, t.task ?? 'main')}
+                  onClick={() => onOpen(t.project, t.task ?? 'main', true, t.id)}
                 >
                   <span className="row">
                     <StatusChip tone="you">{t.label}</StatusChip>

@@ -13,7 +13,7 @@ import { Undo } from './changes/undo.ts';
 import { Core } from './common/core.ts';
 import type { ManagerOptions } from './common/core.ts';
 import { killTree, procs, same } from './common/proc.ts';
-import { now } from './common/values.ts';
+import { CLOSED, now } from './common/values.ts';
 import { Actors } from './kiro/actors.ts';
 import { Guides } from './kiro/guides.ts';
 import { Models } from './kiro/models.ts';
@@ -41,7 +41,6 @@ import { Starts } from './sessions/starts.ts';
 import { Tasks } from './sessions/tasks.ts';
 
 const INTERRUPTED = '前回、このアプリかPCが作業の途中で終了しました';
-const CLOSED = 'アプリを終了しました';
 
 /** 部分どうしは互いに呼び合うので、入れ物を先に作り、順に入れる */
 function build(o: ManagerOptions): Parts {
@@ -213,6 +212,8 @@ export class Manager {
     for (const t of this.#core.store.all('task')) {
       if (isLive(t.state) || t.checking) this.#parts.plans.keepForResume(t);
       if (isLive(t.state)) this.#core.setTask(t, { state: 'stopped', why, halt: null });
+      else if (t.next !== undefined && !(t.led === true && t.plan !== undefined))
+        this.#parts.queue.rest(t, why);
       else if (t.checking) this.#core.setTask(t, { checking: false });
       // Kiroはもう動いていない。途中のワークフローも、続きからは動かない
       const { flow } = t;
@@ -222,8 +223,8 @@ export class Manager {
       }
     }
     for (const p of this.#core.store.all('project')) {
-      if (p.main === 'running') this.#core.setProject(p, { main: 'stopped', mainWhy: why });
       this.#parts.plans.halt(p.id, why);
+      if (p.main === 'running') this.#core.setProject(p, { main: 'stopped', mainWhy: why });
     }
   }
 
@@ -231,6 +232,8 @@ export class Manager {
     if (this.#core.closing) return;
     this.#core.closing = true;
     for (const p of this.#parts.checks.commands.values()) killTree(p.pid);
+    // 応答の途中なら、計画と一緒に止めたことを、先に残す
+    for (const p of this.#core.store.all('project')) this.#parts.plans.halt(p.id, CLOSED);
     for (const t of this.#core.store.all('task')) {
       if (!isLive(t.state)) continue;
       this.#parts.plans.keepForResume(t);

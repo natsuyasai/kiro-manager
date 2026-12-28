@@ -15,6 +15,9 @@ export function inTurn<T extends Pick<Task, 'project' | 'job' | 'since'>>(
   return waiting.toSorted((a, b) => busy(a) - busy(b) || (a.since < b.since ? -1 : 1));
 }
 
+const joined = (...texts: (string | undefined)[]): string =>
+  texts.filter((x) => x !== undefined && x !== '').join('\n\n');
+
 export class Queue {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -26,18 +29,44 @@ export class Queue {
   }
 
   /** 空いていればすぐに始め、いっぱいなら順番を待つ */
-  add(t: Task, text: string): void {
-    const next = [t.next ?? '', text].filter((x) => x !== '').join('\n\n');
-    this.#core.setTask(t, { next, ...(t.begun ? {} : { state: 'queued' }) });
+  add(t: Task, text: string, change: Partial<Task> = {}): void {
+    const next = joined(t.left, t.next, text);
+    this.#core.setTask(t, {
+      ...change,
+      next,
+      left: undefined,
+      ...(t.begun ? {} : { state: 'queued' }),
+    });
     this.pump();
+  }
+
+  /** 停止した。順番待ちをやめ、まだ渡していない文は、再開した時のために残す */
+  rest(t: Task, why: string): void {
+    // 承認しただけの計画は、もう一度カードで確かめる
+    if (t.state === 'plan' && t.flow !== undefined) {
+      this.#core.setTask(t, { next: undefined, why: '', flow: { ...t.flow, approved: false } });
+      return;
+    }
+    const left = joined(t.left, t.next);
+    this.#core.setTask(t, { state: 'stopped', why, next: undefined, left });
+  }
+
+  /** 止めた後に動き出さないようにする、順番待ちの作業。計画に入っている分は、計画と一緒に止まっている */
+  loose(project: string): Task[] {
+    return this.#core
+      .tasksOf(project)
+      .filter((t) => t.next !== undefined && !isLive(t.state) && !this.#planned(t));
+  }
+
+  #planned(t: Task): boolean {
+    return t.led === true && t.plan !== undefined;
   }
 
   #mayGo(t: Task): boolean {
     // 検査の途中で始めると、書き換えている間のファイルを検査してしまう
     if (t.checking || isLive(t.state) || t.state === 'done' || t.state === 'dropped') return false;
     if (this.#core.projectOf(t.project).hidden || this.#core.ending.has(t.project)) return false;
-    if (t.led === true && t.plan !== undefined)
-      return this.#core.store.get('plan', t.plan)?.state === 'active';
+    if (this.#planned(t)) return this.#core.store.get('plan', t.plan ?? '')?.state === 'active';
     return true;
   }
 
@@ -53,8 +82,9 @@ export class Queue {
       try {
         this.#parts.tasks.begin(t, next);
       } catch (e) {
-        // まだ空いていない。次に何かが終わった時に、もう一度見る
+        // まだ空いていない。次に何かが終わった時に、もう一度見る。待っている理由は、画面に出す
         if (!(e instanceof Bad)) throw e;
+        if (t.why !== e.message) this.#core.setTask(t, { why: e.message });
       }
     }
   }

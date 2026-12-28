@@ -258,16 +258,16 @@ export function NewSessionDialog({
     setLook(r);
     setInput(r === null ? null : inputOf(r));
   };
-  const make = async (later: boolean): Promise<void> => {
+  const make = async (): Promise<void> => {
     const folder = isNew && look !== null && input !== null ? { ...input, dir: look.dir } : null;
-    const base = { project: project.id, place: place?.id ?? null, folder, kind, goal, done, later };
+    const base = { project: project.id, place: place?.id ?? null, folder, kind, goal, done };
     const args = { ...base, ...(flow ? { flow } : {}) };
     const r = await action.run('newSession', args);
     if (r !== null) onMade(r.id);
   };
   const ready = where !== null && goal.trim() !== '';
   const submit = (): void => {
-    if (ready && !action.busy) void make(false);
+    if (ready && !action.busy) void make();
   };
   return (
     <FormDialog
@@ -277,13 +277,6 @@ export function NewSessionDialog({
       ready={ready}
       busy={action.busy}
       dirty={goal !== '' || done !== '' || dir !== ''}
-      more={
-        action.error === null ? null : (
-          <Button disabled={!ready || action.busy} onClick={() => void make(true)}>
-            今は開始せず、開始待ちにする
-          </Button>
-        )
-      }
       onSubmit={submit}
       onClose={onClose}
     >

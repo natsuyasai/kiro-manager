@@ -45,9 +45,13 @@ const keysOf = (data: unknown): string[] => {
   return Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string') : [];
 };
 export function targetOf(open: unknown): Target | null {
-  const [project, task] = [dig(open, 'project'), dig(open, 'task')];
+  const [project, task, turn] = ['project', 'task', 'turn'].map((k) => dig(open, k));
   if (typeof project !== 'string') return null;
-  return { project, task: typeof task === 'string' ? task : null };
+  return {
+    project,
+    task: typeof task === 'string' ? task : null,
+    ...(typeof turn === 'string' ? { turn } : {}),
+  };
 }
 
 async function worker(): Promise<ServiceWorkerRegistration | undefined> {

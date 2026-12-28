@@ -13,13 +13,10 @@ import type {
   TaskView,
   View,
 } from '../../shared/types.ts';
-import { useAction } from '../common/client.ts';
 import {
-  Alert,
   Button,
   Care,
   clock,
-  ConfirmDialog,
   Fold,
   IconButton,
   PathText,
@@ -29,6 +26,7 @@ import {
 } from '../common/parts.tsx';
 import { changeAhead, NO_PICK, usageText } from '../../shared/models.ts';
 import { Reply } from '../common/Reply.tsx';
+import { DropTask } from '../common/DropTask.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
 import { FlowSteps } from './FlowSteps.tsx';
@@ -118,50 +116,19 @@ function About({
 }
 
 function Drop({ task, area }: { task: TaskView; area: Area | null }): ReactNode {
-  const action = useAction();
-  const [dropping, setDropping] = useState(false);
   if (isLive(task.state) || task.checking || task.state === 'done') return null;
-  const drop = async (): Promise<void> => {
-    if ((await action.run('dropTask', { id: task.id })) !== null) setDropping(false);
-  };
   return (
-    <>
-      <div className="actions end">
-        <Button tone="danger" onClick={() => setDropping(true)}>
-          この作業を中止
-        </Button>
-      </div>
-      {dropping ? (
-        <ConfirmDialog
-          title={`「${task.title}」を中止しますか？`}
-          action="作業を中止"
-          danger
-          busy={action.busy}
-          onClose={() => setDropping(false)}
-          onYes={() => void drop()}
-        >
-          <p>
-            中止した作業は再開できません。
-            {area === null
-              ? 'まだ何も変更していません。'
-              : `変更は削除されず、${
-                  area.mode === 'plain'
-                    ? '元のフォルダに残ります。元に戻す時は、中止する前に「変更を元に戻す」を使ってください。'
-                    : '作業用コピーとブランチに残ります。'
-                }`}
-          </p>
-          <Alert>{action.error}</Alert>
-        </ConfirmDialog>
-      ) : null}
-    </>
+    <div className="actions end">
+      <DropTask task={task} area={area} tone="danger" />
+    </div>
   );
 }
 
 /** 答える場所は会話の中だけにする。ここからは、そのカードへ移る */
-function Waiting({ onShow }: { onShow: () => void }): ReactNode {
+function Waiting({ children, onShow }: { children: ReactNode; onShow: () => void }): ReactNode {
   return (
     <p className="with-button waiting">
-      <span>確認が必要です。会話の中のカードで回答します。</span>
+      <span>{children}</span>
       <Button small onClick={onShow}>
         カードを表示
       </Button>
@@ -272,7 +239,7 @@ function TaskPane({
   /** 見出し */
   top: ReactNode;
   onPick: (task: string) => void;
-  onShow: () => void;
+  onShow: (now: Selected, turn?: string) => void;
 }): ReactNode {
   const [tab, setTab] = useState<Tab>(talksFirst(task) ? 'talk' : 'info');
   const steps = stepsOf(view, task);
@@ -281,6 +248,11 @@ function TaskPane({
   const [chosen, setChosen] = useState<string | null>(null);
   const step = steps.find((s) => s.id === (chosen ?? running));
   const area = view.areas.find((a) => a.id === task.area) ?? null;
+  /** 一緒に止まっている計画 */
+  const halted =
+    task.state === 'stopped' && task.paused === true
+      ? view.plans.find((p) => p.id === task.plan && p.state === 'paused')
+      : undefined;
   const tabs: readonly [Tab, string][] = [
     ['talk', '会話'],
     ['info', '変更と情報'],
@@ -299,7 +271,16 @@ function TaskPane({
             </span>
           ) : null}
         </p>
-        {turnOf(view, project.id, task.id) === undefined ? null : <Waiting onShow={onShow} />}
+        {turnOf(view, project.id, task.id) === undefined ? null : (
+          <Waiting onShow={() => onShow(task.id)}>
+            確認が必要です。会話の中のカードで回答します。
+          </Waiting>
+        )}
+        {halted === undefined ? null : (
+          <Waiting onShow={() => onShow(MAIN, halted.id)}>
+            計画と一緒に止まっています。計画の続きから再開すると、この作業も進みます。
+          </Waiting>
+        )}
         <div className="row tabs">
           {tabs.map(([id, name]) => (
             <button
@@ -630,7 +611,7 @@ interface Props {
   onKeep: (width: number) => void;
   onPick: (now: Selected) => void;
   /** 会話の中の、この作業のカードを見せる */
-  onShow: (now: Selected) => void;
+  onShow: (now: Selected, turn?: string) => void;
   onClose: () => void;
   onAddPlace: () => void;
   /** ワークスペースで、セッションを直接追加する */
@@ -688,7 +669,7 @@ export function Pane({
           task={task}
           top={top}
           onPick={onPick}
-          onShow={() => onShow(task.id)}
+          onShow={onShow}
         />
       ) : (
         <div className="pane-scroll" key={now}>

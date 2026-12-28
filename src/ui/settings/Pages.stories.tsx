@@ -63,7 +63,7 @@ export const ホーム: Story = {
     const turns = within(canvas.getByRole('region', { name: '確認が必要なもの' }));
     await expect(turns.getAllByRole('button')).toHaveLength(2);
     await userEvent.click(turns.getByRole('button', { name: /調べもの/ }));
-    await expect(onOpen).toHaveBeenCalledWith('j2', 't1');
+    await expect(onOpen).toHaveBeenCalledWith('j2', 't1', true, 'a1');
   },
 };
 
@@ -408,7 +408,6 @@ export const 新しいセッション: Story = {
       kind: 'research',
       goal: 'メモを読む\n要点を挙げる',
       done: '',
-      later: false,
     });
     await waitFor(() => expect(onMade).toHaveBeenCalledWith('t7'));
   },
@@ -441,29 +440,6 @@ export const 新しいフォルダでセッションを始める: Story = {
         },
       }),
     );
-  },
-};
-
-export const 今は始められない時は開始待ちにできる: Story = {
-  render: () => session,
-  decorators: [
-    withClient({
-      answers: {
-        newSession: ({ later }) =>
-          later ? { id: 't8' } : refuse('先に「メモをまとめる」を完了か中止にしてください。'),
-      },
-    }),
-  ],
-  play: async ({ canvas }) => {
-    await userEvent.type(canvas.getByLabelText('作業の内容'), '見出しを直す');
-    await userEvent.click(canvas.getByRole('button', { name: 'セッションを開始' }));
-    await expect(await canvas.findByRole('alert')).toHaveTextContent('メモをまとめる');
-    await userEvent.click(canvas.getByRole('button', { name: /開始待ちにする/ }));
-    await expect(calls).toHaveBeenLastCalledWith(
-      'newSession',
-      expect.objectContaining({ later: true }),
-    );
-    await waitFor(() => expect(onMade).toHaveBeenCalledWith('t8'));
   },
 };
 

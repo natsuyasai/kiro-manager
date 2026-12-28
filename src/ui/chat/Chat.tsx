@@ -35,6 +35,8 @@ import { PausedCard, ProposedCard, RequestStrip } from './LeadCards.tsx';
 export interface Jump {
   /** 作業の番号か、メインセッション。nullなら、いちばん古いカード */
   to: Selected | null;
+  /** カードの番号。あれば、toより先に探す */
+  turn?: string | undefined;
   /** 見出しまで移る。左のツリーから開いた時は、ツリーに残す */
   focus: boolean;
   count: number;
@@ -162,9 +164,9 @@ function TaskCard({
       return <ReplyCard {...shared} place={name} thinking={project.main === 'running'} />;
     case 'blocked':
     case 'unread':
-      return <ReplyCard {...shared} place={name} />;
+      return <ReplyCard {...shared} place={name} area={area} />;
     case 'stopped':
-      return <StoppedCard {...shared} place={name} plain={area?.mode === 'plain'} />;
+      return <StoppedCard {...shared} place={name} area={area} />;
     case 'agree':
     case 'check':
     case 'ready':
@@ -382,7 +384,7 @@ export function Chat({
   const action = useAction();
   const open = sendTargets(view, project);
   const form = useRef<HTMLFormElement>(null);
-  const [text, setText] = useDraft(`say:${project.id}`);
+  const [text, setText, sent] = useDraft(`say:${project.id}`);
   /** 送り先。空、新しい依頼、進めている依頼の番号のどれか */
   const [mode, setMode] = useDraft(`mode:${project.id}`);
   // 1つずつ確認する進め方では、書いていなければ、いちばん新しい依頼への指示になる
@@ -442,22 +444,24 @@ export function Chat({
       box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - GAP);
     }
   }, [shape, live, project.main, guiding]);
-  const show = useCallback((to: Selected | null, focus: boolean): void => {
+  const show = useCallback((to: Selected | null, focus: boolean, turn?: string): void => {
     const box = log.current;
     const cards = [...(box?.querySelectorAll<HTMLElement>('.turn') ?? [])];
-    const card = to === null ? cards[0] : cards.find((c) => c.dataset['of'] === to);
+    const card =
+      cards.find((c) => turn !== undefined && c.id === `turn-${turn}`) ??
+      (to === null ? cards[0] : cards.find((c) => c.dataset['of'] === to));
     if (box === null || card === undefined) return;
     box.scrollTop = card.offsetTop - GAP;
     if (focus) card.querySelector<HTMLElement>('[data-turn]')?.focus({ preventScroll: true });
   }, []);
   const asked = jump?.count ?? 0;
-  const { to: target = null, focus = false } = jump ?? {};
+  const { to: target = null, focus = false, turn: wanted } = jump ?? {};
   const jumped = useRef(0);
   useEffect(() => {
     if (asked === jumped.current) return;
     jumped.current = asked;
-    show(target, focus);
-  }, [asked, target, focus, show]);
+    show(target, focus, wanted);
+  }, [asked, target, focus, wanted, show]);
   const answered = useCallback((): void => {
     // 縮んだ分だけ下のカードが上がる。続けて押した時に、読んでいないカードを押さないようにする
     setSettling(true);
@@ -481,7 +485,7 @@ export function Chat({
       ...(answers.current === '' ? {} : { plan: answers.current }),
     };
     if ((await action.run('say', args)) === null) return;
-    setText('');
+    sent(text);
     setMode('');
   };
   const stop = async (): Promise<void> => {
@@ -595,18 +599,20 @@ export function Chat({
           </p>
         ) : null}
         <QuietNotice view={view} project={project} />
-        <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onStructure} />
-        {turns.length === 0 ? null : (
-          <p className="with-button waiting">
-            <span>
-              <CircleAlert size={16} aria-hidden="true" /> 確認が必要です: {turns.length}件
-            </span>
-            <Button small onClick={() => show(null, true)}>
-              <ArrowUp size={16} aria-hidden="true" />
-              いちばん古いものへ移動
-            </Button>
-          </p>
-        )}
+        <div className="foot-rows">
+          <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onStructure} />
+          {turns.length === 0 ? null : (
+            <p className="with-button waiting">
+              <span>
+                <CircleAlert size={16} aria-hidden="true" /> 確認が必要です: {turns.length}件
+              </span>
+              <Button small onClick={() => show(null, true)}>
+                <ArrowUp size={16} aria-hidden="true" />
+                いちばん古いものへ移動
+              </Button>
+            </p>
+          )}
+        </div>
         <form
           className="composer"
           ref={form}

@@ -16,6 +16,7 @@ import type { ReadReport, Unread } from '../kiro/blocks.ts';
 import { flowHandover, flowIntro, NO_FLOW, planApproved } from '../kiro/flow-prompts.ts';
 import { taskHandover, taskParts } from '../kiro/prompts.ts';
 import { joined, spoken } from '../kiro/spoken.ts';
+import { STOPPED } from '../common/values.ts';
 import type { Spoken } from '../kiro/spoken.ts';
 import type { Parts } from '../parts.ts';
 import { talkWithFlow } from './flow-talk.ts';
@@ -63,7 +64,8 @@ export class Tasks {
     );
   }
 
-  begin(t: Task, order: string, change: Partial<Task> = {}): void {
+  /** 空きがなければ、理由を付けて断る。順番待ちは、queue.tsが受け持つ */
+  begin(t: Task, order: string): void {
     this.#parts.starts.slot();
     this.#parts.starts.mustBeAlone(t);
     // 止まる前に受け取って、まだ渡していない指示も渡す
@@ -72,7 +74,6 @@ export class Tasks {
       : '';
     const text = [left, order].filter((x) => x !== '').join('\n\n');
     this.#core.setTask(t, {
-      ...change,
       next: undefined,
       state: 'preparing',
       why: '',
@@ -314,11 +315,11 @@ export class Tasks {
   #send(t: Task, text: string, own: boolean): void {
     must(text.trim() !== '', '内容を入力してください。', 'text');
     must(!isLive(t.state) && !t.checking, 'この作業は実行中です。終わってから送信してください。');
-    must(isOpen(t.state), 'この作業は、もう完了しています。');
+    must(isOpen(t.state) || t.state === 'queued', 'この作業は、もう完了しています。');
     const said = text.trim();
     const { since } = t;
     this.#core.log(t.project, own ? 'user' : 'lead', t.id, said);
-    this.begin(t, said);
+    this.#parts.queue.add(t, said, { proposal: null });
     this.#parts.plans.answered(t);
     if (own) {
       this.#parts.main.report(
@@ -391,10 +392,10 @@ export class Tasks {
   answerPlan({ id, yes }: Ops['answerPlan']): void {
     const t = this.#core.taskOf(id);
     const { since, report } = t;
-    must(t.state === 'plan', 'この計画の確認は、もう終わっています。');
+    must(t.state === 'plan' && t.next === undefined, 'この計画の確認は、もう終わっています。');
     const plan = found(report?.plan, '計画の内容が見つかりません。');
     const flow = { approved: yes, run: null };
-    this.begin(t, yes ? planApproved(plan) : NO_FLOW, { flow });
+    this.#parts.queue.add(t, yes ? planApproved(plan) : NO_FLOW, { flow });
     this.#core.chose(
       t,
       since,
@@ -404,15 +405,22 @@ export class Tasks {
 
   resume({ id }: Ops['resume']): void {
     const t = this.#core.taskOf(id);
-    must(t.state === 'stopped', 'この作業は停止していません。');
+    must(t.state === 'stopped' && t.next === undefined, 'この作業は停止していません。');
     const { since } = t;
     this.#core.setTask(t, { retried: undefined });
-    this.begin(t, GO_ON);
+    this.#parts.queue.add(t, t.begun ? GO_ON : '');
     this.#core.chose(t, since, 'を再開しました。');
   }
 
   async stop({ id }: Ops['stop']): Promise<void> {
     const t = this.#core.taskOf(id);
+    if (!isLive(t.state) && !t.checking && t.next !== undefined) {
+      const { since } = t;
+      this.#parts.queue.rest(t, STOPPED);
+      this.#core.chose(t, since, 'の順番待ちをやめて、停止しました。');
+      this.#core.waitsForUser(t);
+      return;
+    }
     must(isLive(t.state) || t.checking, 'この作業は実行中ではありません。');
     const command = this.#parts.checks.commands.get(id);
     if (command !== undefined) killTree(command.pid);
@@ -424,7 +432,7 @@ export class Tasks {
       });
       return;
     }
-    this.#core.setTask(t, { halt: 'あなたが停止しました' });
+    this.#core.setTask(t, { halt: STOPPED });
     const session = this.#parts.actors.running.get(id)?.session;
     if (session?.turn === true) session.cancel();
     await this.#parts.actors.stopActor(id);

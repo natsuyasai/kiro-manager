@@ -98,6 +98,7 @@ describe('知らせること', () => {
       project: 'j1',
       projectName: '店',
       task: 't1',
+      turn: 'a1',
       title: '許可待ち',
       name: 't1の作業',
       waits: true,
@@ -118,6 +119,12 @@ describe('通知の文', () => {
       body: '店',
       keys: ['k1'],
       open: { project: 'j1', task: 't1' },
+    });
+    // 同じ依頼元のカードが並んでいても、通知の元になったカードを開ける
+    expect(bundle([notice({ turn: 'q2' })], false)?.open).toEqual({
+      project: 'j1',
+      task: 't1',
+      turn: 'q2',
     });
     expect(bundle([notice()], true)?.body).toBe('店: 一覧を直す');
     expect(bundle([notice({ name: '' })], true)?.body).toBe('店');

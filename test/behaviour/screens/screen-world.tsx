@@ -52,6 +52,8 @@ export const said = (o: Partial<Message>): Message => ({
 class Acting extends FakeClient {
   /** 作ったプロジェクトが一覧に届くまでの時間 */
   delay = 0;
+  /** 会話の送信が届くまでの時間 */
+  slow = 0;
   /** 答えた後に、すぐに届く次の許可 */
   next: Ask | null = null;
   text = DIFF;
@@ -78,6 +80,10 @@ class Acting extends FakeClient {
 
   override async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
     const result = await super.do(op, args);
+    if (op === 'say' && this.slow > 0)
+      await new Promise((next) => {
+        setTimeout(next, this.slow);
+      });
     if (op === 'deleteProject') return this.#delete(args as Ops['deleteProject']) as OpResult<K>;
     this.#react({ op, args } as { [P in Op]: { op: P; args: Ops[P] } }[Op]);
     return (op === 'newProject' || op === 'newSession' ? { id: 'j9' } : result) as OpResult<K>;
@@ -337,6 +343,8 @@ export class ScreenWorld {
   readonly guides = new FakeGuides();
   /** モデルの一覧を読み込めない理由 */
   noModels = '';
+  /** 終了を断る理由 */
+  noQuit = '';
   /** 見つかるpermissions.yamlと、その内容 */
   found: RuleFile | null = null;
   preview: RulePreview = {
@@ -360,6 +368,7 @@ export class ScreenWorld {
       tryRule: () => ({ effect: 'ask', why: ['ルール: 確認「git reset *」（アプリ全体）'] }),
       ...FOLDERS,
       ...this.guides.answers,
+      quit: () => (this.noQuit === '' ? {} : refuse(this.noQuit)),
       loadModels: () => (this.noModels === '' ? {} : refuse(this.noModels)),
     },
     view: view({

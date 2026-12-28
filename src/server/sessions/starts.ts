@@ -58,7 +58,6 @@ export class Starts {
     must(goal !== '', '作業の内容を入力してください。', 'goal');
     let place = o.place === null ? null : this.#core.placeOf(o.place);
     must(place === null || place.project === p.id, 'ワークスペースを選び直してください。', 'place');
-    if (!o.later) this.slot();
     if (place === null) {
       const { dir, ...input } = found(o.folder, 'ワークスペースを選んでください。');
       // 前の送信で追加だけ済んでいれば、それを使う
@@ -66,14 +65,13 @@ export class Starts {
         this.#core.placesOf(p.id).find((x) => foldName(x.dir) === foldName(dir)) ??
         (await this.#parts.places.allowPlace(p.id, dir, input));
     }
-    const start = { place: place.id, kind: o.kind };
-    if (!o.later) this.mustBeAlone({ ...start, id: '' });
     const title = jobTitle(goal);
     const job: Job = { id: `k${this.#core.store.next('job')}`, title, direct: true };
     this.#core.setProject(p, { jobs: [...(p.jobs ?? []), job] });
     const done = o.done.trim() === '' ? '「すること」がすべて終わっていること' : o.done.trim();
     const t = this.newTask(p, {
-      ...start,
+      place: place.id,
+      kind: o.kind,
       look: null,
       title,
       goal,
@@ -86,12 +84,11 @@ export class Starts {
     this.#parts.main.inform(
       p.id,
       `利用者が、あなたを通さずに、作業 ${t.id}（${place.name}「${title}」）を用意しました。すること: ${goal}\n同じ作業を重ねて提案しないでください。`,
-      `セッション「${title}」を${o.later ? '開始待ちにしました' : '開始しました'}。`,
+      `セッション「${title}」をを追加しました。`,
       true,
       { task: t.id },
     );
-    if (o.later) this.#core.waitsForUser(t);
-    else this.#start(t, place.id);
+    this.#start(t);
     return { id: t.id };
   }
 
@@ -102,7 +99,6 @@ export class Starts {
     must(title.trim() !== '', '作業名を入力してください。', 'title');
     must(goal.trim() !== '', '作業の内容を入力してください。', 'goal');
     must(done.trim() !== '', '完了の条件を入力してください。', 'done');
-    this.slot();
     let where = t.place;
     if (where === null) {
       const seen = found(
@@ -131,11 +127,11 @@ export class Starts {
     if (o.flow === true && t.kind !== 'agree') t.flow = { approved: false, run: null };
     else delete t.flow;
     this.#parts.plans.adopt(t, where);
-    this.#start(t, where, { title: title.trim(), goal: goal.trim(), done: done.trim() });
+    this.#start(t, { title: title.trim(), goal: goal.trim(), done: done.trim() });
     this.#core.chose(t, since, 'の開始を許可しました。');
   }
 
-  /** 任された作業。使うフォルダと共通仕様を決める。始めるのは、順番が来てから */
+  /** 使うフォルダと共通仕様を決める。始めるのは、順番が来てから */
   ready(t: Task): void {
     const agreement = this.#parts.jobs.agreement(t.project, t.job);
     const old = this.#core.store.get('task', t.after ?? '');
@@ -150,13 +146,10 @@ export class Starts {
       });
   }
 
-  #start(t: Task, where: string, change: Partial<Task> = {}): void {
-    const agreement = this.#parts.jobs.agreement(t.project, t.job);
-    this.#parts.tasks.begin(t, '', {
-      ...change,
-      area: this.#continued(t, where, agreement),
-      agreed: t.kind === 'agree' ? null : (agreement?.id ?? null),
-    });
+  /** 利用者が始めた作業。いっぱいなら、順番を待つ */
+  #start(t: Task, change: Partial<Task> = {}): void {
+    this.ready(t);
+    this.#parts.queue.add(t, '', change);
   }
 
   /** 終わった作業の続きなら、そのフォルダを使う。共通仕様をした場所では、共通仕様の続きにする */
@@ -217,7 +210,7 @@ export class Starts {
     const live = this.#core.store.all('task', (t) => isLive(t.state)).length;
     must(
       live < max,
-      `同時に実行できる作業は${max}つまでです。ほかの作業が終わってから開始するか、設定で数を増やしてください。`,
+      `同時に実行できる作業は${max}つまでです。ほかの作業が終わると、自動で始まります。数はアプリ設定で変えられます。`,
     );
   }
 
@@ -238,7 +231,7 @@ export class Starts {
     const rival = this.#plainRival(t);
     must(
       rival === undefined,
-      `Gitのないワークスペースでは、ファイルを変更する作業は1つずつです。先に「${rival?.title ?? ''}」を完了か中止にしてください。`,
+      `同じフォルダを変更する作業は、Gitがないと1つずつ進めます。先に「${rival?.title ?? ''}」を完了か中止にすると、自動で始まります。`,
     );
   }
 }

@@ -48,6 +48,7 @@ const TONE: Record<StepMark, ChipTone> = {
   run: 'run',
   main: 'run',
   you: 'you',
+  rest: 'ng',
   merge: 'ok',
   done: 'ok',
   off: 'end',
@@ -290,6 +291,7 @@ export function PausedCard({
     <Card
       title={`計画を一時停止しています: ${plan.goal}`}
       chip={<StatusChip tone="ng">一時停止</StatusChip>}
+      since={plan.since}
     >
       <dl>
         <dt>理由</dt>
@@ -329,21 +331,25 @@ export const RequestChip = ({ state }: { state: RequestState }): ReactNode => (
 /** 一度に見せる依頼の数。残りは、詳細で見る */
 const MAX_ROWS = 3;
 
+/** 計画がなくても、止めるものがある状態 */
+const GOES: ReadonlySet<RequestState> = new Set(['run', 'wait']);
+
 /** 1つの依頼。開くと、計画の手順が出る */
 function RequestRow({
   view,
+  project,
   request: { job, state, plan },
   alone,
   onOpen,
 }: {
   view: View;
+  project: string;
   request: Request;
   /** ほかに依頼がない。止めるボタンは「すべて停止」だけでよい */
   alone: boolean;
   onOpen: (task: string) => void;
 }): ReactNode {
   const action = useAction();
-  const project = plan?.project ?? '';
   const stop = async (): Promise<void> => {
     await action.run('stopRequest', { project, job: job.id });
   };
@@ -368,7 +374,7 @@ function RequestRow({
           <PlanSteps plan={plan} places={spots(view)} tasks={view.tasks} onOpen={onOpen} />
         </Fold>
       )}
-      {plan === undefined || alone ? null : plan.state === 'paused' ? (
+      {alone ? null : plan?.state === 'paused' ? (
         <Button
           small
           label={`再開: ${job.title}`}
@@ -378,7 +384,7 @@ function RequestRow({
           <Play size={12} aria-hidden="true" />
           再開
         </Button>
-      ) : (
+      ) : plan === undefined && !GOES.has(state) ? null : (
         <Button
           small
           label={`停止: ${job.title}`}
@@ -410,56 +416,67 @@ export function RequestStrip({
   const action = useAction();
   const all = openRequests(view, project);
   const active = all.some((r) => r.plan?.state === 'active');
-  const running = view.tasks.filter(
-    (t) => t.project === project.id && isLive(t.state) && t.own !== true,
-  );
+  const mine = view.tasks.filter((t) => t.project === project.id && t.own !== true);
+  const groups = [
+    { name: '作業中', tasks: mine.filter((t) => isLive(t.state) || t.checking) },
+    { name: '順番待ち', tasks: mine.filter((t) => t.state === 'queued' || t.next !== undefined) },
+  ].filter((g) => g.tasks.length > 0);
+  const stoppable = active || groups.length > 0;
   // 1つだけで、動いていなければ、会話のカードで足りる
-  if (all.length < 2 && !active) return null;
+  if (all.length < 2 && !stoppable) return null;
+  // 計画のない依頼が1つだけなら、動いている作業の名前で足りる
+  const slim = all.length < 2 && all[0]?.plan === undefined;
   const stop = async (): Promise<void> => {
     await action.run('stopAll', { project: project.id });
   };
   return (
-    <section className="strip" aria-label="進めている依頼">
-      <ul className="plain">
-        {all.slice(0, MAX_ROWS).map((r) => (
-          <RequestRow
-            key={r.job.id}
-            view={view}
-            request={r}
-            alone={all.length === 1}
-            onOpen={onOpen}
-          />
-        ))}
-      </ul>
-      {running.length === 0 ? null : (
-        <p className="row running">
-          <span className="mut">作業中:</span>
-          {running.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className="link one-line"
-              title="このセッションの会話を開く"
-              onClick={() => onOpen(t.id)}
-            >
-              {t.title}
-            </button>
+    <section className={slim ? 'strip slim' : 'strip'} aria-label="進めている依頼">
+      {slim ? null : (
+        <ul className="plain">
+          {all.slice(0, MAX_ROWS).map((r) => (
+            <RequestRow
+              key={r.job.id}
+              view={view}
+              project={project.id}
+              request={r}
+              alone={all.length === 1}
+              onOpen={onOpen}
+            />
           ))}
-        </p>
+        </ul>
       )}
-      <div className="strip-foot">
-        {all.length > MAX_ROWS ? (
-          <button type="button" className="link" onClick={onMore}>
-            ほかの依頼 {all.length - MAX_ROWS}件
-          </button>
-        ) : null}
-        {active ? (
-          <Button small disabled={action.busy} onClick={() => void stop()}>
-            <Square size={12} aria-hidden="true" />
-            すべて停止
-          </Button>
-        ) : null}
-      </div>
+      {stoppable || all.length > MAX_ROWS ? (
+        <div className="row strip-foot">
+          {groups.map((g) => (
+            <p key={g.name} className="row running">
+              <span className="mut">{g.name}:</span>
+              {g.tasks.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="link one-line"
+                  title="このセッションの会話を開く"
+                  onClick={() => onOpen(t.id)}
+                >
+                  {t.title}
+                </button>
+              ))}
+            </p>
+          ))}
+          <span className="far" />
+          {all.length > MAX_ROWS ? (
+            <button type="button" className="link" onClick={onMore}>
+              ほかの依頼 {all.length - MAX_ROWS}件
+            </button>
+          ) : null}
+          {stoppable ? (
+            <Button small disabled={action.busy} onClick={() => void stop()}>
+              <Square size={12} aria-hidden="true" />
+              すべて停止
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <Alert>{action.error}</Alert>
     </section>
   );

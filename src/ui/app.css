@@ -264,6 +264,7 @@ dt {
 /* 長いプロジェクト名だけが縮む */
 .bar .shrinks {
   flex: 0 1 auto;
+  min-width: 120px;
 }
 .brand {
   font-weight: 600;
@@ -1049,6 +1050,7 @@ legend {
   border-bottom: 1px solid var(--soft);
 }
 .talk-top h1 {
+  flex: none;
   font: var(--head);
   white-space: nowrap;
 }
@@ -1107,6 +1109,33 @@ legend {
   border-radius: var(--round);
   padding: 4px 4px 4px 12px;
 }
+/* 確認の数と、動いている作業。広ければ1行に並べ、会話に高さを譲る */
+.foot-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.foot-rows:empty {
+  display: none;
+}
+.foot-rows > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.foot-rows > .slim {
+  padding-block: 3px;
+  flex: 1 1 240px;
+}
+.foot-rows > .slim + .waiting {
+  flex: 0 1 auto;
+}
+.slim .strip-foot,
+.slim .running {
+  flex-wrap: nowrap;
+}
+.slim .running > span {
+  flex: none;
+}
 .strip .steps {
   max-height: 30vh;
   overflow-y: auto;
@@ -1124,10 +1153,11 @@ legend {
   grid-column: 1 / -1;
 }
 .strip-foot {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: flex-end;
+  gap: 4px 16px;
+  min-height: 28px;
+}
+.strip-foot .running {
+  min-width: 0;
 }
 .kiro-quiet {
   gap: 8px;
@@ -1145,6 +1175,11 @@ legend {
 .resume-model select {
   max-width: 100%;
   min-width: 0;
+}
+/* 広い所では伸び、狭い所では、送信のボタンを次の行に落とす前に縮む */
+.composer .send-to {
+  flex: 1 1 130px;
+  max-width: 320px;
 }
 .send-to {
   white-space: nowrap;
@@ -1179,6 +1214,23 @@ legend {
 }
 .turn > .meta {
   min-height: 28px;
+  flex-wrap: nowrap;
+}
+.turn > .meta > * {
+  flex: none;
+}
+.turn > .meta > b,
+.turn > .meta > .one-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* 狭い時は、作業の名前を折り返す前に、依頼の名前を省く */
+.turn > .meta > .one-line {
+  flex-shrink: 100;
+}
+.turn > .meta > .far {
+  flex: 1 0 0;
 }
 /* 答えた直後は、下のカードが上がってくる。続けて押しても、読んでいないカードには届かせない */
 .settling .card {
@@ -1469,6 +1521,15 @@ legend {
   gap: 32px;
 }
 
+.page-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.page h2 {
+  scroll-margin-top: 16px;
+}
+
 @media (min-width: 720px) {
   .columns {
     grid-template-columns: 240px minmax(0, 1fr);
@@ -1507,6 +1568,16 @@ legend {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+/* ページの名前を1行に並べるぎりぎりの広さ。隣の欄と重ならないようにする */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .bar .shrinks {
+    min-width: 88px;
+  }
+  .theme select {
+    width: 104px;
+    text-overflow: ellipsis;
   }
 }
 @media (min-width: 900px) {
@@ -1565,10 +1636,23 @@ legend {
     min-height: 40px;
   }
   .talk-foot {
-    padding-bottom: 8px;
+    padding-block: 4px;
+    gap: 4px;
+  }
+  .strip {
+    gap: 0;
+    padding-block: 0;
+  }
+  .composer {
+    gap: 0;
+    padding-block: 4px;
   }
   .composer textarea {
     min-height: 24px;
+  }
+  /* 送り先の説明は、書いている間だけ出す */
+  .talk .composer:not(:focus-within) .hint {
+    display: none;
   }
 }
 @media (max-height: 480px) {

@@ -58,6 +58,12 @@ export function PlacePane({
               <dd>{place.about}</dd>
             </>
           )}
+          {place.git === null ? null : (
+            <>
+              <dt>準備コマンド</dt>
+              <dd>{command(place.prepare)}</dd>
+            </>
+          )}
           <dt>テストコマンド</dt>
           <dd>{command(place.test)}</dd>
         </dl>

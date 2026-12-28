@@ -33,7 +33,7 @@ export const isYes = (text: string): boolean => YES.has(plain(text));
 /** 一時停止した計画を続けるだけの返事か */
 export const isGoOn = (text: string): boolean => GO_ON.has(plain(text));
 
-export type StepMark = 'wait' | 'run' | 'main' | 'you' | 'merge' | 'done' | 'off';
+export type StepMark = 'wait' | 'run' | 'main' | 'you' | 'rest' | 'merge' | 'done' | 'off';
 
 /** 計画の1つの手順が、今どうなっているか */
 export function stepMark(
@@ -41,11 +41,14 @@ export function stepMark(
   tasks: readonly (Pick<Task, 'id' | 'state' | 'checking'> & {
     led?: boolean | undefined;
     next?: string | undefined;
+    paused?: boolean | undefined;
     asking?: boolean;
   })[],
 ): StepMark {
   const t = tasks.find((x) => x.id === step.task);
   if (t === undefined || t.state === 'queued') return 'wait';
+  // 計画と一緒に止めた分は、計画を再開すれば進む。1つずつ答えるものではない
+  if (t.state === 'stopped' && t.paused === true) return 'rest';
   if (t.asking === true || t.state === 'stopped' || t.state === 'plan') return 'you';
   if (isLive(t.state) || t.checking) return 'run';
   if (t.next !== undefined) return 'wait';
@@ -60,6 +63,7 @@ export const STEP_LABEL: Record<StepMark, string> = {
   run: '実行中',
   main: 'メインセッションが確認中',
   you: '要確認',
+  rest: '停止中',
   merge: 'マージ待ち',
   done: '完了',
   off: '中止',

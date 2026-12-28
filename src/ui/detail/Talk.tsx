@@ -105,34 +105,41 @@ function Line({ entry, live }: { entry: Entry; live: boolean }): ReactNode {
   }
 }
 
+/** 同時に実行できる数や、同じフォルダの作業が空くのを待っている */
+const inLine = (task: TaskView): boolean => task.state === 'queued' || task.next !== undefined;
+
 /** 今していること。止めるボタンも、ここに置く */
 function Now({ task, step }: { task: TaskView; step: StepTalk | undefined }): ReactNode {
   const action = useAction();
-  if (!isLive(task.state) && !task.checking) return null;
+  const waits = inLine(task);
+  if (!isLive(task.state) && !task.checking && !waits) return null;
   const { act } = task;
   const stop = async (): Promise<void> => {
     await action.run('stop', { id: task.id });
   };
-  const now = task.asking
-    ? '許可を待っています'
-    : task.checking
-      ? 'このアプリが、変更とテスト結果を検査しています'
-      : task.state === 'preparing'
-        ? '作業フォルダを準備し、Kiroを起動しています'
-        : step !== undefined && step.state !== 'running'
-          ? 'この段は終わり、ほかの段が進んでいます'
-          : 'Kiroが作業を実行しています';
+  const now = waits
+    ? '順番を待っています'
+    : task.asking
+      ? '許可を待っています'
+      : task.checking
+        ? 'このアプリが、変更とテスト結果を検査しています'
+        : task.state === 'preparing'
+          ? '作業フォルダを準備し、Kiroを起動しています'
+          : step !== undefined && step.state !== 'running'
+            ? 'この段は終わり、ほかの段が進んでいます'
+            : 'Kiroが作業を実行しています';
   return (
     <>
       <p className="with-button thinking">
         <span>
-          <StateIcon mark={task.asking ? 'you' : 'run'} /> {now}
+          <StateIcon mark={waits ? 'end' : task.asking ? 'you' : 'run'} /> {now}
         </span>
         <Button small disabled={action.busy} onClick={() => void stop()}>
           <Square size={12} aria-hidden="true" />
           停止
         </Button>
       </p>
+      {waits && task.why !== '' ? <p className="mut">{task.why}</p> : null}
       {isQuiet(act) ? (
         <Care>
           {duration(act.quiet * 1000)}
@@ -168,6 +175,7 @@ function Cut({ task, count }: { task: TaskView; count: number }): ReactNode {
 
 /** 送った指示が、いつKiroに読まれるか */
 function hintFor(task: TaskView, step: StepTalk | undefined): string {
+  if (inLine(task)) return '今ある指示に足して、始まる時に、まとめて渡します。';
   if (task.checking) return '検査が終わると送信できます。';
   if (!isLive(task.state)) return '送信すると、このセッションが続きを始めます。';
   const flowing = (task.talk?.steps.length ?? 0) > 0;
@@ -186,7 +194,7 @@ function Composer({ task, step }: { task: TaskView; step: StepTalk | undefined }
   const action = useAction();
   const [text, setText] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
   if (task.state === 'proposed') return null;
-  if (!isOpen(task.state)) {
+  if (!isOpen(task.state) && !inLine(task)) {
     return (
       <p className="mut">
         このセッションは終わっています。続きは、メインセッションに依頼するか、新しいセッションを追加してください。

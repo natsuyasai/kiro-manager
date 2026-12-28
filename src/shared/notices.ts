@@ -9,6 +9,8 @@ export interface Notice {
   projectName: string;
   /** 開く作業。メインセッションの用ならnull */
   task: string | null;
+  /** 見せるカード。完了の知らせにはない */
+  turn?: string;
   title: string;
   /** 作業の名前。メインセッションの用なら空 */
   name: string;
@@ -41,6 +43,7 @@ export function newNotices(before: Seen, view: Watched): Notice[] {
       project: t.project,
       projectName: t.projectName,
       task: t.task,
+      turn: t.id,
       title: t.label,
       name: view.tree.find((x) => x.id === t.task)?.title ?? '',
       waits: true,
@@ -63,6 +66,8 @@ export function newNotices(before: Seen, view: Watched): Notice[] {
 export interface Target {
   project: string;
   task: string | null;
+  /** 会話の中のカード。同じ依頼元のカードが並んでいても、これで区別する */
+  turn?: string;
 }
 
 export interface Shown {
@@ -82,9 +87,15 @@ export function bundle(notices: readonly Notice[], names: boolean): Shown | null
   const waits = notices.every((n) => n.waits);
   const keys = waits ? notices.map((n) => n.key) : [];
   if (rest.length === 0) {
-    const { projectName, name, project, task } = first;
+    const { projectName, name, project, task, turn } = first;
     const body = names && name !== '' ? `${projectName}: ${name}` : projectName;
-    return { tag: first.key, title: first.title, body, keys, open: { project, task } };
+    return {
+      tag: first.key,
+      title: first.title,
+      body,
+      keys,
+      open: { project, task, ...(turn === undefined ? {} : { turn }) },
+    };
   }
   const count = notices.length;
   return {

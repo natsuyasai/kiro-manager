@@ -221,6 +221,8 @@ export interface Task {
   led?: boolean;
   /** 順番が来たら渡す文。あれば、空きを待っている */
   next?: string | undefined;
+  /** 順番を待つ間に停止した時の、まだ渡していない文。再開した時に渡す。2.20までの記録にはない */
+  left?: string | undefined;
   /** すべて停止したか、アプリが終わった時に動いていた。計画を再開すると、一緒に再開する */
   paused?: boolean;
   /** まだ許可していない場所ならnull */
@@ -448,6 +450,8 @@ export interface Project {
   mainWhy: string;
   /** メインセッションが利用者を待ち始めた時刻。2.1までの記録にはない */
   mainAt?: string;
+  /** 計画と一緒に止めた。計画を再開すれば続くので、カードは計画の1枚にまとめる。2.20までの記録にはない */
+  mainWith?: boolean;
   inbox: string[];
   agreement: Agreement | null;
   /** 前に承認した共通仕様。新しい順。2.12までの記録にはない */
@@ -891,8 +895,6 @@ export interface NewSession {
   kind: 'work' | 'research';
   goal: string;
   done: string;
-  /** 今は始めず、開始待ちとして残す */
-  later: boolean;
   /** Kiroのワークフローを使う */
   flow?: boolean;
 }

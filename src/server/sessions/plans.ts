@@ -6,12 +6,10 @@ import type { Job, Ops, PauseReason, Plan, LeadStep, Project, Task } from '../..
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { unchecked } from '../changes/checks.ts';
-import { mainId, now } from '../common/values.ts';
+import { now, STOPPED } from '../common/values.ts';
 import type { Action } from '../kiro/blocks.ts';
 import { planApproved, planNow, planResumed } from '../kiro/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
-
-const STOPPED = 'あなたが停止しました';
 
 const PAUSED: Record<PauseReason, string> = {
   stop: '一時停止しました',
@@ -284,6 +282,7 @@ export class Plans {
   /** 動いているものを、すべて停止する。計画は、続きから再開できる */
   async stopAll({ project }: Ops['stopAll']): Promise<void> {
     this.halt(project, STOPPED);
+    this.#stopWaiting(this.#parts.queue.loose(project));
     const busy = this.#core.tasksOf(project).filter((t) => isLive(t.state) || t.checking);
     await Promise.all([
       ...busy.map(async (t) => {
@@ -291,8 +290,16 @@ export class Plans {
         this.keepForResume(t);
         await this.#parts.tasks.stop({ id: t.id });
       }),
-      this.#parts.actors.stopActor(mainId(project)),
+      this.#parts.main.stopMain({ project }),
     ]);
+  }
+
+  /** 計画のない順番待ちは、止めないと、空いた時に動き出す */
+  #stopWaiting(waiting: readonly Task[]): void {
+    for (const t of waiting) {
+      this.#parts.queue.rest(t, STOPPED);
+      this.#core.waitsForUser(t);
+    }
   }
 
   /** 1つの依頼だけを停止する。メインセッションとほかの依頼は、そのまま動く */
@@ -300,11 +307,13 @@ export class Plans {
     const plan = this.goingOf(project, job);
     const mine = this.#core.tasksOf(project).filter((t) => t.job === job);
     const busy = mine.filter((t) => isLive(t.state) || t.checking);
+    const waiting = this.#parts.queue.loose(project).filter((t) => t.job === job);
     must(
-      plan?.state === 'active' || busy.length > 0,
+      plan?.state === 'active' || busy.length > 0 || waiting.length > 0,
       'この依頼で動いているものは、今はありません。',
     );
     if (plan !== undefined) this.pause(plan, 'stop', STOPPED);
+    this.#stopWaiting(waiting);
     await Promise.all(
       busy.map(async (t) => {
         this.keepForResume(t);
@@ -315,7 +324,11 @@ export class Plans {
 
   /** 計画だけを止める。アプリの終了の時は、作業は別に止まる */
   halt(project: string, why: string): void {
-    for (const plan of this.going(project)) this.pause(plan, 'stop', why);
+    const p = this.#core.projectOf(project);
+    const active = this.going(project).filter((x) => x.state === 'active');
+    // 応答の途中でも、計画を再開すれば続く
+    if (p.main === 'running' && active.length > 0) this.#core.setProject(p, { mainWith: true });
+    for (const plan of active) this.pause(plan, 'stop', why);
   }
 
   /** 途中でアプリが終わった時に動いていた作業は、計画と一緒に再開する */

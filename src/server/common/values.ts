@@ -6,6 +6,10 @@ import type { Json } from './json.ts';
 
 export const MAX_SHOWN = 20_000;
 
+/** 止まった理由として、画面に出す文 */
+export const STOPPED = 'あなたが停止しました';
+export const CLOSED = 'アプリを終了しました';
+
 export const now = (): string => new Date().toISOString();
 
 export const random = (): string => randomBytes(3).toString('hex');

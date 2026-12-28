@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
-import type { SendKey, View } from '../../shared/types.ts';
+import type { Ops, SendKey, View } from '../../shared/types.ts';
 import { GuideSection } from './Guides.tsx';
+import { PageIndex } from './PageIndex.tsx';
 import { RuleSection } from './Rules.tsx';
 import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
@@ -52,33 +53,30 @@ export function SettingsPage({
 }): ReactNode {
   const action = useAction();
   const s = view.settings;
-  const [max, setMax] = useState(s.max);
-  const [hooks, setHooks] = useState(s.hooks);
-  const [root, setRoot] = useState(s.root);
-  const [wtRoot, setWtRoot] = useState(s.wtRoot);
-  const [sendKey, setSendKey] = useState(s.sendKey);
+  /** ここで変えた分だけ。残りは、ほかで変わればそれに従う */
+  const [edit, setEdit] = useState<Partial<Ops['setSettings']>>({});
   const [saved, setSaved] = useState(false);
-  // 一覧から選んだ時は、フォームの変更としては届かない
-  const change =
-    (set: (dir: string) => void) =>
-    (dir: string): void => {
-      set(dir);
-      setSaved(false);
-    };
+  const now = { max: s.max, hooks: s.hooks, wtRoot: s.wtRoot, root: s.root, sendKey: s.sendKey };
+  const { max, hooks, wtRoot, root, sendKey } = { ...now, ...edit };
+  const change = (next: Partial<Ops['setSettings']>): void => {
+    setEdit((e) => ({ ...e, ...next }));
+    setSaved(false);
+  };
   const save = async (): Promise<void> => {
-    setSaved((await action.run('setSettings', { max, hooks, wtRoot, root, sendKey })) !== null);
+    const ok = (await action.run('setSettings', { max, hooks, wtRoot, root, sendKey })) !== null;
+    setSaved(ok);
   };
   return (
     <div className="page">
       <form
         className="stack"
-        onChange={() => setSaved(false)}
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
         <h1>アプリ設定</h1>
+        <PageIndex />
         <fieldset className="choices">
           <legend>メッセージの送信キー</legend>
           {KEYS.map((k) => (
@@ -87,7 +85,7 @@ export function SettingsPage({
                 type="radio"
                 name="sendKey"
                 checked={sendKey === k}
-                onChange={() => setSendKey(k)}
+                onChange={() => change({ sendKey: k })}
               />
               <span>{KEY_HINT[k]}</span>
             </label>
@@ -98,7 +96,12 @@ export function SettingsPage({
           <legend>同時に実行する作業の数（全プロジェクトの合計）</legend>
           {COUNTS.map((n) => (
             <label key={n}>
-              <input type="radio" name="max" checked={max === n} onChange={() => setMax(n)} />
+              <input
+                type="radio"
+                name="max"
+                checked={max === n}
+                onChange={() => change({ max: n })}
+              />
               <span>{n}つ</span>
             </label>
           ))}
@@ -110,7 +113,7 @@ export function SettingsPage({
           label="既定のフォルダ"
           pickLabel="既定のフォルダを参照"
           value={root}
-          onChange={change(setRoot)}
+          onChange={(dir) => change({ root: dir })}
           hint="フォルダを指定しない新しいプロジェクトを、この中に作成します。今あるプロジェクトは移動しません。"
           error={action.errorOf('root')}
         />
@@ -118,11 +121,11 @@ export function SettingsPage({
           label="作業用コピーの保存先"
           pickLabel="作業用コピーの保存先を参照"
           value={wtRoot}
-          onChange={change(setWtRoot)}
+          onChange={(dir) => change({ wtRoot: dir })}
           hint="Windowsではパスが長いと失敗することがあるため、短いパスをお勧めします。"
           error={action.errorOf('wtRoot')}
         />
-        <Checkbox checked={hooks} onChange={setHooks}>
+        <Checkbox checked={hooks} onChange={(on) => change({ hooks: on })}>
           Kiroのhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）
         </Checkbox>
         <Alert>{action.general(['root', 'wtRoot'])}</Alert>

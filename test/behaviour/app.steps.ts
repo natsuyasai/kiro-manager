@@ -636,6 +636,17 @@ export const appSteps: Steps<AppWorld> = {
   '「practice-b」のないKiroで、アプリを起動し直す': async (w) => {
     await w.restart({ bad: 'nomodelb' });
   },
+  '使っているフォルダを、ワークスペース「{}」として追加してある': async (w, name) => {
+    const x = await w.tool();
+    await x.do('addPlace', { ...PLAIN, project: x.project, name, dir: w.own });
+  },
+  'ワークスペース「{}」の名前を「{}」に変える': async (w, name, next) => {
+    const id = await placeId(w, name);
+    await (await w.tool()).do('savePlace', { ...PLAIN, id, name: next });
+  },
+  'ワークスペース「{}」の使用許可を取り消す': async (w, name) => {
+    await (await w.tool()).do('removePlace', { id: await placeId(w, name) });
+  },
   'メインセッションに「{}」と送る': async (w, text) => {
     const x = await w.tool();
     await x.do('say', { project: x.project, text });
@@ -824,6 +835,39 @@ export const appSteps: Steps<AppWorld> = {
   },
   '「{}」に、続けてセッション「{}」を追加する': async (w, name, goal) => {
     await w.session({ place: await placeId(w, name), goal });
+  },
+
+  '同時に動かせる作業を1つにし、フォルダ「{}」のセッション「{}」を許可の確認で待たせる': async (
+    w,
+    name,
+    goal,
+  ) => {
+    const x = await w.tool();
+    w.answerAll(() => undefined);
+    await x.do('setSettings', { ...(await x.view()).settings, max: 1 });
+    const id = await w.session({ folder: await w.folder(name), goal });
+    await x.until((v) => v.asks.some((a) => a.actor === id), '許可');
+  },
+  '作業「{}」は、順番を待っていると分かる': async (w, title) => {
+    const t = await w.task(title);
+    expect(t.next).toBeDefined();
+    expect(t.why).toContain('同時に実行できる作業は1つまで');
+    expect((await w.view()).turns.filter((n) => n.task === t.id)).toEqual([]);
+  },
+  '指示「{}」の記録は、1つだけある': async (w, text) => {
+    expect((await w.view()).msgs.filter((m) => m.who === 'user' && m.text === text)).toHaveLength(
+      1,
+    );
+  },
+  '作業「{}」には、「{}」が1回だけ渡される': async (w, title, text) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    const given = (v: View): number =>
+      v.msgs
+        .filter((m) => m.who === 'manager' && m.to === id)
+        .reduce((n, m) => n + m.text.split(text).length - 1, 0);
+    await x.until((v) => given(v) > 0, text, 40_000);
+    expect(given(await x.view())).toBe(1);
   },
 
   // ワークフロー
@@ -1043,11 +1087,6 @@ export const appSteps: Steps<AppWorld> = {
     const folder = { ...PLAIN, name: 'x', dir: systemPath('/etc') };
     await expect(w.session({ folder })).rejects.toThrow('使えません');
   },
-  '「{}」を変更する別のセッションは、「{}」が終わるまで開始できない': async (w, name, title) => {
-    const more = { place: await placeId(w, name), goal: '見出しを直す' };
-    await expect(w.session(more)).rejects.toThrow(`「${title}」を完了か中止に`);
-  },
-
   // メインセッションと会話
   'メインセッションが、依頼の完了を報告する': async (w) => {
     const x = await w.tool();
@@ -1072,6 +1111,28 @@ export const appSteps: Steps<AppWorld> = {
     const v = await x.view();
     expect(v.running).toBe(0);
     expect(v.turns[0]).toMatchObject({ label: 'メインセッションが停止中', task: null });
+  },
+  'プロジェクトのフォルダにMCPサーバーの登録ができ、メインセッションのKiroが落ちる': async (w) => {
+    const x = await w.tool();
+    const { dir = '' } = (await x.view()).projects.find((p) => p.id === x.project) ?? {};
+    fs.mkdirSync(path.join(dir, '.kiro/settings'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.kiro/settings/mcp.json'),
+      '{"mcpServers":{"a":{"command":"x"}}}',
+    );
+    for (const p of running(x)) if (p.cwd === dir) process.kill(p.pid, 'SIGKILL');
+    await x.until(() => running(x).every((p) => p.cwd !== dir), 'Kiroの終了');
+  },
+  '確認が必要なものに、「{}」と「{}」がある': async (w, ...labels) => {
+    const x = await w.tool();
+    const all = (v: View): boolean => labels.every((l) => v.turns.some((t) => t.label === l));
+    await x.until(all, labels.join('、'));
+  },
+  'メインセッションが応答している間に、すべて停止する': async (w) => {
+    const x = await w.tool();
+    await x.until((v) => v.projects[0]?.main === 'running', '応答');
+    await x.do('stopAll', { project: x.project });
+    await x.until((v) => v.projects[0]?.main === 'stopped', 'メインセッションの停止');
   },
   メインセッションから返事が届く: async (w) => {
     await (await w.tool()).until((v) => v.msgs.some((m) => m.who === 'main'), '返事');

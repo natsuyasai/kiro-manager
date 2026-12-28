@@ -267,7 +267,6 @@ export class Checks {
     const t = this.#core.taskOf(id);
     const can = t.kind !== 'research' && isOpen(t.state) && !isLive(t.state);
     must(can && !t.checking, '今は検査できません。実行中の作業が終わってから試してください。');
-    this.#parts.starts.slot();
     void this.inspect(t, this.#core.areaOf(t), 0);
   }
 

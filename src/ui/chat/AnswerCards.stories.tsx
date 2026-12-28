@@ -7,7 +7,15 @@ import {
   ReplyCard,
   StoppedCard,
 } from './AnswerCards.tsx';
-import { ago, calls, project, refuse, task, withClient } from '../../../test/support/fixtures.tsx';
+import {
+  ago,
+  area,
+  calls,
+  project,
+  refuse,
+  task,
+  withClient,
+} from '../../../test/support/fixtures.tsx';
 
 const report = {
   status: 'question',
@@ -121,7 +129,7 @@ export const 止まった: Story = {
     <StoppedCard
       task={task({ state: 'stopped', why: 'Kiroが途中で終了した（code=3）' })}
       place="backend"
-      plain={false}
+      area={area()}
       onDone={onDone}
     />
   ),
@@ -139,7 +147,7 @@ export const 始まる前に止まった: Story = {
     <StoppedCard
       task={task({ state: 'stopped', why: '準備コマンドが失敗した', area: null })}
       place="backend"
-      plain
+      area={null}
       onDone={onDone}
     />
   ),

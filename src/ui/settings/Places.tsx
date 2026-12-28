@@ -28,9 +28,11 @@ import {
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
+import { PageIndex } from './PageIndex.tsx';
 import { RuleSection } from './Rules.tsx';
 import { FewerChecks } from './Ease.tsx';
 import { ProjectMemory } from './Memory.tsx';
+import { isOwn, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
 
 function PlaceRow({ place, onSession }: { place: Place; onSession: () => void }): ReactNode {
@@ -108,7 +110,7 @@ function PlaceRow({ place, onSession }: { place: Place; onSession: () => void })
 }
 
 /** 片付け。消えるものを先に全部見せる */
-function Cleanup({ area, place }: { area: Area; place: string }): ReactNode {
+function Cleanup({ area, name }: { area: Area; name: string }): ReactNode {
   const action = useAction();
   const [seen, setSeen] = useState<CleanupPreview | null>(null);
   const look = async (): Promise<void> => {
@@ -123,7 +125,7 @@ function Cleanup({ area, place }: { area: Area; place: string }): ReactNode {
   return (
     <li className="box stack">
       <p className="row">
-        <b>{place}</b>
+        <b data-what>{name}</b>
         <span className="mut">
           {plain ? `変更前のバックアップ（${megabytes(area.bytes)}）` : '作業用コピー'}
         </span>
@@ -134,7 +136,7 @@ function Cleanup({ area, place }: { area: Area; place: string }): ReactNode {
       <Alert>{seen === null ? action.error : null}</Alert>
       <div className="actions">
         <Button
-          label={`${place}の${plain ? 'バックアップ' : '作業用コピー'}: 削除する内容を確認`}
+          label={`${name}の${plain ? 'バックアップ' : '作業用コピー'}: 削除する内容を確認`}
           disabled={action.busy}
           onClick={() => void look()}
         >
@@ -385,10 +387,19 @@ export function ProjectSettings({
     view.tasks.filter((t) => !['proposed', 'done', 'dropped'].includes(t.state)).map((t) => t.area),
   );
   const areas = view.areas.filter((a) => !a.gone && !open.has(a.id));
-  const name = (a: Area): string => view.places.find((p) => p.id === a.place)?.name ?? '';
+  /** どこの、何の作業で作ったものか */
+  const name = (a: Area): string => {
+    const [first, ...more] = view.tasks.filter((t) => t.area === a.id);
+    const place = spots(view).find((p) => p.id === a.place)?.name ?? '';
+    if (first === undefined) return place;
+    const whose = isOwn(first) ? '（メインセッションの成果物）' : '';
+    const rest = more.length === 0 ? '' : ` ほか${more.length}件`;
+    return `${place}: ${first.title}${whose}${rest}`;
+  };
   return (
     <div className="page">
       <h1>プロジェクト設定: {project.name}</h1>
+      <PageIndex />
       <ProjectName view={view} project={project} />
       <PaceChoice project={project} />
       <FewerChecks project={project} />
@@ -419,7 +430,7 @@ export function ProjectSettings({
           <p className="mut">完了した作業の、作業用コピーと変更前のバックアップです。</p>
           <ul className="plain">
             {areas.map((a) => (
-              <Cleanup key={a.id} area={a} place={name(a)} />
+              <Cleanup key={a.id} area={a} name={name(a)} />
             ))}
           </ul>
         </section>

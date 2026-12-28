@@ -203,7 +203,6 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     kind: sessionKind(a),
     goal: text(a, 'goal'),
     done: text(a, 'done'),
-    later: yes(a, 'later'),
     flow: a['flow'] === true,
   }),
   approveStart: (a) => ({

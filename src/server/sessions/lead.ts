@@ -20,6 +20,9 @@ const MAX_REFUSALS = 2;
 /** 計画のない間に、利用者の文なしで続けて応答できる回数 */
 const MAX_SOLO = 12;
 
+/** 上限に届いた時の質問の答え */
+const GO_ON = '続ける';
+
 const LIMIT = '利用者の返事なしで続けて進められる回数に届いたため、確認します';
 const STUCK = 'メインセッションが、次に進める方法を決められませんでした';
 
@@ -91,10 +94,13 @@ export class Lead {
         this.#core.setProject(p, { solo });
         return true;
       }
-      this.#letGo(p, job);
+      // 1回だけ聞く。答えると数え直すので、待たせていた分も渡る
       if (solo === MAX_SOLO + 1) {
         this.#core.setProject(p, { solo });
-        this.#core.log(p.id, 'manager', 'main', `${LIMIT}。続ける時は、入力欄に書いてください。`);
+        this.#parts.jobs.ask(p, this.#parts.jobs.find(p, job), {
+          text: `あなたの返事なしで続けて進められる回数（${MAX_SOLO}回）に届きました。続けますか？`,
+          options: [GO_ON],
+        });
       }
       return false;
     }

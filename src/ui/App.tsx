@@ -1,5 +1,5 @@
 import { LogOut, Menu, Workflow } from 'lucide-react';
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { PANE } from '../shared/states.ts';
 import type { ProjectView, Theme, View } from '../shared/types.ts';
@@ -17,7 +17,7 @@ import type { Jump } from './chat/Chat.tsx';
 import { NewProjectDialog, NewSessionDialog } from './tree/Dialogs.tsx';
 import { Home } from './home/Home.tsx';
 import type { OpenProject } from './home/Home.tsx';
-import { Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
+import { Alert, Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
 import { Pane } from './detail/Pane.tsx';
 import { ProjectSettings } from './settings/Places.tsx';
 import { MAIN, openNow, settingUp } from './common/select.ts';
@@ -115,7 +115,7 @@ function ProjectPage({
   paned: boolean;
   onPaned: (open: boolean) => void;
   jump: Jump;
-  onJump: (to: Selected | null) => void;
+  onJump: (to: Selected | null, turn?: string) => void;
   /** 「新しい依頼」を押した直後。入力欄へ移ったら、onComposedで戻す */
   composing: boolean;
   onComposed: () => void;
@@ -161,10 +161,10 @@ function ProjectPage({
           onWidth={onWidth}
           onKeep={onKeep}
           onPick={onPick}
-          onShow={(to) => {
+          onShow={(to, turn) => {
             // 狭い画面では、詳細が会話を隠している
             if (!matchMedia(WIDE).matches) onPaned(false);
-            onJump(to);
+            onJump(to, turn);
           }}
           onClose={() => onPaned(false)}
           onAddPlace={onAddPlace}
@@ -190,6 +190,20 @@ function useTheme(theme: Theme | undefined): void {
     if (theme === 'system') delete dataset['theme'];
     else dataset['theme'] = theme;
   }, [theme]);
+}
+
+/** 窓が狭くなったら、詳細に会話を隠させない。広がったら、前の開き方に戻す */
+function usePaneRoom(paned: boolean, onPaned: (open: boolean) => void): void {
+  const before = useRef(true);
+  useEffect(() => {
+    const wide = matchMedia(WIDE);
+    const changed = (): void => {
+      if (!wide.matches) before.current = paned;
+      onPaned(wide.matches && before.current);
+    };
+    wide.addEventListener('change', changed);
+    return () => wide.removeEventListener('change', changed);
+  }, [paned, onPaned]);
 }
 
 /** F6で、確認が必要なものの見出しへ移る */
@@ -248,6 +262,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [drafts] = useState(() => new Map<string, string>());
   const composed = useCallback(() => setComposing(false), []);
   const [paned, setPaned] = useState(() => matchMedia(WIDE).matches);
+  usePaneRoom(paned, setPaned);
   /** つまみで動かしている間の、詳細の幅 */
   const [drag, setDrag] = useState<number | null>(null);
   const [jump, setJump] = useState<Jump>({ to: null, focus: false, count: 0 });
@@ -259,6 +274,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   /** 狭い画面で、左の欄を開いている */
   const [listed, setListed] = useState(false);
   const [quitting, setQuitting] = useState(false);
+  /** 終了を断られた理由 */
+  const [refused, setRefused] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const { view, lost, refresh } = useView(client, chosen);
   const found = view?.projects.find((p) => p.id === chosen);
@@ -281,24 +298,24 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     setDrag(next);
     void client.do('setPane', { width: next }).catch(() => undefined);
   };
-  const jumpTo = (to: Selected | null, focus = true): void =>
-    setJump((j) => ({ to, focus, count: j.count + 1 }));
+  const jumpTo = (to: Selected | null, turn?: string, focus = true): void =>
+    setJump((j) => ({ to, turn, focus, count: j.count + 1 }));
   /** 確認が必要なものは、会話の中のカードを見せる。横に並べられる時は、詳細も開く */
-  const open: OpenProject = (id, pick, focus = true) => {
+  const open: OpenProject = (id, pick, focus = true, turn) => {
     setProject(id);
     setPicked(pick);
     setPage('work');
     setListed(false);
     const waits =
       pick !== null && view?.turns.some((t) => t.project === id && (t.task ?? MAIN) === pick);
-    if (waits === true) jumpTo(pick, focus);
+    if (waits === true) jumpTo(pick, turn, focus);
     if (pick !== null && pick !== MAIN && (waits !== true || matchMedia(WIDE).matches))
       setPaned(true);
   };
   const at = page === 'work' ? (project?.id ?? null) : page === 'home' ? EVERY : null;
   useNotices(view, over ? null : at, (target: Target | null) => {
     if (target === null) setPage('home');
-    else open(target.project, target.task ?? MAIN);
+    else open(target.project, target.task ?? MAIN, true, target.turn);
   });
   const request = (): void => {
     setPage('work');
@@ -307,7 +324,15 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     setComposing(true);
   };
   const quit = async (): Promise<void> => {
-    await client.do('quit', {}).catch(() => undefined);
+    try {
+      await client.do('quit', {});
+    } catch (e) {
+      // 断られた時だけ、まだ動いている。返事の前に切れた時は、終了している
+      if (e instanceof Refused) {
+        setRefused(e.message);
+        return;
+      }
+    }
     setOver(true);
   };
   if (over) return <Over />;
@@ -523,12 +548,16 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
             <ConfirmDialog
               title="アプリを終了しますか？"
               action="終了する"
-              onClose={() => setQuitting(false)}
+              onClose={() => {
+                setQuitting(false);
+                setRefused(null);
+              }}
               onYes={() => void quit()}
             >
               <p>
                 Kiroも停止します。実行中の作業は「停止中」になり、次に起動した時に続きから再開できます。
               </p>
+              <Alert>{refused}</Alert>
             </ConfirmDialog>
           ) : null}
         </div>

@@ -136,7 +136,9 @@ export class Overview {
     const { plans } = this.#parts;
     const going = plans.going(p.id);
     const at = p.mainAt ?? p.at;
-    if (p.main === 'stopped' && !going.some((x) => x.pause?.by === 'stop'))
+    // 計画と一緒に止めた時は、計画のカード1枚から再開できる
+    const together = p.mainWith === true && going.some((x) => x.pause?.by === 'stop');
+    if (p.main === 'stopped' && !together)
       add('main', `${p.id}-main`, 'メインセッションが停止中', p.mainWhy, at);
     for (const q of askedNow(p)) {
       const id = `${p.id}-question-${q.id ?? ''}`;

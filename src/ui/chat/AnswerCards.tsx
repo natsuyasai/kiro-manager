@@ -1,9 +1,10 @@
 // 作業かメインセッションが、利用者の返事を待っている時のカード。
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Finish, ProjectView, Question, Task, View } from '../../shared/types.ts';
+import type { Area, Finish, ProjectView, Question, Task, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
+import { DropTask } from '../common/DropTask.tsx';
 import { Alert, Button, Card, clock, Field, StatusChip } from '../common/parts.tsx';
 import { ResumeModel } from './Quiet.tsx';
 
@@ -36,14 +37,14 @@ export function Answer({
 }): ReactNode {
   const name = useId();
   const [picked, setPicked] = useState<string | null>(null);
-  const [text, setText] = useDraft(`answer:${draft}`);
+  const [text, setText, sent] = useDraft(`answer:${draft}`);
   const choices =
     proposal === null ? options : [proposal, ...options.filter((o) => o !== proposal)];
   // 提案は後から届くことがある。もう選んだか書き始めた答えは、変えない
   const mine = picked === OWN || (picked !== null && choices.includes(picked)) ? picked : null;
   const now = mine ?? (text === '' ? null : OWN) ?? proposal ?? (choices.length === 0 ? OWN : null);
   const send = async (words: string, fromProposal: boolean): Promise<void> => {
-    if (await onSend(words, fromProposal)) setText('');
+    if ((await onSend(words, fromProposal)) && !fromProposal) sent(words);
   };
   const own = now === OWN;
   return (
@@ -100,11 +101,19 @@ interface TaskProps {
   place: string;
   /** メインセッションが返事案を考えている */
   thinking?: boolean;
+  /** 変更している所。中止する前に、変更がどうなるかを書く */
+  area?: Area | null;
   onDone: () => void;
 }
 
 /** 質問中、進めない、報告を読めない、メインセッションからの追加の指示 */
-export function ReplyCard({ task, place, thinking = false, onDone }: TaskProps): ReactNode {
+export function ReplyCard({
+  task,
+  place,
+  thinking = false,
+  area = null,
+  onDone,
+}: TaskProps): ReactNode {
   const action = useAction();
   const { report, proposal } = task;
   const isQuestion = task.state === 'question';
@@ -164,18 +173,19 @@ export function ReplyCard({ task, place, thinking = false, onDone }: TaskProps):
             </Button>
           </>
         )}
+        {task.state === 'blocked' || task.state === 'unread' ? (
+          <>
+            {proposal === null ? <span className="far" /> : null}
+            <DropTask task={task} area={area} onDone={onDone} />
+          </>
+        ) : null}
       </Answer>
     </Card>
   );
 }
 
 /** 止まった作業。変更の状態と、再開するとを書く */
-export function StoppedCard({
-  task,
-  place,
-  plain,
-  onDone,
-}: TaskProps & { plain: boolean }): ReactNode {
+export function StoppedCard({ task, place, area = null, onDone }: TaskProps): ReactNode {
   const action = useAction();
   const resume = async (): Promise<void> => {
     if ((await action.run('resume', { id: task.id })) !== null) onDone();
@@ -185,7 +195,11 @@ export function StoppedCard({
   };
   const begun = task.area !== null && task.kind !== 'research';
   return (
-    <Card title={`${place}の作業が停止しています`} chip={<StatusChip tone="ng">停止中</StatusChip>}>
+    <Card
+      title={`${place}の作業が停止しています`}
+      chip={<StatusChip tone="ng">停止中</StatusChip>}
+      since={task.since}
+    >
       <dl>
         <dt>理由</dt>
         <dd>{task.why}</dd>
@@ -194,7 +208,7 @@ export function StoppedCard({
         <dt>変更の状態</dt>
         <dd>
           {begun
-            ? `途中までの変更が、${plain ? '元のフォルダ' : '作業用コピー'}に残っています。`
+            ? `途中までの変更が、${area?.mode === 'plain' ? '元のフォルダ' : '作業用コピー'}に残っています。`
             : 'まだ何も変更していません。'}
         </dd>
         <dt>再開すると</dt>
@@ -210,6 +224,8 @@ export function StoppedCard({
             ここまでの変更を検査
           </Button>
         ) : null}
+        <span className="far" />
+        <DropTask task={task} area={area} onDone={onDone} />
       </div>
     </Card>
   );

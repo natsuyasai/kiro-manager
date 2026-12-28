@@ -62,6 +62,9 @@ const mark = (
 describe('手順の状態', () => {
   test('始めていない手順は、開始前', () => {
     expect(stepMark({ task: null }, [])).toBe('wait');
+    // 計画と一緒に止めた分と、途中で止まった分は、別のもの
+    expect(mark('stopped', { paused: true })).toBe('rest');
+    expect(mark('stopped')).toBe('you');
     expect(stepMark(step, [])).toBe('wait');
     expect(mark('queued')).toBe('wait');
   });
