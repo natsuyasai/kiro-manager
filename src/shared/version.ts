@@ -1,2 +1,2 @@
 /** このアプリの版。package.jsonと同じにする（テストで確かめる） */
-export const VERSION = '2.27.0';
+export const VERSION = '2.28.0';

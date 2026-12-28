@@ -84,6 +84,7 @@ export class Overview {
       ...(a.stage === null ? {} : { stage: a.stage }),
       ...(a.agent.limited ? { limited: true } : {}),
       use: nowUsing(s?.offer ?? null),
+      ...(s === null || a.agent.dead ? {} : { session: s.id }),
       stepUses: a.agent.steps.flatMap((x) => {
         const use = nowUsing(x.offer);
         const title = a.flows.nameOf(x.id);

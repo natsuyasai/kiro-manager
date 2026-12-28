@@ -103,6 +103,14 @@ export interface KiroUse {
   effort: string;
 }
 
+/** Kiroのセッション1つ分。アプリが止めた後も、最後の様子として残す */
+export interface KiroChat {
+  /** Kiroが付けた番号 */
+  id: string;
+  /** コンテキスト使用量（%）。Kiroがまだ知らせていなければnull。0とは違う */
+  filled: number | null;
+}
+
 export interface ChangedFile {
   file: string;
   /** 文字のファイルでなければnull */
@@ -272,6 +280,10 @@ export interface Task {
   flow?: Flow;
   /** いちばん新しい応答が使ったモデル。2.8までの記録にはない */
   used?: KiroUse;
+  /** いちばん新しいKiroのセッション。2.27までの記録と、まだ始めていない作業にはない */
+  chat?: KiroChat;
+  /** ワークフローの段の番号ごとの、いちばん新しいセッション。2.27までの記録にはない */
+  stepChats?: Record<string, KiroChat>;
   /** 渡したファイルの写しの名前。2.16までの記録と、渡していない作業にはない */
   handed?: string[];
   /** Kiroが途中で終了した後、自動で再開した。報告が届いたら消す */
@@ -512,6 +524,8 @@ export interface Project {
   pick?: KiroPick;
   /** メインセッションの、いちばん新しい応答が使ったモデル */
   used?: KiroUse;
+  /** メインセッションの、いちばん新しいKiroのセッション。2.27までの記録にはない */
+  chat?: KiroChat;
   /** プロジェクトのフォルダを、このアプリが新しく作った。2.9までの記録にはない */
   made?: boolean;
   /** 削除の途中。終わると、記録ごとなくなる */
@@ -718,6 +732,8 @@ export interface ActorView {
   limited?: boolean;
   /** 今使っているモデル。Kiroが知らせていなければnull */
   use: KiroUse | null;
+  /** 今動いているKiroのセッションの番号。始まるまではない */
+  session?: string;
   /** ワークフローの段が使ったモデル。Kiroが知らせた段だけ */
   stepUses: { title: string; use: KiroUse }[];
 }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { notesOf, projectParts } from '../../shared/memory.ts';
 import { HOME_NAME } from '../../shared/places.ts';
 import { questionsOf, requestsIn } from '../../shared/requests.ts';
+import { FULL } from '../../shared/usage.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
@@ -15,9 +16,6 @@ import type { Action } from '../kiro/blocks.ts';
 import { fromUser, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
 import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
-
-/** 会話の使用量がここまで来たら、次の文は新しい会話に渡す。Kiroは80%で、古い部分を短くまとめ始める */
-const FULL = 70;
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */
 export interface Talk {
@@ -433,6 +431,7 @@ export class MainSession {
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),
       onUse: (used) => this.#core.setProject(p, { used }),
+      onChat: (chat) => this.#core.setProject(p, { chat }),
       onAsk: async (tool) => {
         const { own } = this.#parts;
         const talk = this.#turns.get(p.id);

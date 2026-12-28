@@ -11,8 +11,8 @@ import { LineReader } from '../server/common/text.ts';
 const BAD = new Set((process.env['KM_BAD'] ?? '').split(',').filter((x) => x !== ''));
 const bad = (name: string): boolean => BAD.has(name);
 const SLOW = Number(process.env['KM_SLOW'] ?? 250);
-/** 応答のたびに知らせる、会話の使用量 */
-const FILLED = Number(process.env['KM_FILLED'] ?? 0);
+/** 応答のたびに知らせる、コンテキスト使用量。なければ応答のたびに少しずつ増やし、noneなら知らせない */
+const FILLED = process.env['KM_FILLED'];
 const MARK = process.env['KM_PRACTICE'] ?? '';
 const WIN = process.platform === 'win32';
 const FENCE = '```';
@@ -83,6 +83,8 @@ interface Talk {
   planning: boolean;
   /** メインセッションとして受け取った文の数 */
   turns: number;
+  /** 使用量を増やすために数える、応答の数 */
+  said: number;
   /** 計画に入れる段 */
   plan: ('read' | 'change' | 'review')[];
   model: string;
@@ -1042,6 +1044,12 @@ const flowNote = (f: Flow, kind: string, more: Json = {}): void =>
     method: `_kiro/workflow/${kind}`,
     params: { workflowId: f.id, parentSessionId: f.parent.id, ...more },
   });
+/** コンテキスト使用量を知らせる */
+function tellFilled(t: Talk, turns: number): void {
+  if (FILLED === 'none' || (bad('fillonce') && !once('fillonce'))) return;
+  const usagePercentage = FILLED === undefined ? Math.min(60, 5 + turns * 3.4) : Number(FILLED);
+  info(t.id, { kind: 'context_usage', usagePercentage });
+}
 const turnNote = (id: string, kind: 'turn_start' | 'turn_end'): void =>
   update(id, { sessionUpdate: 'session_info_update', _meta: { kiro: { kind } } });
 
@@ -1103,6 +1111,7 @@ async function runFlow(f: Flow, q: string): Promise<void> {
       if (child.body !== '') parent.body = child.body;
     }
     child.busy = false;
+    tellFilled(child, 1);
     turnNote(child.id, 'turn_end');
     if (f.over) return;
     step['status'] = 'completed';
@@ -1274,6 +1283,7 @@ async function receive(m: Json): Promise<void> {
         order: '',
         planning: false,
         turns: 0,
+        said: 0,
         plan: ['read', 'change'],
         model: OWN_MODEL,
         effort: '',
@@ -1386,11 +1396,7 @@ async function receive(m: Json): Promise<void> {
         ok({ stopReason: 'cancelled' });
         return;
       }
-      if (FILLED > 0)
-        update(t.id, {
-          sessionUpdate: 'session_info_update',
-          _meta: { kiro: { kind: 'context_usage', usagePercentage: FILLED } },
-        });
+      tellFilled(t, ++t.said);
       ok({ stopReason: 'end_turn' });
       // 本物のKiroも、応答の後に知らせを送ることがある
       update(t.id, { sessionUpdate: 'session_info_update' });

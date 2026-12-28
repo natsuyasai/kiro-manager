@@ -11,6 +11,7 @@ import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shar
 import { FLOW_LABEL, STATE_LABEL } from '../../src/shared/states.ts';
 import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
+import { filledText } from '../../src/shared/usage.ts';
 import { TRUST, trustOf } from '../../src/shared/trust.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
@@ -1647,6 +1648,54 @@ export const appSteps: Steps<AppWorld> = {
   },
   '会話の使用量を{}%と知らせるKiroを使っている': (w, percent) => {
     w.options = { bad: 'record', env: { KM_FILLED: percent } };
+  },
+
+  '自分のフォルダ「{}」で、使用量を{}%と知らせるKiroを使っている': (w, name, percent) => {
+    w.useOwn(name);
+    w.options.env = { KM_FILLED: percent };
+  },
+  使用量を知らせないKiroを使っている: (w) => {
+    w.options = { env: { KM_FILLED: 'none' } };
+  },
+  '使用量を{}%と、1回だけ知らせるKiroを使っている': (w, percent) => {
+    w.options = { bad: 'fillonce', env: { KM_FILLED: percent } };
+  },
+  'メインセッションのIDが分かり、使用量は「{}」': async (w, text) => {
+    const x = await w.tool();
+    const v = await x.until(
+      (now) => (filledText(now.projects[0]?.chat?.filled ?? null) === text ? now : undefined),
+      `使用量 ${text}`,
+    );
+    const id = v.projects[0]?.chat?.id;
+    expect(id).toMatch(/^s\d+-\d+$/);
+    expect(v.main?.session).toBe(id);
+    w.chatId = id ?? '';
+  },
+  'メインセッションのIDは、前と違う': async (w) =>
+    expect([w.chatId, '', undefined]).not.toContain((await w.view()).projects[0]?.chat?.id),
+  'メインセッションは終了していて、前と同じIDと、使用量「{}」が残っている': async (w, text) => {
+    const v = await w.view();
+    const chat = v.projects[0]?.chat;
+    expect(v.main).toBeNull();
+    expect(chat?.id).toBe(w.chatId);
+    expect(filledText(chat?.filled ?? null)).toBe(text);
+  },
+  '作業「{}」のIDが分かり、使用量は「{}」': async (w, title, text) => {
+    const { id } = await w.task(title);
+    const x = await w.tool();
+    const chat = await x.until((v) => {
+      const now = v.tasks.find((t) => t.id === id)?.chat;
+      return now !== undefined && filledText(now.filled) === text ? now : undefined;
+    }, `使用量 ${text}`);
+    w.chatId = chat.id;
+  },
+  '作業「{}」のIDは、前と違う': async (w, title) =>
+    expect([w.chatId, '', undefined]).not.toContain((await w.task(title)).chat?.id),
+  '作業「{}」の2つの段に、別々のIDと、使用量「{}」が残っている': async (w, title, text) => {
+    const { chat, stepChats = {} } = await w.task(title);
+    const steps = Object.values(stepChats);
+    expect(steps.map((s) => filledText(s.filled))).toEqual([text, text]);
+    expect(new Set([chat?.id, ...steps.map((s) => s.id)]).size).toBe(3);
   },
 
   '会話の「{}」より古い分を読むと、「{}」とその返事だけが返る': async (w, now, before) => {

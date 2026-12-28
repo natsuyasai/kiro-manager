@@ -107,6 +107,11 @@ export class Tasks {
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
       pick: () => this.#parts.models.choice(this.#core.placeOf(t.place).pick),
       onUse: (used) => this.#core.setTask(t, { used }),
+      onChat: (chat, step) =>
+        this.#core.setTask(
+          t,
+          step === '' ? { chat } : { stepChats: { ...t.stepChats, [step]: chat } },
+        ),
       onAsk: async (tool, session) => {
         const { remember, flow } = this.#core.taskOf(t.id);
         const starts = flowTool(tool) === 'run' && session === actor.session?.id;

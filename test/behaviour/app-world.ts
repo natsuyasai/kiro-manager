@@ -39,6 +39,8 @@ const rest = (v: View): boolean =>
 
 export class AppWorld {
   options: BootOptions = {};
+  /** 前に確かめた、Kiroのセッションの番号 */
+  chatId = '';
   /** 任せ方。決めていなければ、起動した時のまま */
   trust: Trust | null = null;
   /** 書き始めた時に画面に出ていた計画 */

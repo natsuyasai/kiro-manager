@@ -213,6 +213,22 @@ const silent = (w: ScreenWorld, quiet: number, o: Partial<ActorView> = {}): void
     projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
   }));
 };
+const acting = (session: string): ActorView => ({
+  live: '',
+  tools: [],
+  quiet: 0,
+  use: null,
+  stepUses: [],
+  session,
+});
+const mainChat = (w: ScreenWorld, id: string, filled: number | null): void => {
+  if (w.copying) clipboard(async (copied) => await Promise.resolve(void w.copied.push(copied)));
+  w.client.change((v) => ({
+    ...v,
+    main: acting(id),
+    projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, chat: { id, filled } } : p)),
+  }));
+};
 const modelId = (name: string): string => MODELS.find((m) => m.name === name)?.id ?? '?';
 /** 会話の中の、最後の返答 */
 const replyIn = (root: HTMLElement): HTMLElement => {
@@ -2519,6 +2535,52 @@ export const screenSteps: Steps<ScreenWorld> = {
     for (const b of w.canvas.getAllByRole('button'))
       await expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(28);
   },
+
+  // セッションIDと使用量
+  'メインセッションのIDが「{}」で、使用量が{}%': (w, id, filled) => mainChat(w, id, Number(filled)),
+  'メインセッションのIDが「{}」で、使用量はまだ届いていない': (w, id) => mainChat(w, id, null),
+  '作業「{}」のIDが「{}」で、使用量が{}%': (w, title, id, filled) =>
+    addTask(w.client, { title, chat: { id, filled: Number(filled) }, act: acting(id) }),
+  '停止した作業「{}」に、ID「{}」と使用量{}%の記録がある': (w, title, id, filled) =>
+    addTask(
+      w.client,
+      { title, state: 'stopped', why: '停止した', chat: { id, filled: Number(filled) } },
+      true,
+    ),
+  '作業「{}」のワークフローで、段「{}」が、ID「{}」と使用量{}%で動いている': (
+    w,
+    title,
+    name,
+    id,
+    filled,
+  ) => {
+    const step = { id: 's2', title: name, state: 'running' as const };
+    const run = {
+      id: 'wf1',
+      name: 'x',
+      question: '',
+      asker: '',
+      at: ago(60),
+      ended: '',
+      state: 'running' as const,
+      steps: [{ ...step, agent: 'wf-coder' }],
+    };
+    const steps = [{ ...step, text: '直しています。', marks: [] }];
+    addTask(w.client, {
+      title,
+      flow: { approved: false, run },
+      talk: { ...talkOf(''), canCut: false, steps },
+      act: acting('9b1d44c0-work'),
+      chat: { id: '9b1d44c0-work', filled: 18 },
+      stepChats: { s2: { id, filled: Number(filled) } },
+    });
+  },
+  '詳細の「{}」に、「{}」と「{}」が出ている': async (_w, name, ...texts) => {
+    const box = await within(pane()).findByRole('region', { name }, SLOW);
+    for (const text of texts) await isShown(() => box, text);
+  },
+  '詳細に、「{}」だけの文は出ていない': async (_w, text) =>
+    await expect(within(pane()).queryByText(text)).toBeNull(),
 
   // 返答の表示
   'メインセッションの返答「{}」がある': (w, text) => {

@@ -1444,6 +1444,65 @@ legend {
   border-inline-start: 3px solid var(--act);
   outline: none;
 }
+/* セッションのIDとコンテキスト使用量 */
+.chat-facts {
+  display: grid;
+  gap: 2px;
+  font: var(--small);
+}
+.chat-facts > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+.chat-facts code {
+  font: var(--small);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.chat-facts .num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.chat-facts meter {
+  appearance: none;
+  width: 72px;
+  height: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raise);
+  overflow: hidden;
+}
+.chat-facts meter::-webkit-meter-bar {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.chat-facts meter::-webkit-meter-optimum-value {
+  background: var(--act);
+}
+.chat-facts meter.full::-webkit-meter-optimum-value {
+  background: var(--you);
+}
+.chat-facts meter::-moz-meter-bar {
+  background: var(--act);
+}
+.chat-facts meter.full::-moz-meter-bar {
+  background: var(--you);
+}
+.chats {
+  display: grid;
+  gap: 12px;
+}
+.chats > li {
+  min-width: 0;
+}
+.chats .link {
+  max-width: 100%;
+}
 /* Kiroの返答。Markdownの見出し、表、箇条書き、コード */
 .reply {
   display: grid;

@@ -29,6 +29,7 @@ import { Reply } from '../common/Reply.tsx';
 import { DropTask } from '../common/DropTask.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
+import { ChatList, TaskChat } from './Chats.tsx';
 import { FlowSteps } from './FlowSteps.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { SessionList } from './SessionList.tsx';
@@ -307,6 +308,11 @@ function TaskPane({
             onPick={onPick}
           />
         ) : null}
+        {tab === 'talk' && step !== undefined ? (
+          <TaskChat task={task} step={step.id} />
+        ) : (
+          <TaskChat task={task} />
+        )}
       </div>
       {tab === 'talk' ? (
         <Talk key={step?.id ?? WHOLE} view={view} task={task} step={step} />
@@ -526,6 +532,7 @@ function Overview({
     <>
       <Requests view={view} project={project} onOpen={onOpen} />
       <OwnWork tasks={view.tasks.filter((t) => isOwn(t) && visible(t))} onOpen={onOpen} />
+      <ChatList view={view} project={project} onOpen={onOpen} />
       <Fold
         key={mapped}
         open={mapped > 0 || idle}

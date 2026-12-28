@@ -6,7 +6,7 @@ import type { Core } from '../common/core.ts';
 import { Fail, found } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
-import type { KiroStage, KiroUse } from '../../shared/types.ts';
+import type { KiroChat, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
@@ -52,6 +52,9 @@ export interface Actor {
   tune: () => Promise<void>;
   /** 使ったモデルを記録に残す */
   onUse: (use: KiroUse) => void;
+  /** 前に記録したセッションの様子。同じなら、もう書かない */
+  noted: Map<string, string>;
+  onChat: (chat: KiroChat, step: string) => void;
   busy: boolean;
   /** 今、Kiroの何を待っているか。待っていなければnull */
   stage: KiroStage | null;
@@ -103,6 +106,8 @@ export interface ActorOptions {
   /** 今選んでいるモデルとエフォート。応答のたびに見る */
   pick: () => Choice;
   onUse?: (use: KiroUse) => void;
+  /** セッションが始まったか、使用量が変わった時。stepは、ワークフローの段の番号。段でなければ空 */
+  onChat?: (chat: KiroChat, step: string) => void;
   /** falseなら、アプリ設定にかかわらずhooksを使わない */
   hooks?: boolean;
 }
@@ -110,6 +115,25 @@ export interface ActorOptions {
 export function enter(actor: Actor, stage: KiroStage | null): void {
   actor.stage = stage;
   actor.staged = Date.now();
+}
+
+/** 小数の細かい揺れで、何度も書かない */
+const rounded = (filled: number | null): number | null =>
+  filled === null ? null : Math.floor(filled * 10) / 10;
+
+/** セッションの番号と使用量が変わっていれば、記録に残す。段の番号が分からない間は、次の知らせまで待つ */
+function noteChats(actor: Actor): void {
+  const { session, agent, flows } = actor;
+  if (session === null) return;
+  // 同じ段を繰り返した時は、新しいほうを残す
+  const steps = agent.steps.map((s) => [flows.idOf(s.id), s] as const).filter(([id]) => id !== '');
+  for (const [step, { id, filled }] of new Map([['', session], ...steps])) {
+    const chat = { id, filled: rounded(filled) };
+    const mark = JSON.stringify(chat);
+    if (actor.noted.get(step) === mark) continue;
+    actor.noted.set(step, mark);
+    actor.onChat(chat, step);
+  }
 }
 
 /** フォルダの中のファイルの名前と中身の印 */
@@ -159,6 +183,7 @@ export class Actors {
       flow,
       pick,
       onUse = () => undefined,
+      onChat = () => undefined,
       hooks = true,
     }: ActorOptions,
   ): Promise<Actor> {
@@ -194,6 +219,7 @@ export class Actors {
       onOffer: (offer) => this.#parts.models.note(offer),
       onFlow: (kind, params) => {
         actor.flows.take(kind, params, actor.session?.id ?? '');
+        noteChats(actor);
         this.#core.touch();
       },
       onDead: () => {
@@ -207,6 +233,8 @@ export class Actors {
       session: null,
       tune: async () => await Promise.resolve(),
       onUse,
+      noted: new Map(),
+      onChat,
       busy: false,
       stage: 'boot',
       staged: Date.now(),
@@ -240,11 +268,13 @@ export class Actors {
         // 応答の後に届いた知らせで、済んだ返答をもう一度「途中」として見せない
         if (when === 'late') this.#late(actor);
         else actor.live = actor.session?.text ?? '';
+        noteChats(actor);
         this.#core.touch();
       };
       const session = await agent.open(cwd, onUpdate, flow !== undefined);
       const tuner = new Tuner(session);
       actor.session = session;
+      noteChats(actor);
       actor.tune = async () => await tuner.apply(pick());
       enter(actor, null);
       // Windowsでは数秒かかることがある。片付けのための記録なので、文を渡すのを待たせない

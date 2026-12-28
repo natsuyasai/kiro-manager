@@ -419,8 +419,8 @@ export class Session {
   /** Kiroが話している。応答の後に、自分から話し始めることもある */
   talking = false;
   last = 0;
-  /** Kiroが知らせた、会話の使用量。0から100。知らせがなければ0 */
-  filled = 0;
+  /** Kiroが知らせた、コンテキスト使用量（%）。知らせが届くまではnull */
+  filled: number | null = null;
   #asking = 0;
   /** 応答の途中にあったことを、起きた順に */
   events: Event[] = [];
@@ -491,7 +491,7 @@ export class Session {
     if (mark === 'turn_end') this.talking = false;
     if (mark === 'context_usage') {
       const used = dig(u, '_meta', 'kiro', 'usagePercentage');
-      if (typeof used === 'number' && Number.isFinite(used)) this.filled = used;
+      if (typeof used === 'number' && Number.isFinite(used) && used >= 0) this.filled = used;
     }
     if (mark === 'steering_injected') {
       const kiro = dig(u, '_meta', 'kiro');
