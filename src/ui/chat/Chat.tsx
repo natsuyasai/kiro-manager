@@ -3,8 +3,26 @@ import { ArrowUp, CircleAlert, PanelRight, SendHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isGoing } from '../../shared/plan.ts';
+import {
+  canReply,
+  messageTarget,
+  packTarget,
+  spotOf,
+  turnTarget,
+  unpackTarget,
+} from '../../shared/reply-to.ts';
+import type { Target } from '../../shared/reply-to.ts';
 import { askedNow, finishesOf, requestsIn } from '../../shared/requests.ts';
-import type { Message, Plan, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
+import type {
+  Job,
+  Message,
+  Plan,
+  ProjectView,
+  ReplyTo,
+  TaskView,
+  Turn,
+  View,
+} from '../../shared/types.ts';
 import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
 import { nameIn, timeline } from '../../shared/timeline.ts';
 import {
@@ -18,9 +36,11 @@ import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
+import { Menu } from '../common/Menu.tsx';
 import { Button, CardOwner, Care, clock, Field, Fold, PlaceTag, Prose } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { Original, ReplyBand, ReplyContext, SayMenu } from './Replying.tsx';
 import { QuietNotice } from './Quiet.tsx';
 import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
@@ -76,42 +96,67 @@ function EventText({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
   );
 }
 
-function Bubble({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
+interface SaidProps {
+  m: Message;
+  tasks: readonly TaskView[];
+  onOpen: Open;
+}
+
+/** 発言の時刻と、メニュー */
+function When({ m, tasks, folded }: Omit<SaidProps, 'onOpen'> & { folded?: boolean }): ReactNode {
+  return (
+    <p className="when">
+      <time dateTime={m.at}>{clock(m.at)}</time>
+      <SayMenu target={messageTarget(m, tasks)} folded={folded ?? false} />
+    </p>
+  );
+}
+
+/** 元の発言へ移る時の、行き先の番号 */
+const placeOf = (message: string): string => `msg-${message}`;
+
+function Bubble({ m, tasks, onOpen }: SaidProps): ReactNode {
+  const spot = { id: placeOf(m.id), tabIndex: -1 };
   if (m.who === 'user') {
     return (
-      <li className="me">
+      <li className="me" {...spot}>
         <span className="sr">あなた: </span>
+        {m.reply === undefined ? null : <Original to={m.reply} />}
         <p className="lines">
           <Prose>{m.text}</Prose>
         </p>
-        <time dateTime={m.at}>{clock(m.at)}</time>
+        <When m={m} tasks={tasks} />
       </li>
     );
   }
   if (m.who === 'main') {
     return (
-      <li className="said">
+      <li className="said" {...spot}>
         <span className="sr">メインセッション: </span>
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
         <Reply top={2}>{m.text}</Reply>
-        <time dateTime={m.at}>{clock(m.at)}</time>
+        <When m={m} tasks={tasks} />
       </li>
     );
   }
   const chosen = m.asked !== undefined;
   return (
-    <li className={chosen ? 'event chosen' : 'event'}>
+    <li className={chosen ? 'event chosen' : 'event'} {...spot}>
       {chosen ? <StateIcon mark="done" /> : null}
       <div>
         <EventText m={m} onOpen={onOpen} />
       </div>
-      <time dateTime={m.at}>{clock(m.at)}</time>
+      <When m={m} tasks={tasks} />
     </li>
   );
 }
 
 /** 利用者が何もしなくてよい記録。最後の1つだけ見せ、前の分はたたむ */
-function Quiet({ messages, onOpen }: { messages: Message[]; onOpen: Open }): ReactNode {
+function Quiet({
+  messages,
+  tasks,
+  onOpen,
+}: Omit<SaidProps, 'm'> & { messages: Message[] }): ReactNode {
   const now = messages.at(-1);
   const before = messages.slice(0, -1);
   if (now === undefined) return null;
@@ -122,18 +167,18 @@ function Quiet({ messages, onOpen }: { messages: Message[]; onOpen: Open }): Rea
           <Fold title={`ほかの進行の記録 ${before.length}件`}>
             <ol className="plain">
               {before.map((m) => (
-                <li key={m.id} className="event">
+                <li key={m.id} className="event" id={placeOf(m.id)} tabIndex={-1}>
                   <div>
                     <EventText m={m} onOpen={onOpen} />
                   </div>
-                  <time dateTime={m.at}>{clock(m.at)}</time>
+                  <When m={m} tasks={tasks} folded />
                 </li>
               ))}
             </ol>
           </Fold>
         </li>
       )}
-      <Bubble m={now} onOpen={onOpen} />
+      <Bubble m={now} tasks={tasks} onOpen={onOpen} />
     </>
   );
 }
@@ -218,8 +263,9 @@ function TurnCard({
       <p className="meta">
         {task === undefined ? (
           <>
-            メインセッション
+            <span>メインセッション</span>
             {request === undefined ? null : <b className="one-line">依頼「{request.title}」</b>}
+            <span className="far" />
           </>
         ) : (
           <>
@@ -239,6 +285,7 @@ function TurnCard({
             </Button>
           </>
         )}
+        {canReply(turn) ? <SayMenu target={turnTarget(turn)} /> : null}
       </p>
       <CardOwner value={task === undefined ? undefined : owner}>
         {ask !== undefined ? (
@@ -369,6 +416,32 @@ function sendNote(to: string, title: string | undefined): string {
     : `依頼「${title}」への指示として送信します。`;
 }
 
+/** 返信先のカードについて、短い返事が何になるか */
+function cardNote(view: View, turn: Turn | undefined): string {
+  if (turn === undefined) return '';
+  if (turn.kind === 'question') return 'この質問への回答になります。';
+  if (turn.kind === 'task' || turn.kind === 'ask')
+    return '返信では、許可や承認になりません。答える時は、カードのボタンを押してください。';
+  const plan = view.plans.find((p) => p.id === turn.id);
+  if (plan?.state === 'paused') return '「続けて」とだけ書くと、この計画を再開します。';
+  if (plan?.state !== 'proposed') return '';
+  return plan.steps.some((s) => s.look !== null)
+    ? '初めて使うフォルダがあるため、承認はカードのボタンで行います。'
+    : '「はい」とだけ書くと、この計画を承認します。';
+}
+
+/** 返信を、何として送信するか */
+function replyNote(tied: Job | undefined, to: string, title: string | undefined): string {
+  if (tied?.over !== undefined)
+    return `終わった依頼「${tied.title}」の続きとして、返信を送信します。`;
+  if (title !== undefined) return `依頼「${title}」への返信として送信します。`;
+  return to === AUTO
+    ? `返信として送信します。${sendNote(AUTO, undefined)}`
+    : '返信の内容で、新しい依頼として送信します。';
+}
+
+const SAY_MENU = [['reply', '返信']] as const;
+
 export function Chat({
   view,
   project,
@@ -392,17 +465,42 @@ export function Chat({
   const newest = requestsIn(project).findLast((j) => open.some((r) => r.job.id === j.id));
   const usual = project.pace === 'each' ? (newest?.id ?? AUTO) : AUTO;
   const known = mode === FRESH || open.some((r) => r.job.id === mode);
-  const to = open.length === 0 ? FRESH : known ? mode : usual;
+  /** 返信先。送り先の依頼が分かる時は、選んだ送り先より優先する */
+  const [packed, setPacked, answeredTo] = useDraft(`reply:${project.id}`);
+  const chosen = unpackTarget(packed);
+  const spot = chosen === null ? null : spotOf(chosen.to, view.msgs, turnsOf(view, project.id));
+  const replied =
+    spot !== null && 'turn' in spot ? view.turns.find((t) => t.id === spot.turn) : undefined;
+  const source =
+    spot !== null && 'message' in spot ? view.msgs.find((m) => m.id === spot.message) : undefined;
+  // どの依頼の発言かは、選んだ後で分かることがある
+  const about =
+    replied?.job ??
+    (source === undefined ? undefined : messageTarget(source, view.tasks).job) ??
+    chosen?.job;
+  const tied = requestsIn(project).find((j) => about !== undefined && j.id === about);
+  const to = tied?.id ?? (open.length === 0 ? FRESH : known ? mode : usual);
   const toInput = (): void => form.current?.querySelector('textarea')?.focus();
   // 押されたことは、次に描く時に受け取る。入力欄へは、描いた後に移る
   if (composing && mode !== FRESH) setMode(FRESH);
+  if (composing && packed !== '') setPacked('');
   useEffect(() => {
     if (!composing) return;
     form.current?.querySelector('textarea')?.focus();
     onComposed();
   }, [composing, onComposed]);
+  const foot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // 返信先の分だけ高くなる。低い画面でも、送信のボタンまで見せる
+    if (packed !== '' && foot.current !== null) foot.current.scrollTop = foot.current.scrollHeight;
+  }, [packed]);
   const answers = useRef('');
   const log = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ target: Target; at: DOMRect; side: 'start' | 'end' } | null>(
+    null,
+  );
+  const opener = useRef<HTMLButtonElement>(null);
+  const [cursor, setCursor] = useState('');
   /** いちばん下を追いかける */
   const stick = useRef(true);
   /** もう出してあるカード */
@@ -421,13 +519,15 @@ export function Chat({
   const live = project.main === 'running' ? withoutHalf(withoutBlock(view.main?.live ?? '')) : '';
   /** 始め方の案内を出している。案内は上から読む */
   const guiding = settingUp(view, project);
+  /** メニューを開いている間は、押そうとしている発言を動かさない */
+  const choosing = menu !== null;
   const shape = items
     .map((i) => (i.kind === 'quiet' ? `${i.id}+${i.messages.length}` : i.id))
     .join(' ');
   useLayoutEffect(() => {
     const box = log.current;
     // 前の会話を読んでいる間は、勝手に動かさない
-    if (box === null || !stick.current || guiding) return;
+    if (box === null || !stick.current || guiding || choosing) return;
     const cards = [...box.querySelectorAll<HTMLElement>('.turn')];
     const known = shown.current;
     shown.current = new Set(cards.map((c) => c.id));
@@ -444,7 +544,7 @@ export function Chat({
     if (oldest !== undefined && box.scrollHeight > box.clientHeight) {
       box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - GAP);
     }
-  }, [shape, live, project.main, guiding]);
+  }, [shape, live, project.main, guiding, choosing]);
   const show = useCallback((to: Selected | null, focus: boolean, turn?: string): void => {
     const box = log.current;
     const cards = [...(box?.querySelectorAll<HTMLElement>('.turn') ?? [])];
@@ -478,15 +578,19 @@ export function Chat({
   const send = async (): Promise<void> => {
     if (action.busy || text.trim() === '') return;
     stick.current = true;
+    // 答え終わったカードは、その記録の1行を返信先にする
+    const reply = spot === null ? chosen?.to.id : 'turn' in spot ? spot.turn : spot.message;
     const args = {
       project: project.id,
       text,
       ...(to === FRESH && open.length > 0 ? { fresh: true } : {}),
       ...(to === FRESH || to === AUTO ? {} : { job: to }),
-      ...(answers.current === '' ? {} : { plan: answers.current }),
+      ...(answers.current === '' || reply !== undefined ? {} : { plan: answers.current }),
+      ...(reply === undefined ? {} : { reply }),
     };
     if ((await action.run('say', args)) === null) return;
     sent(text);
+    answeredTo(packed);
     setMode('');
   };
   const stop = async (): Promise<void> => {
@@ -504,6 +608,51 @@ export function Chat({
     answers.current = planFor(view, project.id, next)?.id ?? '';
     toInput();
   };
+  const reachable = items.flatMap((i) =>
+    i.kind === 'card'
+      ? canReply(i.turn)
+        ? [i.id]
+        : []
+      : [i.kind === 'quiet' ? (i.messages.at(-1)?.id ?? '') : i.id],
+  );
+  const closeMenu = useCallback((): void => {
+    setMenu(null);
+    opener.current?.focus({ preventScroll: true });
+  }, []);
+  const go = (to: ReplyTo): void => {
+    const at = spotOf(to, view.msgs, turns);
+    const box = log.current;
+    const el =
+      at === null
+        ? null
+        : document.getElementById('turn' in at ? `turn-${at.turn}` : placeOf(at.message));
+    if (box === null || el === null) return;
+    for (let fold = el.closest('details'); fold !== null;) {
+      fold.open = true;
+      fold = fold.parentElement?.closest('details') ?? null;
+    }
+    stick.current = false;
+    const [frame, body] = [box.getBoundingClientRect(), el.getBoundingClientRect()];
+    // 長い発言は、初めから見せる
+    box.scrollTop += body.top - frame.top - Math.max(GAP, (frame.height - body.height) / 2);
+    (el.querySelector<HTMLElement>('[data-turn]') ?? el).focus({ preventScroll: true });
+  };
+  const replying = {
+    stop: reachable.includes(cursor) ? cursor : (reachable.at(-1) ?? ''),
+    onStop: setCursor,
+    open: menu?.target.to.id ?? null,
+    onMenu: (target: Target, button: HTMLButtonElement) => {
+      opener.current = button;
+      const [at, box] = [button, log.current ?? button].map((e) => e.getBoundingClientRect());
+      if (at === undefined || box === undefined) return;
+      // 左のツリーに重ならないよう、左寄りのボタンからは右へ広げる
+      const side = at.left < box.left + box.width / 2 ? 'start' : 'end';
+      setMenu({ target, at, side });
+    },
+    has: (to: ReplyTo) => spotOf(to, view.msgs, turns) !== null,
+    onGo: go,
+  };
+  const title = tied?.title ?? open.find((r) => r.job.id === to)?.job.title;
   const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
   return (
     <main className="talk" aria-label="メインセッション">
@@ -562,34 +711,50 @@ export function Chat({
           {view.older === 0 ? null : (
             <p className="mut older">これより古い{view.older}件は表示していません。</p>
           )}
-          <SettlingContext value={settling}>
-            <ol className={settling ? 'plain settling' : 'plain'}>
-              {items.map((i) =>
-                i.kind === 'quiet' ? (
-                  <Quiet key={i.id} messages={i.messages} onOpen={onOpen} />
-                ) : i.kind === 'message' ? (
-                  <Bubble key={i.id} m={i.message} onOpen={onOpen} />
-                ) : (
-                  <TurnCard
-                    key={i.id}
-                    view={view}
-                    project={project}
-                    turn={i.turn}
-                    onDone={answered}
-                    onOpen={onOpen}
-                  />
-                ),
-              )}
-              {live === '' ? null : (
-                <li>
-                  <Reply top={2}>{live}</Reply>
-                </li>
-              )}
-            </ol>
-          </SettlingContext>
+          <ReplyContext value={replying}>
+            <SettlingContext value={settling}>
+              <ol className={settling ? 'plain settling' : 'plain'}>
+                {items.map((i) =>
+                  i.kind === 'quiet' ? (
+                    <Quiet key={i.id} messages={i.messages} tasks={view.tasks} onOpen={onOpen} />
+                  ) : i.kind === 'message' ? (
+                    <Bubble key={i.id} m={i.message} tasks={view.tasks} onOpen={onOpen} />
+                  ) : (
+                    <TurnCard
+                      key={i.id}
+                      view={view}
+                      project={project}
+                      turn={i.turn}
+                      onDone={answered}
+                      onOpen={onOpen}
+                    />
+                  ),
+                )}
+                {live === '' ? null : (
+                  <li>
+                    <Reply top={2}>{live}</Reply>
+                  </li>
+                )}
+              </ol>
+            </SettlingContext>
+          </ReplyContext>
         </div>
       </div>
-      <div className="talk-foot">
+      {menu === null ? null : (
+        <Menu
+          at={menu.at}
+          side={menu.side}
+          name={menu.target.to.text}
+          items={SAY_MENU}
+          onClose={closeMenu}
+          onPick={() => {
+            setPacked(packTarget(menu.target));
+            setMenu(null);
+            toInput();
+          }}
+        />
+      )}
+      <div className="talk-foot" ref={foot}>
         {project.main === 'running' ? (
           <p className="with-button thinking">
             <span>
@@ -615,6 +780,7 @@ export function Chat({
             </p>
           )}
         </div>
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 入力欄のEscで、返信をキャンセルする */}
         <form
           className="composer"
           ref={form}
@@ -622,12 +788,33 @@ export function Chat({
             e.preventDefault();
             void send();
           }}
+          onKeyDown={(e) => {
+            const { isComposing, keyCode } = e.nativeEvent;
+            // 日本語の変換を取り消すEscと、選ぶ欄を閉じるEscでは、キャンセルしない
+            if (e.key !== 'Escape' || isComposing || keyCode === 229) return;
+            if (chosen === null || !(e.target instanceof HTMLTextAreaElement)) return;
+            e.preventDefault();
+            setPacked('');
+          }}
         >
+          {chosen === null ? null : (
+            <ReplyBand
+              to={chosen.to}
+              onCancel={() => {
+                setPacked('');
+                toInput();
+              }}
+            />
+          )}
           <Field
             label="メインセッションに依頼や指示を入力"
             rows={2}
             onSend={() => void send()}
-            hint={sendNote(to, open.find((r) => r.job.id === to)?.job.title)}
+            hint={
+              chosen === null
+                ? sendNote(to, title)
+                : `${replyNote(tied, to, title)}${cardNote(view, replied)}`
+            }
             value={text}
             onChange={write}
             error={action.errorOf('text') ?? action.general() ?? undefined}
@@ -635,7 +822,11 @@ export function Chat({
           <div className="actions">
             <AutoSwitch view={view} project={project} />
             <SkipSwitch project={project} />
-            {open.length === 0 ? null : (
+            {tied !== undefined ? (
+              <p className="send-to">
+                送り先 <b className="one-line">{tied.title}</b>
+              </p>
+            ) : open.length === 0 ? null : (
               <label className="send-to">
                 送り先
                 <select value={to} onChange={(e) => choose(e.target.value)}>

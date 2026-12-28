@@ -1,11 +1,12 @@
 // 左のツリー。プロジェクト、メインセッションとワークスペース、作業を、1行ずつ並べる。
 import { ChevronRight, Ellipsis, Folder, FolderPlus, MessagesSquare, Plus } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { currentRow, moveBy, rowsOf, spoken } from '../../shared/tree.ts';
 import type { Row, RowKind } from '../../shared/tree.ts';
 import type { View } from '../../shared/types.ts';
 import { StateIcon } from '../common/icons.tsx';
+import { Menu } from '../common/Menu.tsx';
 import { IconButton } from '../common/parts.tsx';
 import { MAIN } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
@@ -34,71 +35,6 @@ const MENU: readonly [RowAction, string][] = [
   ['settings', 'プロジェクト設定を開く'],
   ['delete', 'プロジェクトを削除'],
 ];
-
-/** プロジェクトの行のメニュー。ツリーの枠で切れないよう、画面に対して置く */
-function RowMenu({
-  at,
-  name,
-  onPick,
-  onClose,
-}: {
-  at: DOMRect;
-  name: string;
-  onPick: (action: RowAction) => void;
-  onClose: () => void;
-}): ReactNode {
-  const ref = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState(at.bottom + 2);
-  useLayoutEffect(() => {
-    // 下に入りきらなければ、ボタンの上に出す
-    const height = ref.current?.offsetHeight ?? 0;
-    if (at.bottom + 2 + height > window.innerHeight - 8) setTop(Math.max(8, at.top - height - 2));
-  }, [at]);
-  useEffect(() => {
-    ref.current?.querySelector('button')?.focus();
-    const outside = (e: PointerEvent): void => {
-      if (e.target instanceof Node && ref.current?.contains(e.target) !== true) onClose();
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [onClose]);
-  const move = (e: KeyboardEvent): void => {
-    e.stopPropagation();
-    const items = [...(ref.current?.querySelectorAll('button') ?? [])];
-    const now = items.findIndex((b) => b === document.activeElement);
-    if (e.key === 'Escape' || e.key === 'Tab') {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const step = e.key === 'ArrowDown' ? 1 : -1;
-      items[(now + step + items.length) % items.length]?.focus();
-    }
-  };
-  return (
-    <div
-      ref={ref}
-      role="menu"
-      tabIndex={-1}
-      aria-label={`${name}のメニュー`}
-      className="menu"
-      style={{ top, left: Math.max(8, at.right - 220) }}
-      onKeyDown={move}
-    >
-      {MENU.map(([action, text]) => (
-        <button
-          key={action}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          onClick={() => onPick(action)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** 何の行かを示す絵。作業の行には、代わりに状態の印を出す */
 const KIND_ICON: Partial<Record<RowKind, typeof Folder>> = {
@@ -259,7 +195,8 @@ export function Tree({
         ))}
       </div>
       {menu === null ? null : (
-        <RowMenu
+        <Menu
+          items={MENU}
           at={menu.at}
           name={menu.row.title}
           onClose={dismiss}

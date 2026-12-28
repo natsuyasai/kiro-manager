@@ -38,6 +38,7 @@ import { Own } from './sessions/own.ts';
 import { Plans } from './sessions/plans.ts';
 import { Orders } from './sessions/orders.ts';
 import { Queue } from './sessions/queue.ts';
+import { Replies } from './sessions/replies.ts';
 import { Starts } from './sessions/starts.ts';
 import { Tasks } from './sessions/tasks.ts';
 
@@ -67,6 +68,7 @@ function build(o: ManagerOptions): Parts {
     own: new Own(parts),
     handed: new HandedFiles(parts),
     queue: new Queue(parts),
+    replies: new Replies(parts),
     orders: new Orders(parts),
     starts: new Starts(parts),
     tasks: new Tasks(parts),

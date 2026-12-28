@@ -8,6 +8,7 @@
     "src/shared/names.ts",
     "src/shared/notices.ts",
     "src/shared/replies.ts",
+    "src/shared/reply-to.ts",
     "src/shared/rules.ts",
     "src/shared/states.ts",
     "src/shared/timeline.ts",

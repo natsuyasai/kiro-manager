@@ -16,6 +16,7 @@ import type {
   OrderWay,
   Plan,
   Question,
+  ReplyTo,
   TalkView,
   TaskView,
   Turn,
@@ -476,6 +477,40 @@ const askedIn = (id: string, job: string, text: string): Question => ({
   text,
   options: ['はい', 'いいえ'],
 });
+
+// 発言への返信
+const add = (w: ScreenWorld, ...msgs: Message[]): void =>
+  w.client.change((v) => ({ ...v, msgs: [...v.msgs, ...msgs] }));
+/** 会話の中の、その文のある発言。いちばん新しいもの */
+const saidIn = (text: string): HTMLElement => {
+  const hit = [...log().querySelectorAll<HTMLElement>('li[id^="msg-"]')].findLast((e) =>
+    // 返信に付いた、元の発言の写しは数えない
+    [...e.children].some((c) => !c.matches('.original') && c.textContent.includes(text)),
+  );
+  if (hit === undefined) throw new Error(`発言「${text}」がありません`);
+  return hit;
+};
+const menuIn = (root: HTMLElement): HTMLElement =>
+  within(root).getByRole('button', { name: /^メニュー: / });
+const choose = async (find: () => HTMLElement): Promise<void> => {
+  await userEvent.click(await waitFor(() => menuIn(find()), SLOW));
+  await userEvent.click(await screen.findByRole('menuitem', { name: '返信' }));
+};
+const original = (reply: string): HTMLElement => {
+  const e = saidIn(reply).querySelector<HTMLElement>('.original');
+  if (e === null) throw new Error(`「${reply}」に、元の発言が付いていません`);
+  return e;
+};
+const band = (): HTMLElement => one('.composer .replying');
+const replyOf = (id: string, text: string, who: ReplyTo['who'], at = ago(600)): ReplyTo => ({
+  id,
+  at,
+  who,
+  text,
+});
+const myReply = (text: string, reply: ReplyTo): Message =>
+  said({ who: 'user', to: 'main', text, reply });
+
 const noteRow = (text: string): HTMLElement => {
   const row = [...document.querySelectorAll<HTMLElement>('.note-row')].find((e) =>
     e.textContent.includes(text),
@@ -770,6 +805,135 @@ export const screenSteps: Steps<ScreenWorld> = {
       const fold = within(pane()).getByText(title).closest('details');
       void expect(fold?.open).toBe(false);
     }, SLOW),
+
+  // 発言への返信
+  'メインセッションが、依頼「{}」について「{}」と話している': (w, title, text) =>
+    add(w, said({ id: 'r1', text, job: jobIdOf(title), at: ago(60) })),
+  'メインセッションが、どの依頼とも決めずに「{}」と話している': (w, text) =>
+    add(w, said({ id: 'r2', text, at: ago(50) })),
+  '終わった依頼「{}」について、メインセッションが「{}」と話している': (w, title, text) => {
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, jobs: [...(p.jobs ?? []), { id: 'k3', title, over: ago(90) }] } : p,
+      ),
+    }));
+    add(w, said({ id: 'r3', text, job: 'k3', at: ago(90) }));
+  },
+  '会話が長く、いちばん下に、いちばん上の発言への返信「{}」がある': (w, text) =>
+    w.client.change((v) => ({
+      ...v,
+      msgs: [
+        said({ id: 'first', text: '初めの返事です。', at: ago(2000) }),
+        ...talk(60),
+        myReply(text, replyOf('first', '初めの返事です。', 'main')),
+      ],
+    })),
+  'たたんだ記録「{}」への返信「{}」がある': (w, record, text) => {
+    const records = [record, '調べています。', '調べ終わりました。'].map((t, i) => ({
+      ...quietly(t, i),
+      id: `q${i}`,
+    }));
+    add(w, ...records, myReply(text, replyOf('q0', record, 'manager')));
+  },
+  '確認済みにした完了の報告への返信「{}」がある': (w, text) => {
+    const at = ago(300);
+    const over = '依頼「READMEを直す」の完了を確認済みにしました: 直しました。';
+    const record = said({ id: 'f1', who: 'manager', to: 'main', text: over, asked: at });
+    add(w, record, myReply(text, replyOf('j1-finish-k3', '依頼の完了: 直しました。', 'card', at)));
+  },
+  '表示していない古い発言「{}」への返信「{}」がある': (w, old, text) =>
+    add(w, myReply(text, replyOf('m0', old, 'user'))),
+  '「{}」に、メニューから返信する': async (_w, text) => await choose(() => saidIn(text)),
+  '「{}」のカードに、メニューから返信する': async (_w, text) => await choose(() => cardOf(text)),
+  入力欄でEscを押す: async () => await userEvent.keyboard('{Escape}'),
+  '入力欄の中に、返信先「{}」が出ている': async (_w, text) =>
+    await waitFor(() => {
+      void expect(band()).toHaveTextContent('返信先');
+      void expect(band()).toHaveTextContent(text);
+      void expect(seen(band())).toBe(true);
+    }, SLOW),
+  返信先は出ていない: async () =>
+    await waitFor(() => expect(document.querySelector('.replying')).toBeNull(), SLOW),
+  '送り先は「{}」に決まっている': async (w, title) => {
+    await waitFor(() => expect(one('.composer .send-to')).toHaveTextContent(`送り先 ${title}`));
+    await expect(w.canvas.queryByLabelText('送り先')).toBeNull();
+  },
+  '「{}」が、「{}」への返信として、依頼「{}」に送信される': async (_w, text, to, title) => {
+    const { id } = saidIn(to);
+    const reply = id.replace('msg-', '');
+    await waitFor(() =>
+      expect(sent('say')).toEqual([{ project: 'j1', text, job: jobIdOf(title), reply }]),
+    );
+  },
+  '「{}」が、計画「{}」のカードへの返信として送信される': async (_w, text, goal) =>
+    await waitFor(() =>
+      expect(sent('say')).toEqual([{ project: 'j1', text, job: jobIdOf(goal), reply: 'n2' }]),
+    ),
+  '返信「{}」に、元の発言「{}」が付いている': async (_w, reply, text) =>
+    await waitFor(() => expect(original(reply)).toHaveTextContent(text), SLOW),
+  '返信「{}」の、元の発言を押す': async (_w, reply) =>
+    await userEvent.click(await waitFor(() => original(reply), SLOW)),
+  '発言「{}」が見えていて、そこにキーボードの位置がある': async (_w, text) =>
+    await waitFor(() => {
+      const [box, at] = [log(), saidIn(text)].map((e) => e.getBoundingClientRect());
+      void expect(saidIn(text)).toHaveFocus();
+      void expect(at?.top).toBeGreaterThanOrEqual((box?.top ?? 0) - 1);
+      void expect(at?.top).toBeLessThan(box?.bottom ?? 0);
+      void expect(seen(saidIn(text))).toBe(true);
+    }, SLOW),
+  '返信「{}」の元の発言は押せず、「{}」と書いてある': async (_w, reply, text) => {
+    await expect(original(reply).tagName).toBe('P');
+    await expect(original(reply)).toHaveTextContent(text);
+  },
+  '会話の記録からTabを押し、いちばん新しい発言のメニューのボタンへ移る': async () => {
+    await waitFor(() => cardOf(SECOND), SLOW);
+    const menus = [...log().querySelectorAll<HTMLElement>('.say-menu')];
+    // Tabで止まるのは、会話の中で1つだけ
+    await expect(menus.filter((b) => b.tabIndex === 0)).toEqual([menus.at(-1)]);
+    log().focus();
+    await userEvent.tab();
+    await expect(menus.at(-1)).toHaveFocus();
+  },
+  '上の矢印キーで、「{}」のメニューのボタンまで戻る': async (_w, text) => {
+    const wanted = menuIn(saidIn(text));
+    for (let i = 0; i < 20 && document.activeElement !== wanted; i++)
+      await userEvent.keyboard('{ArrowUp}');
+    await expect(wanted).toHaveFocus();
+  },
+  'Enterでメニューを開き、もう一度Enterを押す': async () => {
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '返信' })).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+  },
+  '日本語の変換中に、Escを押す': async (w) => {
+    const init = { key: 'Escape', bubbles: true, cancelable: true, isComposing: true };
+    await fireEvent(composer(w), new KeyboardEvent('keydown', init));
+  },
+  '計画「{}」が、ほかの画面で承認される': (w, goal) =>
+    w.client.change((v) => {
+      const plan = v.plans.find((p) => p.goal === goal);
+      const asked = plan?.since ?? '';
+      const text = `計画「${goal}」を承認しました。`;
+      return {
+        ...v,
+        plans: v.plans.map((p) => (p === plan ? { ...p, state: 'active' as const } : p)),
+        turns: v.turns.filter((t) => t.id !== plan?.id),
+        msgs: [...v.msgs, said({ who: 'manager', to: 'main', text, asked, job: 'k2' })],
+      };
+    }),
+  '「{}」のメニューのボタンは、画面の中に見えていて、指で押せる大きさがある': async (_w, text) => {
+    const at = (await waitFor(() => menuIn(saidIn(text)), SLOW)).getBoundingClientRect();
+    await expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(24);
+    await expect(at.left).toBeGreaterThanOrEqual(0);
+    await expect(at.right).toBeLessThanOrEqual(window.innerWidth);
+  },
+  '「{}」のボタンが、画面の中に見えている': async (w, name) => {
+    const at = button(w, name).getBoundingClientRect();
+    await expect(at.width).toBeGreaterThan(0);
+    await expect(at.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(at.right).toBeLessThanOrEqual(window.innerWidth);
+  },
 
   // 記憶と指示
   'プロジェクト「{}」の設定を開いている': openProject,

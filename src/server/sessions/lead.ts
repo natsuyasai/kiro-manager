@@ -156,7 +156,9 @@ export class Lead {
       if (draft !== null && made.id === draft.id) talk.job = made;
       this.#parts.main.inform(p.id, `新しい依頼「${a.title}」の番号は ${made.id} です。`, '', true);
       if (jobs.open(p).some((j) => j.id !== made.id))
-        this.#core.log(p.id, 'manager', 'main', `新しい依頼「${a.title}」として進めます。`);
+        this.#core.log(p.id, 'manager', 'main', `新しい依頼「${a.title}」として進めます。`, {
+          job: made.id,
+        });
     }
   }
 
@@ -172,6 +174,15 @@ export class Lead {
       if (plan !== undefined) return jobs.find(p, plan.job);
     }
     return talk.job;
+  }
+
+  /** この応答の操作が、どの依頼のことか */
+  touched(p: Project, actions: readonly Action[], talk: Talk): string[] {
+    return actions.flatMap((a) => {
+      if (a.type === 'remember' || a.type === 'forget') return [];
+      const job = a.type === 'request' ? talk.names.get(a.name) : this.#jobOf(p, a, talk);
+      return job === undefined ? [] : [job.id];
+    });
   }
 
   async act(p: Project, a: Action, talk: Talk): Promise<void> {
@@ -475,7 +486,7 @@ export class Lead {
     const plan = this.#parts.plans.goingOf(p.id, job?.id);
     // 任せた作業がなければ、結果はもう会話にある。押すだけのカードは出さない
     if (plan === undefined && p.pace !== 'each') {
-      this.#core.log(p.id, 'main', 'user', summary);
+      this.#core.log(p.id, 'main', 'user', summary, job === undefined ? {} : { job: job.id });
       this.#parts.jobs.set(p.id, job?.id, { over: now(), nudged: undefined, result: summary });
       return true;
     }

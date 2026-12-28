@@ -582,6 +582,17 @@ export interface Order {
   step?: string;
 }
 
+/** 返信先の写し。元の発言が表示されていなくても、何への返信かが分かる */
+export interface ReplyTo {
+  /** 発言か、カードの番号 */
+  id: string;
+  /** cardなら、カードが出た時刻。答えた後の1行を、この時刻で探す */
+  at: string;
+  who: 'user' | 'main' | 'manager' | 'card';
+  /** 元の文の初め */
+  text: string;
+}
+
 export interface Message {
   id: string;
   project: string;
@@ -604,6 +615,10 @@ export interface Message {
   step?: string;
   /** 返事の途中にあった操作と指示。2.19までの記録にはない */
   marks?: Mark[];
+  /** どの依頼の発言か。1つに決まる時だけ。2.21までの記録にはない */
+  job?: string;
+  /** 返信なら、返信先 */
+  reply?: ReplyTo;
   at: string;
 }
 
@@ -932,6 +947,7 @@ export interface Ops {
   /** planは、書き始めた時に画面に出ていた計画。短い承諾の返事を、この計画への答えとして扱う */
   /** jobは、送り先に選んだ依頼。省くと、続きか新しい依頼かをメインセッションが決める */
   /** questionは、答える質問 */
+  /** replyは、返信先の発言かカードの番号。元の文と、何への答えかは、アプリが記録から調べる */
   say: {
     project: string;
     text: string;
@@ -939,6 +955,7 @@ export interface Ops {
     plan?: string;
     job?: string;
     question?: string;
+    reply?: string;
   };
   /** 新しいフォルダがあれば、その設定も渡す */
   /** flowsは、ワークフローを使う手順。省くと、案のとおり */

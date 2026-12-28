@@ -101,7 +101,7 @@ export function mainHandover(
   });
   const talk = messages.map(
     (m) =>
-      `${m.who === 'user' ? '利用者' : 'メインセッション（あなた）'}: ${cut(m.text, MAX_MESSAGE)}`,
+      `${m.who === 'user' ? '利用者' : 'メインセッション（あなた）'}${m.reply === undefined ? '' : `（「${m.reply.text}」への返信）`}: ${cut(m.text, MAX_MESSAGE)}`,
   );
   const agreed = agreements
     .map((a) => {

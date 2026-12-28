@@ -123,6 +123,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     ...(a['plan'] === undefined ? {} : { plan: text(a, 'plan') }),
     ...(a['job'] === undefined ? {} : { job: text(a, 'job') }),
     ...(a['question'] === undefined ? {} : { question: text(a, 'question') }),
+    ...(a['reply'] === undefined ? {} : { reply: text(a, 'reply') }),
   }),
   approvePlan: (a) => ({
     ...byId(a),

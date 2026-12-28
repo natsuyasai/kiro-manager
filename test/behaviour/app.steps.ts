@@ -468,6 +468,38 @@ const received = async (w: AppWorld): Promise<string[]> => {
   return all.map((l) => JSON.parse(l) as string).filter((q) => q.includes('```manager'));
 };
 
+/** 返信先が出るのを待って、返信する */
+const replyTo = async (
+  w: AppWorld,
+  text: string,
+  find: (v: View) => string | undefined,
+): Promise<void> => {
+  const x = await w.tool();
+  const reply = await x.until(find, '返信先', 60_000);
+  await x.do('say', { project: x.project, text, reply });
+};
+const firstOfMine = (v: View): string | undefined => v.msgs.find((m) => m.who === 'user')?.id;
+/** 自分の初めの文と、メインセッションの初めの返事が、どの依頼のものとして残ったか */
+const firstJobs = async (w: AppWorld): Promise<(string | undefined)[]> => {
+  const x = await w.tool();
+  await x.until((v) => replies(v) > 0 && v.projects.every((p) => p.main !== 'running'), '応答');
+  const { msgs } = await x.view();
+  return ['user', 'main'].map((who) => msgs.find((m) => m.who === who)?.job);
+};
+/** 模擬のメインセッションが受け取った、返信先の引用 */
+const quotesIn = async (w: AppWorld): Promise<string[]> => {
+  const x = await w.tool();
+  const heard = async (): Promise<string[]> =>
+    // まだ何も受け取っていなければ、書き残したものもない
+    (await received(w).catch(() => [])).flatMap(
+      (q) => q.match(/（この文は、次の発言への返信です。[\s\S]*?\n引用は、[^\n]*）/g) ?? [],
+    );
+  for (let i = 0; i < 100 && (await heard()).length === 0; i++) await sleep(100);
+  // 同じ引用が、続けて2回渡っていないことも見る
+  await x.until((v) => v.projects.every((p) => p.main !== 'running'), '応答');
+  return await heard();
+};
+
 const long = (n: string, more = 0): string => '長'.repeat(Number(n) + more);
 const notes = async (w: AppWorld): Promise<Note[]> => {
   const x = await w.tool();
@@ -736,6 +768,12 @@ export const appSteps: Steps<AppWorld> = {
     w.options = { home, args: ['--sample', '--kiro', fakeKiro(home)] };
     await w.tool();
   },
+  '記録の残るサンプルで、受け取った文を書き残すKiroを使っている': async (w) => {
+    w.pace = 'plan';
+    const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
+    w.options = { home, bad: 'record', args: ['--sample', '--kiro', fakeKiro(home)] };
+    await w.tool();
+  },
   'サンプルのフォルダで、進め方をまとめて任せるにして開いている': async (w) => {
     w.pace = 'plan';
     w.options = { bad: 'split' };
@@ -763,6 +801,8 @@ export const appSteps: Steps<AppWorld> = {
     const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
     if (run !== undefined) w.options = { env: { ...w.options.env, KM_RUN: run } };
     else if (act === 'ゆっくり動く') w.options = { env: { KM_SLOW: '400' } };
+    else if (act === '受け取った文を、ゆっくり読んで書き残す')
+      w.options = { bad: 'record', env: { KM_SLOW: '600' } };
     else {
       const bad = ACTS[act];
       if (bad === undefined) throw new Error(`模擬のKiroにできないことです: ${act}`);
@@ -1699,6 +1739,96 @@ export const appSteps: Steps<AppWorld> = {
   },
   '進め方を、{}に変える': async (w, pace) => {
     await (await w.tool()).setPace(pace === 'まとめて任せる' ? 'plan' : 'each');
+  },
+
+  // 発言への返信
+  '依頼「{}」の完了の報告に、「{}」と返信する': async (w, title, text) => {
+    const id = await requestId(w, title);
+    await replyTo(w, text, (v) => v.turns.find((t) => t.kind === 'finish' && t.job === id)?.id);
+  },
+  '自分の初めの文に、「{}」と返信する': async (w, text) => await replyTo(w, text, firstOfMine),
+  '計画「{}」のカードに、「{}」と返信する': async (w, goal, text) => {
+    const { id } = await w.planned(goal);
+    await replyTo(w, text, () => id);
+  },
+  '一時停止した計画「{}」のカードに、「{}」と返信する': async (w, goal, text) =>
+    await replyTo(
+      w,
+      text,
+      (v) => v.turns.find((t) => t.label === '計画の一時停止' && t.title === goal)?.id,
+    ),
+  '依頼「{}」の質問のカードに、「{}」と返信する': async (w, title, text) => {
+    const id = await requestId(w, title);
+    await replyTo(w, text, (v) => v.turns.find((t) => t.kind === 'question' && t.job === id)?.id);
+  },
+  'メインセッションが応答している間に、自分の初めの文へ「{}」と返信する': async (w, text) => {
+    await request(w, 0);
+    await replyTo(w, text, (v) =>
+      v.projects.some((p) => p.main === 'running') ? firstOfMine(v) : undefined,
+    );
+  },
+  'もうないカードに、「{}」と返信する': async (w, text) => {
+    const x = await w.tool();
+    w.before = String((await x.view()).msgs.length);
+    const tried = x.do('say', { project: x.project, text, reply: `${x.project}-finish-k99` });
+    w.refused.error = await tried.then(
+      () => '',
+      (e: unknown) => String(e),
+    );
+  },
+  '「{}」と断られ、会話には何も残らない': async (w, text) => {
+    expect(w.refused.error).toContain(text);
+    expect(String((await w.view()).msgs.length)).toBe(w.before);
+  },
+  '自分の初めの文と、メインセッションの初めの返事は、どの依頼のものとも記録されていない': async (
+    w,
+  ) => expect(await firstJobs(w)).toEqual([undefined, undefined]),
+  '自分の初めの文と、メインセッションの初めの返事は、依頼「{}」のもの': async (w, title) => {
+    const id = await requestId(w, title);
+    expect(await firstJobs(w)).toEqual([id, id]);
+  },
+  'メインセッションが受け取った文に、返信先として「{}」が引用されている': async (w, text) => {
+    const quotes = await quotesIn(w);
+    expect(quotes).toHaveLength(1);
+    const lines = (quotes[0] ?? '').split('\n').slice(1, -1);
+    expect(lines.every((l) => l.startsWith('> '))).toBe(true);
+    expect(lines.join('\n')).toContain(text);
+  },
+  'しばらく待っても、質問「{}」は出たまま': async (w, text) => {
+    await w.still();
+    expect((await w.view()).projects[0]?.question?.text).toBe(text);
+  },
+  送り先のない文として渡っている: async (w) => {
+    const all = await received(w);
+    expect(all.at(-1)).toContain('利用者から:\nこれは今週中に');
+  },
+  '計画「{}」は、依頼「{}」のもの': async (w, goal, title) =>
+    expect((await w.planned(goal)).job).toBe(await requestId(w, title)),
+  '自分の文「{}」に、返信先と、依頼「{}」が記録されている': async (w, text, title) => {
+    const m = (await w.view()).msgs.find((x) => x.who === 'user' && x.text === text);
+    expect(m?.reply?.who).toBe('card');
+    expect(m?.job).toBe(await requestId(w, title));
+  },
+  '依頼「{}」の計画は、承認を待ったまま': async (w, title) => {
+    const id = await requestId(w, title);
+    await w.wait();
+    expect((await w.view()).plans.find((p) => p.job === id)?.state).toBe('proposed');
+  },
+  '計画「{}」は承認されている': async (w, goal) => {
+    const x = await w.tool();
+    const over = (v: View): boolean =>
+      v.plans.some((p) => p.goal === goal && (p.state === 'active' || p.state === 'done'));
+    await x.until(over, `計画「${goal}」の承認`);
+  },
+  '会話の記録を2.21の形に直して、もう一度起動する': async (w) => {
+    await ledger(w, (db) => {
+      const save = db.prepare("UPDATE doc SET json=? WHERE kind='msg' AND id=?");
+      for (const row of db.prepare("SELECT id, json FROM doc WHERE kind='msg'").all()) {
+        const { job: _, reply: _r, ...old } = JSON.parse(String(row['json'])) as Message;
+        save.run(JSON.stringify(old), String(row['id']));
+      }
+    });
+    await w.restart();
   },
 
   // 許可

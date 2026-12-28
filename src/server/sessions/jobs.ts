@@ -166,6 +166,7 @@ export class Jobs {
     const name = title === undefined ? '依頼' : `依頼「${title}」`;
     this.#core.log(p.id, 'manager', 'main', `${name}の完了を確認済みにしました: ${f.text}`, {
       asked: f.at,
+      ...(f.job === '' ? {} : { job: f.job }),
     });
     this.#core.setProject(p, { finishes: finishesOf(p).filter((x) => x !== f) });
     this.#parts.lead.settle(p.id, f.job);

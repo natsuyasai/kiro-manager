@@ -100,7 +100,7 @@ export class Core {
       bad = '',
       ...about
     }: { bad?: string } & Partial<
-      Pick<Message, 'task' | 'asked' | 'quiet' | 'way' | 'step' | 'marks'>
+      Pick<Message, 'task' | 'asked' | 'quiet' | 'way' | 'step' | 'marks' | 'job' | 'reply'>
     > = {},
   ): string {
     const id = `m${String(this.store.next('msg')).padStart(7, '0')}`;
@@ -114,6 +114,15 @@ export class Core {
     const m = this.store.get('msg', id);
     if (m === undefined) return;
     this.store.put('msg', { ...m, way, ...(way === 'sent' ? {} : { got: now() }) });
+    this.touch();
+  }
+
+  /** どの依頼の発言かが、後で分かった。いくつもの依頼に分かれたら、どれとも決めない */
+  tie(id: string, job: string | undefined): void {
+    const m = this.store.get('msg', id);
+    if (m === undefined) return;
+    const { job: _, ...rest } = m;
+    this.store.put('msg', job === undefined ? rest : { ...rest, job });
     this.touch();
   }
 

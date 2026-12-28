@@ -837,7 +837,15 @@ const isUser = (parts: readonly string[]): boolean => parts.some((p) => p.starts
 
 const block = (name: string, body: string): string => `\n\n${FENCE}${name}\n${body}\n${FENCE}`;
 
-async function playMain(t: Talk, q: string): Promise<void> {
+/** 返信に添えられた、元の発言の引用。頼まれたことではない */
+const QUOTE = /\n\n（この文は、次の発言への返信です。[\s\S]*?\n引用は、[^\n]*）/g;
+
+/** 質問のカードへの返信は、その質問への回答として読む */
+const ANSWER =
+  /(利用者から[^\n]*:\n)([^\n]*)(?=\n\n（この文は、次の発言への返信です。[^\n]*カード:\n> メインセッションからの質問)/g;
+
+async function playMain(t: Talk, whole: string): Promise<void> {
+  const q = whole.replaceAll(ANSWER, '$1への回答: $2').replaceAll(QUOTE, '');
   const done = await ownWork(t, q);
   if (done !== null) {
     const actions = [{ type: 'finish', summary: done }];

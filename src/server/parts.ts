@@ -18,6 +18,7 @@ import type { MainSession } from './sessions/main.ts';
 import type { Orders } from './sessions/orders.ts';
 import type { Own } from './sessions/own.ts';
 import type { Plans } from './sessions/plans.ts';
+import type { Replies } from './sessions/replies.ts';
 import type { Queue } from './sessions/queue.ts';
 import type { Starts } from './sessions/starts.ts';
 import type { Tasks } from './sessions/tasks.ts';
@@ -48,6 +49,7 @@ export interface Parts {
   orders: Orders;
   handed: HandedFiles;
   queue: Queue;
+  replies: Replies;
   starts: Starts;
   tasks: Tasks;
   areas: Areas;

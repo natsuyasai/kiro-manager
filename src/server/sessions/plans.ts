@@ -344,12 +344,13 @@ export class Plans {
 
   /**
    * 画面の計画を見ながら書いた、短い承諾の返事。計画を承認するか、続きから進める。
-   * 会話の文なので、フォルダの使用を許可したことにはしない
+   * 会話の文なので、フォルダの使用を許可したことにはしない。aimedなら、利用者が計画のカードを選んで返信した
    */
-  replied(p: Project, id: string, text: string): 'did' | 'folder' | null {
+  replied(p: Project, id: string, text: string, aimed = false): 'did' | 'folder' | null {
     const plan = this.#core.store.get('plan', id);
-    // 別の質問が出ていれば、どちらへの答えか分からない
-    if (plan === undefined || plan.project !== p.id || p.question !== null) return null;
+    if (plan === undefined || plan.project !== p.id) return null;
+    // 別の質問が出ていれば、どちらへの答えか分からない。カードを選んでいれば、分かる
+    if (p.question !== null && !aimed) return null;
     if (plan.state === 'paused' && isGoOn(text)) {
       this.resumePlan({ id });
       return 'did';
@@ -377,6 +378,13 @@ export class Plans {
     if (rests > 1 && isGoOn(text))
       return `一時停止している計画が${rests}つあります。それぞれのカードのボタンで再開してください。`;
     return null;
+  }
+
+  /** 計画ではない発言への、短い承諾。承認しなかったことを伝える文を返す */
+  unaimed(p: Project, job: string | undefined, text: string): string | null {
+    const waits = this.proposed(p.id).some((x) => job === undefined || x.job === job);
+    if (!waits || !isYes(text)) return null;
+    return 'この返信では、計画を承認していません。承認する時は、計画のカードのボタンを押すか、そのカードに返信してください。';
   }
 
   /** 計画の案の手順を、使える場所と使えない場所に分けて調べる */

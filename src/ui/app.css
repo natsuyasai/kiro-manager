@@ -1534,6 +1534,85 @@ legend {
   flex: 1;
   min-width: 0;
 }
+/* 発言の時刻とメニュー。ボタンは、行の高さを増やさずに押せる大きさにする */
+.messages .when {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  height: 20px;
+}
+.messages .me .when {
+  justify-content: end;
+}
+.messages .say-menu {
+  margin: -4px;
+}
+.messages .event .say-menu,
+.messages .me .say-menu {
+  margin-inline-end: -6px;
+}
+/* 元の発言から移ってきた所 */
+.messages li[tabindex='-1']:focus {
+  outline: 2px solid var(--act);
+  outline-offset: 4px;
+  border-radius: var(--round);
+}
+/* 返信に付く、元の発言 */
+.original {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border: 0;
+  border-inline-start: 2px solid var(--line);
+  background: none;
+  color: var(--mut);
+  font: var(--small);
+  text-align: start;
+}
+button.original {
+  min-height: 28px;
+  border-radius: 0 var(--round) var(--round) 0;
+  cursor: pointer;
+}
+button.original:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.original svg,
+.original .gone,
+.replying svg {
+  flex: none;
+}
+.original .one-line {
+  flex: 0 1 auto;
+}
+/* 入力欄の中の、返信先 */
+.replying {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--act);
+  background: var(--zone);
+  border-radius: 0 var(--round) var(--round) 0;
+}
+.replying .one-line {
+  flex: 1;
+}
+@media (pointer: coarse) {
+  .messages .say-menu,
+  .replying .icon {
+    width: 40px;
+    height: 40px;
+  }
+  .messages .say-menu {
+    margin-block: -10px;
+  }
+}
 .messages .chosen > svg {
   flex: none;
   margin-top: 3px;
