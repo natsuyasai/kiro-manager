@@ -774,6 +774,22 @@ export const screenSteps: Steps<ScreenWorld> = {
     const dialog = within(await w.canvas.findByRole('dialog'));
     await userEvent.click(dialog.getByRole('button', { name }));
   },
+  '窓のいちばん下のボタンは、「{}」だけ': async (w, name) => {
+    const foot = within(await w.canvas.findByRole('dialog')).getByRole('group', {
+      name: '窓の終わり',
+    });
+    const names = within(foot).getAllByRole('button');
+    await expect(names.map((b) => b.textContent)).toEqual([name]);
+  },
+  '窓のいちばん下に、「{}」と出ている': async (w, text) =>
+    await waitFor(() => {
+      const foot = within(w.canvas.getByRole('dialog')).getByRole('group', { name: '窓の終わり' });
+      void expect(foot.textContent).toContain(text);
+    }, SLOW),
+  '追加するフォルダの枠の中に、「{}」のボタンがある': async (w, name) => {
+    const box = within(await w.canvas.findByRole('region', { name: '追加するフォルダ' }));
+    await expect(await box.findByRole('button', { name }, SLOW)).toBeEnabled();
+  },
   '左のツリーで「{}」を選ぶ': async (w, title) => {
     await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
   },

@@ -1553,6 +1553,14 @@ dialog {
   box-shadow: 0 8px 24px #0004;
 }
 /* 中身が長くても、決めるボタンはいつも見せる。下の余白の分だけ、窓の端まで下げる */
+.said {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.said > svg {
+  color: var(--ok);
+}
 .dialog-end {
   position: sticky;
   bottom: -24px;

@@ -137,7 +137,7 @@ export const ワークスペースを追加: Story = {
     );
     // 続けて次のフォルダを追加できるよう、窓は開いたまま欄を空に戻す
     await waitFor(() => expect(canvas.getByLabelText(/フォルダのパス/)).toHaveValue(''));
-    await userEvent.click(canvas.getByRole('button', { name: '完了' }));
+    await userEvent.click(canvas.getByRole('button', { name: '閉じる' }));
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
   },
 };

@@ -426,8 +426,8 @@ export function ConfirmDialog({
 interface FormProps {
   title: string;
   children: ReactNode;
-  /** 押すと起きることを書く */
-  action: string;
+  /** 押すと起きることを書く。nullなら、決めるボタンは中身の側に置き、下は閉じるだけにする */
+  action: string | null;
   ready: boolean;
   busy: boolean;
   /** 入力した文がある。閉じる前に確かめる */
@@ -438,9 +438,17 @@ interface FormProps {
   quietEnter?: boolean;
   /** 閉じるボタンの名前 */
   leave?: string;
+  /** 入力が残ったまま閉じる時に、確かめる文とボタンの名前 */
+  losing?: { text: string; yes: string; no: string };
   onSubmit: () => void;
   onClose: () => void;
 }
+
+const LOSING = {
+  text: '閉じると、入力した内容は失われます。',
+  yes: '破棄して閉じる',
+  no: '入力に戻る',
+};
 
 /** 入力する窓。Escかキャンセルで閉じる。入力した文が消える時だけ、確かめる */
 export function FormDialog({
@@ -453,6 +461,7 @@ export function FormDialog({
   more,
   quietEnter = false,
   leave = 'キャンセル',
+  losing = LOSING,
   onSubmit,
   onClose,
 }: FormProps): ReactNode {
@@ -472,24 +481,27 @@ export function FormDialog({
         }}
       >
         <QuietEnterContext value={quietEnter}>{children}</QuietEnterContext>
-        {leaving ? (
+        {leaving && dirty ? (
           <div className="care" role="alert">
             <TriangleAlert size={16} aria-hidden="true" />
             <div className="stack">
-              <p>閉じると、入力した内容は失われます。</p>
+              <p>{losing.text}</p>
               <div className="actions">
                 <Button tone="danger" onClick={onClose}>
-                  破棄して閉じる
+                  {losing.yes}
                 </Button>
-                <Button onClick={() => setLeaving(false)}>入力に戻る</Button>
+                <Button onClick={() => setLeaving(false)}>{losing.no}</Button>
               </div>
             </div>
           </div>
         ) : (
-          <div className="actions dialog-end">
-            <Button type="submit" tone="primary" disabled={busy || !ready}>
-              {action}
-            </Button>
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- fieldsetは入力欄のまとまりに使う。ここはボタンの並び
+          <div className="actions dialog-end" role="group" aria-label="窓の終わり">
+            {action === null ? null : (
+              <Button type="submit" tone="primary" disabled={busy || !ready}>
+                {action}
+              </Button>
+            )}
             {more}
             <span className="far" />
             <Button onClick={close}>{leave}</Button>
