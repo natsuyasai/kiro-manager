@@ -1186,8 +1186,6 @@ export const appSteps: Steps<AppWorld> = {
     await x.until(
       (v) => finishesOf(v.projects.find((p) => p.id === x.project) ?? {}).length > 0,
       '完了の報告',
-      // 3つの作業とその検査が終わるまでを、1回で待つ。GitHubの遅い機械では、いつもの倍かかる
-      60_000,
     );
     // 次の依頼へ進めるように、確かめたことにする
     await readAll(w);

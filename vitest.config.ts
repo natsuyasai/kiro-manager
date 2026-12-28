@@ -8,7 +8,7 @@ const chrome = process.env['KM_CHROME'];
 const launch = chrome === undefined ? {} : { launchOptions: { executablePath: chrome } };
 
 // Windowsでは、プロセスの起動とGitに数倍かかる
-const SLOW = process.platform === 'win32' ? 3 : 1;
+const SLOW = process.platform === 'win32' ? 6 : 1;
 
 /** 画面の見本を、実際のブラウザーで動かす。明暗で1回ずつ */
 const screens = (theme: 'light' | 'dark'): TestProjectConfiguration => ({

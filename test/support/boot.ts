@@ -173,8 +173,8 @@ export class Tool {
       const v = await this.view();
       const hit = find(v);
       if (hit !== undefined && hit !== null && hit !== false) return hit;
-      // Windowsでは、プロセスの起動とGitに数倍かかる
-      if (Date.now() - start > (WIN ? 3 * ms : ms)) {
+      // Windowsでは、プロセスの起動とGitに数倍かかり、GitHubの機械は、日によってさらに倍ほど遅い
+      if (Date.now() - start > (WIN ? 6 * ms : ms)) {
         const now = {
           tasks: v.tasks.map((t) => [t.id, t.state, t.why, t.check?.notes]),
           asks: v.asks.map((a) => a.command ?? a.title),
