@@ -237,6 +237,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const client = useContext(ClientContext);
   const [wanted, setPage] = useState<Page>(start);
   const [chosen, setProject] = useState('');
+  /** 作ったばかりで、一覧に届くのを待っているプロジェクト */
+  const [awaited, setAwaited] = useState('');
   const [picked, setPicked] = useState<Selected | null>(null);
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [composing, setComposing] = useState(false);
@@ -256,12 +258,19 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [quitting, setQuitting] = useState(false);
   const [over, setOver] = useState(false);
   const { view, lost, refresh } = useView(client, chosen);
-  const project = view?.projects.find((p) => p.id === chosen) ?? view?.projects[0];
+  const found = view?.projects.find((p) => p.id === chosen);
+  /** 作ったばかりで、まだ一覧に届いていない。届くまで、ほかのプロジェクトに戻さない */
+  const coming = found === undefined && chosen !== '' && awaited === chosen;
+  const project = found ?? (coming ? undefined : view?.projects[0]);
   // 何も選んでいない時も、初めのプロジェクトの中身を受け取る。外したものは、選んだままにしない
-  if (view !== null && (project?.id ?? '') !== chosen) setProject(project?.id ?? '');
+  if (view !== null && !coming && (project?.id ?? '') !== chosen) setProject(project?.id ?? '');
+  // 1度届いた後になくなったら、もう待たない
+  if (found !== undefined && awaited !== '') setAwaited('');
   // プロジェクトが1つもない時は、プロジェクトのページを開けない
   const page =
-    project === undefined && (wanted === 'work' || wanted === 'project-settings') ? 'home' : wanted;
+    project === undefined && !coming && (wanted === 'work' || wanted === 'project-settings')
+      ? 'home'
+      : wanted;
   useTheme(view?.settings.theme);
   useTurnKey();
   const width = drag ?? view?.settings.pane ?? PANE.first;
@@ -302,6 +311,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   // 別のプロジェクトを開いた直後は、前のプロジェクトの内容を見せない
   const ready =
     view !== null &&
+    !coming &&
     (view.projects.length === 0 || view.tasks.every((t) => t.project === project?.id));
   const now = view === null ? MAIN : openNow(view, picked);
   // 手順が終わるまでは、図を中央に出す。同じ図を、横にもう1つ並べない
@@ -485,6 +495,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               onClose={() => setAdding(false)}
               onMade={(id) => {
                 setAdding(false);
+                setAwaited(id);
                 open(id, null);
                 setPlacing(id);
               }}

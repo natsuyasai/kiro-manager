@@ -1148,6 +1148,14 @@ export const screenSteps: Steps<ScreenWorld> = {
   '「{}」という窓が開く': async (w, name) => {
     await expect(await w.canvas.findByRole('dialog', { name })).toBeVisible();
   },
+  '作ったプロジェクトが一覧に出るまでに、少し時間がかかる': (w) => {
+    w.client.delay = 150;
+  },
+  '「プロジェクト: {}」が開いている': async (w, name) =>
+    await waitFor(
+      () => expect(button(w, `プロジェクト: ${name}`)).toHaveAttribute('aria-current', 'page'),
+      SLOW,
+    ),
   窓は閉じている: async (w) =>
     await waitFor(() => expect(w.canvas.queryByRole('dialog')).toBeNull()),
   '「{}」という見出しのページが開く': async (w, name) => {

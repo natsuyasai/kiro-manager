@@ -45,6 +45,8 @@ export const said = (o: Partial<Message>): Message => ({
 
 /** 頼まれた操作を記録し、本物のアプリと同じように、カードを1行の記録に変える */
 class Acting extends FakeClient {
+  /** 作ったプロジェクトが一覧に届くまでの時間 */
+  delay = 0;
   /** 答えた後に、すぐに届く次の許可 */
   next: Ask | null = null;
   text = DIFF;
@@ -172,7 +174,9 @@ class Acting extends FakeClient {
     else if (op === 'newProject') {
       const { name, dir = `C:\\Users\\me\\kiro-projects\\${args.folder}` } = args;
       const made = project({ id: 'j9', name, dir, jobs: [], started: false });
-      this.change((v) => ({ ...v, projects: [...v.projects, made] }));
+      const add = (): void => this.change((v) => ({ ...v, projects: [...v.projects, made] }));
+      if (this.delay === 0) add();
+      else setTimeout(add, this.delay);
     } else if (op === 'addPlace') {
       const { project: of, dir, name } = args;
       this.change((v) => {
