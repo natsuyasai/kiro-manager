@@ -1601,6 +1601,20 @@ legend {
   border-inline-start: 3px solid var(--act);
   outline: none;
 }
+/* Kiroが考えた内容。返答より目立たせず、開いても会話を長くしすぎない */
+.thought > summary {
+  color: var(--mut);
+  font: var(--small);
+}
+.thought > summary > .twist {
+  margin-top: 1px;
+}
+.thought pre {
+  max-height: 240px;
+  color: var(--mut);
+  font: var(--small);
+  overflow-wrap: anywhere;
+}
 /* セッションのIDとコンテキスト使用量 */
 .chat-facts {
   display: grid;

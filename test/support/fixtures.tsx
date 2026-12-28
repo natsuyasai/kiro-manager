@@ -407,6 +407,14 @@ export class FakeClient implements Client {
     return await Promise.resolve(this.#o.past ?? { msgs: [], older: 0 });
   }
 
+  /** 考えた内容と、それを読んだ番号 */
+  readonly thoughts = new Map<string, string>();
+  readonly read: string[] = [];
+  async thought(id: string): Promise<{ text: string; cut: boolean }> {
+    this.read.push(id);
+    return await Promise.resolve({ text: this.thoughts.get(id) ?? '', cut: false });
+  }
+
   async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
     // 設定のページを開くだけで届く、読むだけの操作は数えない
     if (op !== 'findRules') calls(op, args);

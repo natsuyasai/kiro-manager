@@ -1,10 +1,12 @@
 // 詳細に出す、作業のセッションとの会話。返事、操作、送った指示を、起きた順の1本にする。
 import { withoutBlocks, withoutHalf } from './replies.ts';
-import type { Mark, Message, TaskView, ToolView } from './types.ts';
+import type { Mark, Message, TaskView, Thinking, ToolView } from './types.ts';
 
 export type Entry =
   /** Kiroの返事。操作や指示があれば、そこで分ける */
   | { kind: 'text'; id: string; text: string; at?: string }
+  /** 考えた内容。sizeがあれば、まだ考えている途中 */
+  | { kind: 'thought'; id: string; thought: Pick<Thinking, 'id'> & Partial<Thinking> }
   /** 続けて行った操作 */
   | { kind: 'tools'; id: string; tools: ToolView[] }
   /** 利用者か、メインセッションが書いた指示 */
@@ -69,6 +71,8 @@ export function entriesOf(
     if (m.who === who) {
       const marks = (m.marks ?? []).map((k) => ('tool' in k ? { ...k, tool: settled(k.tool) } : k));
       const entries = entriesIn(m.id, { text: m.text, marks }, orderOf);
+      if (m.thought !== undefined)
+        entries.unshift({ kind: 'thought', id: m.thought, thought: { id: m.thought } });
       const last = entries.findLast((e) => e.kind === 'text');
       if (last !== undefined) last.at = m.at;
       return entries;
@@ -77,7 +81,14 @@ export function entriesOf(
     return placed.has(m.id) ? [] : [{ kind: 'order', id: m.id, message: m }];
   });
   if (live === null || live === undefined) return past;
-  return [...past, ...entriesIn('live', { ...live, text: withoutHalf(live.text) }, orderOf)];
+  const { thought } = live;
+  // 記録に入ったすぐ後は、両方に同じものがある
+  const thinking = thought !== undefined && mine.every((m) => m.thought !== thought.id);
+  return [
+    ...past,
+    ...(thinking ? [{ kind: 'thought', id: thought.id, thought } as const] : []),
+    ...entriesIn('live', { ...live, text: withoutHalf(live.text) }, orderOf),
+  ];
 }
 
 /** 送った指示が、今どうなっているか */

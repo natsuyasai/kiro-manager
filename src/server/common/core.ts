@@ -10,12 +10,15 @@ import type {
   Project,
   Settings,
   Task,
+  Thought,
 } from '../../shared/types.ts';
 import { found } from './errors.ts';
 import type { Store } from './store.ts';
 import { now } from './values.ts';
 
 const TOUCH_MS = 80;
+/** 1つのプロジェクトに残す、考えた内容の数。古いものから消す */
+const MAX_THOUGHTS = 200;
 
 export interface Kiro {
   cmd: string;
@@ -98,15 +101,31 @@ export class Core {
     text: string,
     {
       bad = '',
+      thought,
       ...about
-    }: { bad?: string } & Partial<
+    }: { bad?: string; thought?: Thought | undefined } & Partial<
       Pick<Message, 'task' | 'asked' | 'quiet' | 'way' | 'step' | 'marks' | 'job' | 'reply'>
     > = {},
   ): string {
     const id = `m${String(this.store.next('msg')).padStart(7, '0')}`;
     this.store.put('msg', { id, project, who, to, text, bad, ...about, at: now() });
+    if (thought !== undefined) this.think(id, thought);
     this.touch();
     return id;
+  }
+
+  /** 考えた内容を、発言に付けて残す */
+  think(message: string, thought: Thought): void {
+    const m = this.store.get('msg', message);
+    if (m === undefined) return;
+    this.store.put('thought', { ...thought, project: m.project });
+    this.store.put('msg', { ...m, thought: thought.id });
+    const all = this.store.all('thought', (x) => x.project === m.project);
+    const old = new Set(all.slice(0, -MAX_THOUGHTS).map((x) => x.id));
+    if (old.size === 0) return;
+    for (const { thought: at, ...rest } of this.store.all('msg', (x) => old.has(x.thought ?? '')))
+      if (at !== undefined) this.store.put('msg', rest);
+    for (const id of old) this.store.del('thought', id);
   }
 
   /** 送った指示が、どう届いたかを残す */

@@ -329,8 +329,11 @@ export class MainSession {
         brief: (key: string) => managerBrief(key, known.lead),
         kind: known.lead ? 'lead' : 'each',
       };
-      const { read, raw } = await this.#parts.actors.converse(actor, text, rule, (t, key) =>
-        readManager(t, key, known),
+      const { read, raw, thought } = await this.#parts.actors.converse(
+        actor,
+        text,
+        rule,
+        (t, key) => readManager(t, key, known),
       );
       this.#retried.delete(id);
       this.#renewing.delete(id);
@@ -343,19 +346,29 @@ export class MainSession {
       if (lone !== undefined && others.length === 0) this.#core.tie(lone, of.job);
       if (read.ok) {
         const { body, actions } = read;
+        const { store } = this.#core;
+        const before = store.all('msg').at(-1)?.id ?? '';
         // することだけを書いた返答は、その記録が会話に残る
         if (body !== '' || actions.length === 0) {
           const quiet = body === '' && known.lead;
           this.#core.log(id, 'main', 'user', body === '' ? '（本文なし）' : body, {
             quiet,
+            thought,
             ...of,
           });
         }
         for (const a of actions) await lead.act(p, a, talk);
+        // することだけを書いた返答では、考えた内容を、その記録に付ける
+        const [did] = store.all(
+          'msg',
+          (m) => m.project === id && m.who === 'manager' && m.id > before,
+        );
+        if (thought !== undefined && body === '' && actions.length > 0 && did !== undefined)
+          this.#core.think(did.id, thought);
       } else {
         const bad =
           'メインセッションの返信を正しく読み取れませんでした。受け取った全文を表示しています。続ける時は、もう一度依頼を送信してください。';
-        this.#core.log(id, 'main', 'user', raw, { bad, ...of });
+        this.#core.log(id, 'main', 'user', raw, { bad, thought, ...of });
       }
       this.#core.setProject(p, { main: 'idle' });
       // 後で伝えればよいものだけが残っている時は、起こさない。起こすと、同じ失敗を繰り返して止まらなくなる

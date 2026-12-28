@@ -6,6 +6,7 @@ import { nameIn } from '../../shared/timeline.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Care, clock, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { Thought } from '../common/Thought.tsx';
 import { Original, SayMenu } from './Replying.tsx';
 
 export type Open = (task: string) => void;
@@ -37,6 +38,7 @@ function EventText({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
           </p>
         </Fold>
       )}
+      {m.thought === undefined ? null : <Thought id={m.thought} />}
     </>
   );
 }
@@ -79,6 +81,7 @@ export function Bubble({ m, tasks, onOpen }: SaidProps): ReactNode {
       <li className="said" {...spot}>
         <span className="sr">メインセッション: </span>
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
+        {m.thought === undefined ? null : <Thought id={m.thought} />}
         <Reply top={2}>{m.text}</Reply>
         <When m={m} tasks={tasks} />
       </li>

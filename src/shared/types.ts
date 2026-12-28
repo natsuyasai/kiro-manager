@@ -613,6 +613,7 @@ export interface StepTalk {
   heard?: string;
   text: string;
   marks: Mark[];
+  thought?: Thinking;
 }
 
 /** 実行中に書いて、まだKiroが読んでいない指示 */
@@ -635,6 +636,21 @@ export interface ReplyTo {
   who: 'user' | 'main' | 'manager' | 'card';
   /** 元の文の初め */
   text: string;
+}
+
+/** 応答の途中の、Kiroが考えている内容。長いので、画面には番号だけを渡し、開いた時に読む */
+export interface Thinking {
+  id: string;
+  /** 届いた長さ。増えたら、続きがある */
+  size: number;
+}
+
+/** 考えた内容の記録。返答とは別に残し、Kiroにも、返信の引用にも渡さない */
+export interface Thought {
+  id: string;
+  text: string;
+  /** 長いので、初めの部分を省いた */
+  cut: boolean;
 }
 
 export interface Message {
@@ -663,6 +679,8 @@ export interface Message {
   job?: string;
   /** 返信なら、返信先 */
   reply?: ReplyTo;
+  /** 考えた内容の番号。2.30までの記録と、Kiroが知らせなかった時はない */
+  thought?: string;
   at: string;
 }
 
@@ -750,6 +768,7 @@ export type KiroStage = 'boot' | 'model' | 'reply';
 
 export interface ActorView {
   live: string;
+  thought?: Thinking;
   tools: ToolView[];
   /** 最後の動きからの秒数。動いていなければ0 */
   quiet: number;
@@ -778,6 +797,7 @@ export interface TalkView {
   /** 今の応答。アプリが読む枠も入っている */
   text: string;
   marks: Mark[];
+  thought?: Thinking;
   /** ワークフローの段の会話。始まった段だけ */
   steps: StepTalk[];
   /** ワークフローが動いている間だけ */

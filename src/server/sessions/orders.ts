@@ -109,9 +109,14 @@ export class Orders {
   keepSteps(t: Task, actor: Actor): void {
     for (const s of actor.agent.steps) {
       const step = actor.flows.idOf(s.id);
-      const { raw, marks } = spoken(s);
+      const { raw, marks, thought } = spoken(s);
       if (step === '' || (raw.trim() === '' && marks.length === 0)) continue;
-      this.#core.log(t.project, `${t.id}:${step}`, 'manager', raw, { task: t.id, step, marks });
+      this.#core.log(t.project, `${t.id}:${step}`, 'manager', raw, {
+        task: t.id,
+        step,
+        marks,
+        thought,
+      });
       s.clear();
     }
   }

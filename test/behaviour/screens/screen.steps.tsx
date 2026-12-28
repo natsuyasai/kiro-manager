@@ -224,6 +224,20 @@ const acting = (session: string): ActorView => ({
   stepUses: [],
   session,
 });
+const musing = (w: ScreenWorld, text: string): void => {
+  w.client.thoughts.set('th1', text);
+  w.client.change((v) => ({
+    ...v,
+    main: { ...acting('s1'), thought: { id: 'th1', size: text.length } },
+    projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
+  }));
+};
+const thoughtIn = (root: HTMLElement, title: string): HTMLDetailsElement => {
+  const all = [...root.querySelectorAll<HTMLDetailsElement>('details.thought')];
+  const found = all.findLast((d) => d.querySelector('summary')?.textContent === title);
+  if (found === undefined) throw new Error(`「${title}」がありません`);
+  return found;
+};
 const mainChat = (
   w: ScreenWorld,
   id: string,
@@ -2699,6 +2713,59 @@ export const screenSteps: Steps<ScreenWorld> = {
     for (const b of w.canvas.getAllByRole('button'))
       await expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(28);
   },
+
+  // 考えた内容
+  'メインセッションの返事「{}」に、考えた内容「{}」がある': (w, text, thought) => {
+    w.client.thoughts.set('th1', thought);
+    w.client.change((v) => ({ ...v, msgs: [...v.msgs, said({ text, thought: 'th1' })] }));
+  },
+  'メインセッションが「{}」と考えている': (w, text) => musing(w, text),
+  '考えている内容が「{}」まで進む': (w, more) =>
+    musing(w, `${w.client.thoughts.get('th1') ?? ''}\n${more}`),
+  '考え終わって、返事「{}」が届く': (w, text) =>
+    w.client.change((v) => ({
+      ...v,
+      main: null,
+      msgs: [...v.msgs, said({ text, thought: 'th1' })],
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'idle' } : p)),
+    })),
+  '会話が長く、メインセッションが長い内容を考えている': async (w) => {
+    w.client.change((v) => ({ ...v, msgs: talk(60) }));
+    musing(w, Array(80).fill('考えています。').join('\n'));
+    await waitFor(() => expect(log().scrollHeight).toBeGreaterThan(log().clientHeight + 300));
+  },
+  長い返事が書き始められる: async (w) => {
+    await waitFor(() => expect(log().querySelector('.thought pre')).toBeVisible(), SLOW);
+    w.top = log().scrollTop;
+    const live = Array(40).fill('返事の続きです。').join('\n\n');
+    w.client.change((v) => ({ ...v, main: v.main === null ? null : { ...v.main, live } }));
+    await isShown(log, '返事の続きです。');
+  },
+  '会話の、見えている所は動いていない': async (w) => await expect(log().scrollTop).toBe(w.top),
+  '会話に、「{}」が閉じて出ている': async (_w, title) =>
+    await waitFor(() => void expect(thoughtIn(log(), title).open).toBe(false), SLOW),
+  '会話の「{}」を押す': async (_w, title) => {
+    await waitFor(() => thoughtIn(log(), title), SLOW);
+    await userEvent.click(within(thoughtIn(log(), title)).getByText(title));
+  },
+  '詳細の会話の「{}」を開く': async (_w, title) =>
+    await userEvent.click(within(thoughtIn(pane(), title)).getByText(title)),
+  '会話に、「{}」が見える': async (_w, text) => await isShown(log, text),
+  '考えた内容は、まだ読みに行っていない': async (w) => await expect(w.client.read).toEqual([]),
+  '会話に、「{}」は出ていない': async (_w, text) => {
+    await waitFor(() => reply());
+    await expect(shows(log(), text)).toBe(false);
+  },
+  '考えた内容の中に、リンクはない': async () =>
+    await expect(within(one('.thought pre')).queryByRole('link')).toBeNull(),
+  '作業「{}」が、「{}」と考えている': (w, title, text) => {
+    w.client.thoughts.set('th2', text);
+    addTask(w.client, {
+      title,
+      talk: { ...talkOf(''), thought: { id: 'th2', size: text.length } },
+    });
+  },
+  '会話に、確認のカードは1枚もない': async () => await expect(cards()).toEqual([]),
 
   // セッションIDと使用量
   'メインセッションのIDが「{}」で、使用量が{}%': (w, id, filled) => mainChat(w, id, Number(filled)),

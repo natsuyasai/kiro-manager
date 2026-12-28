@@ -1230,11 +1230,26 @@ async function finish(t: Talk, r: Report): Promise<void> {
   if (bad('steerlate')) await readSteers(t);
 }
 
+/** 考えている途中の文。返事とは別に届く */
+function think(id: string): void {
+  if (bad('nothink')) return;
+  const block = `${FENCE}report\n{"v":1,"status":"done","summary":"考えの中の枠"}\n${FENCE}`;
+  const parts = [
+    '渡された文を読みます。',
+    'すること、完了の条件、使えるフォルダを確かめます。\n',
+    'まず今の内容を読み、変える所を1つに絞ってから進めます。\n',
+    ...(bad('thinkblock') ? [block] : []),
+  ];
+  for (const text of parts)
+    update(id, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } });
+}
+
 // ── 通信 ──
 async function prompt(t: Talk, q: string): Promise<void> {
   // 利用者の書いた指示にも同じ形が入りうる。決まりは終わりにあるので、最後のものを使う
   t.key = [...q.matchAll(/"key": "([^"]+)"/g)].at(-1)?.[1] ?? '';
   if (bad('record')) fs.appendFileSync(`${MARK}record`, `${JSON.stringify(q)}\n`);
+  think(t.id);
   await sleep(SLOW);
   const isMain = q.includes(`${FENCE}manager`);
   if (q.includes('あなたは、「')) t.order = q;

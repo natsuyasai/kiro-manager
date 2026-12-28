@@ -1,4 +1,5 @@
 // Kiro CLIとの会話（ACP）。MCPサーバーは渡さず、起動を見つけたらすぐ止める。
+import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import type { ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
@@ -13,7 +14,7 @@ import { LineReader } from '../common/text.ts';
 import { readOffer } from './offer.ts';
 import type { Line } from './trace.ts';
 import type { Offer, OptionId } from './offer.ts';
-import type { CutShort } from '../../shared/types.ts';
+import type { CutShort, Thinking, Thought } from '../../shared/types.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
@@ -416,6 +417,16 @@ export function creditsIn(kiro: unknown): number | null {
   return used.length === 0 ? null : used.reduce((a, b) => a + b, 0);
 }
 
+/** 1つの応答で残す、考えた内容の長さ。超えたら、初めから捨てる */
+const MAX_THOUGHT = 20_000;
+
+/** 考えた内容の、続けて届いた分。間に返事か操作があれば分ける */
+interface Musing {
+  pos: number;
+  after: number;
+  text: string;
+}
+
 export interface Reply {
   cancelled: boolean;
   text: string;
@@ -451,6 +462,9 @@ export class Session {
   #asking = 0;
   /** 応答の途中にあったことを、起きた順に */
   events: Event[] = [];
+  /** 考えた内容。返事には混ぜない */
+  #musings: Musing[] = [];
+  #thought = { id: '', size: 0, cut: false };
   /** 最後に途中の指示を読んだ時の、返事の長さ。読んでいなければ0 */
   readAt = 0;
   #steers: Steer[] = [];
@@ -530,6 +544,7 @@ export class Session {
       const kiro = dig(u, '_meta', 'kiro');
       this.#read(asText(dig(kiro, 'messageId')), asText(dig(kiro, 'content')));
     }
+    if (kind === 'agent_thought_chunk') this.#muse(asText(dig(u, 'content', 'text')));
     if (kind === 'agent_message_chunk') this.text += asText(dig(u, 'content', 'text'));
     if (kind === 'tool_call' || kind === 'tool_call_update') {
       const id = asText(u['toolCallId']);
@@ -540,6 +555,44 @@ export class Session {
     }
     this.#onUpdate(this.turn ? 'live' : 'late');
     return done;
+  }
+
+  #muse(text: string): void {
+    if (text === '') return;
+    const [pos, after] = [this.text.length, this.events.length];
+    const last = this.#musings.at(-1);
+    if (last?.pos === pos && last.after === after) last.text += text;
+    else this.#musings.push({ pos, after, text });
+    const t = this.#thought;
+    if (t.id === '') t.id = `th${randomBytes(8).toString('hex')}`;
+    t.size += text.length;
+    let over = this.#musings.reduce((n, m) => n + m.text.length, 0) - MAX_THOUGHT;
+    while (over > 0) {
+      const [first] = this.#musings;
+      if (first === undefined) break;
+      t.cut = true;
+      const drop = Math.min(over, first.text.length);
+      first.text = first.text.slice(drop);
+      over -= drop;
+      if (first.text === '') this.#musings.shift();
+    }
+  }
+
+  /** 今の応答の、考えている内容。まだなければundefined */
+  get thinking(): Thinking | undefined {
+    const { id, size } = this.#thought;
+    return this.#musings.some((m) => m.text.trim() !== '') ? { id, size } : undefined;
+  }
+
+  /** 返事のfrom文字目より後に考えた内容 */
+  thoughtFrom(from = 0): Thought | undefined {
+    const { id, cut } = this.#thought;
+    const text = this.#musings
+      .filter((m) => m.pos >= from)
+      .map((m) => m.text.trim())
+      .filter((t) => t !== '')
+      .join('\n\n');
+    return text === '' ? undefined : { id, text, cut };
   }
 
   #count(kiro: unknown): void {
@@ -557,6 +610,8 @@ export class Session {
     this.tools.clear();
     this.events = [];
     this.readAt = 0;
+    this.#musings = [];
+    this.#thought = { id: '', size: 0, cut: false };
   }
 
   async prompt(text: string): Promise<Reply> {

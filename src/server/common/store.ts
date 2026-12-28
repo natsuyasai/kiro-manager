@@ -13,6 +13,7 @@ import type {
   RuleSet,
   Settings,
   Task,
+  Thought,
 } from '../../shared/types.ts';
 import { Bad, messageOf } from './errors.ts';
 import { asJson, asText } from './json.ts';
@@ -38,6 +39,7 @@ export interface Docs {
   area: Area;
   msg: Message;
   perm: Permission;
+  thought: Thought & { project: string };
   proc: ProcRecord;
   kv: Settings;
   guide: GuideRecord;
@@ -47,7 +49,7 @@ export interface Docs {
 export type Kind = keyof Docs;
 
 /** プロジェクトの番号を持つ記録 */
-const OWNED = ['task', 'plan', 'place', 'area', 'msg', 'perm'] as const;
+const OWNED = ['task', 'plan', 'place', 'area', 'msg', 'perm', 'thought'] as const;
 
 const SEQUENCE = 'seq';
 
@@ -71,6 +73,7 @@ export class Store {
     area: new Map(),
     msg: new Map(),
     perm: new Map(),
+    thought: new Map(),
     proc: new Map(),
     kv: new Map(),
     guide: new Map(),

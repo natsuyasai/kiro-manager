@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FIRST_PROJECT } from '../shared/names.ts';
 import { flowActive, isLive } from '../shared/states.ts';
-import type { View } from '../shared/types.ts';
+import type { Thought, View } from '../shared/types.ts';
 import { RuleBook } from './approvals/book.ts';
 import { Permits } from './approvals/permits.ts';
 import { Agreements } from './changes/agreements.ts';
@@ -185,6 +185,9 @@ export class Manager {
   /** 画面に渡していない、古い会話 */
   past(project: string, before: string): Pick<View, 'msgs' | 'older'> {
     return this.#parts.overview.past(project, before);
+  }
+  thought(id: string): Omit<Thought, 'id'> {
+    return this.#parts.overview.thought(id);
   }
   async wait(rev: number, ms: number): Promise<void> {
     await this.#core.wait(rev, ms);

@@ -14,6 +14,7 @@ import type {
   Project,
   RequestItem,
   TalkView,
+  Thought,
   Turn as Waiting,
   TurnKind,
   View,
@@ -91,6 +92,7 @@ export class Overview {
     const quiet = a.stage !== null && !talks.some((x) => x.asking);
     return {
       live: tailOf(a.live, 6000),
+      ...(a.busy && s?.thinking !== undefined ? { thought: s.thinking } : {}),
       tools: tools.map(([key, t]) => toolView(key, t)),
       quiet: quiet ? Math.round((Date.now() - last) / 1000) : 0,
       ...(a.stage === null ? {} : { stage: a.stage }),
@@ -114,6 +116,7 @@ export class Overview {
     return {
       text: now.raw,
       marks: now.marks,
+      ...(a.busy && s?.thinking !== undefined ? { thought: s.thinking } : {}),
       steps: a.flows.active
         ? (a.flows.run?.steps ?? []).flatMap((step) => {
             const session = a.agent.steps.findLast((x) => a.flows.idOf(x.id) === step.id);
@@ -126,6 +129,7 @@ export class Overview {
                 state: step.state,
                 text,
                 marks,
+                ...(session.thinking === undefined ? {} : { thought: session.thinking }),
                 heard: iso(Math.max(session.last, a.staged)),
                 ...(session.asking ? { asking: true } : {}),
               },
@@ -280,6 +284,19 @@ export class Overview {
       over.filter((r, i) => i < MAX_OVER || r.report !== undefined || r.merges > 0),
     );
     return all.filter((r) => kept.has(r) || !over.includes(r));
+  }
+
+  /** 考えた内容。今の応答の分は、動いているKiroから読む */
+  thought(id: string): Omit<Thought, 'id'> {
+    const none = { text: '', cut: false };
+    const { text, cut } =
+      [...this.#parts.actors.running.values()]
+        .flatMap((a) => [...(a.session === null ? [] : [a.session]), ...a.agent.steps])
+        .map((s) => s.thoughtFrom())
+        .find((t) => t?.id === id) ??
+      this.#core.store.get('thought', id) ??
+      none;
+    return { text, cut };
   }
 
   past(project: string, before: string): Pick<View, 'msgs' | 'older'> {

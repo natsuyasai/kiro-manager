@@ -8,7 +8,7 @@ import {
   SkipForward,
   Square,
 } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { isLive, isOpen } from '../../shared/states.ts';
 import { isQuiet, quietNote } from '../../shared/quiet.ts';
@@ -20,6 +20,7 @@ import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Alert, Button, Care, clock, duration, Field, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { ReadingContext, Thought } from '../common/Thought.tsx';
 
 /** いちばん下を見ているとみなす幅 */
 const NEAR = 40;
@@ -81,6 +82,12 @@ function Line({ entry, live }: { entry: Entry; live: boolean }): ReactNode {
           <span className="sr">Kiro: </span>
           <Reply top={3}>{entry.text}</Reply>
           {entry.at === undefined ? null : <time dateTime={entry.at}>{clock(entry.at)}</time>}
+        </li>
+      );
+    case 'thought':
+      return (
+        <li>
+          <Thought {...entry.thought} />
         </li>
       );
     case 'tools':
@@ -256,6 +263,10 @@ export function Talk({
   useLayoutEffect(() => {
     if (box.current !== null && stick.current) box.current.scrollTop = box.current.scrollHeight;
   }, [size]);
+  const measure = useCallback((): void => {
+    const at = box.current;
+    if (at !== null) stick.current = at.scrollHeight - at.scrollTop - at.clientHeight < NEAR;
+  }, []);
   return (
     <>
       <div
@@ -272,9 +283,11 @@ export function Talk({
       >
         {entries.length === 0 ? <p className="mut">まだありません。</p> : null}
         <ol className="plain">
-          {entries.map((e) => (
-            <Line key={e.id} entry={e} live={live} />
-          ))}
+          <ReadingContext value={measure}>
+            {entries.map((e) => (
+              <Line key={e.id} entry={e} live={live} />
+            ))}
+          </ReadingContext>
           {task.state === 'unread' && step === undefined && last !== undefined ? (
             <li>
               <Fold open title="報告を含む全文">

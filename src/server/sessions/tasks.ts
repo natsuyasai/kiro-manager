@@ -189,8 +189,8 @@ export class Tasks {
     if (t.flow?.approved === true) this.#core.setTask(t, { flow: { ...t.flow, approved: false } });
   }
 
-  #said(t: Task, { raw, marks }: Spoken): void {
-    this.#core.log(t.project, t.id, 'manager', raw, { marks });
+  #said(t: Task, { raw, marks, thought }: Spoken): void {
+    this.#core.log(t.project, t.id, 'manager', raw, { marks, thought });
   }
 
   /** 途中で終わった時も、そこまでの会話を残す */

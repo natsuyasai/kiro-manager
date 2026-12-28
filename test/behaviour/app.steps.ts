@@ -207,13 +207,20 @@ async function talkIn(w: AppWorld, title: string, step?: string): Promise<string
       ? e.tools.map((x) => x.title).join('、')
       : e.kind === 'text'
         ? e.text
-        : e.message.text,
+        : e.kind === 'thought'
+          ? '［考えた内容］'
+          : e.message.text,
   );
 }
 function inOrder(all: readonly string[], wanted: readonly string[]): void {
   const at = wanted.map((text) => all.findIndex((line) => line.includes(text)));
   expect(at, all.join(' ／ ')).not.toContain(-1);
   expect(at).toEqual(at.toSorted((a, b) => a - b));
+}
+
+async function thoughtOf(w: AppWorld, id = ''): Promise<{ text: string; cut: boolean }> {
+  const r = await (await w.tool()).fetch(`/api/thought?id=${id}`);
+  return (await r.json()) as { text: string; cut: boolean };
 }
 
 async function request(w: AppWorld, example: number): Promise<void> {
@@ -1750,6 +1757,39 @@ export const appSteps: Steps<AppWorld> = {
     await (
       await w.tool()
     ).until((v) => v.projects[0]?.chat?.compacted === Number(n), '短くまとめた回数'),
+  // 考えた内容
+  考えた内容を知らせないKiroを使っている: (w) => {
+    w.options = { bad: 'nothink' };
+  },
+  '考えた内容の中に報告の枠を書き、会話の使用量を80%と知らせるKiroを使っている': (w) => {
+    w.options = { bad: 'record,thinkblock', env: { KM_FILLED: '80' } };
+  },
+  '考えた内容の中に、報告の枠を書くKiroを使っている': (w) => {
+    w.options = { bad: 'thinkblock' };
+  },
+  'メインセッションの最後の返事に、考えた内容「{}」が残っている': async (w, text) => {
+    const m = (await w.view()).msgs.findLast((x) => x.who === 'main');
+    expect(m?.text).not.toContain(text);
+    expect((await thoughtOf(w, m?.thought)).text).toContain(text);
+  },
+  'メインセッションの最後の返事に、考えた内容はない': async (w) => {
+    const v = await w.view();
+    expect(v.msgs.findLast((x) => x.who === 'main')).not.toHaveProperty('thought');
+  },
+  '作業「{}」の返事に、考えた内容「{}」が残っている': async (w, title, text) => {
+    const { id } = await w.task(title);
+    const m = (await w.view()).msgs.findLast((x) => x.who === id);
+    expect(m?.text).not.toContain(text);
+    expect((await thoughtOf(w, m?.thought)).text).toContain(text);
+  },
+  'メインセッションが受け取った文の、どれにも「{}」はない': async (w, text) =>
+    expect((await received(w)).join('\n')).not.toContain(text),
+  '考えている途中の内容「{}」を、応答が終わる前に読める': async (w, text) => {
+    const x = await w.tool();
+    const live = await x.until((v) => v.main?.thought, '考えている内容');
+    expect((await thoughtOf(w, live.id)).text).toContain(text);
+    expect(live.size).toBeGreaterThan(0);
+  },
   使用量を知らせないKiroを使っている: (w) => {
     w.options = { env: { KM_FILLED: 'none' } };
   },

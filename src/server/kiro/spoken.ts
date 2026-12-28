@@ -1,5 +1,5 @@
 // 1つの応答で、Kiroが書いた文と、その途中にあった操作と指示。会話の記録に残す形にする。
-import type { Mark, ToolView } from '../../shared/types.ts';
+import type { Mark, Thought, ToolView } from '../../shared/types.ts';
 import { commandOf } from '../approvals/policy.ts';
 import { asText } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
@@ -12,6 +12,8 @@ const MAX_MARKS = 300;
 export interface Spoken {
   raw: string;
   marks: Mark[];
+  /** 考えた内容。返事とは別に扱う */
+  thought?: Thought | undefined;
 }
 
 export function toolView(id: string, tool: Json): ToolView {
@@ -31,20 +33,27 @@ export function spoken(session: Session, from = 0): Spoken {
         : { pos, tool: toolView(e.tool, session.tools.get(e.tool) ?? {}) },
     ];
   });
-  return { raw: session.text.slice(from), marks: marks.slice(-MAX_MARKS) };
+  const said = { raw: session.text.slice(from), marks: marks.slice(-MAX_MARKS) };
+  const thought = session.thoughtFrom(from);
+  return thought === undefined ? said : { ...said, thought };
 }
 
 /** いくつかの応答を、1つの記録につなぐ。何もなかった応答は飛ばす */
 export function joined(parts: readonly Spoken[], between: string): Spoken {
   let raw = '';
   const marks: Mark[] = [];
+  const thoughts = parts.flatMap((p) => p.thought ?? []);
+  const [first] = thoughts;
   for (const p of parts) {
     if (p.raw.trim() === '' && p.marks.length === 0) continue;
     if (raw !== '') raw += between;
     marks.push(...p.marks.map((m) => ({ ...m, pos: m.pos + raw.length })));
     raw += p.raw;
   }
-  return { raw, marks: marks.slice(-MAX_MARKS) };
+  const said = { raw, marks: marks.slice(-MAX_MARKS) };
+  if (first === undefined) return said;
+  const text = thoughts.map((t) => t.text).join('\n\n');
+  return { ...said, thought: { id: first.id, text, cut: thoughts.some((t) => t.cut) } };
 }
 
 /** 長い返事の、終わりのほうだけを残す。行の途中では切らない */

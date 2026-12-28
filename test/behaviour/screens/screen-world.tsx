@@ -424,6 +424,8 @@ export class ScreenWorld {
   /** コピーした文 */
   readonly copied: string[] = [];
   copying = true;
+  /** 前に確かめた、会話のスクロールの位置 */
+  top = 0;
   /** 初めの、画面の題名 */
   title = '';
   canvas = within(document.body);

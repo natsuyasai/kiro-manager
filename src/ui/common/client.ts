@@ -1,7 +1,7 @@
 // このアプリとの通信。画面の部品は、このClientだけを知っていればよい。
 import { createContext, useCallback, useContext, useState } from 'react';
 import { VERSION } from '../../shared/version.ts';
-import type { Op, OpError, OpResult, Ops, View } from '../../shared/types.ts';
+import type { Op, OpError, OpResult, Ops, Thought, View } from '../../shared/types.ts';
 
 export type Past = Pick<View, 'msgs' | 'older'>;
 
@@ -11,6 +11,8 @@ export interface Client {
   diff(task: string, file: string): Promise<string>;
   /** 会話のうち、beforeの番号の発言より古い分 */
   past(project: string, before: string): Promise<Past>;
+  /** Kiroが考えた内容 */
+  thought(id: string): Promise<Omit<Thought, 'id'>>;
   do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>>;
 }
 
@@ -55,6 +57,9 @@ export function httpClient(key: () => string): Client {
     async past(project, before) {
       return await call<Past>(`/api/past?${new URLSearchParams({ project, before })}`);
     },
+    async thought(id) {
+      return await call(`/api/thought?${new URLSearchParams({ id })}`);
+    },
     async do(op, args) {
       return await call(`/api/do`, {
         method: 'POST',
@@ -73,6 +78,7 @@ export const ClientContext = createContext<Client>({
   view: missing,
   diff: missing,
   past: missing,
+  thought: missing,
   do: missing,
 });
 

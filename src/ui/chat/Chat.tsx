@@ -26,6 +26,7 @@ import { Menu } from '../common/Menu.tsx';
 import { Alert, Button, CardOwner, Field, PlaceTag } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { ReadingContext, Thought } from '../common/Thought.tsx';
 import { ReplyBand, ReplyContext, SayMenu } from './Replying.tsx';
 import { QuietNotice } from './Quiet.tsx';
 import { Bubble, placeOf, Quiet } from './Says.tsx';
@@ -403,6 +404,13 @@ export function Chat({
   const items = timeline(view.msgs, turns);
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutHalf(withoutBlock(view.main?.live ?? '')) : '';
+  const { thought } = view.main ?? {};
+  // 記録に入ったすぐ後は、両方に同じものがある
+  const thinking =
+    project.main === 'running' && view.msgs.every((m) => m.thought !== thought?.id)
+      ? thought
+      : undefined;
+  const isThinking = thinking !== undefined;
   /** 始め方の案内を出している。案内は上から読む */
   const guiding = settingUp(view, project);
   /** メニューを開いている間は、押そうとしている発言を動かさない */
@@ -430,7 +438,11 @@ export function Chat({
     if (oldest !== undefined && box.scrollHeight > box.clientHeight) {
       box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - GAP);
     }
-  }, [shape, live, project.main, guiding, choosing]);
+  }, [shape, live, isThinking, project.main, guiding, choosing]);
+  const measure = useCallback((): void => {
+    const box = log.current;
+    if (box !== null) stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
+  }, []);
   const show = useCallback((to: Selected | null, focus: boolean, turn?: string): void => {
     const box = log.current;
     const cards = [...(box?.querySelectorAll<HTMLElement>('.turn') ?? [])];
@@ -614,33 +626,40 @@ export function Chat({
               <Alert>{past.error}</Alert>
             </div>
           )}
-          <ReplyContext value={replying}>
-            <SettlingContext value={settling}>
-              <ol className={settling ? 'plain settling' : 'plain'}>
-                {items.map((i) =>
-                  i.kind === 'quiet' ? (
-                    <Quiet key={i.id} messages={i.messages} tasks={view.tasks} onOpen={onOpen} />
-                  ) : i.kind === 'message' ? (
-                    <Bubble key={i.id} m={i.message} tasks={view.tasks} onOpen={onOpen} />
-                  ) : (
-                    <TurnCard
-                      key={i.id}
-                      view={view}
-                      project={project}
-                      turn={i.turn}
-                      onDone={answered}
-                      onOpen={onOpen}
-                    />
-                  ),
-                )}
-                {live === '' ? null : (
-                  <li>
-                    <Reply top={2}>{live}</Reply>
-                  </li>
-                )}
-              </ol>
-            </SettlingContext>
-          </ReplyContext>
+          <ReadingContext value={measure}>
+            <ReplyContext value={replying}>
+              <SettlingContext value={settling}>
+                <ol className={settling ? 'plain settling' : 'plain'}>
+                  {items.map((i) =>
+                    i.kind === 'quiet' ? (
+                      <Quiet key={i.id} messages={i.messages} tasks={view.tasks} onOpen={onOpen} />
+                    ) : i.kind === 'message' ? (
+                      <Bubble key={i.id} m={i.message} tasks={view.tasks} onOpen={onOpen} />
+                    ) : (
+                      <TurnCard
+                        key={i.id}
+                        view={view}
+                        project={project}
+                        turn={i.turn}
+                        onDone={answered}
+                        onOpen={onOpen}
+                      />
+                    ),
+                  )}
+                  {thinking === undefined ? null : (
+                    <li>
+                      <Thought key={thinking.id} {...thinking} />
+                    </li>
+                  )}
+                  {live === '' ? null : (
+                    <li>
+                      <Reply top={2}>{live}</Reply>
+                    </li>
+                  )}
+                </ol>
+              </SettlingContext>
+            </ReplyContext>
+          </ReadingContext>
         </div>
       </div>
       {menu === null ? null : (
