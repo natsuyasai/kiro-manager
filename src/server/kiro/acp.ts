@@ -18,6 +18,8 @@ const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
 /** ワークフローを止める求めと、様子を聞く求めの答えを待つ長さ */
 const FLOW_CALL_MS = 10_000;
+/** 途中の指示を受け取ったという答えを待つ長さ */
+const STEER_MS = 10_000;
 /** 入力を閉じたKiroが、自分で終わるのを待つ長さ */
 const DEAF_MS = 1000;
 
@@ -230,6 +232,10 @@ export class Agent {
   async inspectFlow(workflowId: string): Promise<unknown> {
     return await this.call('_kiro/workflow/inspect', { workflowId }, FLOW_CALL_MS);
   }
+  /** 応答の途中の会話に、文を渡す。Kiroの公式の移行ガイドにある求め。対応の一覧には出てこないので、送って確かめる */
+  async steer(sessionId: string, message: string): Promise<unknown> {
+    return await this.call('_session/steer', { sessionId, message }, STEER_MS);
+  }
   /** 質問して止まっている段の会話に、返事を送る */
   async replyStep(sessionId: string, text: string): Promise<void> {
     await this.call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
@@ -379,6 +385,17 @@ export class Agent {
   }
 }
 
+/** 応答の途中にあったこと。toolは操作の番号、noteは送った指示の記録の番号 */
+export type Event = { pos: number } & ({ tool: string } | { note: string });
+
+/** 応答の途中に渡し、まだ読まれていない指示 */
+interface Steer {
+  text: string;
+  /** Kiroが付けた番号。答えが届くまでは空 */
+  id: string;
+  onRead: () => void;
+}
+
 export interface Reply {
   cancelled: boolean;
   text: string;
@@ -397,12 +414,19 @@ export class Session {
   /** 使っているモデルと、選べるもの。Kiroが知らせなければnull */
   offer: Offer | null = null;
   turn = false;
+  /** 始めた応答の数 */
+  turns = 0;
   /** Kiroが話している。応答の後に、自分から話し始めることもある */
   talking = false;
   last = 0;
   /** Kiroが知らせた、会話の使用量。0から100。知らせがなければ0 */
   filled = 0;
   #asking = 0;
+  /** 応答の途中にあったことを、起きた順に */
+  events: Event[] = [];
+  /** 最後に途中の指示を読んだ時の、返事の長さ。読んでいなければ0 */
+  readAt = 0;
+  #steers: Steer[] = [];
 
   constructor(agent: Agent, id: string, onUpdate: (when: 'live' | 'late') => void) {
     this.#agent = agent;
@@ -423,6 +447,38 @@ export class Session {
     this.last = Date.now();
   }
 
+  /** 送られた指示を、返事の今の位置に置く */
+  note(id: string): void {
+    this.events.push({ pos: this.text.length, note: id });
+  }
+
+  /**
+   * 応答を止めずに文を渡す。Kiroが受け取ればtrue。Kiroは、今の操作が終わった区切りで読み、その時にonReadを呼ぶ。
+   * 受け取っても、読む前に応答が終わることがある。その時は呼ばれない。
+   */
+  async steer(text: string, onRead: () => void): Promise<boolean> {
+    const one: Steer = { text, id: '', onRead };
+    this.#steers.push(one);
+    try {
+      const r = await this.#agent.steer(this.id, text);
+      one.id = asText(dig(r, 'messageId'));
+      return dig(r, 'queued') === true;
+    } catch {
+      // 断られたか、答えがない。後から読んだ知らせが来れば、それは受け取る
+      return false;
+    }
+  }
+
+  /** 読んだ知らせは、受け取ったという答えより先に届くことがある。その時は文で見分ける */
+  #read(id: string, content: string): void {
+    const read = this.#steers.filter(
+      (s) => (s.id !== '' && s.id === id) || content.includes(s.text),
+    );
+    this.#steers = this.#steers.filter((s) => !read.includes(s));
+    if (read.length > 0) this.readAt = this.text.length;
+    for (const s of read) s.onRead();
+  }
+
   /** 知らせを取り込む。道具の実行が終わった知らせなら、その道具を返す */
   update(u: Json): Json | null {
     // 読み直された昔の会話は、今の返答ではない
@@ -437,9 +493,14 @@ export class Session {
       const used = dig(u, '_meta', 'kiro', 'usagePercentage');
       if (typeof used === 'number' && Number.isFinite(used)) this.filled = used;
     }
+    if (mark === 'steering_injected') {
+      const kiro = dig(u, '_meta', 'kiro');
+      this.#read(asText(dig(kiro, 'messageId')), asText(dig(kiro, 'content')));
+    }
     if (kind === 'agent_message_chunk') this.text += asText(dig(u, 'content', 'text'));
     if (kind === 'tool_call' || kind === 'tool_call_update') {
       const id = asText(u['toolCallId']);
+      if (!this.tools.has(id)) this.events.push({ pos: this.text.length, tool: id });
       const tool = { ...this.tools.get(id), ...u };
       this.tools.set(id, tool);
       if (u['status'] === 'completed') done = tool;
@@ -448,12 +509,21 @@ export class Session {
     return done;
   }
 
-  async prompt(text: string): Promise<Reply> {
-    if (this.turn) throw new Fail('前の応答が続いている');
+  /** 記録に残した分を忘れ、次の返事を初めから集める */
+  clear(): void {
     this.text = '';
     this.tools.clear();
+    this.events = [];
+    this.readAt = 0;
+  }
+
+  async prompt(text: string): Promise<Reply> {
+    if (this.turn) throw new Fail('前の応答が続いている');
+    this.clear();
     this.asked.clear();
+    this.#steers = [];
     this.turn = true;
+    this.turns++;
     this.last = Date.now();
     try {
       const params = { sessionId: this.id, prompt: [{ type: 'text', text }] };

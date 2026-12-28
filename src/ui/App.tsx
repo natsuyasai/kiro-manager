@@ -124,10 +124,12 @@ function ProjectPage({
   onSettings: () => void;
   refresh: () => void;
 }): ReactNode {
+  const [opened, setOpened] = useState(0);
   const open = useCallback(
     (task: string) => {
       onPick(task);
       onPaned(true);
+      setOpened((n) => n + 1);
     },
     [onPick, onPaned],
   );
@@ -154,6 +156,7 @@ function ProjectPage({
           view={view}
           project={project}
           now={now}
+          opened={opened}
           width={width}
           onWidth={onWidth}
           onKeep={onKeep}

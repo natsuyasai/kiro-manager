@@ -246,8 +246,10 @@ export interface Task {
   begun: boolean;
   merged: string;
   halt: string | null;
-  /** 実行中に利用者が書いた指示。今の応答が終わったら渡す。2.1までの記録にはない */
+  /** 2.19までの版が残した、まだ渡していない指示 */
   queued?: string[];
+  /** 実行中に送られ、まだKiroが読んでいない指示。2.19までの記録にはない */
+  orders?: Order[];
   /** 2.5までの記録と、ワークフローを使わない作業にはない */
   flow?: Flow;
   /** いちばん新しい応答が使ったモデル。2.8までの記録にはない */
@@ -529,10 +531,41 @@ export interface Area {
   gone: boolean;
 }
 
+/**
+ * 実行中のセッションに書いた指示が、どう届いたか。
+ * wait: まだ渡していない / sent: Kiroが受け取り、まだ読んでいない / steer: 応答の途中で読んだ /
+ * after: 応答が終わった後に渡した / cut: 操作を止めて渡した
+ */
+export type OrderWay = 'wait' | 'sent' | 'steer' | 'after' | 'cut';
+
+/** 応答の途中にあった、Kiroの操作か、送った指示。posは、その時までに書かれた返事の長さ */
+export type Mark = { pos: number } & ({ tool: ToolView } | { note: string });
+
+/** ワークフローの段の会話 */
+export interface StepTalk {
+  /** 段の番号 */
+  id: string;
+  title: string;
+  state: FlowStep['state'];
+  text: string;
+  marks: Mark[];
+}
+
+/** 実行中に書いて、まだKiroが読んでいない指示 */
+export interface Order {
+  /** 会話の記録の番号 */
+  id: string;
+  text: string;
+  /** lead: メインセッションが伝えた */
+  who: 'user' | 'lead';
+  /** 段に宛てた時だけ、その番号 */
+  step?: string;
+}
+
 export interface Message {
   id: string;
   project: string;
-  /** user / main / manager / 作業の番号 */
+  /** user / main / manager / lead（メインセッションから作業へ） / 作業の番号 / 段の番号 */
   who: string;
   to: string;
   text: string;
@@ -543,6 +576,14 @@ export interface Message {
   quiet?: boolean;
   /** 利用者がカードで答えた記録。カードが出た時刻。会話では、カードのあった所に1行で残す */
   asked?: string;
+  /** 実行中に送った指示だけ。2.19までの記録にはない */
+  way?: OrderWay;
+  /** Kiroが読んだか、渡した時刻 */
+  got?: string;
+  /** 段とのやり取りなら、段の番号 */
+  step?: string;
+  /** 返事の途中にあった操作と指示。2.19までの記録にはない */
+  marks?: Mark[];
   at: string;
 }
 
@@ -643,6 +684,19 @@ export interface ActorView {
   stepUses: { title: string; use: KiroUse }[];
 }
 
+/** 動いている作業の会話のうち、まだ記録になっていない分 */
+export interface TalkView {
+  /** 今の応答。アプリが読む枠も入っている */
+  text: string;
+  marks: Mark[];
+  /** ワークフローの段の会話。始まった段だけ */
+  steps: StepTalk[];
+  /** 途中の指示を受け取れるか。まだ試していなければnull */
+  steers: boolean | null;
+  /** 今の操作を止めて、指示を渡せる */
+  canCut: boolean;
+}
+
 /** 入力の誤り。fieldがあれば、その欄のそばに出す */
 export interface OpError {
   error: string;
@@ -689,7 +743,12 @@ export type TreeTask = Pick<
 };
 
 export type PlaceView = Place & { disk: Disk };
-export type TaskView = Task & { act: ActorView | null; asking: boolean };
+export type TaskView = Task & {
+  act: ActorView | null;
+  asking: boolean;
+  /** 作業のKiroが動いていなければnull */
+  talk: TalkView | null;
+};
 export type ProjectView = Omit<Project, 'inbox'> & {
   waiting: number;
   live: number;
@@ -943,8 +1002,10 @@ export interface Ops {
   };
   dropTask: ById;
   answer: { id: string; text: string };
-  /** 作業のセッションへ直接書く。実行中なら、今の応答が終わってから渡す */
-  tell: { id: string; text: string };
+  /** 作業のセッションへ直接書く。実行中なら、作業を止めずに渡す。stepがあれば、その段へ */
+  tell: { id: string; text: string; step?: string };
+  /** 今の操作を止めて、まだ読まれていない指示をすぐに渡す */
+  cut: ById;
   sendProposal: { id: string; text: string };
   dropProposal: ById;
   /** ワークフローの計画への答え。yesでなければ、ワークフローを使わずに進める */

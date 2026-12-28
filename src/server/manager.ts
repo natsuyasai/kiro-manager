@@ -35,6 +35,7 @@ import { Lead } from './sessions/lead.ts';
 import { MainSession } from './sessions/main.ts';
 import { Own } from './sessions/own.ts';
 import { Plans } from './sessions/plans.ts';
+import { Orders } from './sessions/orders.ts';
 import { Queue } from './sessions/queue.ts';
 import { Starts } from './sessions/starts.ts';
 import { Tasks } from './sessions/tasks.ts';
@@ -65,6 +66,7 @@ function build(o: ManagerOptions): Parts {
     own: new Own(parts),
     handed: new HandedFiles(parts),
     queue: new Queue(parts),
+    orders: new Orders(parts),
     starts: new Starts(parts),
     tasks: new Tasks(parts),
     areas: new Areas(parts),
@@ -127,6 +129,7 @@ const doerOf = (p: Parts): Doer => ({
   dropTask: (a) => p.starts.dropTask(a),
   answer: (a) => p.tasks.answer(a),
   tell: (a) => p.tasks.tell(a),
+  cut: (a) => p.tasks.cut(a),
   sendProposal: (a) => p.tasks.sendProposal(a),
   dropProposal: (a) => p.tasks.dropProposal(a),
   answerPlan: (a) => p.tasks.answerPlan(a),

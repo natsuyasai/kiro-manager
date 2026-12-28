@@ -2,6 +2,7 @@
 import { Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { isLive } from '../../shared/states.ts';
 import { countSteps, STEP_LABEL, stepMark } from '../../shared/plan.ts';
 import type { StepMark } from '../../shared/plan.ts';
 import { REQUEST_LABEL } from '../../shared/requests.ts';
@@ -409,6 +410,9 @@ export function RequestStrip({
   const action = useAction();
   const all = openRequests(view, project);
   const active = all.some((r) => r.plan?.state === 'active');
+  const running = view.tasks.filter(
+    (t) => t.project === project.id && isLive(t.state) && t.own !== true,
+  );
   // 1つだけで、動いていなければ、会話のカードで足りる
   if (all.length < 2 && !active) return null;
   const stop = async (): Promise<void> => {
@@ -427,6 +431,22 @@ export function RequestStrip({
           />
         ))}
       </ul>
+      {running.length === 0 ? null : (
+        <p className="row running">
+          <span className="mut">作業中:</span>
+          {running.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="link one-line"
+              title="このセッションの会話を開く"
+              onClick={() => onOpen(t.id)}
+            >
+              {t.title}
+            </button>
+          ))}
+        </p>
+      )}
       <div className="strip-foot">
         {all.length > MAX_ROWS ? (
           <button type="button" className="link" onClick={onMore}>

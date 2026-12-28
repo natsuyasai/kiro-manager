@@ -84,6 +84,14 @@ interface Talk {
   model: string;
   /** 指定されたエフォート。空なら、モデルの標準 */
   effort: string;
+  /** 応答の途中か */
+  busy: boolean;
+  /** 受け取って、まだ読んでいない途中の指示 */
+  steers: { id: string; text: string }[];
+  /** 応答を止める求めを受けた時に呼ぶ */
+  stop: (() => void) | null;
+  /** 止められた応答。続きを演じない */
+  dead: boolean;
 }
 /** 動いているワークフロー */
 interface Flow {
@@ -120,6 +128,24 @@ async function say(id: string, text: string): Promise<void> {
     if (part === '') continue;
     update(id, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: part } });
     await sleep(SLOW / 4);
+  }
+}
+
+const info = (id: string, kiro: Json): void =>
+  update(id, { sessionUpdate: 'session_info_update', _meta: { kiro } });
+
+const never = async (): Promise<never> => await new Promise<never>(() => {});
+
+/** 応答が止められた */
+const gone = (t: Talk): boolean => t.dead;
+
+/** 操作の区切りで、届いている途中の指示を読む */
+async function readSteers(t: Talk): Promise<void> {
+  if (bad('steerlost')) return;
+  for (const { id, text } of t.steers.splice(0)) {
+    info(t.id, { kind: 'steering_injected', messageId: id, content: text });
+    const [, said = ''] = /\n([\s\S]*)$/.exec(text) ?? [];
+    await say(t.id, `途中の指示「${said}」を読みました。\n`);
   }
 }
 
@@ -231,7 +257,9 @@ async function shell(t: Talk, command: string, cwd?: string): Promise<boolean> {
     rawInput: cwd === undefined ? { command } : { command, cwd },
   });
   // 本物は、自分の設定で許可されたコマンドについて、許可を求めない
-  if (command !== process.env['KM_FREE'] && !(await permit(t.id, id))) {
+  const allowed = command === process.env['KM_FREE'] || (await permit(t.id, id));
+  if (gone(t)) return await never();
+  if (!allowed) {
     progress(t, id, 'failed');
     return false;
   }
@@ -241,7 +269,10 @@ async function shell(t: Talk, command: string, cwd?: string): Promise<boolean> {
     // 終わらないコマンド
     await new Promise(() => {});
   }
+  // 止める求めが来るまで終わらない
+  if (once('hang1')) await never();
   await sleep(SLOW);
+  if (gone(t)) return await never();
   const utf8 = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ';
   const o = { cwd: cwd ?? t.cwd, encoding: 'utf8', windowsHide: true } as const;
   const r = WIN
@@ -249,6 +280,7 @@ async function shell(t: Talk, command: string, cwd?: string): Promise<boolean> {
     : spawnSync('sh', ['-c', command], o);
   const rawOutput = { items: [{ Text: r.stdout + r.stderr }] };
   progress(t, id, bad('background') ? 'in_progress' : 'completed', { rawOutput });
+  if (!bad('steerlate')) await readSteers(t);
   return true;
 }
 
@@ -266,13 +298,16 @@ async function put(t: Talk, file: string, body: string): Promise<boolean> {
     content: [{ type: 'diff', path: p, oldText: null, newText: body }],
   });
   await sleep(SLOW);
-  if (!(await permit(t.id, id))) {
+  const allowed = await permit(t.id, id);
+  if (gone(t)) return await never();
+  if (!allowed) {
     progress(t, id, 'failed');
     return false;
   }
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, body);
   progress(t, id, 'completed');
+  if (!bad('steerlate')) await readSteers(t);
   return true;
 }
 
@@ -1032,18 +1067,23 @@ async function runFlow(f: Flow, q: string): Promise<void> {
   const { parent } = f;
   for (const step of f.steps) {
     const nodeId = asText(step['nodeId']);
-    const child: Talk = { ...parent, id: `${parent.id}-${nodeId}-${f.id}` };
+    const child: Talk = { ...parent, id: `${parent.id}-${nodeId}-${f.id}`, steers: [], stop: null };
+    talks.set(child.id, child);
     step['status'] = 'running';
     flowNote(f, 'node_start', { nodeId, type: 'step' });
     flowNote(f, 'node_start', { nodeId, type: 'step', sessionId: child.id });
     // 段のモデルは、Kiroが決める
     tellOptions({ ...child, model: 'practice-a', effort: '' });
+    child.busy = true;
+    turnNote(child.id, 'turn_start');
     await sleep(SLOW);
     if (nodeId === 'change') {
       if (bad('flowask')) await askInFlow(f, step, child.id);
       if (!f.over) parent.last = await work(child, q);
       if (child.body !== '') parent.body = child.body;
     }
+    child.busy = false;
+    turnNote(child.id, 'turn_end');
     if (f.over) return;
     step['status'] = 'completed';
     flowNote(f, 'node_complete', { nodeId, status: 'completed' });
@@ -1125,6 +1165,7 @@ async function finish(t: Talk, r: Report): Promise<void> {
     t.id,
     text + (none ? '' : block('report', bad('malformed') ? `${json.slice(0, -1)},` : json)),
   );
+  if (bad('steerlate')) await readSteers(t);
 }
 
 // ── 通信 ──
@@ -1191,6 +1232,7 @@ async function receive(m: Json): Promise<void> {
         no('mcpServers must be empty');
         return;
       }
+      if (bad('slowstart')) await sleep(1500);
       const id = `s${process.pid}-${++count}`;
       const cwd = asText(params['cwd']);
       const enabled = dig(params, '_meta', 'kiro', 'settings', 'workflows', 'enabled') === true;
@@ -1213,6 +1255,10 @@ async function receive(m: Json): Promise<void> {
         plan: ['read', 'change'],
         model: OWN_MODEL,
         effort: '',
+        busy: false,
+        steers: [],
+        stop: null,
+        dead: false,
       };
       talks.set(id, talk);
       const known = bad('nomodels') ? {} : { configOptions: optionsOf(talk, !bad('latelist')) };
@@ -1239,7 +1285,24 @@ async function receive(m: Json): Promise<void> {
       ok({ configOptions: optionsOf(t) });
       return;
     }
+    case '_session/steer': {
+      const t = talks.get(asText(params['sessionId']));
+      if (t?.busy !== true || bad('nosteer')) {
+        no('unknown');
+        return;
+      }
+      const messageId = `steer-${++count}`;
+      const content = asText(params['message']);
+      // 本物のKiroは、答えより先に知らせを送る
+      info(t.id, { kind: 'steering_queued', messageId, content });
+      if (bad('steerfast')) info(t.id, { kind: 'steering_injected', messageId, content });
+      else t.steers.push({ id: messageId, text: content });
+      ok({ queued: true, messageId });
+      return;
+    }
     case 'session/cancel':
+      if (bad('cutstuck')) return;
+      talks.get(asText(params['sessionId']))?.stop?.();
       for (const answer of waiting.values()) answer({ outcome: { outcome: 'cancelled' } });
       return;
     case '_kiro/workflow/inspect':
@@ -1283,7 +1346,24 @@ async function receive(m: Json): Promise<void> {
         no('Credit limit reached');
         return;
       }
-      await prompt(t, text);
+      t.busy = true;
+      const stopped = new Promise<boolean>((resolve) => {
+        t.stop = () => {
+          t.dead = true;
+          talks.set(t.id, { ...t, busy: false, steers: [], stop: null, dead: false });
+          resolve(true);
+        };
+      });
+      const cancelled = await Promise.race([stopped, prompt(t, text).then(() => false)]);
+      t.busy = false;
+      t.stop = null;
+      // 本物のKiroは、読んだ分も含めて片付ける
+      const messageIds = t.steers.splice(0).map((s) => s.id);
+      if (messageIds.length > 0) info(t.id, { kind: 'steering_cleared', messageIds });
+      if (cancelled) {
+        ok({ stopReason: 'cancelled' });
+        return;
+      }
       if (FILLED > 0)
         update(t.id, {
           sessionUpdate: 'session_info_update',

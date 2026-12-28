@@ -9,6 +9,7 @@ import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
 import { FLOW_LABEL } from '../../src/shared/states.ts';
+import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
@@ -23,8 +24,10 @@ import type {
   GuideKind,
   GuideView,
   Job,
+  Message,
   KiroStage,
   Note,
+  OrderWay,
   Permission,
   Plan,
   Project,
@@ -156,6 +159,13 @@ const ACTS: Record<string, string> = {
   ワークフローを失敗で終える: 'flowfail',
   ワークフローの途中で質問する: 'flowask',
   計画にない段を足してワークフローを始める: 'flowextra',
+  途中の指示を受け取れない: 'nosteer',
+  '途中の指示を受け取ったのに、読まずに終える': 'steerlost',
+  報告を書いた後で途中の指示を読む: 'steerlate',
+  '受け取ったと答えるより先に、読んだと知らせる': 'steerfast',
+  起動に時間をかける: 'slowstart',
+  一度だけ終わらないコマンドを実行する: 'hang1',
+  '一度だけ終わらないコマンドを実行し、止める求めにも答えない': 'hang1,cutstuck',
   起動の求めに一度答えない: 'mutestart',
   会話の始まりに一度答えない: 'mutenew',
   モデルの指定に一度答えない: 'ownmodel,muteset',
@@ -168,6 +178,32 @@ const ACTS: Record<string, string> = {
 };
 
 const list = (text: string): string[] => text.split('、');
+
+const WAYS: Record<string, OrderWay> = {
+  応答の途中で: 'steer',
+  応答が終わった後に: 'after',
+  操作を止めて: 'cut',
+};
+const orderIn = (v: View, text: string): Message | undefined =>
+  v.msgs.findLast((m) => m.who === 'user' && m.text === text && m.way !== undefined);
+
+/** 作業か段の会話を、画面に並ぶ順の文にする */
+async function talkIn(w: AppWorld, title: string, step?: string): Promise<string[]> {
+  const v = await w.view();
+  const t = await w.task(title);
+  return entriesOf(v.msgs, t, step).map((e) =>
+    e.kind === 'tools'
+      ? e.tools.map((x) => x.title).join('、')
+      : e.kind === 'text'
+        ? e.text
+        : e.message.text,
+  );
+}
+function inOrder(all: readonly string[], wanted: readonly string[]): void {
+  const at = wanted.map((text) => all.findIndex((line) => line.includes(text)));
+  expect(at, all.join(' ／ ')).not.toContain(-1);
+  expect(at).toEqual(at.toSorted((a, b) => a - b));
+}
 
 async function request(w: AppWorld, example: number): Promise<void> {
   const x = await w.tool();
@@ -749,6 +785,11 @@ export const appSteps: Steps<AppWorld> = {
     const { id } = await w.task(title);
     await (await w.tool()).do('tell', { id, text });
   },
+  '段「{}」のセッションに、作業「{}」の指示「{}」を直接送信する': async (w, name, title, text) => {
+    const t = await w.task(title);
+    const step = t.flow?.run?.steps.find((s) => s.title === name)?.id ?? '';
+    await (await w.tool()).do('tell', { id: t.id, text, step });
+  },
   '作業「{}」を承認する': async (w, title) => {
     const { id } = await w.task(title);
     await (await w.tool()).do('accept', { id });
@@ -899,15 +940,75 @@ export const appSteps: Steps<AppWorld> = {
     const { msgs } = await w.view();
     expect(msgs.filter((m) => m.who === id && m.text.includes('聞き直し'))).toHaveLength(1);
   },
-  '作業「{}」の指示「{}」は、送信待ちになる': async (w, title, text) => {
-    expect((await w.task(title)).queued).toEqual([text]);
-    expect((await w.view()).msgs.some((m) => m.who === 'manager' && m.text === text)).toBe(false);
+  '指示「{}」は、まだ読まれていない': async (w, text) => {
+    const v = await w.view();
+    const order = orderIn(v, text);
+    expect(order).toBeDefined();
+    expect(order?.got).toBeUndefined();
+    expect(v.tasks.flatMap((t) => t.orders ?? []).map((o) => o.text)).toEqual([text]);
   },
-  '作業「{}」に、指示「{}」が渡る': async (w, title, text) => {
+  '指示「{}」は、「{}」届く': async (w, text, how) => {
+    const x = await w.tool();
+    const m = await x.until((v) => {
+      const found = orderIn(v, text);
+      return found?.got === undefined ? null : found;
+    }, `指示「${text}」が届くこと`);
+    expect(m.way).toBe(WAYS[how]);
+    expect((await w.view()).tasks.flatMap((t) => t.orders ?? [])).toEqual([]);
+  },
+  '作業「{}」のKiroへは、アプリから{}回だけ文を渡している': async (w, title, times) => {
+    const { id } = await w.task(title);
+    const { msgs } = await w.view();
+    expect(msgs.filter((m) => m.who === 'manager' && m.to === id)).toHaveLength(Number(times));
+  },
+  'メインセッションには、「{}」を直接送ったことが伝わる': async (w, text) => {
+    const { msgs } = await w.view();
+    expect(msgs.filter((m) => m.to === 'main' && m.text.includes(text))).toHaveLength(1);
+  },
+  '作業「{}」の会話には、操作「{}」、指示「{}」、返事「{}」が、この順に並ぶ': async (
+    w,
+    ...args
+  ) => {
+    const [title = '', ...wanted] = args;
+    inOrder(await talkIn(w, title), wanted);
+  },
+  '段「{}」の会話（作業「{}」）には、操作「{}」、指示「{}」、返事「{}」が、この順に並ぶ': async (
+    w,
+    ...args
+  ) => {
+    const [name = '', title = '', ...wanted] = args;
+    const step = (await w.task(title)).flow?.run?.steps.find((s) => s.title === name)?.id;
+    inOrder(await talkIn(w, title, step), wanted);
+  },
+  '作業「{}」の会話に、操作「{}」が残っている': async (w, title, tool) =>
+    inOrder(await talkIn(w, title), [tool]),
+  '作業「{}」で、終わらないコマンドが動いている': async (w, title) => {
     const { id } = await w.task(title);
     const x = await w.tool();
-    await x.until((v) => v.msgs.some((m) => m.to === id && m.text.includes(text)), '指示');
-    expect((await w.task(title)).queued ?? []).toEqual([]);
+    await x.until(
+      (v) =>
+        v.tasks
+          .find((t) => t.id === id)
+          ?.act?.tools.some((c) => c.status === 'in_progress' && !c.title.startsWith('編集')),
+      '動いているコマンド',
+    );
+  },
+  '作業「{}」の今の操作を止めて、すぐに渡す': async (w, title) => {
+    const { id } = await w.task(title);
+    await (await w.tool()).do('cut', { id });
+  },
+  '作業「{}」の操作は、「{}」という理由で止められない': async (w, title, why) => {
+    const { id } = await w.task(title);
+    await expect((await w.tool()).do('cut', { id })).rejects.toThrow(why);
+  },
+  '作業「{}」には、「{}」と伝えている': async (w, title, text) => {
+    const { id } = await w.task(title);
+    const sent = (await w.view()).msgs.filter((m) => m.who === 'manager' && m.to === id);
+    expect(sent.at(-1)?.text).toContain(text);
+  },
+  '許可の履歴に、「{}」の拒否が1つある': async (w, by) => {
+    const { perms } = await w.view();
+    expect(perms.filter((p) => !p.yes && p.by === by)).toHaveLength(1);
   },
   '作業「{}」には、途中まで変えた「{}」を伝えている': async (w, title, file) => {
     const { id } = await w.task(title);

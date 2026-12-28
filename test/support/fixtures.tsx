@@ -111,6 +111,7 @@ export const task = (o: Partial<TaskView> = {}): TaskView => ({
   since: ago(80),
   at: ago(80),
   act: null,
+  talk: null,
   asking: false,
   ...o,
 });

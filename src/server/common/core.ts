@@ -2,7 +2,15 @@
 import { FIRST_PICK } from '../../shared/models.ts';
 import { homeId, homePlace, isHome } from '../../shared/places.ts';
 import { PANE } from '../../shared/states.ts';
-import type { Area, Message, Place, Project, Settings, Task } from '../../shared/types.ts';
+import type {
+  Area,
+  Message,
+  OrderWay,
+  Place,
+  Project,
+  Settings,
+  Task,
+} from '../../shared/types.ts';
 import { found } from './errors.ts';
 import type { Store } from './store.ts';
 import { now } from './values.ts';
@@ -81,10 +89,24 @@ export class Core {
     who: string,
     to: string,
     text: string,
-    { bad = '', ...about }: { bad?: string; task?: string; asked?: string; quiet?: boolean } = {},
-  ): void {
+    {
+      bad = '',
+      ...about
+    }: { bad?: string } & Partial<
+      Pick<Message, 'task' | 'asked' | 'quiet' | 'way' | 'step' | 'marks'>
+    > = {},
+  ): string {
     const id = `m${String(this.store.next('msg')).padStart(7, '0')}`;
     this.store.put('msg', { id, project, who, to, text, bad, ...about, at: now() });
+    this.touch();
+    return id;
+  }
+
+  /** 送った指示が、どう届いたかを残す */
+  delivered(id: string, way: OrderWay): void {
+    const m = this.store.get('msg', id);
+    if (m === undefined) return;
+    this.store.put('msg', { ...m, way, ...(way === 'sent' ? {} : { got: now() }) });
     this.touch();
   }
 

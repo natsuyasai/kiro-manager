@@ -39,6 +39,17 @@ export function tailOf(text: string, max: number): string {
   return text.slice(first ?? from);
 }
 
+/** 書きかけの枠は見せない */
+export const withoutBlock = (live: string): string =>
+  live.replace(/```(manager|report)[\s\S]*$/, '').trim();
+
+/** アプリが読む枠と、応答をつないだ印だけを取り除く。枠の後に続く返事は残す */
+export const withoutBlocks = (text: string): string =>
+  text
+    .replaceAll(/```(?:manager|report)[ \t]*\r?\n[\s\S]*?(?:\r?\n[ \t]*```|$)/g, '')
+    .replaceAll(/^―――(?: 聞き直し )?―――$/gm, '')
+    .trim();
+
 const BLOCKS = ['manager', 'report'];
 
 /** 書きかけの返答の最後にある、まだ何の囲みか分からない印。アプリが読む枠の始まりかもしれないので、出さない */

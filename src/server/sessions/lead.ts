@@ -411,8 +411,11 @@ export class Lead {
       task: t.id,
       quiet: true,
     });
-    if (isLive(t.state)) this.#core.setTask(t, { queued: [...(t.queued ?? []), text] });
-    else this.#parts.queue.add(t, text);
+    if (isLive(t.state)) this.#parts.orders.give(t, 'lead', text);
+    else {
+      this.#core.log(p.id, 'lead', t.id, text);
+      this.#parts.queue.add(t, text);
+    }
     return true;
   }
 

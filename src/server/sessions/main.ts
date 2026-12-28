@@ -184,7 +184,9 @@ export class MainSession {
     const { jobs, plans, lead } = this.#parts;
     must(text.trim() !== '', '内容を入力してください。', 'text');
     this.#core.log(project, 'user', 'main', text.trim());
-    const answer = (why: string): void => this.#core.log(project, 'manager', 'main', why);
+    const answer = (why: string): void => {
+      this.#core.log(project, 'manager', 'main', why);
+    };
     if (plan !== undefined) {
       const did = plans.replied(p, plan, text);
       if (did === 'did') return;

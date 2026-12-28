@@ -19,6 +19,8 @@ import { Flows } from './flows.ts';
 import type { FlowsOptions } from './flows.ts';
 import { countMcp } from './mcp.ts';
 import { LISTER } from './models.ts';
+import { joined, spoken } from './spoken.ts';
+import type { Spoken } from './spoken.ts';
 import { Tuner, nowUsing } from './offer.ts';
 import type { Choice } from './offer.ts';
 import { Trace } from './trace.ts';
@@ -54,9 +56,15 @@ export interface Actor {
   seen: number;
   lateTimer: NodeJS.Timeout | undefined;
   onLate: ((r: ReadReport) => void) | null;
+  /** 応答が始まった直後 */
+  onTurn: (() => void) | null;
+  /** 指示を渡すために、今の応答を止めている */
+  cut: boolean;
+  /** 途中の指示を受け取れるか。まだ試していなければnull */
+  steers: boolean | null;
 }
 
-type Turn<T> = { read: T | Unread; raw: string; open: number };
+type Turn<T> = Spoken & { read: T | Unread; open: number };
 
 /** 会話の始め方 */
 export interface ActorOptions {
@@ -193,6 +201,9 @@ export class Actors {
       seen: 0,
       lateTimer: undefined,
       onLate: null,
+      onTurn: null,
+      cut: false,
+      steers: null,
     };
     this.running.set(id, actor);
     try {
@@ -275,10 +286,15 @@ export class Actors {
       const use = nowUsing(session.offer);
       if (use !== null) actor.onUse(use);
     };
-    const once = async (question: string): Promise<{ text: string; open: number }> => {
-      const r = await session.prompt(question);
-      if (r.cancelled) throw new Fail('応答が取り消された');
-      return r;
+    /** 途中の指示を読んだ後の報告だけを、報告として扱う */
+    const once = async (question: string): Promise<Turn<T>> => {
+      const going = session.prompt(question);
+      actor.onTurn?.();
+      const r = await going;
+      if (r.cancelled && !actor.cut) throw new Fail('応答が取り消された');
+      const all = read(r.text, actor.key);
+      const late = session.readAt === 0 ? all : read(r.text.slice(session.readAt), actor.key);
+      return { read: all.ok && !late.ok ? late : all, open: r.open, ...spoken(session) };
     };
     try {
       enter(actor, 'model');
@@ -287,13 +303,13 @@ export class Actors {
       enter(actor, 'reply');
       actor.key = random();
       const first = await once(text + rule(actor.key));
-      const result = read(first.text, actor.key);
-      if (result.ok) return { read: result, raw: first.text, open: first.open };
+      // 止めて渡す指示があれば、報告は、それを渡した後に聞く
+      if (first.read.ok || actor.cut) return first;
       actor.key = random();
-      const second = await once(again(result, rule(actor.key)));
+      const second = await once(again(first.read, rule(actor.key)));
       return {
-        read: read(second.text, actor.key),
-        raw: `${first.text}\n\n――― 聞き直し ―――\n\n${second.text}`,
+        read: second.read,
+        ...joined([first, second], '\n\n――― 聞き直し ―――\n\n'),
         open: first.open + second.open,
       };
     } finally {

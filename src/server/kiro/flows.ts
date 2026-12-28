@@ -149,8 +149,13 @@ export class Flows {
     return flowActive(this.run);
   }
 
+  /** 段の番号。段のセッションでなければ空 */
+  idOf(session: string): string {
+    return this.#names.get(session) ?? '';
+  }
+
   nameOf(session: string): string {
-    const id = this.#names.get(session) ?? '';
+    const id = this.idOf(session);
     return this.#titles.get(id) ?? id;
   }
 

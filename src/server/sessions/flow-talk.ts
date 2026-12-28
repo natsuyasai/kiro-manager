@@ -9,6 +9,8 @@ import type { Actor } from '../kiro/actors.ts';
 import type { Session } from '../kiro/acp.ts';
 import { again, readReport, reportRule } from '../kiro/blocks.ts';
 import type { ReadReport, Unread } from '../kiro/blocks.ts';
+import { joined, spoken } from '../kiro/spoken.ts';
+import type { Spoken } from '../kiro/spoken.ts';
 import { flowCutNote, flowEndedNote, NOT_APPROVED } from '../kiro/flow-prompts.ts';
 import type { Flows } from '../kiro/flows.ts';
 
@@ -21,9 +23,8 @@ const SILENT_MS = 60_000;
 const MAX_REFUSALS = 2;
 const TICK_MS = 50;
 
-export interface Talked {
+export interface Talked extends Spoken {
   read: ReadReport | Unread;
-  raw: string;
   open: number;
 }
 
@@ -104,10 +105,10 @@ const openCommands = (sessions: readonly Session[]): number =>
 export async function talkWithFlow(actor: Actor, task: Task, order: string): Promise<Talked> {
   const { agent, flows } = actor;
   const session = found(actor.session, 'Kiroとの会話が始まっていません。');
-  const raws: string[] = [];
+  const said: Spoken[] = [];
   const end = (read: ReadReport | Unread): Talked => ({
     read,
-    raw: raws.filter((r) => r.trim() !== '').join('\n\n――――――\n\n'),
+    ...joined(said, '\n\n――――――\n\n'),
     open: openCommands([session, ...agent.steps]),
   });
   let ask: string | null = order;
@@ -123,15 +124,17 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
       if (ask === null && isPaused(flows)) return end(questionOf(run, '再開できませんでした。'));
     }
     for (;;) {
-      let said = '';
+      let last = '';
       if (ask !== null) {
         await until(actor, SILENT_MS, () => !session.talking);
         actor.key = random();
         actor.live = '';
-        const r = await session.prompt(ask + reportRule(actor.key, true));
-        if (r.cancelled) throw new Fail('応答が取り消された');
-        said = r.text;
-        raws.push(said);
+        const going = session.prompt(ask + reportRule(actor.key, true));
+        actor.onTurn?.();
+        const r = await going;
+        if (r.cancelled && !actor.cut) throw new Fail('応答が取り消された');
+        last = r.text;
+        said.push(spoken(session));
         ask = null;
         // 始まりの知らせが、応答の終わりより少し遅れることがある
         await until(actor, LATE_MS, () => task.flow?.approved !== true || flows.refusals > refused);
@@ -152,14 +155,14 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
         if (flows.run.state === 'running') continue;
         if (!flowEnded(flows.run.state)) return end(questionOf(flows.run));
         const late = session.text.slice(from);
-        raws.push(late);
+        said.push(spoken(session, from));
         const read = readReport(late, actor.key);
         if (read.ok) return end(read);
         ask = flowEndedNote(flows.run);
         continue;
       }
-      const read = readReport(said, actor.key, true);
-      if (read.ok || retried) return end(read);
+      const read = readReport(last, actor.key, true);
+      if (read.ok || retried || actor.cut) return end(read);
       retried = true;
       ask = again(read, '');
     }

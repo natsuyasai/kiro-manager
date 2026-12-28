@@ -15,16 +15,24 @@ import { readReport, reportRule } from '../kiro/blocks.ts';
 import type { ReadReport, Unread } from '../kiro/blocks.ts';
 import { flowHandover, flowIntro, NO_FLOW, planApproved } from '../kiro/flow-prompts.ts';
 import { taskHandover, taskParts } from '../kiro/prompts.ts';
+import { joined, spoken } from '../kiro/spoken.ts';
+import type { Spoken } from '../kiro/spoken.ts';
 import type { Parts } from '../parts.ts';
 import { talkWithFlow } from './flow-talk.ts';
 import type { Talked } from './flow-talk.ts';
+import { afterward, interrupted } from './orders.ts';
 
 const MAX_RESULT = 8000;
 const GO_ON = '続きから進めてください。';
+/** 止める求めを送ってから、応答が終わるのを待つ長さ */
+const CUT_MS = Number(process.env['KM_CUT_MS'] ?? 10_000);
+const CUT_STUCK = '応答を途中で止められなかった';
 
 export class Tasks {
   readonly #core: Core;
   readonly #parts: Parts;
+  /** 止める求めに答えず、起動し直して指示を渡す作業 */
+  readonly #stuck = new Set<string>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -59,10 +67,12 @@ export class Tasks {
     this.#parts.starts.slot();
     this.#parts.starts.mustBeAlone(t);
     // 止まる前に受け取って、まだ渡していない指示も渡す
-    const text = [...(t.queued ?? []), order].filter((x) => x !== '').join('\n\n');
+    const left = this.#parts.orders.waiting(t)
+      ? afterward(this.#parts.orders.take(t, this.#stuck.delete(t.id) ? 'cut' : 'after'))
+      : '';
+    const text = [left, order].filter((x) => x !== '').join('\n\n');
     this.#core.setTask(t, {
       ...change,
-      queued: [],
       next: undefined,
       state: 'preparing',
       why: '',
@@ -150,6 +160,7 @@ export class Tasks {
             readReport(said, key),
           )
         : await talkWithFlow(actor, t, text);
+    this.#parts.orders.keepSteps(t, actor);
     // 止め終わる前に報告が届いても、停止を優先する
     const { halt } = this.#core.taskOf(t.id);
     if (halt !== null) throw new Fail(halt);
@@ -161,29 +172,50 @@ export class Tasks {
     if (t.flow?.approved === true) this.#core.setTask(t, { flow: { ...t.flow, approved: false } });
   }
 
+  #said(t: Task, { raw, marks }: Spoken): void {
+    this.#core.log(t.project, t.id, 'manager', raw, { marks });
+  }
+
+  /** 途中で終わった時も、そこまでの会話を残す */
+  #keepHalf(t: Task, actor: Actor | null): void {
+    if (actor?.session === undefined || actor.session === null) return;
+    const half = joined([spoken(actor.session)], '');
+    if (half.raw !== '' || half.marks.length > 0) this.#said(t, half);
+    actor.session.clear();
+    this.#parts.orders.keepSteps(t, actor);
+  }
+
   async #runTask(t: Task, order: string): Promise<void> {
+    let talking: Actor | null = null;
     try {
       const w = await this.#parts.areas.ensureArea(t);
       await this.#prepare(t, w);
       if (t.halt !== null) throw new Fail(t.halt);
       const { actor, ...first } = await this.#taskActor(t, w, order);
+      actor.onTurn = () => this.#parts.orders.started(t);
       let { text } = first;
       // Kiroを起動する間に止められた
       const { halt } = this.#core.taskOf(t.id);
       if (halt !== null) throw new Fail(halt);
       this.#core.log(t.project, 'manager', t.id, text);
       this.#core.setTask(t, { state: 'running', begun: true });
+      talking = actor;
       let done = await this.#talk(actor, t, text);
-      // 応答の間に利用者が書いた指示があれば、報告として扱う前に渡す
-      while ((t.queued ?? []).length > 0) {
-        this.#core.log(t.project, t.id, 'manager', done.raw);
-        text = `利用者からの追加の指示です。これまでの内容に加えて進め、もう一度報告してください。\n${(t.queued ?? []).join('\n\n')}`;
-        this.#core.setTask(t, { queued: [] });
+      // 応答の間に読まれなかった指示があれば、報告として扱う前に渡す
+      while (this.#parts.orders.waiting(t)) {
+        this.#said(t, done);
+        actor.session?.clear();
+        const { cut } = actor;
+        actor.cut = false;
+        const orders = this.#parts.orders.take(t, cut ? 'cut' : 'after');
+        text = cut ? interrupted(orders) : afterward(orders);
         this.#core.log(t.project, 'manager', t.id, text);
         done = await this.#talk(actor, t, text);
       }
+      talking = null;
+      actor.cut = false;
       this.#spend(t);
-      const { read, raw, open } = done;
+      const { read, open } = done;
       actor.seen = actor.session?.text.length ?? 0;
       actor.onLate = (late) => {
         const waiting = t.state === 'check' || t.state === 'ready' || t.state === 'unread';
@@ -191,17 +223,24 @@ export class Tasks {
         this.#core.log(t.project, t.id, 'manager', `${late.body}\n\n（返信の後に届いた報告）`);
         void this.#received(t, w, late, 0);
       };
-      this.#core.log(t.project, t.id, 'manager', raw);
+      this.#said(t, done);
       await this.#received(t, w, read, open);
     } catch (e) {
       const { halt } = t;
       const why = halt ?? reasonOf(e);
+      this.#keepHalf(t, talking);
+      const stuck = halt === null && talking?.cut === true;
       await this.#parts.actors.stopActor(t.id);
       this.#spend(t);
       this.#core.setTask(t, { halt: null });
       if (t.state === 'dropped') return;
       this.#core.setTask(t, { state: 'stopped', why });
       if (this.#core.closing) return;
+      if (stuck) {
+        this.#stuck.add(t.id);
+        this.#parts.queue.add(t, '');
+        return;
+      }
       if (halt === null && isPassing(e) && this.#parts.lead.mayRetry(t)) {
         this.#core.setTask(t, { retried: true });
         this.#core.log(t.project, 'manager', 'main', `作業「${t.title}」は、${againText(e)}`, {
@@ -278,6 +317,7 @@ export class Tasks {
     must(isOpen(t.state), 'この作業は、もう完了しています。');
     const said = text.trim();
     const { since } = t;
+    this.#core.log(t.project, own ? 'user' : 'lead', t.id, said);
     this.begin(t, said);
     this.#parts.plans.answered(t);
     if (own) {
@@ -290,7 +330,7 @@ export class Tasks {
     } else this.#core.chose(t, since, `に送信しました: ${said}`);
   }
 
-  tell({ id, text }: Ops['tell']): void {
+  tell({ id, text, step }: Ops['tell']): void {
     const t = this.#core.taskOf(id);
     if (!isLive(t.state)) {
       must(!t.checking, '変更とテストを検査しています。検査が終わってから送信してください。');
@@ -301,13 +341,37 @@ export class Tasks {
     const said = text.trim();
     must(said !== '', '内容を入力してください。', 'text');
     must(t.halt === null, 'この作業は停止しています。停止した後に送信してください。');
-    this.#core.setTask(t, { queued: [...(t.queued ?? []), said] });
+    this.#parts.orders.give(t, 'user', said, step);
     this.#parts.main.report(
       t,
       `利用者が作業 ${t.id} に直接伝えました: ${said}`,
       `作業「${t.title}」に送信しました: ${said}`,
       { hold: true },
     );
+  }
+
+  /** 今の応答を止める。止まったら、読まれていない指示を、すぐに次の文として渡す */
+  cut({ id }: Ops['cut']): void {
+    const t = this.#core.taskOf(id);
+    must(isLive(t.state) && t.halt === null, 'この作業は実行中ではありません。');
+    must(this.#parts.orders.waiting(t), '渡していない指示はありません。');
+    const actor = this.#parts.actors.running.get(id);
+    const session = actor?.session;
+    must(
+      session?.turn === true && actor?.flows.active === false && t.flow?.approved !== true,
+      '今は止められません。応答が終わった後に渡します。',
+    );
+    if (actor.cut) return;
+    actor.cut = true;
+    session.cancel();
+    for (const a of this.#parts.permits.asks.values())
+      if (a.view.actor === id) a.answer(false, '指示を渡すため中止');
+    this.#core.touch();
+    const { turns } = session;
+    setTimeout(() => {
+      if (!actor.agent.dead && actor.cut && session.turn && session.turns === turns)
+        actor.agent.abort(new Fail(CUT_STUCK));
+    }, CUT_MS).unref();
   }
 
   answer({ id, text }: Ops['answer']): void {

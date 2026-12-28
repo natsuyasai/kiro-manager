@@ -11,9 +11,12 @@ import type {
   Job,
   LeadStep,
   Leftover,
+  Mark,
   Message,
+  OrderWay,
   Plan,
   Question,
+  TalkView,
   TaskView,
   Turn,
 } from '../../../src/shared/types.ts';
@@ -408,6 +411,29 @@ const losing = (file: string): DeletePreview =>
   });
 const shelve = (w: ScreenWorld, name: string, left: Leftover[] | null): void =>
   w.client.change((v) => ({ ...v, shelf: [{ id: 'j8', name, dir: 'C:\\work\\old', left }] }));
+
+// 作業中の会話
+const talkOf = (text: string, ...marks: Mark[]): TalkView => ({
+  text,
+  marks,
+  steps: [],
+  steers: null,
+  canCut: true,
+});
+const talkTo = (w: ScreenWorld, next: (talk: TalkView) => TalkView): void =>
+  w.client.change((v) => ({
+    ...v,
+    tasks: v.tasks.map((t) =>
+      t.id === 't1' && t.talk !== null ? { ...t, talk: next(t.talk) } : t,
+    ),
+  }));
+/** 送った指示が、応答の今の所に入る */
+const ordered = (w: ScreenWorld, text: string, way: OrderWay): void => {
+  const m = said({ who: 'user', to: 't1', text, way });
+  w.client.change((v) => ({ ...v, msgs: [...v.msgs, m] }));
+  talkTo(w, (talk) => ({ ...talk, marks: [...talk.marks, { pos: talk.text.length, note: m.id }] }));
+};
+const paneLog = (): HTMLElement => one('.pane [role="log"]');
 
 // 複数の依頼
 const FIRST = '注文に配送日を足す';
@@ -1225,7 +1251,41 @@ export const screenSteps: Steps<ScreenWorld> = {
         use: null,
         stepUses: [],
       },
+      talk: talkOf('', {
+        pos: 0,
+        tool: { id: 'c1', title: 'node test.mjs', status: 'in_progress' },
+      }),
     }),
+  '作業「{}」が、返事「{}」、操作「{}」、返事「{}」と進んでいる': (w, title, a, command, b) =>
+    addTask(w.client, {
+      title,
+      talk: talkOf(`${a}${b}\n\n\`\`\`report\n{ "v": 1, "key": "k`, {
+        pos: a.length,
+        tool: { id: 'c1', title: command, status: 'in_progress' },
+      }),
+    }),
+  '作業「{}」も、返事「{}」と進んでいる': (w, title, text) =>
+    addTask(w.client, { id: 't2', title, talk: talkOf(text) }),
+  '作業「{}」に、まだ読まれていない指示「{}」がある': (w, _title, text) => {
+    ordered(w, text, 'sent');
+  },
+  '作業「{}」のKiroが、途中の指示を受け取れない': (w, title) =>
+    addTask(w.client, { title, talk: { ...talkOf('読んでいます。'), steers: false } }),
+  '作業「{}」のワークフローで、段「{}」が、返事「{}」と進んでいる': (w, title, name, text) => {
+    const { marks } = talkOf('');
+    const step = { id: 's2', title: name, state: 'running' as const, text, marks };
+    addTask(w.client, { title, talk: { ...talkOf(''), canCut: false, steps: [step] } });
+  },
+  '作業「{}」が、長い返事を書いている': (w, title) =>
+    addTask(w.client, { title, talk: talkOf(lines(Array(300).fill('続きです。').join('／'))) }),
+  '作業「{}」の返事が「{}」まで進む': (w, _title, text) =>
+    talkTo(w, (talk) => ({ ...talk, text: `${talk.text.split('```')[0]}\n\n${text}` })),
+  '送った指示「{}」を、Kiroが受け取る': (w, text) => ordered(w, text, 'sent'),
+  '送った指示「{}」を、Kiroが読む': (w, text) =>
+    w.client.change((v) => ({
+      ...v,
+      msgs: v.msgs.map((m) => (m.text === text ? { ...m, way: 'steer', got: now() } : m)),
+    })),
   '作業「{}」が実行中で、Kiroの返事「{}」と、許可したコマンド「{}」がある': (
     w,
     title,
@@ -1352,6 +1412,25 @@ export const screenSteps: Steps<ScreenWorld> = {
 
   // 押す、選ぶ、入力する
   '「{}」を押す': async (w, name) => await press(w, name),
+  '詳細の「{}」に切り替える': async (_w, name) => {
+    await userEvent.click(await within(pane()).findByRole('button', { name }, SLOW));
+  },
+  '詳細の「{}」を選ぶ': async (_w, name) =>
+    await userEvent.click(
+      (await within(pane()).findAllByRole('button', { name: new RegExp(name) }))[0] ?? pane(),
+    ),
+  '会話の相手を「{}」に切り替える': async (w, name) =>
+    await userEvent.selectOptions(await w.canvas.findByLabelText('会話の相手'), [
+      await within(pane()).findByRole('option', { name: new RegExp(name) }),
+    ]),
+  '入力欄の上の、作業中の「{}」を押す': async (_w, name) => {
+    const row = await waitFor(() => one('.strip .running'), SLOW);
+    await userEvent.click(within(row).getByRole('button', { name }));
+  },
+  '詳細の会話を、いちばん上まで戻す': async () => {
+    paneLog().scrollTop = 0;
+    await fireEvent.scroll(paneLog());
+  },
   '下の端に見えている「{}」を押す': async (w, name) => {
     const b = await w.canvas.findByRole('button', { name }, SLOW);
     b.scrollIntoView({ block: 'end' });
@@ -1770,6 +1849,43 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() =>
       expect(sent('say')).toEqual([{ project: 'j1', text: `${first}\n${second}` }]),
     ),
+  '詳細の会話に、「{}」、「{}」、「{}」が、この順に並ぶ': async (_w, ...wanted) =>
+    await waitFor(() => {
+      const all = paneLog().textContent;
+      const at = wanted.map((text) => all.indexOf(text));
+      void expect(at).not.toContain(-1);
+      void expect(at).toEqual(at.toSorted((a, b) => a - b));
+    }, SLOW),
+  '詳細の会話に、報告の枠は出ていない': async () =>
+    await expect(paneLog().textContent).not.toContain('"key"'),
+  '「{}」は出ていない': async (w, name) =>
+    await expect(w.canvas.queryByRole('button', { name })).toBeNull(),
+  '詳細に、会話「{}」が開く': async (_w, title) => {
+    await waitFor(() => paneLog(), SLOW);
+    await expect(within(pane()).getByRole('heading', { name: title })).toBeVisible();
+  },
+  '詳細の会話は、いちばん下が見えている': async () =>
+    await waitFor(() => {
+      const { scrollHeight, scrollTop, clientHeight } = paneLog();
+      void expect(scrollHeight).toBeGreaterThan(clientHeight + 100);
+      void expect(scrollHeight - scrollTop - clientHeight).toBeLessThan(3);
+    }, SLOW),
+  '詳細の会話は、いちばん上のまま': async () => {
+    await isShown(pane, '続きです。');
+    await expect(paneLog().textContent).toContain('直し終わりました。');
+    await expect(paneLog().scrollTop).toBe(0);
+  },
+  '詳細の入力欄が、画面の中に見えている': async (w) => {
+    const box = (
+      await w.canvas.findByLabelText('このセッションに指示を入力')
+    ).getBoundingClientRect();
+    await expect(box.top).toBeGreaterThan(paneLog().getBoundingClientRect().bottom - 1);
+    await expect(box.bottom).toBeLessThan(window.innerHeight + 1);
+  },
+  '作業「{}」の操作を止めて渡すことが、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('cut')).toEqual([{ id: 't1' }])),
+  '段「{}」に「{}」が送信される': async (_w, _name, text) =>
+    await waitFor(() => expect(sent('tell')).toEqual([{ id: 't1', text, step: 's2' }])),
   '作業「{}」に「{}」が送信される': async (_w, _title, text) =>
     await waitFor(() => expect(sent('tell')).toEqual([{ id: 't1', text }])),
   '作業「{}」の停止が、アプリに伝わる': async (_w, title) =>

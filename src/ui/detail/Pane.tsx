@@ -1,39 +1,25 @@
 // 画面の右。選んだ作業の様子、やり取り、変更。選んでいなければ、プロジェクトの全体。確認に答えるのは、中央の会話。
-import {
-  Check,
-  CircleSlash,
-  GitBranch,
-  Hourglass,
-  LoaderCircle,
-  SendHorizontal,
-  Square,
-  X,
-} from 'lucide-react';
+import { GitBranch, X } from 'lucide-react';
 import { useState } from 'react';
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { isLive, isOpen, KIND_LABEL, PANE, paneWidth } from '../../shared/states.ts';
 import type {
-  ActorView,
   Area,
   KiroPick,
   KiroUse,
-  Message,
   Place,
   ProjectView,
+  StepTalk,
   TaskView,
   View,
 } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { useDraft } from '../common/drafts.ts';
-import { withoutBlock } from '../chat/Chat.tsx';
 import {
   Alert,
   Button,
   Care,
   clock,
   ConfirmDialog,
-  duration,
-  Field,
   Fold,
   IconButton,
   PathText,
@@ -41,8 +27,6 @@ import {
   StatusChip,
   TaskChip,
 } from '../common/parts.tsx';
-import { isQuiet, quietNote } from '../../shared/quiet.ts';
-import { withoutHalf } from '../../shared/replies.ts';
 import { changeAhead, NO_PICK, usageText } from '../../shared/models.ts';
 import { Reply } from '../common/Reply.tsx';
 import { ModelSection } from '../common/Models.tsx';
@@ -50,6 +34,7 @@ import { Changes } from './Changes.tsx';
 import { FlowSteps } from './FlowSteps.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { SessionList } from './SessionList.tsx';
+import { Talk } from './Talk.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { PlanSteps, RequestChip } from '../chat/LeadCards.tsx';
 import { isRunning } from '../../shared/requests.ts';
@@ -65,75 +50,6 @@ import {
   visible,
 } from '../common/select.ts';
 import type { Request, Selected } from '../common/select.ts';
-
-const TOOL = {
-  completed: { text: '完了', icon: Check },
-  failed: { text: '拒否または失敗', icon: CircleSlash },
-  in_progress: { text: '実行中', icon: LoaderCircle },
-  pending: { text: '待機中', icon: Hourglass },
-} as const;
-const toolState = (s: string): (typeof TOOL)[keyof typeof TOOL] =>
-  s === 'completed' || s === 'failed' || s === 'in_progress' ? TOOL[s] : TOOL.pending;
-
-function Quiet({ actor }: { actor: ActorView | null }): ReactNode {
-  if (!isQuiet(actor)) return null;
-  return (
-    <Care>
-      {duration(actor.quiet * 1000)}
-      、Kiroから応答がありません。{actor.stage === undefined ? null : quietNote(actor)}
-      続くようなら、停止してから再開してください。モデルは、ワークスペースの「モデルとエフォート」で変えられます。
-    </Care>
-  );
-}
-
-/** 動いている作業の様子 */
-function Progress({ task }: { task: TaskView }): ReactNode {
-  const action = useAction();
-  const { act } = task;
-  const stop = async (): Promise<void> => {
-    await action.run('stop', { id: task.id });
-  };
-  const now = task.asking
-    ? 'Kiroの操作'
-    : task.checking
-      ? 'このアプリが、変更とテスト結果を検査しています。'
-      : task.state === 'preparing'
-        ? '作業フォルダを準備し、Kiroを起動しています。'
-        : 'Kiroが作業を実行しています。';
-  const live = withoutHalf(withoutBlock(act?.live ?? ''));
-  return (
-    <section className="stack progress" aria-label="作業の様子">
-      <div className="with-button">
-        <h2>{now}</h2>
-        <Button small disabled={action.busy} onClick={() => void stop()}>
-          <Square size={12} aria-hidden="true" />
-          停止
-        </Button>
-      </div>
-      <Quiet actor={act} />
-      {act === null || act.tools.length === 0 ? null : (
-        <ul className="plain tools" aria-label="Kiroの操作">
-          {act.tools.slice(-6).map((t) => {
-            const { text, icon: Icon } = toolState(t.status);
-            return (
-              <li key={t.id} className={t.status}>
-                <Icon size={16} aria-hidden="true" />
-                <code>{t.title}</code>
-                <span className={t.status === 'completed' ? 'sr' : 'mut'}>{text}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {live === '' ? null : (
-        <div className="box">
-          <Reply top={3}>{live}</Reply>
-        </div>
-      )}
-      <Alert>{action.error}</Alert>
-    </section>
-  );
-}
 
 /** Kiroが知らせた、実際に使ったモデル */
 function Used({
@@ -201,94 +117,6 @@ function About({
   );
 }
 
-/** やり取りの1つ。このアプリが送った文は決まり書きが長いので、たたんでおく */
-function Said({ m, task }: { m: Message; task: TaskView }): ReactNode {
-  if (m.who !== task.id) {
-    return (
-      <li className="event">
-        <div>
-          <Fold title="Kiroへ送信した指示">
-            <pre>{m.text}</pre>
-          </Fold>
-        </div>
-        <time dateTime={m.at}>{clock(m.at)}</time>
-      </li>
-    );
-  }
-  const body = withoutBlock(m.text);
-  return (
-    <li className="said">
-      <span className="sr">Kiro: </span>
-      {body === '' ? null : <Reply top={4}>{body}</Reply>}
-      {body === m.text.trim() ? null : (
-        <Fold open={task.state === 'unread'} title="報告を含む全文">
-          <pre>{m.text}</pre>
-        </Fold>
-      )}
-      <time dateTime={m.at}>{clock(m.at)}</time>
-    </li>
-  );
-}
-
-/** このセッションへ直接書く欄 */
-function Direct({ task }: { task: TaskView }): ReactNode {
-  const action = useAction();
-  const [text, setText] = useDraft(`tell:${task.id}`);
-  const queued = task.queued ?? [];
-  const send = async (): Promise<void> => {
-    if (action.busy || task.checking || text.trim() === '') return;
-    if ((await action.run('tell', { id: task.id, text })) !== null) setText('');
-  };
-  if (task.state === 'proposed') return null;
-  if (!isOpen(task.state)) {
-    return (
-      <p className="mut">
-        このセッションは終わっています。続きは、メインセッションに依頼するか、新しいセッションを追加してください。
-      </p>
-    );
-  }
-  return (
-    <form
-      className="composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
-      {queued.length === 0 ? null : (
-        <ul className="plain" aria-label="送信待ちの指示">
-          {queued.map((q, i) => (
-            <li key={i} className="mut">
-              送信待ち: {q}
-            </li>
-          ))}
-        </ul>
-      )}
-      <Field
-        label="このセッションに直接送信"
-        rows={2}
-        value={text}
-        onChange={setText}
-        onSend={() => void send()}
-        hint={
-          task.checking
-            ? '検査が終わると送信できます。'
-            : isLive(task.state)
-              ? '実行中のため、今の応答が終わった後に渡します。'
-              : '送信すると、このセッションが続きを始めます。'
-        }
-        error={action.error ?? undefined}
-      />
-      <div className="actions end">
-        <Button type="submit" disabled={action.busy || task.checking || text.trim() === ''}>
-          <SendHorizontal size={16} aria-hidden="true" />
-          送信
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 function Drop({ task, area }: { task: TaskView; area: Area | null }): ReactNode {
   const action = useAction();
   const [dropping, setDropping] = useState(false);
@@ -341,26 +169,126 @@ function Waiting({ onShow }: { onShow: () => void }): ReactNode {
   );
 }
 
+const READS: ReadonlySet<TaskView['state']> = new Set([
+  'proposed',
+  'check',
+  'agree',
+  'ready',
+  'done',
+  'dropped',
+]);
+/** 会話は、今話しているか、返事を待っている作業で先に見せる。結果が出た後は、変更を先に見せる */
+const talksFirst = (task: TaskView): boolean => !task.checking && !READS.has(task.state);
+
+type Tab = 'talk' | 'info';
+/** 段を選んでいない時の、会話の相手 */
+const WHOLE = '';
+
+const run = (now: boolean): string => (now ? '（実行中）' : '');
+
+/** 会話の相手を選ぶ欄。ほかの作業へも、段へも、ここから移る */
+function Partner({
+  view,
+  task,
+  steps,
+  step,
+  onStep,
+  onPick,
+}: {
+  view: View;
+  task: TaskView;
+  steps: readonly StepTalk[];
+  step: string;
+  onStep: (step: string) => void;
+  onPick: (task: string) => void;
+}): ReactNode {
+  const others = view.tasks.filter(
+    (t) => t.id !== task.id && !isOwn(t) && t.state !== 'proposed' && isOpen(t.state),
+  );
+  if (steps.length + others.length === 0) return null;
+  return (
+    <label className="send-to partner">
+      会話の相手
+      <select
+        value={step === WHOLE ? task.id : `${task.id}:${step}`}
+        onChange={(e) => {
+          const [id = '', to = WHOLE] = e.target.value.split(/:(.*)/);
+          if (id === task.id) onStep(to);
+          else onPick(id);
+        }}
+      >
+        {steps.length === 0 ? (
+          <option value={task.id}>{task.title}</option>
+        ) : (
+          <optgroup label={task.title}>
+            <option value={task.id}>作業の全体</option>
+            {steps.map((s) => (
+              <option key={s.id} value={`${task.id}:${s.id}`}>
+                段「{s.title}」{run(s.state === 'running')}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {others.length === 0 ? null : (
+          <optgroup label="ほかのセッション">
+            {others.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+                {run(isLive(t.state))}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+    </label>
+  );
+}
+
+/** 会話に出せる段。動いている間はKiroから、終わった後は記録から */
+function stepsOf(view: View, task: TaskView): StepTalk[] {
+  const live = task.talk?.steps ?? [];
+  const kept = (task.flow?.run?.steps ?? []).filter(
+    (s) =>
+      live.every((l) => l.id !== s.id) &&
+      view.msgs.some((m) => m.task === task.id && m.step === s.id),
+  );
+  return [
+    ...kept.map(({ id, title, state }) => ({ id, title, state, text: '', marks: [] })),
+    ...live,
+  ];
+}
+
 function TaskPane({
   view,
   project,
   task,
+  top,
+  onPick,
   onShow,
 }: {
   view: View;
   project: ProjectView;
   task: TaskView;
+  /** 見出し */
+  top: ReactNode;
+  onPick: (task: string) => void;
   onShow: () => void;
 }): ReactNode {
-  const place = spots(view).find((p) => p.id === task.place) ?? null;
+  const [tab, setTab] = useState<Tab>(talksFirst(task) ? 'talk' : 'info');
+  const steps = stepsOf(view, task);
+  const running = steps.find((s) => s.state === 'running')?.id ?? WHOLE;
+  /** 選ぶまでは、動いている段を追いかける */
+  const [chosen, setChosen] = useState<string | null>(null);
+  const step = steps.find((s) => s.id === (chosen ?? running));
   const area = view.areas.find((a) => a.id === task.area) ?? null;
-  const talk = view.msgs.filter((m) => m.who === task.id || m.to === task.id);
-  const perms = view.perms.filter((p) => p.actor === task.id);
-  const live = isLive(task.state) || task.checking;
-  const use = task.act?.use ?? task.used;
+  const tabs: readonly [Tab, string][] = [
+    ['talk', '会話'],
+    ['info', '変更と情報'],
+  ];
   return (
-    <>
-      <div className="stack">
+    <div className={tab === 'talk' ? 'pane-talk' : 'pane-scroll'}>
+      <div className="pane-head">
+        {top}
         <p className="meta">
           <TaskChip task={task} />
           <PlaceTag>{placeName(task, view.places)}</PlaceTag>
@@ -372,12 +300,54 @@ function TaskPane({
           ) : null}
         </p>
         {turnOf(view, project.id, task.id) === undefined ? null : <Waiting onShow={onShow} />}
-        {use === undefined ? null : (
-          <Used use={use} pick={place?.pick} view={view} over={!isOpen(task.state)} />
-        )}
-        {task.warn === '' ? null : <Care>{task.warn}</Care>}
+        <div className="row tabs">
+          {tabs.map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              className="tab"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        {tab === 'talk' ? (
+          <Partner
+            view={view}
+            task={task}
+            steps={steps}
+            step={step?.id ?? WHOLE}
+            onStep={setChosen}
+            onPick={onPick}
+          />
+        ) : null}
       </div>
-      {live ? <Progress task={task} /> : null}
+      {tab === 'talk' ? (
+        <Talk key={step?.id ?? WHOLE} view={view} task={task} step={step} />
+      ) : (
+        <Info view={view} task={task} area={area} />
+      )}
+    </div>
+  );
+}
+
+/** 作業の内容、変更、許可の履歴 */
+function Info({ view, task, area }: { view: View; task: TaskView; area: Area | null }): ReactNode {
+  const place = spots(view).find((p) => p.id === task.place) ?? null;
+  const perms = view.perms.filter((p) => p.actor === task.id);
+  const use = task.act?.use ?? task.used;
+  return (
+    <>
+      {use === undefined && task.warn === '' ? null : (
+        <div className="stack">
+          {use === undefined ? null : (
+            <Used use={use} pick={place?.pick} view={view} over={!isOpen(task.state)} />
+          )}
+          {task.warn === '' ? null : <Care>{task.warn}</Care>}
+        </div>
+      )}
       {task.flow?.run ? <FlowSteps run={task.flow.run} uses={task.act?.stepUses ?? []} /> : null}
       <About task={task} place={place} area={area} />
       {task.prep === null || task.prep.ok ? null : (
@@ -415,16 +385,6 @@ function TaskPane({
           </ul>
         </Fold>
       )}
-      <section className="stack" aria-label="Kiroとのやり取り">
-        <h3>Kiroとのやり取り</h3>
-        {talk.length === 0 ? <p className="mut">まだありません。</p> : null}
-        <ol className="plain exchange">
-          {talk.map((m) => (
-            <Said key={m.id} m={m} task={task} />
-          ))}
-        </ol>
-        <Direct key={task.id} task={task} />
-      </section>
       <Drop task={task} area={area} />
     </>
   );
@@ -663,6 +623,8 @@ interface Props {
   view: View;
   project: ProjectView;
   now: Selected;
+  /** 会話の中から開くたびに増える。作業の今の様子に合うほうを、改めて見せる */
+  opened: number;
   width: number;
   onWidth: (width: number) => void;
   onKeep: (width: number) => void;
@@ -680,6 +642,7 @@ export function Pane({
   view,
   project,
   now,
+  opened,
   width,
   onWidth,
   onKeep,
@@ -694,52 +657,59 @@ export function Pane({
   const place = view.places.find((p) => p.id === now);
   const title = task?.title ?? place?.name;
   const job = project.jobs?.find((j) => j.id === task?.job);
+  const top = (
+    <header className="pane-top">
+      <div>
+        {title === undefined ? null : (
+          <p className="trail">
+            <button type="button" className="link" onClick={() => onPick(MAIN)}>
+              {project.name}
+            </button>
+            {job === undefined || job.title === title ? null : (
+              <span className="one-line">{job.title}</span>
+            )}
+          </p>
+        )}
+        <h2>{title ?? `${project.name}の構成`}</h2>
+      </div>
+      <IconButton label="詳細を閉じる" onClick={onClose}>
+        <X size={16} aria-hidden="true" />
+      </IconButton>
+    </header>
+  );
   return (
     <aside className="pane" aria-label="詳細">
       <Resizer width={width} onWidth={onWidth} onKeep={onKeep} />
-      <div className="pane-scroll" key={now}>
-        <header className="pane-top">
-          <div>
-            {title === undefined ? null : (
-              <p className="trail">
-                <button type="button" className="link" onClick={() => onPick(MAIN)}>
-                  {project.name}
-                </button>
-                {job === undefined || job.title === title ? null : (
-                  <span className="one-line">{job.title}</span>
-                )}
-              </p>
-            )}
-            <h2>{title ?? `${project.name}の構成`}</h2>
-          </div>
-          <IconButton label="詳細を閉じる" onClick={onClose}>
-            <X size={16} aria-hidden="true" />
-          </IconButton>
-        </header>
-        {place !== undefined ? (
-          <PlacePane
-            place={place}
-            models={view.models}
-            standard={view.settings.pick}
-            tasks={view.tasks.filter((t) => t.place === place.id && visible(t))}
-            onOpen={onPick}
-            onSession={() => onSession(place.id)}
-            onSettings={onSettings}
-          />
-        ) : task === undefined ? (
-          <Overview view={view} project={project} onOpen={onPick} onAddPlace={onAddPlace} />
-        ) : isOwn(task) ? (
-          <OwnPane key={task.id} view={view} task={task} />
-        ) : (
-          <TaskPane
-            key={task.id}
-            view={view}
-            project={project}
-            task={task}
-            onShow={() => onShow(task.id)}
-          />
-        )}
-      </div>
+      {task !== undefined && !isOwn(task) ? (
+        <TaskPane
+          key={`${task.id}:${opened}`}
+          view={view}
+          project={project}
+          task={task}
+          top={top}
+          onPick={onPick}
+          onShow={() => onShow(task.id)}
+        />
+      ) : (
+        <div className="pane-scroll" key={now}>
+          {top}
+          {place !== undefined ? (
+            <PlacePane
+              place={place}
+              models={view.models}
+              standard={view.settings.pick}
+              tasks={view.tasks.filter((t) => t.place === place.id && visible(t))}
+              onOpen={onPick}
+              onSession={() => onSession(place.id)}
+              onSettings={onSettings}
+            />
+          ) : task === undefined ? (
+            <Overview view={view} project={project} onOpen={onPick} onAddPlace={onAddPlace} />
+          ) : (
+            <OwnPane key={task.id} view={view} task={task} />
+          )}
+        </div>
+      )}
     </aside>
   );
 }

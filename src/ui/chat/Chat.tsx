@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { isGoing } from '../../shared/plan.ts';
 import { askedNow, finishesOf, requestsIn } from '../../shared/requests.ts';
 import type { Message, Plan, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
-import { withoutHalf } from '../../shared/replies.ts';
+import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
 import { nameIn, timeline } from '../../shared/timeline.ts';
 import {
   FinishCard,
@@ -30,10 +30,6 @@ import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
 import { PausedCard, ProposedCard, RequestStrip } from './LeadCards.tsx';
-
-/** 書きかけの枠は見せない */
-export const withoutBlock = (live: string): string =>
-  live.replace(/```(manager|report)[\s\S]*$/, '').trim();
 
 /** 会話の中で見せたいカード。countが増えるたびに、そこへ動く */
 export interface Jump {

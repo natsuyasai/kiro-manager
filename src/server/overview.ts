@@ -11,19 +11,21 @@ import type {
   Message,
   Plan,
   Project,
+  TalkView,
   Turn as Waiting,
   TurnKind,
   View,
 } from '../shared/types.ts';
-import { commandOf } from './approvals/policy.ts';
 import type { Core } from './common/core.ts';
-import { asText } from './common/json.ts';
 import { nowUsing } from './kiro/offer.ts';
+import { clipped, spoken, toolView } from './kiro/spoken.ts';
 import { mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
 const MAX_TALK = 300;
 const MAX_DONE = 30;
+/** 画面が受け取るたびに渡す、書きかけの返事の長さ */
+const MAX_LIVE = 30_000;
 const DISK_MS = 5000;
 
 const inTalk = (m: Message): boolean => m.who === 'main' || m.to === 'main';
@@ -58,11 +60,7 @@ export class Overview {
     const quiet = a.stage !== null && !talks.some((x) => x.asking);
     return {
       live: tailOf(a.live, 6000),
-      tools: tools.map(([key, t]) => {
-        const command = t['kind'] === 'execute' ? commandOf(t) : null;
-        const title = command ?? asText(t['title']);
-        return { id: key, title: title.slice(0, 200), status: asText(t['status']) };
-      }),
+      tools: tools.map(([key, t]) => toolView(key, t)),
       quiet: quiet ? Math.round((Date.now() - last) / 1000) : 0,
       ...(a.stage === null ? {} : { stage: a.stage }),
       ...(a.agent.limited ? { limited: true } : {}),
@@ -72,6 +70,28 @@ export class Overview {
         const title = a.flows.nameOf(x.id);
         return use === null || title === '' ? [] : [{ title, use }];
       }),
+    };
+  }
+
+  /** 詳細の会話に出す、まだ記録になっていない分 */
+  #talk(id: string): TalkView | null {
+    const a = this.#parts.actors.running.get(id);
+    if (a === undefined) return null;
+    const s = a.session;
+    const now = clipped(a.busy && s !== null ? spoken(s) : { raw: '', marks: [] }, MAX_LIVE);
+    return {
+      text: now.raw,
+      marks: now.marks,
+      steps: a.flows.active
+        ? (a.flows.run?.steps ?? []).flatMap((step) => {
+            const session = a.agent.steps.findLast((x) => a.flows.idOf(x.id) === step.id);
+            if (session === undefined) return [];
+            const { raw: text, marks } = clipped(spoken(session), MAX_LIVE);
+            return [{ id: step.id, title: step.title, state: step.state, text, marks }];
+          })
+        : [],
+      steers: a.steers,
+      canCut: s?.turn === true && !a.flows.active && !a.cut,
     };
   }
 
@@ -193,6 +213,7 @@ export class Overview {
       tasks: this.#core.tasksOf(project).map((t) => ({
         ...t,
         act: this.#actorView(t.id),
+        talk: this.#talk(t.id),
         asking: asks.some((a) => a.actor === t.id),
       })),
       plans: this.#plans(project),

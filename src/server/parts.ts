@@ -14,6 +14,7 @@ import type { HandedFiles } from './sessions/handed.ts';
 import type { Jobs } from './sessions/jobs.ts';
 import type { Lead } from './sessions/lead.ts';
 import type { MainSession } from './sessions/main.ts';
+import type { Orders } from './sessions/orders.ts';
 import type { Own } from './sessions/own.ts';
 import type { Plans } from './sessions/plans.ts';
 import type { Queue } from './sessions/queue.ts';
@@ -42,6 +43,7 @@ export interface Parts {
   lead: Lead;
   plans: Plans;
   own: Own;
+  orders: Orders;
   handed: HandedFiles;
   queue: Queue;
   starts: Starts;

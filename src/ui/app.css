@@ -1226,6 +1226,51 @@ legend {
   background: var(--zone);
   align-items: flex-start;
 }
+/* 作業の会話。見出しと入力欄は動かず、間だけがスクロールする */
+.pane-talk {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.pane-talk .pane-top {
+  position: static;
+}
+.pane-head {
+  display: grid;
+  gap: 8px;
+}
+.pane-talk > .pane-head {
+  padding: 0 20px 8px;
+  border-bottom: 1px solid var(--soft);
+}
+.pane-talk > .messages {
+  padding: 16px 20px;
+}
+.pane-talk > .talk-foot {
+  padding: 8px 20px 16px;
+}
+.tabs .tab[aria-pressed='true'] {
+  background: var(--pick);
+  font-weight: 700;
+}
+.partner select {
+  flex: 1;
+  max-width: none;
+}
+.me .way {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  justify-content: end;
+  font: var(--small);
+}
+.me.unread {
+  background: none;
+  border: 1px dashed var(--line);
+}
+.running .link {
+  max-width: 100%;
+}
 .pane-top > div {
   flex: 1;
   min-width: 0;
@@ -1235,17 +1280,6 @@ legend {
 }
 .pane .item {
   background: var(--raise);
-}
-.exchange li {
-  display: grid;
-  gap: 2px;
-}
-.exchange time {
-  font: var(--small);
-  color: var(--mut);
-}
-.exchange .event {
-  color: var(--mut);
 }
 .resizer {
   position: absolute;
