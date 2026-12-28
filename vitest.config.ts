@@ -37,7 +37,7 @@ export default defineConfig({
         test: {
           name: 'e2e',
           environment: 'node',
-          include: ['test/e2e/**/*.test.ts', 'test/behaviour/app.test.ts'],
+          include: ['test/e2e/**/*.test.ts', 'test/behaviour/{app,update}.test.ts'],
           maxConcurrency: 8,
           testTimeout: 90_000,
           hookTimeout: 60_000,

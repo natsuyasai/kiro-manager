@@ -67,7 +67,10 @@ describe('画面の言葉', () => {
   test.each(sources)('%s', (f) => {
     expect(leftovers(noComments(read(f)), words)).toEqual([]);
   });
-  test.each(['README.md', 'start.cmd', 'practice.cmd', 'sample.cmd'])('%s', (f) => {
-    expect(leftovers(read(f), words)).toEqual([]);
-  });
+  test.each(['README.md', 'start.cmd', 'practice.cmd', 'sample.cmd', 'update.cmd', 'back.cmd'])(
+    '%s',
+    (f) => {
+      expect(leftovers(read(f), words)).toEqual([]);
+    },
+  );
 });

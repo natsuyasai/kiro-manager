@@ -7,6 +7,7 @@ import { appSteps } from './app.steps.ts';
 import { featureFiles, FEATURES, isKind, KINDS, readFeature, readFeatures } from './features.ts';
 import { matchStep } from './steps.ts';
 import type { Scenario } from './steps.ts';
+import { updateSteps } from './update.steps.ts';
 
 const all = readFeatures();
 const SCREENS = path.join(import.meta.dirname, 'screens');
@@ -63,6 +64,11 @@ describe('ふるまいの定義とテストの対応', () => {
   test('アプリのシナリオの手順は、すべて動かせて、余りがない', () => {
     const app = all.filter((s) => isKind(s, '@アプリ'));
     expect(unused(app, Object.keys(appSteps))).toEqual([]);
+  });
+
+  test('更新のシナリオの手順は、すべて動かせて、余りがない', () => {
+    const update = all.filter((s) => isKind(s, '@更新'));
+    expect(unused(update, Object.keys(updateSteps))).toEqual([]);
   });
 
   test('画面のシナリオの手順は、すべて動かせて、余りがない', () => {

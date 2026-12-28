@@ -6,8 +6,8 @@ import { IdGenerator } from '@cucumber/messages';
 import type { Scenario } from './steps.ts';
 
 export const FEATURES = path.resolve(import.meta.dirname, '..', '..', 'features');
-/** 画面: Storybookで動かす / アプリ: 起動したアプリで動かす */
-export const KINDS = ['@画面', '@アプリ'] as const;
+/** 画面: Storybookで動かす / アプリ: 起動したアプリで動かす / 更新: 練習用のリポジトリで update.cmd を動かす */
+export const KINDS = ['@画面', '@アプリ', '@更新'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const isKind = (s: Scenario, kind: Kind): boolean => s.tags.includes(kind);

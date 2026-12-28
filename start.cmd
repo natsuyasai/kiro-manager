@@ -3,7 +3,7 @@ chcp 65001 >nul
 
 if exist "%~dp0dist\app.js" goto run
 echo.
-echo  ビルドがまだです。npm ci と npm run build を順に実行してください。
+echo  ビルドがまだです。update.cmd を開くと、ビルドしてから起動します。
 echo.
 pause
 exit /b 1

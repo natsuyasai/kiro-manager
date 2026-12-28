@@ -86,7 +86,7 @@
     },
     {
       // シナリオの手順。確かめるのは手順の中で、テストの名前はシナリオの名前になる
-      "files": ["test/behaviour/app*.ts"],
+      "files": ["test/behaviour/app*.ts", "test/behaviour/update*.ts"],
       "rules": {
         "vitest/no-standalone-expect": "off",
         "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "play"] }],

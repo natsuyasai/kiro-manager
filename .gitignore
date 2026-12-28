@@ -28,6 +28,7 @@ test-results/
 
 # 配る形、道具、OS
 dist/
+/.update/
 coverage/
 storybook-static/
 .mutator/

@@ -9,6 +9,7 @@ import { messageOf } from './common/errors.ts';
 import { Manager } from './manager.ts';
 import type { Kiro } from './common/core.ts';
 import { systemDirs, within } from './projects/place.ts';
+import { dataHome } from './common/home.ts';
 import { WIN } from './common/proc.ts';
 import { makeSamples, sampleTexts } from './samples.ts';
 import { AddressBook } from './address.ts';
@@ -154,11 +155,7 @@ async function main(): Promise<void> {
   const pages = pagesDir();
   const practice = flag('--practice');
   const sample = practice || flag('--sample');
-  const local = WIN
-    ? (process.env['LOCALAPPDATA'] ?? path.join(os.homedir(), 'AppData', 'Local'))
-    : path.join(os.homedir(), '.local', 'share');
-  // 前の版の記録とは形が違うので、別のフォルダに新しく作る
-  const home = process.env['KM_HOME'] ?? path.join(local, 'kiro-manager', 'v2');
+  const home = dataHome();
   const mode: Mode = practice ? 'practice' : sample ? 'sample' : 'data';
   const data = path.join(home, mode);
   const kiro = findKiro(practice);

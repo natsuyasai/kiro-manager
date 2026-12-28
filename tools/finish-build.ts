@@ -1,6 +1,7 @@
 // まとめたファイルに、いっしょに入れた部品の利用条件を添える。
 import fs from 'node:fs';
 import path from 'node:path';
+import { VERSION } from '../src/shared/version.ts';
 
 const PARTS = ['react', 'react-dom', 'scheduler', 'lucide-react'];
 
@@ -10,5 +11,8 @@ const texts = PARTS.map((name) => {
   return `${name}\n${'='.repeat(name.length)}\n\n${license}\n`;
 });
 fs.writeFileSync(path.join('dist', 'LICENSES.txt'), texts.join('\n\n'));
-// distだけを取り出しても、JavaScriptのモジュールとして動くようにする
-fs.writeFileSync(path.join('dist', 'package.json'), '{ "type": "module" }\n');
+// distだけを取り出しても、JavaScriptのモジュールとして動き、どの版か分かるようにする
+fs.writeFileSync(
+  path.join('dist', 'package.json'),
+  `${JSON.stringify({ type: 'module', version: VERSION })}\n`,
+);
