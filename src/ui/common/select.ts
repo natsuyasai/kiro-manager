@@ -2,8 +2,16 @@
 import { HOME_NAME, homePlace, isHome } from '../../shared/places.ts';
 import { isGoing } from '../../shared/plan.ts';
 import { byState, isRunning, requestsIn, requestState } from '../../shared/requests.ts';
-import type { RequestState } from '../../shared/requests.ts';
-import type { Job, Place, Plan, ProjectView, TaskView, Turn, View } from '../../shared/types.ts';
+import type {
+  Job,
+  Place,
+  Plan,
+  ProjectView,
+  RequestState,
+  TaskView,
+  Turn,
+  View,
+} from '../../shared/types.ts';
 
 export const MAIN = 'main';
 /** 開いているもの。作業かワークスペースの番号か、メインセッション */
@@ -44,7 +52,13 @@ export const openRequests = (view: View, project: ProjectView): Request[] =>
 export function sendTargets(view: View, project: ProjectView): Request[] {
   const all = requestRows(view, project);
   const answering = project.main === 'running' ? all.at(-1) : undefined;
-  return byState(all.filter((r) => isRunning(r.state) || r.state === 'merge' || r === answering));
+  const told = new Set(turnsOf(view, project.id).map((t) => t.job));
+  // まだ確認済みにしていない報告にも、続きを頼める
+  return byState(
+    all.filter(
+      (r) => isRunning(r.state) || r.state === 'merge' || r === answering || told.has(r.job.id),
+    ),
+  );
 }
 
 export const visible = (t: TaskView): boolean => t.state !== 'dropped';

@@ -232,6 +232,7 @@ export const view = (o: Partial<View> = {}): View => ({
   projects: [project()],
   shelf: [],
   turns: [],
+  requests: [],
   asks: [],
   places: [place(), plainPlace()],
   tasks: [],
@@ -370,7 +371,12 @@ export class FakeClient implements Client {
   constructor(o: FakeOptions = {}) {
     this.#o = {
       ...o,
-      answers: { ...new FakeGuides().answers, findRules: () => ({ files: [] }), ...o.answers },
+      answers: {
+        ...new FakeGuides().answers,
+        findRules: () => ({ files: [] }),
+        mergedAll: () => ({ missing: [] }),
+        ...o.answers,
+      },
     };
     this.#view = o.view ?? view();
   }

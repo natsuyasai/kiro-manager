@@ -2,19 +2,28 @@
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import {
-  countSteps,
+  countText,
   isGoing,
   isGoOn,
   isYes,
   STEP_LABEL,
   stepMark,
+  stepsOver,
   turnsFor,
 } from '../../src/shared/plan.ts';
 import type { StepMark } from '../../src/shared/plan.ts';
 import { STATE_LABEL } from '../../src/shared/states.ts';
-import type { TaskState } from '../../src/shared/types.ts';
+import type { LeadStep, TaskState } from '../../src/shared/types.ts';
 
 const YES = ['はい', 'OK', 'ｏｋ', 'はい。', ' この計画で進めてください！ ', '承認します'];
+const STEP: Omit<LeadStep, 'task'> = {
+  id: 's1',
+  place: 'l1',
+  look: null,
+  kind: 'work',
+  title: '',
+  what: '',
+};
 const GO_ON = ['再開', '続けてください。', '続きから再開'];
 
 describe('計画への返事', () => {
@@ -83,13 +92,16 @@ describe('手順の状態', () => {
     for (const s of states) expect(STEP_LABEL[mark(s)]).not.toBe('');
     expect(new Set(Object.values(STEP_LABEL)).size).toBe(Object.keys(STEP_LABEL).length);
   });
-  prop.prop([
-    fc.array(fc.constantFrom<StepMark>('wait', 'run', 'main', 'you', 'merge', 'done', 'off')),
-  ])('終わった数は、手順の数を超えない', (marks) => {
-    const [all, over] = [...countSteps(marks).matchAll(/\d+/g)].map((m) => Number(m[0]));
-    expect(all).toBe(marks.length);
-    expect(over).toBeLessThanOrEqual(marks.length);
-  });
+  prop.prop([fc.array(fc.constantFrom(...states))])(
+    '終わった数は、手順の数を超えず、待っている手順を含めない',
+    (all) => {
+      const tasks = all.map((state, i) => ({ id: `t${i}`, state, checking: false }));
+      const plan = { steps: tasks.map((t) => ({ ...STEP, task: t.id })) };
+      const over = all.filter((s) => s === 'done' || s === 'ready' || s === 'dropped').length;
+      expect(stepsOver(plan, tasks)).toEqual({ all: all.length, over });
+      expect(countText({ all: all.length, over })).toBe(`${all.length}件中${over}件が終わりました`);
+    },
+  );
   test('進めている間の計画', () => {
     expect(isGoing({ state: 'active' }) && isGoing({ state: 'paused' })).toBe(true);
     for (const state of ['proposed', 'done', 'over'] as const)

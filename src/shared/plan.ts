@@ -69,11 +69,19 @@ export const STEP_LABEL: Record<StepMark, string> = {
   off: '中止',
 };
 
-/** 計画の題名の下に出す1行。「3件中1件が完了」 */
-export function countSteps(marks: readonly StepMark[]): string {
+/** 計画の手順の数と、そのうち終わった数 */
+export function stepsOver(
+  plan: Pick<Plan, 'steps'>,
+  tasks: Parameters<typeof stepMark>[1],
+): { all: number; over: number } {
+  const marks = plan.steps.map((s) => stepMark(s, tasks));
   const over = marks.filter((m) => m === 'done' || m === 'merge' || m === 'off').length;
-  return `${marks.length}件中${over}件が終わりました`;
+  return { all: marks.length, over };
 }
+
+/** 計画の題名の下に出す1行。「3件中1件が終わりました」 */
+export const countText = ({ all, over }: { all: number; over: number }): string =>
+  `${all}件中${over}件が終わりました`;
 
 /** 進めている間の計画か。一時停止も含める */
 export const isGoing = (p: Pick<Plan, 'state'>): boolean =>

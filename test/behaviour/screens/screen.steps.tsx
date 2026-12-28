@@ -17,6 +17,7 @@ import type {
   Plan,
   Question,
   ReplyTo,
+  RequestItem,
   TalkView,
   TaskView,
   Turn,
@@ -284,6 +285,7 @@ const finishOther = (w: ScreenWorld): void => {
   const finish = turn({
     id: 'j2-finish-k2',
     kind: 'finish',
+    calm: true,
     job: 'k2',
     project: 'j2',
     projectName: '調べもの',
@@ -299,6 +301,21 @@ const finishOther = (w: ScreenWorld): void => {
     turns: [...v.turns, finish],
   }));
 };
+const requestItem = (o: Partial<RequestItem>): RequestItem => ({
+  id: 'k1',
+  project: 'j1',
+  projectName: 'ECサイト',
+  title: '',
+  state: 'run',
+  doing: [],
+  result: '',
+  files: 0,
+  merges: 0,
+  at: ago(30),
+  ...o,
+});
+/** 「A」「B」のように並べて書いた文 */
+const each = (texts: string): string[] => texts.split('」「');
 const stopped = (w: ScreenWorld, id: string, title: string, why: string): void => {
   addTask(w.client, { id, title, state: 'stopped', why, since: now() });
   const card = turn({ id, task: id, label: '停止中', title: `backend: ${title}`, since: now() });
@@ -470,7 +487,15 @@ const addPlan = (w: ScreenWorld, plan: Plan): void => {
 };
 /** メインセッションが出す、依頼ごとのカード */
 const mainCard = (kind: 'question' | 'finish', job: string, title: string): Turn =>
-  turn({ id: `j1-${kind}-${job}`, kind, job, task: null, title, since: ago(30) });
+  turn({
+    id: `j1-${kind}-${job}`,
+    kind,
+    job,
+    task: null,
+    title,
+    since: ago(30),
+    ...(kind === 'finish' ? { calm: true } : {}),
+  });
 const askedIn = (id: string, job: string, text: string): Question => ({
   id,
   job,
@@ -1037,6 +1062,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     const card = turn({
       id: 'j1-finish-k1',
       kind: 'finish',
+      calm: true,
       job: 'k1',
       task: null,
       title: '終わりました。',
@@ -1051,6 +1077,20 @@ export const screenSteps: Steps<ScreenWorld> = {
       turns: [card],
     }));
   },
+  '「{}」の変更は、まだマージされていない': (w, place) => {
+    w.unmerged = [{ place, base: 'main' }];
+  },
+  '完了の報告に、「{}」と書いてある': async (_w, texts) => {
+    for (const text of each(texts)) await isShown(() => cardOf('終わりました。'), text);
+  },
+  '依頼のマージ済みが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('mergedAll')).toEqual([{ project: 'j1', job: 'k1', sure: false }]),
+    ),
+  '確かめた後のマージ済みが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('mergedAll').at(-1)).toEqual({ project: 'j1', job: 'k1', sure: true }),
+    ),
   'メインセッションに任せた作業「{}」が、結果の確認まで進んでいる': (w, title) =>
     addTask(w.client, { title, state: 'check', led: true, check: check() }),
   確認が必要なカードはない: async () => await expect(cards()).toEqual([]),
@@ -1403,7 +1443,60 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「ECサイト」と「調べもの」に、確認が必要なものが1つずつある': (w) => {
     addTask(w.client, { ...proposal({ title: '一覧を直す' }), state: 'stopped' }, true);
+    const text = 'どこまで調べますか？';
+    const other = { project: 'j2', projectName: '調べもの', task: null, title: text };
+    const card = turn({ id: 'j2-question-q2', kind: 'question', job: 'k2', ...other });
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j2'
+          ? {
+              ...p,
+              jobs: [{ id: 'k2', title: '在庫を調べる' }],
+              question: askedIn('q2', 'k2', text),
+            }
+          : p,
+      ),
+      turns: [...v.turns, card],
+    }));
+  },
+  '「ECサイト」の依頼「{}」が進み、「調べもの」の依頼「{}」が、見ていない間に終わっている': (
+    w,
+    now,
+    over,
+  ) => {
     finishOther(w);
+    w.client.change((v) => ({
+      ...v,
+      requests: [
+        requestItem({ title: now, steps: { all: 3, over: 1 }, doing: ['注文APIに配送日を足す'] }),
+        requestItem({
+          id: 'k2',
+          project: 'j2',
+          projectName: '調べもの',
+          title: over,
+          state: 'done',
+          report: 'j2-finish-k2',
+          result: '調べ終わりました。',
+        }),
+      ],
+    }));
+  },
+  '「ECサイト」の依頼「{}」で、確認を待っている': (w, title) => {
+    addTask(w.client, { ...proposal({ title: '一覧を直す' }), state: 'stopped' }, true);
+    w.client.change((v) => ({
+      ...v,
+      turns: v.turns.map((t) => ({ ...t, job: 'k1' })),
+      requests: [requestItem({ title, state: 'you' })],
+    }));
+  },
+  'ホームの一覧「{}」に、「{}」と出ている': async (w, name, texts) => {
+    const list = await w.canvas.findByRole('region', { name }, SLOW);
+    for (const text of each(texts)) await isShown(() => list, text);
+  },
+  'ホームの一覧「{}」で、「{}」を選ぶ': async (w, name, title) => {
+    const list = within(await w.canvas.findByRole('region', { name }, SLOW));
+    await userEvent.click(await list.findByRole('button', { name: new RegExp(title) }));
   },
   'ツリーも会話も詳細も長いプロジェクト「{}」を開いている': async (w, name) => {
     longView(w);
@@ -1712,6 +1805,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     const card = turn({
       id: 'j1-finish-k1',
       kind: 'finish',
+      calm: true,
       job: 'k1',
       task: null,
       title: '終わりました。',
@@ -1954,6 +2048,10 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(bottom).toBeLessThanOrEqual(window.innerHeight);
       void expect(head).toHaveFocus();
     }, SLOW),
+  '上の「{}」に、件数は出ていない': async (w, name) => {
+    const tab = w.canvas.getByRole('button', { name: new RegExp(`^${name}`) });
+    await expect(tab.textContent).toBe(name);
+  },
   ホームを開く: async (w) =>
     await userEvent.click(w.canvas.getByRole('button', { name: /^ホーム/ })),
   'ホームで、「{}」の確認を選ぶ': async (w, name) => {
@@ -2190,7 +2288,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   'プロジェクト「{}」の会話が開き、そのカードが出ている': async (w, name) => {
     await waitFor(() => expect(shows(one('.talk-top'), name)).toBe(true), SLOW);
     await expect(await w.canvas.findByRole('main', { name: 'メインセッション' })).toBeVisible();
-    await waitFor(() => cardOf('依頼が完了したと報告しました'));
+    await waitFor(() => expect(cards()).toHaveLength(1), SLOW);
   },
   ツリーは出ていない: async () => await expect(seen(one('[role="tree"]'))).toBe(false),
 

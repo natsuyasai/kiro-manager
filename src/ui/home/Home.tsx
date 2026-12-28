@@ -1,9 +1,18 @@
-// ホーム。確認が必要なものと、プロジェクトの一覧。初めての時は、始め方を見せる。
+// ホーム。確認が必要なもの、進んでいる依頼、終わった依頼、プロジェクトの一覧。初めての時は、始め方を見せる。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { PlaceView, ProjectView, ShelfProject, View } from '../../shared/types.ts';
+import { countText } from '../../shared/plan.ts';
+import { isRunning, pressing } from '../../shared/requests.ts';
+import type {
+  PlaceView,
+  ProjectView,
+  RequestItem,
+  ShelfProject,
+  View,
+} from '../../shared/types.ts';
+import { RequestChip } from '../chat/LeadCards.tsx';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Care, Elapsed, PathText, StatusChip } from '../common/parts.tsx';
+import { Alert, Button, Care, day, Elapsed, PathText, StatusChip } from '../common/parts.tsx';
 import type { Selected } from '../common/select.ts';
 import { Structure } from '../common/Structure.tsx';
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
@@ -151,6 +160,74 @@ function Shelved({ project }: { project: ShelfProject }): ReactNode {
   );
 }
 
+/** 依頼1つ。押すと、その報告か、会話を開く */
+function RequestLine({ item, onOpen }: { item: RequestItem; onOpen: OpenProject }): ReactNode {
+  const { state, steps, doing, report, result, files, merges, tested } = item;
+  const over = !isRunning(state);
+  const facts = [
+    ...(files > 0 ? [`変更 ${files}ファイル`] : []),
+    ...(tested === undefined ? [] : [`テスト${tested ? '合格' : '不合格'}`]),
+    ...(merges > 0 ? [`マージ待ち ${merges}件`] : []),
+  ];
+  const now = [...(steps === undefined ? [] : [countText(steps)]), ...doing.map((t) => `今: ${t}`)];
+  return (
+    <li>
+      <button
+        type="button"
+        className="item wide"
+        onClick={() =>
+          onOpen(item.project, item.task ?? (report === undefined ? null : 'main'), true, report)
+        }
+      >
+        <span className="row">
+          {report === undefined ? null : <span className="fresh">新しい報告</span>}
+          <b>{item.title}</b>
+          <RequestChip state={state} />
+          <span className="mut">{item.projectName}</span>
+          <span className="far" />
+          {item.at === '' || !over ? null : (
+            <time className="mut" dateTime={item.at}>
+              {day(item.at)}
+            </time>
+          )}
+        </span>
+        {result === '' ? null : <span className="result">{result}</span>}
+        {over ? (
+          facts.length === 0 ? null : (
+            <span className="mut">{facts.join('・')}</span>
+          )
+        ) : now.length === 0 ? null : (
+          <span className="mut">{now.join('・')}</span>
+        )}
+      </button>
+    </li>
+  );
+}
+
+function Requests({
+  name,
+  items,
+  onOpen,
+}: {
+  name: string;
+  items: readonly RequestItem[];
+  onOpen: OpenProject;
+}): ReactNode {
+  if (items.length === 0) return null;
+  return (
+    <section className="stack" aria-label={name}>
+      <h2>
+        {name} <span className="mut">{items.length}件</span>
+      </h2>
+      <ul className="plain">
+        {items.map((r) => (
+          <RequestLine key={`${r.project}/${r.id}`} item={r} onOpen={onOpen} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Home({
   view,
   project,
@@ -168,6 +245,9 @@ export function Home({
 }): ReactNode {
   const placesOf = (id: string): string[] =>
     view.treePlaces.filter((p) => p.project === id).map((p) => p.name);
+  const waits = pressing(view.turns);
+  const titleOf = (project: string, job: string | undefined): string | undefined =>
+    view.requests.find((r) => r.project === project && r.id === job)?.title;
   const first =
     view.turns.length === 0 && view.tree.length === 0 && view.projects.every((p) => !p.started);
   return (
@@ -189,13 +269,11 @@ export function Home({
       ) : (
         <section className="stack" aria-label="確認が必要なもの">
           <h1 tabIndex={-1} data-turn>
-            確認が必要なもの <span className="mut">{view.turns.length}件</span>
+            確認が必要なもの <span className="mut">{waits.length}件</span>
           </h1>
-          {view.turns.length === 0 ? (
-            <p>ありません。作業が確認を待つと、ここに表示されます。</p>
-          ) : null}
+          {waits.length === 0 ? <p>ありません。作業が確認を待つと、ここに表示されます。</p> : null}
           <ul className="plain">
-            {view.turns.map((t) => (
+            {waits.map((t) => (
               <li key={t.id}>
                 <button
                   type="button"
@@ -204,7 +282,10 @@ export function Home({
                 >
                   <span className="row">
                     <StatusChip tone="you">{t.label}</StatusChip>
-                    <b>{t.projectName}</b>
+                    <b>{titleOf(t.project, t.job) ?? t.projectName}</b>
+                    {titleOf(t.project, t.job) === undefined ? null : (
+                      <span className="mut">{t.projectName}</span>
+                    )}
                     <span className="mut">
                       <Elapsed since={t.since} />
                       前から
@@ -217,6 +298,21 @@ export function Home({
           </ul>
         </section>
       )}
+      <Requests
+        name="進んでいる依頼"
+        items={view.requests.filter(
+          // 確認を待っているだけのものは、上の一覧で分かる
+          (r) =>
+            isRunning(r.state) &&
+            (r.state !== 'you' || r.steps !== undefined || r.doing.length > 0),
+        )}
+        onOpen={onOpen}
+      />
+      <Requests
+        name="終わった依頼"
+        items={view.requests.filter((r) => !isRunning(r.state))}
+        onOpen={onOpen}
+      />
       {view.projects.length === 0 ? null : (
         <section className="stack" aria-label="プロジェクト">
           <h2>プロジェクト</h2>
@@ -226,18 +322,14 @@ export function Home({
                 <button type="button" className="item wide" onClick={() => onOpen(p.id, null)}>
                   <span className="row">
                     <b>{p.name}</b>
-                    <State
-                      project={p}
-                      turns={view.turns.filter((t) => t.project === p.id).length}
-                    />
+                    <State project={p} turns={waits.filter((t) => t.project === p.id).length} />
                     {p.disk.found ? null : (
                       <StatusChip tone="ng">フォルダが見つかりません</StatusChip>
                     )}
                   </span>
-                  <span className="mut one-line">プロジェクトのフォルダ: {p.dir}</span>
-                  <span className="mut">
+                  <span className="mut one-line">
                     ワークスペース:{' '}
-                    {placesOf(p.id).length === 0 ? 'なし' : placesOf(p.id).join('、')}
+                    {placesOf(p.id).length === 0 ? 'なし' : placesOf(p.id).join('、')}・{p.dir}
                   </span>
                 </button>
               </li>

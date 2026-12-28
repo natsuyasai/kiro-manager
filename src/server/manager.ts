@@ -104,6 +104,7 @@ const doerOf = (p: Parts): Doer => ({
   importRules: (a) => p.book.importRules(a),
   tryRule: (a) => p.book.tryRule(a),
   keepGoing: (a) => p.jobs.keepGoing(a),
+  mergedAll: async (a) => await p.checks.mergedAll(a),
   newProject: (a) => p.projects.newProject(a),
   lookProject: async (a) => await p.projects.lookProject(a),
   nearby: (a) => p.places.nearby(a),

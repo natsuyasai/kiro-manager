@@ -3,7 +3,15 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import { FLOW_LABEL, isLive, isOpen, stateAfterCheck } from '../../shared/states.ts';
-import type { Area, ChangedFile, Check, Ops, Task, TaskState } from '../../shared/types.ts';
+import type {
+  Area,
+  ChangedFile,
+  Check,
+  OpResults,
+  Ops,
+  Task,
+  TaskState,
+} from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, messageOf, missingFolder, must } from '../common/errors.ts';
 import { afterCheck } from '../kiro/lead-prompts.ts';
@@ -74,6 +82,11 @@ function checkMessage(t: Task, place: string, c: Check): string {
   return `作業 ${t.id}（${place}「${t.title}」）が終わったと報告しました: ${t.report?.summary ?? ''}
 管理アプリの検査: ${checkLine(c)}${failed}${wait}`;
 }
+
+const mergeLine = (base: string, inBase: boolean): string =>
+  inBase
+    ? `${base} にマージされています`
+    : `${base} に、このコミットは見つかりません（スカッシュマージなら正常です）`;
 
 const fix = (why: string): Pick<Check, 'bar'> => ({ bar: { by: 'fix', why } });
 
@@ -309,15 +322,39 @@ export class Checks {
   async merged({ id }: Ops['merged']): Promise<void> {
     const t = this.#core.taskOf(id);
     must(t.state === 'ready' && !t.checking, 'マージ待ちの作業だけで使える操作です。');
-    const git = found(this.#core.placeOf(t.place).git, 'Gitのないワークスペースです。');
-    const args = ['merge-base', '--is-ancestor', t.check?.head ?? '', `refs/heads/${git.base}`];
-    const inBase = (await Git.tryGit(git.top, args)).code === 0;
-    this.#complete(
-      t,
-      inBase
-        ? `${git.base} にマージされています`
-        : `${git.base} に、このコミットは見つかりません（スカッシュマージなら正常です）`,
+    const { base, inBase } = await this.#merge(t);
+    this.#complete(t, mergeLine(base, inBase));
+  }
+
+  /** 作業のコミットが、元のブランチに入っているか */
+  async #merge(t: Task): Promise<{ base: string; inBase: boolean }> {
+    const { top, base } = found(this.#core.placeOf(t.place).git, 'Gitのないワークスペースです。');
+    const args = ['merge-base', '--is-ancestor', t.check?.head ?? '', `refs/heads/${base}`];
+    return { base, inBase: (await Git.tryGit(top, args)).code === 0 };
+  }
+
+  /** 依頼の変更を、まとめて完了にする。1つでもマージが見つからなければ、確かめるまで何も変えない */
+  async mergedAll({ project, job, sure }: Ops['mergedAll']): Promise<OpResults['mergedAll']> {
+    const { jobs } = this.#parts;
+    const waits = (): Task[] =>
+      this.#core
+        .tasksOf(project)
+        .filter((t) => (t.job ?? '') === job && t.state === 'ready' && !t.checking);
+    const seen = await Promise.all(
+      waits().map(async (t) => ({
+        t,
+        name: this.#core.placeOf(t.place).name,
+        ...(await this.#merge(t)),
+      })),
     );
+    const missing = seen.filter((x) => !x.inBase).map(({ name, base }) => ({ place: name, base }));
+    if (missing.length > 0 && !sure) return { missing };
+    // 調べている間に、1件ずつ完了にしたものは除く
+    const left = new Set(waits());
+    for (const { t, base, inBase } of seen)
+      if (left.has(t)) this.#complete(t, mergeLine(base, inBase));
+    jobs.keepGoing({ project, job });
+    return { missing: [] };
   }
 
   #complete(t: Task, merged: string): void {

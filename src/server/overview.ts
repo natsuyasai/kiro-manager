@@ -1,9 +1,9 @@
 // 画面に渡す全体と、確認が必要なものの一覧。
 import fs from 'node:fs';
 import path from 'node:path';
-import { isGoing } from '../shared/plan.ts';
+import { isGoing, stepsOver } from '../shared/plan.ts';
 import { tailOf } from '../shared/replies.ts';
-import { askedNow, finishesOf } from '../shared/requests.ts';
+import { askedNow, finishesOf, outcomes, requestState } from '../shared/requests.ts';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
 import type {
   ActorView,
@@ -11,6 +11,7 @@ import type {
   Message,
   Plan,
   Project,
+  RequestItem,
   TalkView,
   Turn as Waiting,
   TurnKind,
@@ -27,6 +28,12 @@ const MAX_DONE = 30;
 /** 画面が受け取るたびに渡す、書きかけの返事の長さ */
 const MAX_LIVE = 30_000;
 const DISK_MS = 5000;
+/** ホームに出す、終わった依頼の数 */
+const MAX_OVER = 8;
+/** ホームに出す報告の長さ */
+const MAX_RESULT = 200;
+const clip = (text: string): string =>
+  text.length > MAX_RESULT ? `${text.slice(0, MAX_RESULT)}…` : text;
 
 const inTalk = (m: Message): boolean => m.who === 'main' || m.to === 'main';
 
@@ -128,10 +135,14 @@ export class Overview {
       label: string,
       title: string,
       since: string,
-      { task = null, job }: { task?: string | null; job?: string | undefined } = {},
+      {
+        task = null,
+        job,
+        calm = false,
+      }: { task?: string | null; job?: string | undefined; calm?: boolean } = {},
     ): void => {
       const of = { project: p.id, projectName: p.name, ...(job === undefined ? {} : { job }) };
-      out.push({ id, ...of, task, kind, label, title, since });
+      out.push({ id, ...of, task, kind, label, title, since, ...(calm ? { calm } : {}) });
     };
     const { plans } = this.#parts;
     const going = plans.going(p.id);
@@ -145,7 +156,10 @@ export class Overview {
       add('question', id, 'メインセッションからの質問', q.text, q.at ?? at, { job: q.job });
     }
     for (const f of finishesOf(p))
-      add('finish', `${p.id}-finish-${f.job}`, '依頼の完了', f.text, f.at, { job: f.job });
+      add('finish', `${p.id}-finish-${f.job}`, '依頼の完了', f.text, f.at, {
+        job: f.job,
+        calm: true,
+      });
     for (const x of plans.proposed(p.id))
       add('plan', x.id, '計画の承認', x.goal, x.since, { job: x.job });
     for (const x of going)
@@ -155,7 +169,8 @@ export class Overview {
     for (const t of tasks) {
       if (!needsUser(t) || plans.covers(t)) continue;
       const title = `${this.#core.placeName(t)}: ${t.title}`;
-      add('task', t.id, STATE_LABEL[t.state], title, t.since, { task: t.id, job: t.job });
+      const of = { task: t.id, job: t.job, calm: t.state === 'ready' };
+      add('task', t.id, STATE_LABEL[t.state], title, t.since, of);
     }
     for (const { view: a } of this.#parts.permits.asks.values()) {
       if (a.project !== p.id) continue;
@@ -181,7 +196,58 @@ export class Overview {
     return all.filter((p) => p.state === 'proposed' || isGoing(p) || done.has(p));
   }
 
+  /** ホームに出す依頼。会話だけのものは出さない */
+  #requests(turns: readonly Waiting[]): RequestItem[] {
+    const all = this.#core.store
+      .all('project', (p) => !p.hidden)
+      .flatMap((p) => {
+        const plans = this.#parts.plans.all(p.id);
+        const tasks = this.#core.tasksOf(p.id).filter((t) => t.state !== 'dropped');
+        const mine = turns.filter((t) => t.project === p.id);
+        const newest = (p.jobs ?? []).at(-1);
+        return (p.jobs ?? []).flatMap((job): RequestItem[] => {
+          const now = requestState(job, { tasks, plans }, mine);
+          const state = now === 'talk' && p.main === 'running' && job === newest ? 'run' : now;
+          if (state === 'talk') return [];
+          const work = tasks.filter((t) => t.job === job.id);
+          const plan = plans.findLast((x) => x.job === job.id && isGoing(x));
+          const made = outcomes(job.id, work);
+          const tests = made.flatMap((t) => (t.check?.test ? [t.check.test.ok] : []));
+          const report = mine.find((t) => t.kind === 'finish' && t.job === job.id);
+          const [first] = work;
+          const last = work.reduce((at, t) => (t.since > at ? t.since : at), '');
+          const over = state === 'done' || state === 'merge';
+          return [
+            {
+              id: job.id,
+              project: p.id,
+              projectName: p.name,
+              title: job.title,
+              state,
+              ...(plan === undefined ? {} : { steps: stepsOver(plan, tasks) }),
+              doing: work.filter((t) => isLive(t.state)).map((t) => t.title),
+              ...(report === undefined ? {} : { report: report.id }),
+              result: over ? clip(job.result ?? work.at(-1)?.report?.summary ?? '') : '',
+              files: made.reduce((n, t) => n + (t.check?.files.length ?? 0), 0),
+              merges: work.filter((t) => t.state === 'ready').length,
+              ...(tests.length === 0 ? {} : { tested: tests.every(Boolean) }),
+              ...(job.direct === true && first !== undefined ? { task: first.id } : {}),
+              at: over ? (job.over ?? last) : (plan?.since ?? first?.since ?? ''),
+            },
+          ];
+        });
+      })
+      .toSorted((a, b) => (a.at < b.at ? 1 : -1));
+    const over = all.filter((r) => r.state === 'done' || r.state === 'merge');
+    // まだ見ていない報告と、マージ待ちは、古くても出す
+    const kept = new Set(
+      over.filter((r, i) => i < MAX_OVER || r.report !== undefined || r.merges > 0),
+    );
+    return all.filter((r) => kept.has(r) || !over.includes(r));
+  }
+
   view(project: string, temporary: boolean): View {
+    const turns = this.#turns();
     const asks = [...this.#parts.permits.asks.values()].map((a) => a.view);
     const projects = this.#core.store
       .all('project', (p) => !p.hidden)
@@ -209,7 +275,8 @@ export class Overview {
       shelf: this.#core.store
         .all('project', (p) => p.hidden)
         .map(({ id, name, dir, deleting }) => ({ id, name, dir, left: deleting?.left ?? null })),
-      turns: this.#turns(),
+      turns,
+      requests: this.#requests(turns),
       asks: asks.filter((a) => a.project === project),
       places: this.#core.placesOf(project).map((p) => ({ ...p, disk: this.#disk(p.dir) })),
       tasks: this.#core.tasksOf(project).map((t) => ({

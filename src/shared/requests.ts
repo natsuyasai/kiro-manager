@@ -1,7 +1,7 @@
 // 依頼についての決まり。計画、質問、完了の報告は、依頼ごとに独立している。画面とこのアプリで同じものを使う。
 import { isGoing } from './plan.ts';
 import { isLive, isOpen, withMain } from './states.ts';
-import type { Finish, Job, Plan, Project, Question, Task, Turn } from './types.ts';
+import type { Finish, Job, Plan, Project, Question, RequestState, Task, Turn } from './types.ts';
 
 /** 出ている質問。古い順 */
 export const questionsOf = (p: Pick<Project, 'question' | 'more'>): Question[] =>
@@ -54,8 +54,6 @@ export const isBlank = (job: Job, { project, tasks, plans }: Around): boolean =>
 export const requestsIn = (p: Pick<Project, 'jobs'>): Job[] =>
   (p.jobs ?? []).filter((j) => j.direct !== true);
 
-export type RequestState = 'you' | 'paused' | 'run' | 'wait' | 'merge' | 'done' | 'talk';
-
 export const REQUEST_LABEL: Record<RequestState, string> = {
   you: '要確認',
   paused: '一時停止',
@@ -66,16 +64,35 @@ export const REQUEST_LABEL: Record<RequestState, string> = {
   talk: '会話だけ',
 };
 
+/** 利用者が答えるまで、進めないもの。完了の報告とマージ待ちは、含めない */
+export const pressing = <T extends Pick<Turn, 'calm'>>(turns: readonly T[]): T[] =>
+  turns.filter((t) => t.calm !== true);
+
+type Outcome = Pick<Task, 'state' | 'job' | 'check' | 'area'>;
+
+/** 依頼で変わったものの記録。同じ作業用コピーの続きがあれば、最後の作業の分に、前の分も入っている */
+export function outcomes<T extends Outcome>(job: string | undefined, tasks: readonly T[]): T[] {
+  const mine = tasks.filter(
+    (t) =>
+      t.job === job &&
+      (t.state === 'ready' || t.state === 'done') &&
+      (t.check?.files.length ?? 0) > 0,
+  );
+  return mine.filter(
+    (t, i) => !mine.slice(i + 1).some((x) => x.area !== null && x.area === t.area),
+  );
+}
+
 /** 依頼が今どうなっているか。利用者の番、停止、進行中、終わった後の順に見る */
 export function requestState(
   job: Job,
   { tasks, plans }: Pick<Around, 'tasks' | 'plans'>,
-  turns: readonly Pick<Turn, 'job' | 'kind'>[],
+  turns: readonly Pick<Turn, 'job' | 'kind' | 'calm'>[],
 ): RequestState {
   const mine = tasks.filter((t) => t.job === job.id);
   const going = plans.find((p) => p.job === job.id && isGoing(p));
   if (going?.state === 'paused') return 'paused';
-  if (turns.some((t) => t.job === job.id)) return 'you';
+  if (pressing(turns).some((t) => t.job === job.id)) return 'you';
   if (mine.some((t) => isLive(t.state) || t.checking || (withMain(t) && t.next === undefined)))
     return 'run';
   if (mine.some((t) => t.state === 'queued' || t.next !== undefined)) return 'wait';

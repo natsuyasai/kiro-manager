@@ -7,6 +7,7 @@ import type {
   MoveLook,
   Op,
   OpResult,
+  OpResults,
   Ops,
   ProjectView,
   Rule,
@@ -366,6 +367,8 @@ export class ScreenWorld {
     wide: ['node -e 1'],
     replaces: 0,
   };
+  /** まだマージされていない変更の場所 */
+  unmerged: OpResults['mergedAll']['missing'] = [];
   /** フォルダを付け直す前に見せる内容 */
   move: Omit<MoveLook, 'from' | 'dir'> = {
     match: 'same',
@@ -388,6 +391,7 @@ export class ScreenWorld {
         rule.effect === 'allow' && !sure
           ? { saved: false, wide: ['rm -r src'] }
           : { saved: true, wide: [] },
+      mergedAll: ({ sure }) => ({ missing: sure ? [] : this.unmerged }),
       findRules: () => ({ files: this.found === null ? [] : [this.found] }),
       readRules: () => this.preview,
       importRules: () => ({ changed: false }),

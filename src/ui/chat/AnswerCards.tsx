@@ -1,7 +1,7 @@
 // 作業かメインセッションが、利用者の返事を待っている時のカード。
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Area, Finish, ProjectView, Question, Task, View } from '../../shared/types.ts';
+import type { Area, ProjectView, Question, Task, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { DropTask } from '../common/DropTask.tsx';
@@ -297,41 +297,6 @@ export function MainStoppedCard({ project, view, onDone }: MainProps & { view?: 
           onClick={() => void resume()}
         >
           続きから再開
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
-export function FinishCard({
-  project,
-  finish,
-  merges = 0,
-  onDone,
-}: MainProps & {
-  finish: Finish;
-  /** マージを待っている変更の数 */
-  merges?: number;
-}): ReactNode {
-  const action = useAction();
-  const close = async (): Promise<void> => {
-    if ((await action.run('keepGoing', { project: project.id, job: finish.job })) !== null)
-      onDone();
-  };
-  return (
-    <Card title="メインセッションが、依頼が完了したと報告しました">
-      <p className="lines">{finish.text}</p>
-      {merges === 0 ? null : (
-        <p>
-          <b>マージ待ちの変更が{merges}件あります。</b>
-          確認済みにすると、マージの手順を1件ずつ表示します。
-        </p>
-      )}
-      <p className="mut">次の依頼は、メインセッションの入力欄から送信できます。</p>
-      <Alert>{action.error}</Alert>
-      <div className="actions">
-        <Button tone="primary" disabled={action.busy} onClick={() => void close()}>
-          確認済みにする
         </Button>
       </div>
     </Card>

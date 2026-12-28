@@ -14,7 +14,7 @@ export interface Notice {
   title: string;
   /** 作業の名前。メインセッションの用なら空 */
   name: string;
-  /** 利用者の答えを待っている。答えたら、通知も片づける */
+  /** 利用者の答えを待っている */
   waits: boolean;
 }
 
@@ -46,7 +46,7 @@ export function newNotices(before: Seen, view: Watched): Notice[] {
       turn: t.id,
       title: t.label,
       name: view.tree.find((x) => x.id === t.task)?.title ?? '',
-      waits: true,
+      waits: t.calm !== true,
     }));
   const finished = view.tree
     .filter((t) => t.state === 'done' && before.live.has(t.id))
@@ -85,7 +85,10 @@ export function bundle(notices: readonly Notice[], names: boolean): Shown | null
   const [first, ...rest] = notices;
   if (first === undefined) return null;
   const waits = notices.every((n) => n.waits);
-  const keys = waits ? notices.map((n) => n.key) : [];
+  // カードのあるものは、カードがなくなったら、通知も片づける
+  const keys = notices.every((n) => n.waits || n.turn !== undefined)
+    ? notices.map((n) => n.key)
+    : [];
   if (rest.length === 0) {
     const { projectName, name, project, task, turn } = first;
     const body = names && name !== '' ? `${projectName}: ${name}` : projectName;

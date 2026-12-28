@@ -8,13 +8,14 @@ import { compose } from '../../src/shared/guides.ts';
 import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
-import { FLOW_LABEL } from '../../src/shared/states.ts';
+import { FLOW_LABEL, STATE_LABEL } from '../../src/shared/states.ts';
 import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
   askedNow,
   finishesOf,
+  pressing,
   REQUEST_LABEL,
   requestsIn,
   requestState,
@@ -298,6 +299,12 @@ const finishOf = (v: View, project: string, job: string): string | undefined =>
 const questionOf = (v: View, project: string, job: string): Question | undefined => {
   const p = v.projects.find((n) => n.id === project);
   return p === undefined ? undefined : askedNow(p).find((q) => q.job === job);
+};
+/** 依頼の変更をまとめて完了にし、マージの見つからない場所を返す */
+const mergeAll = async (w: AppWorld, title: string): Promise<string[]> => {
+  const x = await w.tool();
+  const args = { project: x.project, job: await requestId(w, title), sure: false };
+  return (await x.do('mergedAll', args)).missing.map((m) => m.place);
 };
 /** 表示された完了の報告を、すべて確認済みにする */
 const readAll = async (w: AppWorld): Promise<void> => {
@@ -1486,6 +1493,43 @@ export const appSteps: Steps<AppWorld> = {
   '確認が必要なものは、1つもない': async (w) => {
     expect((await w.view()).turns).toEqual([]);
   },
+  '急いで答えるものは、1つもない': async (w) => {
+    const { turns } = await w.view();
+    expect(turns.map((t) => t.kind)).toEqual(['finish']);
+    expect(pressing(turns)).toEqual([]);
+  },
+  'ホームに出す依頼「{}」は、「{}」で、変更{}ファイル、マージ待ち{}件になる': async (
+    w,
+    title,
+    label,
+    files,
+    merges,
+  ) => {
+    const item = (await w.view()).requests.find((r) => r.title === title);
+    expect(item).toMatchObject({ files: Number(files), merges: Number(merges), tested: true });
+    expect(REQUEST_LABEL[item?.state ?? 'talk']).toBe(label);
+    expect(item?.report).toBeDefined();
+  },
+  '依頼「{}」をマージ済みにする': async (w, title) => {
+    expect(await mergeAll(w, title)).toEqual([]);
+  },
+  'マージする前に、依頼「{}」をマージ済みにする': async (w, title) => {
+    w.missing = await mergeAll(w, title);
+  },
+  '「{}」と「{}」のマージが見つからず、まだ完了にならない': async (w, ...places) => {
+    expect(w.missing.toSorted()).toEqual(places.toSorted());
+    const { tasks, turns } = await w.view();
+    expect(tasks.filter((t) => t.state === 'ready')).toHaveLength(places.length);
+    expect(turns.some((t) => t.kind === 'finish')).toBe(true);
+  },
+  '作業のブランチを、すべて自分でマージする': async (w) => {
+    const v = await w.view();
+    for (const t of v.tasks.filter((x) => x.state === 'ready')) {
+      const place = v.places.find((p) => p.id === t.place);
+      const area = v.areas.find((a) => a.id === t.area);
+      git(place?.dir ?? '', 'merge', '--no-edit', '-q', area?.branch ?? '');
+    }
+  },
   '確認が必要なものは「{}」だけになる': async (w, label) => {
     const x = await w.tool();
     await x.until((v) => v.turns.length === 1 && v.turns[0]?.label === label, label);
@@ -1606,6 +1650,19 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     const [first = '', second = ''] = (await x.view()).examples;
     await x.do('say', { project: x.project, text: `${first}\nあと、${second}` });
+  },
+  '配送日の追加と、同じbackendの調査を、1つの文で依頼する': async (w) => {
+    const x = await w.tool();
+    const [first = '', , third = ''] = (await x.view()).examples;
+    await x.do('say', { project: x.project, text: `${first}\nあと、${third}` });
+  },
+  '調査「{}」は、初めて使うフォルダの許可を待つ': async (w, title) => {
+    expect((await w.becomes(title, STATE_LABEL.proposed)).look).not.toBeNull();
+  },
+  '調査「{}」は、フォルダを聞かずに、開始だけを待つ': async (w, title) => {
+    const t = await w.becomes(title, STATE_LABEL.proposed);
+    expect(t.look).toBeNull();
+    expect((await w.view()).places.find((p) => p.id === t.place)?.name).toBe('backend');
   },
   '依頼は「{}」と「{}」の2つになる': async (w, ...titles) =>
     expect((await requests(w)).map((r) => r.job.title)).toEqual(titles),

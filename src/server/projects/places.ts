@@ -135,6 +135,11 @@ export class Places {
       size: seen.size,
       notes: seen.notes,
     });
+    // 同じフォルダを待っていたカードでは、もう聞かない。開始の許可は、今までどおり待つ
+    this.#parts.plans.allowed(place);
+    for (const t of this.#core.tasksOf(project))
+      if (t.state === 'proposed' && t.look !== null && foldName(t.look.dir) === foldName(seen.dir))
+        this.#core.setTask(t, { place: place.id, look: null });
     this.#core.touch();
     return place;
   }

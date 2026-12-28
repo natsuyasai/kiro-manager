@@ -36,7 +36,7 @@ import { Talk } from './Talk.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { PlanSteps, RequestChip } from '../chat/LeadCards.tsx';
 import { isRunning } from '../../shared/requests.ts';
-import { countSteps, stepMark } from '../../shared/plan.ts';
+import { countText, stepsOver } from '../../shared/plan.ts';
 import {
   isOwn,
   MAIN,
@@ -247,6 +247,7 @@ function TaskPane({
   /** 選ぶまでは、動いている段を追いかける */
   const [chosen, setChosen] = useState<string | null>(null);
   const step = steps.find((s) => s.id === (chosen ?? running));
+  const waits = turnOf(view, project.id, task.id);
   const area = view.areas.find((a) => a.id === task.area) ?? null;
   /** 一緒に止まっている計画 */
   const halted =
@@ -271,9 +272,11 @@ function TaskPane({
             </span>
           ) : null}
         </p>
-        {turnOf(view, project.id, task.id) === undefined ? null : (
+        {waits === undefined ? null : (
           <Waiting onShow={() => onShow(task.id)}>
-            確認が必要です。会話の中のカードで回答します。
+            {waits.calm === true
+              ? 'マージを待っています。会話の中のカードで、完了にできます。'
+              : '確認が必要です。会話の中のカードで回答します。'}
           </Waiting>
         )}
         {halted === undefined ? null : (
@@ -444,7 +447,7 @@ function RequestBox({
       {plan === undefined ? null : (
         <>
           <p className="mut">
-            {countSteps(plan.steps.map((s) => stepMark(s, view.tasks)))}。続けて動いた回数は、
+            {countText(stepsOver(plan, view.tasks))}。続けて動いた回数は、
             {plan.max}回のうち{plan.used}回です。
           </p>
           <PlanSteps plan={plan} places={spots(view)} tasks={view.tasks} onOpen={onOpen} />

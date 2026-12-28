@@ -1,6 +1,7 @@
 import { LogOut, Menu, Workflow } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { pressing } from '../shared/requests.ts';
 import { PANE } from '../shared/states.ts';
 import type { ProjectView, Theme, View } from '../shared/types.ts';
 import type { Target } from '../shared/notices.ts';
@@ -212,7 +213,8 @@ function useTurnKey(): void {
     const jump = (e: KeyboardEvent): void => {
       if (e.key !== 'F6') return;
       e.preventDefault();
-      document.querySelector<HTMLElement>('[data-turn]')?.focus();
+      const card = document.querySelector<HTMLElement>('.turn:not(.calm) [data-turn]');
+      (card ?? document.querySelector<HTMLElement>('[data-turn]'))?.focus();
     };
     addEventListener('keydown', jump);
     return () => removeEventListener('keydown', jump);
@@ -341,6 +343,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     view !== null &&
     !coming &&
     (view.projects.length === 0 || view.tasks.every((t) => t.project === project?.id));
+  const waiting = pressing(view?.turns ?? []).length;
   const now = view === null ? MAIN : openNow(view, picked);
   // 手順が終わるまでは、図を中央に出す。同じ図を、横にもう1つ並べない
   const side =
@@ -388,9 +391,9 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                 'home',
                 <>
                   ホーム
-                  {view !== null && view.turns.length > 0 ? (
+                  {waiting > 0 ? (
                     <b className="count">
-                      {view.turns.length}
+                      {waiting}
                       <span className="sr">件の確認が必要</span>
                     </b>
                   ) : null}
@@ -427,7 +430,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               アプリを終了
             </Button>
           </header>
-          <Announcer count={view?.turns.length ?? 0} />
+          <Announcer count={waiting} />
           {lost === null ? null : <LostBand lost={lost} onRetry={refresh} />}
           <BesideBand />
           {view === null ? null : <AutoBand projects={view.projects} />}

@@ -12,7 +12,7 @@ import {
   unpackTarget,
 } from '../../shared/reply-to.ts';
 import type { Target } from '../../shared/reply-to.ts';
-import { askedNow, finishesOf, requestsIn } from '../../shared/requests.ts';
+import { askedNow, finishesOf, pressing, requestsIn } from '../../shared/requests.ts';
 import type {
   Job,
   Message,
@@ -25,14 +25,9 @@ import type {
 } from '../../shared/types.ts';
 import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
 import { nameIn, timeline } from '../../shared/timeline.ts';
-import {
-  FinishCard,
-  MainQuestionCard,
-  MainStoppedCard,
-  ReplyCard,
-  StoppedCard,
-} from './AnswerCards.tsx';
+import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
+import { FinishCard } from './FinishCard.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
@@ -253,13 +248,14 @@ function TurnCard({
   const question = askedNow(project).find((q) => q.job === turn.job);
   const finish = finishesOf(project).find((f) => f.job === (turn.job ?? ''));
   const request = requestsIn(project).find((j) => j.id === turn.job);
-  const merges = view.tasks.filter(
-    (t) => t.state === 'ready' && (request === undefined || t.job === request.id),
-  ).length;
   const card = { project, onDone };
   const owner = useId();
   return (
-    <li className="turn" id={`turn-${turn.id}`} data-of={turn.task ?? MAIN}>
+    <li
+      className={turn.calm === true ? 'turn calm' : 'turn'}
+      id={`turn-${turn.id}`}
+      data-of={turn.task ?? MAIN}
+    >
       <p className="meta">
         {task === undefined ? (
           <>
@@ -299,7 +295,7 @@ function TurnCard({
         ) : turn.kind === 'question' && question !== undefined ? (
           <MainQuestionCard key={turn.id} {...card} question={question} />
         ) : turn.kind === 'finish' && finish !== undefined ? (
-          <FinishCard {...card} finish={finish} merges={merges} />
+          <FinishCard {...card} view={view} finish={finish} onOpen={onOpen} />
         ) : turn.kind !== 'main' ? null : (
           <MainStoppedCard {...card} view={view} />
         )}
@@ -514,6 +510,7 @@ export function Chat({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const turns = turnsOf(view, project.id);
+  const waiting = pressing(turns).length;
   const items = timeline(view.msgs, turns);
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutHalf(withoutBlock(view.main?.live ?? '')) : '';
@@ -540,7 +537,7 @@ export function Chat({
     }
     box.scrollTop = box.scrollHeight;
     // 残りのカードがあれば、いちばん古いものから見せる
-    const [oldest] = cards;
+    const oldest = cards.find((c) => !c.classList.contains('calm'));
     if (oldest !== undefined && box.scrollHeight > box.clientHeight) {
       box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - GAP);
     }
@@ -550,7 +547,9 @@ export function Chat({
     const cards = [...(box?.querySelectorAll<HTMLElement>('.turn') ?? [])];
     const card =
       cards.find((c) => turn !== undefined && c.id === `turn-${turn}`) ??
-      (to === null ? cards[0] : cards.find((c) => c.dataset['of'] === to));
+      (to === null
+        ? (cards.find((c) => !c.classList.contains('calm')) ?? cards[0])
+        : cards.find((c) => c.dataset['of'] === to));
     if (box === null || card === undefined) return;
     box.scrollTop = card.offsetTop - GAP;
     if (focus) card.querySelector<HTMLElement>('[data-turn]')?.focus({ preventScroll: true });
@@ -768,10 +767,10 @@ export function Chat({
         <QuietNotice view={view} project={project} />
         <div className="foot-rows">
           <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onStructure} />
-          {turns.length === 0 ? null : (
+          {waiting === 0 ? null : (
             <p className="with-button waiting">
               <span>
-                <CircleAlert size={16} aria-hidden="true" /> 確認が必要です: {turns.length}件
+                <CircleAlert size={16} aria-hidden="true" /> 確認が必要です: {waiting}件
               </span>
               <Button small onClick={() => show(null, true)}>
                 <ArrowUp size={16} aria-hidden="true" />

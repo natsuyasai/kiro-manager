@@ -10,13 +10,15 @@ import {
   isBlank,
   isOpenJob,
   isRunning,
+  outcomes,
+  pressing,
   questionsOf,
   REQUEST_LABEL,
   requestState,
   withQuestions,
 } from '../../src/shared/requests.ts';
-import type { Around, RequestState } from '../../src/shared/requests.ts';
-import type { Agreement, Job, Question, Task } from '../../src/shared/types.ts';
+import type { Around } from '../../src/shared/requests.ts';
+import type { Agreement, Job, Question, RequestState, Task, Turn } from '../../src/shared/types.ts';
 import { text } from './arbitraries.ts';
 
 const STATES = Object.keys(REQUEST_LABEL) as RequestState[];
@@ -40,7 +42,8 @@ const question = fc.record({
   job: fc.constantFrom('k1', 'k2', 'k3'),
 });
 
-const state = (o: Partial<Around>, turns: { job: string; kind: 'task' }[] = []): RequestState =>
+type Mine = Pick<Turn, 'job' | 'kind' | 'calm'>;
+const state = (o: Partial<Around>, turns: Mine[] = []): RequestState =>
   requestState(job, around(o), turns);
 const made = (id: string, of?: string): Agreement => ({
   id,
@@ -70,13 +73,20 @@ describe('質問', () => {
 });
 
 describe('依頼の状態', () => {
-  const mine = [{ job: 'k1', kind: 'task' as const }];
+  const mine: Mine[] = [{ job: 'k1', kind: 'task' }];
   test('止めた依頼は、確認が残っていても一時停止と出す', () => {
     expect(state({ plans: [{ job: 'k1', state: 'paused' }] }, mine)).toBe('paused');
   });
   test('自分の番のものがあれば、動いている作業があっても要確認', () => {
     expect(state({ tasks: [work()] }, mine)).toBe('you');
     expect(state({ tasks: [work()] }, [{ job: 'k2', kind: 'task' }])).toBe('run');
+  });
+  test('読むだけの報告とマージ待ちは、利用者の番に数えない', () => {
+    const told: Mine[] = [{ job: 'k1', kind: 'finish', calm: true }];
+    expect(state({ tasks: [work({ state: 'ready' })] }, told)).toBe('merge');
+    expect(requestState({ ...job, over: 'x' }, around(), told)).toBe('done');
+    expect(state({ tasks: [work()] }, [...told, ...mine])).toBe('you');
+    expect(pressing([...told, ...mine])).toEqual(mine);
   });
   test('動いている作業がなく、順番を待つ作業だけなら、順番待ち', () => {
     expect(state({ tasks: [work({ state: 'queued' })] })).toBe('wait');
@@ -99,6 +109,26 @@ describe('依頼の状態', () => {
       expect(sorted.lastIndexOf(true)).toBeLessThanOrEqual(sorted.filter(Boolean).length - 1);
     },
   );
+});
+
+describe('依頼で変わったもの', () => {
+  const file = { file: 'a.js', add: 1, del: 0, origin: 'kiro' as const, undone: false };
+  const made = (area: string, o: Partial<Task> = {}): Parameters<typeof outcomes>[1][number] => ({
+    state: 'ready',
+    job: 'k1',
+    area,
+    check: { test: null, files: [file], log: [], head: '', dirty: [], notes: [], at: '' },
+    ...o,
+  });
+  test('同じ作業用コピーの続きがあれば、最後の作業の分だけを数える', () => {
+    const [first, next, other] = [made('f1', { state: 'done' }), made('f1'), made('f2')];
+    expect(outcomes('k1', [first, next, other])).toEqual([next, other]);
+  });
+  test('変更のない作業、中止した作業、ほかの依頼の作業は数えない', () => {
+    const none = made('f1', { check: null });
+    const off = made('f2', { state: 'dropped' });
+    expect(outcomes('k1', [none, off, made('f3', { job: 'k2' })])).toEqual([]);
+  });
 });
 
 describe('依頼が終わっているか', () => {

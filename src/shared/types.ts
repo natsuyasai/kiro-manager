@@ -754,6 +754,37 @@ export interface Turn {
   label: string;
   title: string;
   since: string;
+  /** 待たせている作業がない。読むか、手が空いた時に進めればよいので、確認が必要なものには数えない */
+  calm?: true;
+}
+
+export type RequestState = 'you' | 'paused' | 'run' | 'wait' | 'merge' | 'done' | 'talk';
+
+/** ホームに出す依頼。どのプロジェクトの分も届く */
+export interface RequestItem {
+  id: string;
+  project: string;
+  projectName: string;
+  title: string;
+  state: RequestState;
+  /** 計画の手順の数と、そのうち終わった数。計画がなければない */
+  steps?: { all: number; over: number };
+  /** 今動いている作業の名前 */
+  doing: string[];
+  /** まだ確認済みにしていない、完了の報告のカード */
+  report?: string;
+  /** 報告の文。終わるまでは空 */
+  result: string;
+  /** 変更したファイルの数 */
+  files: number;
+  /** マージを待つ変更の数 */
+  merges: number;
+  /** テストに合格したか。テストがなければない */
+  tested?: boolean;
+  /** 利用者が直接始めたセッションの作業 */
+  task?: string;
+  /** 終わった時刻。進行中なら、始めた時刻 */
+  at: string;
 }
 
 /** 今のフォルダの様子。記録ではなく、画面に渡す時に調べる */
@@ -817,6 +848,8 @@ export interface View {
   /** 前の版で一覧から外したものと、削除しきれなかったもの */
   shelf: ShelfProject[];
   turns: Turn[];
+  /** 進んでいる依頼のすべてと、最近終わった依頼。新しい順 */
+  requests: RequestItem[];
   asks: Ask[];
   places: PlaceView[];
   tasks: TaskView[];
@@ -987,6 +1020,11 @@ export interface Ops {
   stopMain: ByProject;
   /** 完了の報告を確認済みにする。jobは依頼 */
   keepGoing: { project: string; job: string };
+  /**
+   * 利用者が自分でマージした後に、依頼の変更をまとめて完了にし、報告も確認済みにする。
+   * sureでなければ、マージが見つからない時は何も変えずに、その場所を返す
+   */
+  mergedAll: { project: string; job: string; sure: boolean };
   /** dirがあれば、そのフォルダを使う。なければ、既定のフォルダの中にfolderという名前で作る */
   newProject: { name: string; folder: string; dir?: string };
   /** プロジェクトに使えるフォルダかを調べる。何も作らない */
@@ -1093,6 +1131,7 @@ export interface OpResults {
   guides: Record<GuideKind, GuideView>;
   undo: UndoResult;
   redo: UndoResult;
+  mergedAll: { missing: { place: string; base: string }[] };
   /** 片付けた後はnull */
   cleanup: { preview: CleanupPreview | null };
 }

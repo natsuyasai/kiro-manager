@@ -1234,6 +1234,25 @@ legend {
 .turn {
   scroll-margin-top: 12px;
 }
+/* 完了の報告の、変わった場所の一覧 */
+.made > li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+}
+.line {
+  display: block;
+}
+/* ホームの、まだ見ていない報告 */
+.fresh {
+  color: var(--ok);
+  font-weight: 600;
+}
+.item .result {
+  white-space: pre-line;
+}
 .messages .turn {
   gap: 4px;
 }

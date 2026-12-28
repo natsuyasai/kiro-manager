@@ -139,6 +139,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   renewMain: withModel,
   stopMain: byProject,
   keepGoing: byRequest,
+  mergedAll: (a) => ({ ...byRequest(a), sure: yes(a, 'sure') }),
   newProject: (a) => ({
     name: text(a, 'name'),
     folder: text(a, 'folder'),

@@ -3,10 +3,9 @@ import { Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isLive } from '../../shared/states.ts';
-import { countSteps, STEP_LABEL, stepMark } from '../../shared/plan.ts';
+import { countText, STEP_LABEL, stepMark, stepsOver } from '../../shared/plan.ts';
 import type { StepMark } from '../../shared/plan.ts';
 import { REQUEST_LABEL } from '../../shared/requests.ts';
-import type { RequestState } from '../../shared/requests.ts';
 import type {
   LeadStep,
   Look,
@@ -14,6 +13,7 @@ import type {
   PlaceInput,
   Plan,
   ProjectView,
+  RequestState,
   TaskKind,
   TaskView,
   View,
@@ -297,7 +297,7 @@ export function PausedCard({
         <dt>理由</dt>
         <dd>{plan.pause?.why}</dd>
         <dt>ここまで</dt>
-        <dd>{countSteps(plan.steps.map((s) => stepMark(s, tasks)))}。変更は残っています。</dd>
+        <dd>{countText(stepsOver(plan, tasks))}。変更は残っています。</dd>
         <dt>再開すると</dt>
         <dd>止まった作業も含めて、メインセッションが続きから進めます。</dd>
       </dl>
@@ -361,7 +361,7 @@ function RequestRow({
       <RequestChip state={state} />
       <b>{job.title}</b>
       {plan === undefined ? null : (
-        <span className="mut">{countSteps(plan.steps.map((s) => stepMark(s, view.tasks)))}</span>
+        <span className="mut">{countText(stepsOver(plan, view.tasks))}</span>
       )}
     </span>
   );

@@ -1,21 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
-import {
-  FinishCard,
-  MainQuestionCard,
-  MainStoppedCard,
-  ReplyCard,
-  StoppedCard,
-} from './AnswerCards.tsx';
-import {
-  ago,
-  area,
-  calls,
-  project,
-  refuse,
-  task,
-  withClient,
-} from '../../../test/support/fixtures.tsx';
+import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
+import { area, calls, project, refuse, task, withClient } from '../../../test/support/fixtures.tsx';
 
 const report = {
   status: 'question',
@@ -186,19 +172,5 @@ export const メインセッションが止まった: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: '続きから再開' }));
     await expect(calls).toHaveBeenCalledWith('resumeMain', { project: 'j1' });
-  },
-};
-
-export const 依頼の終わり: Story = {
-  render: () => (
-    <FinishCard
-      project={project()}
-      finish={{ job: 'k1', text: 'APIと画面の両方に配送日を足しました。', at: ago(30) }}
-      onDone={onDone}
-    />
-  ),
-  play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: '確認済みにする' }));
-    await expect(calls).toHaveBeenCalledWith('keepGoing', { project: 'j1', job: 'k1' });
   },
 };

@@ -129,6 +129,14 @@ describe('通知の文', () => {
     expect(bundle([notice()], true)?.body).toBe('店: 一覧を直す');
     expect(bundle([notice({ name: '' })], true)?.body).toBe('店');
   });
+  test('読むだけの報告は、確認が必要なものに数えない。確認済みにしたら、通知も片づける', () => {
+    const done = turn({ id: 'f1', kind: 'finish', task: null, label: '依頼の完了', calm: true });
+    const [n] = newNotices(seenIn(seen([], [])), seen([done], []));
+    expect(n?.waits).toBe(false);
+    expect(bundle(n === undefined ? [] : [n], false)?.keys).toEqual([turnKey(done)]);
+    const both = bundle(n === undefined ? [] : [notice(), n], false);
+    expect(both).toMatchObject({ title: 'お知らせが2件あります', keys: ['k1', turnKey(done)] });
+  });
   test('2つ以上なら1つにまとめ、押すとホームが開く', () => {
     const other = notice({ key: 'k2', projectName: '調べもの' });
     expect(bundle([notice(), other, notice({ key: 'k3' })], true)).toEqual({

@@ -2,6 +2,7 @@
 import { isLive, STATE_LABEL, withMain } from './states.ts';
 import { foldName } from './names.ts';
 import { HOME_NAME, isHome } from './places.ts';
+import { pressing } from './requests.ts';
 import type { ProjectView, TaskState, TreePlace, TreeTask, Turn } from './types.ts';
 
 /** you: 利用者の番 / run: 動いている / done: 終わった / none: 何もしていない */
@@ -40,7 +41,7 @@ export interface TreeInput {
   projects: readonly Pick<ProjectView, 'id' | 'name' | 'main' | 'jobs'>[];
   places: readonly TreePlace[];
   tasks: readonly TreeTask[];
-  turns: readonly Pick<Turn, 'project' | 'task' | 'label'>[];
+  turns: readonly Pick<Turn, 'project' | 'task' | 'label' | 'calm'>[];
   /** 開いているプロジェクト */
   project: string;
   /** 開いている作業かワークスペース。メインセッションならnull */
@@ -155,8 +156,11 @@ function spacesOf(project: string, o: TreeInput): Space[] {
 
 /** 見えている行を、上から順に並べる */
 export function rowsOf(o: TreeInput): Row[] {
+  const urgent = pressing(o.turns);
   const waitsOf = (project: string, task: string | null): Pick<Turn, 'label'>[] =>
-    o.turns.filter((t) => t.project === project && t.task === task);
+    urgent.filter((t) => t.project === project && t.task === task);
+  const reports = (project: string): number =>
+    o.turns.filter((t) => t.calm === true && t.project === project && t.task === null).length;
   const waits = (list: readonly TreeTask[]): number =>
     list.reduce((n, t) => n + waitsOf(t.project, t.id).length, 0);
   const taskRow = (t: TreeTask, level: 3 | 4, parent: string): Bare => {
@@ -209,6 +213,7 @@ export function rowsOf(o: TreeInput): Row[] {
     if (find !== '' && spaces.length === 0 && !hit(p.name)) continue;
     const tasks = spaces.flatMap((s) => s.tasks);
     const mine = waitsOf(p.id, null).length;
+    const told = reports(p.id);
     const thinking = p.main === 'running';
     const open = forced ?? o.toggled.get(p.id) ?? p.id === o.project;
     out.push(closedOver({ ...bare, open }, mine + waits(tasks), thinking || tasks.some(busy)));
@@ -219,8 +224,8 @@ export function rowsOf(o: TreeInput): Row[] {
       id: mainRow(p.id),
       kind: 'main',
       title: 'メインセッション',
-      mark: mine > 0 ? 'you' : thinking ? 'run' : 'none',
-      text: mine > 0 ? own('要確認', mine) : thinking ? '応答中' : '',
+      mark: mine > 0 ? 'you' : thinking ? 'run' : told > 0 ? 'done' : 'none',
+      text: mine > 0 ? own('要確認', mine) : thinking ? '応答中' : told > 0 ? '新しい報告' : '',
       count: mine,
     });
     for (const s of spaces) {

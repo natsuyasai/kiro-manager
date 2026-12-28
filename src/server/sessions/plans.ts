@@ -2,7 +2,16 @@
 import { foldName } from '../../shared/names.ts';
 import { isGoing, isGoOn, isYes, turnsFor } from '../../shared/plan.ts';
 import { isLive, isOpen } from '../../shared/states.ts';
-import type { Job, Ops, PauseReason, Plan, LeadStep, Project, Task } from '../../shared/types.ts';
+import type {
+  Job,
+  LeadStep,
+  Ops,
+  PauseReason,
+  Place,
+  Plan,
+  Project,
+  Task,
+} from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { unchecked } from '../changes/checks.ts';
@@ -196,6 +205,18 @@ export class Plans {
       max: plan.max + turnsFor(1) - turnsFor(0),
     });
     this.#core.setTask(t, { plan: plan.id, led: true });
+  }
+
+  /** 使用を許可したフォルダは、先に出ていた計画でも、もう聞かない。計画の承認は、今までどおり待つ */
+  allowed(place: Place): void {
+    for (const plan of this.proposed(place.project))
+      this.set(plan, {
+        steps: plan.steps.map((s) =>
+          s.look !== null && foldName(s.look.dir) === foldName(place.dir)
+            ? { ...s, look: null, place: place.id }
+            : s,
+        ),
+      });
   }
 
   dropPlan({ id }: Ops['dropPlan']): void {
