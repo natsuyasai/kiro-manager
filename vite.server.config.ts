@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-/** 管理役と模擬の相手を、それぞれ1つのファイルにまとめる。npm installなしで動く */
+/** 管理役と模擬の相手を、それぞれ1つのファイルにまとめる。pnpm installなしで動く */
 export default defineConfig({
   build: {
     ssr: true,

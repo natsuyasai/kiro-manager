@@ -26,13 +26,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run types
-      - run: npm run build
-      - run: npx vitest run --project unit
+          package-manager-cache: false
+      # pnpmの版は、package.jsonのpackageManagerに書いたもの。パッケージの取得もここで行う
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+      - run: pnpm run format:check
+      - run: pnpm run lint
+      - run: pnpm run types
+      - run: pnpm run build
+      - run: pnpm exec vitest run --project unit
         if: ${{ !cancelled() }}
 
   app:
@@ -54,11 +58,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          package-manager-cache: false
+      # pnpmの版は、package.jsonのpackageManagerに書いたもの。パッケージの取得もここで行う
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
       # 組み立てた後の形で動くことも、この中で確かめる
-      - run: npm run build
-      - run: npx vitest run --project e2e ${{ matrix.files }}
+      - run: pnpm run build
+      - run: pnpm exec vitest run --project e2e ${{ matrix.files }}
 
   screens:
     name: 画面（本物のChromium）
@@ -71,7 +79,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install chromium
-      - run: npm run test:screens
+          package-manager-cache: false
+      # pnpmの版は、package.jsonのpackageManagerに書いたもの。パッケージの取得もここで行う
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+      - run: pnpm exec playwright install chromium
+      - run: pnpm run test:screens

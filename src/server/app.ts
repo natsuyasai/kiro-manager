@@ -135,7 +135,7 @@ function pagesDir(): string {
   const beside = path.join(HERE, 'pages');
   const built = path.join(HERE, '..', '..', 'dist', 'pages');
   const pages = fs.existsSync(beside) ? beside : built;
-  if (!fs.existsSync(pages)) stop('まだビルドしていません。npm run build を実行してください。');
+  if (!fs.existsSync(pages)) stop('まだビルドしていません。pnpm run build を実行してください。');
   return pages;
 }
 

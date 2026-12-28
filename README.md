@@ -29,12 +29,13 @@ flowchart TB
 ## 必要なもの
 
 - Node.js 24以上（ビルドした `dist` だけを使う時は22.13以上）
+- pnpm 12（パッケージの取得とビルドに使います。`npm install -g pnpm@12` で入ります。ビルドした `dist` だけを使う時は不要）
 - Git（Gitのないフォルダでも、差分を出すために使います）
 - Kiro CLI（サインイン済み。練習では不要）
 
 ## 始め方
 
-`git clone` で取得し、できたフォルダの `update.cmd` を開きます。ビルドして、そのまま本番で起動します。先に練習やサンプルで試す時は、`npm ci` と `npm run build` を順に実行してから、次の表の上から順に開いてください。
+`git clone` で取得し、できたフォルダの `update.cmd` を開きます。ビルドして、そのまま本番で起動します。先に練習やサンプルで試す時は、`pnpm install` と `pnpm run build` を順に実行してから、次の表の上から順に開いてください。
 
 | 段階 | 開くファイル | 本物のKiro | 変更されるもの |
 | --- | --- | --- | --- |
@@ -68,9 +69,19 @@ flowchart TB
 | 手元で変更したファイルがある、`main` 以外のブランチを開いている | 何も変えずに止まり、ファイルの名前と、できることを表示します。変更を消したり、よけたりはしません |
 | 新しい版で困った | アプリを終了して `back.cmd` を開くと、更新する前の版に戻ります。戻せるのは1つ前だけです。`update.cmd` でまた最新にできます |
 
-- `.update` には、用意に使うパッケージと、前の版が入ります。400MBほど使います。消してもかまいませんが、次の更新に時間がかかり、前の版に戻せなくなります。
+- `.update` には、用意に使うパッケージと、前の版が入ります。300MBほど使います。消してもかまいませんが、次の更新に時間がかかり、前の版に戻せなくなります。
 - `update.cmd` と `back.cmd` は、`start.cmd` をそのまま開いた時と同じ形で起動します。`--kiro` などを付けて起動している時は、更新した後にアプリを終了し、いつもの方法で起動してください。
 - `back.cmd` で戻るのは、起動に使う `dist` だけです。ソースは新しい版のままです。
+- pnpmが見つからない時と、必要な版を用意できない時は、入れ方を表示して止まります。勝手にインストールはしません。
+
+### 2.17.0までの版から更新する時（初めの1回だけ）
+
+2.17.1から、パッケージの管理をnpmからpnpmに替えました。2.17.0までの `update.cmd` はnpmの一覧（`package-lock.json`）を探すので、「思いがけない失敗で止まりました」と表示して止まります。その時も、今の版はそのまま使えます。
+
+```mermaid
+flowchart LR
+  A["pnpmがなければ入れる<br>npm install -g pnpm@12"] --> B["このフォルダで<br>git pull"] --> C["update.cmd を開く"] --> D["次からは<br>update.cmd だけ"]
+```
 
 ## アプリとしてインストールする
 
@@ -418,16 +429,18 @@ flowchart LR
 
 | コマンド | すること |
 | --- | --- |
-| `npm run check` | 形式、lint、型、ビルド、全部のテストを順に行う |
-| `npm run format` | 形式をそろえる（oxfmt） |
-| `npm run lint` | 誤りを探す（oxlint。型を使う規則も含む） |
-| `npm test` | 単体と性質（PBT）のテスト、`features/` のアプリのシナリオ、シナリオとテストの対応（vitest、fast-check） |
-| `npm run test:screens` | `features/` の画面のシナリオと、部品ごとのテスト。Storybookのplay functionを、実際のブラウザーでライトとダークの両方で動かす |
-| `npm run storybook` | 画面の部品の一覧を開く |
-| `npm run mutate` | コードをわざと変えて、テストが気づくか確認する（@mizchi/mutator） |
-| `npm run test:checks` | `checks/` の確認プログラムを、模擬の相手で試す |
+| `pnpm run check` | 形式、lint、型、ビルド、全部のテストを順に行う |
+| `pnpm run format` | 形式をそろえる（oxfmt） |
+| `pnpm run lint` | 誤りを探す（oxlint。型を使う規則も含む） |
+| `pnpm test` | 単体と性質（PBT）のテスト、`features/` のアプリのシナリオ、シナリオとテストの対応（vitest、fast-check） |
+| `pnpm run test:screens` | `features/` の画面のシナリオと、部品ごとのテスト。Storybookのplay functionを、実際のブラウザーでライトとダークの両方で動かす |
+| `pnpm run storybook` | 画面の部品の一覧を開く |
+| `pnpm run mutate` | コードをわざと変えて、テストが気づくか確認する（@mizchi/mutator） |
+| `pnpm run test:checks` | `checks/` の確認プログラムを、模擬の相手で試す |
 
-画面のテストには、初めに `npx playwright install chromium` が要ります。入っているChromiumを使う時は、環境変数 `KM_CHROME` にパスを書きます。
+画面のテストには、初めに `pnpm exec playwright install chromium` が要ります。入っているChromiumを使う時は、環境変数 `KM_CHROME` にパスを書きます。
+
+インストールの時にプログラムを動かしてよいパッケージは、[pnpm-workspace.yaml](pnpm-workspace.yaml) の `allowBuilds` に書いた esbuild だけです。ほかにもあるパッケージを足すと、`pnpm install` が失敗します。前に `npm ci` をしたフォルダでは、`node_modules` を消してから `pnpm install` をします。
 
 ### ふるまいを先に決める
 
@@ -435,7 +448,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  A["features/ に<br>シナリオを書く"] --> B["手順の動かし方を書き<br>失敗することを確かめる"] --> C[作る] --> D["npm run check"]
+  A["features/ に<br>シナリオを書く"] --> B["手順の動かし方を書き<br>失敗することを確かめる"] --> C[作る] --> D["pnpm run check"]
 ```
 
 | シナリオの印 | 動かし方 | 手順を書く所 |
@@ -444,7 +457,7 @@ flowchart LR
 | `@アプリ` | 本物のアプリを起動し、模擬のKiroとつなぐ | `test/behaviour/app.steps.ts` |
 | `@更新` | 練習用のリポジトリをGitHubの代わりにして、`update.cmd` の中身を動かす | `test/behaviour/update.steps.ts` |
 
-シナリオの文は、そのままテストの手順として動きます。テストのないシナリオ、相手のシナリオがないテスト、使っていない手順があると、`npm test` が失敗します。画面のシナリオを足した時は、`test/behaviour/screens/` の同じ名前のファイルに1行足します。
+シナリオの文は、そのままテストの手順として動きます。テストのないシナリオ、相手のシナリオがないテスト、使っていない手順があると、`pnpm test` が失敗します。画面のシナリオを足した時は、`test/behaviour/screens/` の同じ名前のファイルに1行足します。
 
 ### 検査とフォルダ
 

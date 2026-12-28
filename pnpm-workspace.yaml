@@ -1,0 +1,7 @@
+# インストールの時にプログラムを動かしてよいパッケージ。ここにないものがあると、インストールは失敗する
+allowBuilds:
+  esbuild: true
+strictDepBuilds: true
+# 部品に付いてくる、AIエージェント向けの手順書は使わない
+skills:
+  dirs: []

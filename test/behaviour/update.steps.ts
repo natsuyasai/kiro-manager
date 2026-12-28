@@ -48,6 +48,34 @@ export const updateSteps: Steps<UpdateWorld> = {
     w.repair = () => git(w.mine, 'remote', 'set-url', 'origin', w.theirs);
   },
   パッケージを取得できない: badRelease({ missing: true }),
+  許可していない処理を持つ部品が加わる: badRelease({ script: true }),
+  '許可していない処理は、動いていない': (w) => {
+    expect(w.output).toContain('part');
+    expect(fs.existsSync(w.scripts)).toBe(false);
+  },
+  pnpmが入っていない: (w) => {
+    w.release('1.1.0');
+    w.hidePnpm();
+    w.repair = () => {
+      w.env = {};
+    };
+  },
+  'pnpmの版が違い、合う版も取得できない': (w) => {
+    w.release('1.1.0');
+    w.oldPnpm('9.0.0');
+    w.repair = () => {
+      w.env = {};
+    };
+  },
+  '前の更新で、npmが用意したパッケージが残っている': (w) => {
+    fs.mkdirSync(mine(w, '.update/work/node_modules/old'), { recursive: true });
+    fs.writeFileSync(mine(w, '.update/work/node_modules/.package-lock.json'), '{}');
+    fs.writeFileSync(mine(w, '.update/work/node_modules/old/package.json'), '{}');
+    fs.writeFileSync(mine(w, '.update/packages.txt'), '前の一覧の印');
+  },
+  'npmが用意したパッケージは、残っていない': (w) => {
+    expect(fs.existsSync(mine(w, '.update/work/node_modules/old'))).toBe(false);
+  },
   新しい版のビルドが失敗する: badRelease({ broken: 'build' }),
   '新しい版をビルドしても、起動できない': badRelease({ broken: 'app' }),
   '今より新しいNode.jsが必要になる': badRelease({ node: '>=99' }),

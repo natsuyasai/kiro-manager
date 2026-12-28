@@ -1,7 +1,7 @@
-// 更新のシナリオの道具。小さな練習用のリポジトリをGitHubの代わりにし、本物のGitとnpmで update.cmd を動かす。
-import { spawn } from 'node:child_process';
+// 更新のシナリオの道具。小さな練習用のリポジトリをGitHubの代わりにし、本物のGitとpnpmで update.cmd を動かす。
+import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import type net from 'node:net';
@@ -28,12 +28,47 @@ fs.writeFileSync('dist/app.js', broken === 'app' ? 'const = 1;' : 'console.log("
 fs.writeFileSync('dist/package.json', JSON.stringify({ type: 'module', version }));
 `;
 
+/** 本物と同じ版のpnpmを使う */
+const { packageManager } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+  packageManager: string;
+};
+
+const hasPnpm = (dir: string): boolean =>
+  ['', '.exe', '.cmd'].some((end) => fs.existsSync(path.join(dir, `pnpm${end}`)));
+
+const integrity = (file: Buffer): string =>
+  `sha512-${createHash('sha512').update(file).digest('base64')}`;
+
+/** 練習用のリポジトリのpnpm-lock.yaml。使うパッケージは、多くても1つ */
+function lockOf(name: string, from: string, file: Buffer): string {
+  const head = "lockfileVersion: '9.0'\n\nimporters:\n\n";
+  if (name === '') return `${head}  .: {}\n`;
+  return `${head}  .:
+    dependencies:
+      ${name}:
+        specifier: ${from}
+        version: ${from}
+
+packages:
+
+  ${name}@${from}:
+    resolution: {integrity: ${integrity(file)}, tarball: ${from}}
+    version: 1.0.0
+
+snapshots:
+
+  ${name}@${from}: {}
+`;
+}
+
 export interface Release {
   broken?: 'build' | 'app';
   slow?: boolean;
   node?: string;
   /** 取得できないパッケージに頼る */
   missing?: boolean;
+  /** インストールの時にプログラムを動かす、許可していないパッケージに頼る */
+  script?: boolean;
 }
 
 export class UpdateWorld {
@@ -41,6 +76,8 @@ export class UpdateWorld {
   readonly theirs = path.join(this.base, 'github');
   readonly mine = path.join(this.base, '手元 の道具');
   readonly #home = path.join(this.base, 'home');
+  /** 許可していない処理が動くと、できるファイル */
+  readonly scripts = path.join(this.base, 'scripts.txt');
   readonly #log = path.join(this.base, 'builds.txt');
   /** 続けて動かす update.cmd に足す、環境変数 */
   env: Record<string, string> = {};
@@ -61,7 +98,14 @@ export class UpdateWorld {
     fs.mkdirSync(this.#home);
     fs.writeFileSync(this.#log, '');
     git(this.theirs, 'init', '--quiet', '--initial-branch=main');
-    for (const f of ['.gitattributes', '.gitignore', 'update.cmd', 'back.cmd', 'start.cmd'])
+    for (const f of [
+      '.gitattributes',
+      '.gitignore',
+      'update.cmd',
+      'back.cmd',
+      'start.cmd',
+      'pnpm-workspace.yaml',
+    ])
       fs.cpSync(path.join(ROOT, f), path.join(this.theirs, f));
     for (const d of ['src/update', 'src/server/common', 'src/shared'])
       fs.cpSync(path.join(ROOT, d), path.join(this.theirs, d), { recursive: true });
@@ -73,33 +117,29 @@ export class UpdateWorld {
   }
 
   release(version: string, o: Release = {}): void {
-    const dependencies = o.missing === true ? { nothing: '1.0.0' } : {};
-    const own = { name: 'practice', version, dependencies };
-    const engines = { node: o.node ?? '>=24' };
-    const parts =
-      o.missing === true
-        ? {
-            'node_modules/nothing': {
-              version: '1.0.0',
-              resolved: 'http://127.0.0.1:1/nothing.tgz',
-              integrity: `sha512-${Buffer.alloc(64).toString('base64')}`,
-            },
-          }
-        : {};
+    const tarball = path.join(this.theirs, 'part.tgz');
+    fs.rmSync(tarball, { force: true });
+    let name = '';
+    let from = '';
+    let file: Buffer = Buffer.alloc(0);
+    if (o.missing === true) [name, from] = ['nothing', 'http://127.0.0.1:1/nothing.tgz'];
+    if (o.script === true) {
+      [name, from] = ['part', 'file:part.tgz'];
+      file = this.#pack();
+      fs.writeFileSync(tarball, file);
+    }
     this.#put('package.json', {
-      ...own,
+      name: 'practice',
+      version,
       type: 'module',
       scripts: { build: 'node build.js' },
-      engines,
+      dependencies: name === '' ? {} : { [name]: from },
+      engines: { node: o.node ?? '>=24' },
+      packageManager,
       broken: o.broken,
       slow: o.slow,
     });
-    this.#put('package-lock.json', {
-      name: own.name,
-      version,
-      lockfileVersion: 3,
-      packages: { '': { ...own, engines }, ...parts },
-    });
+    fs.writeFileSync(path.join(this.theirs, 'pnpm-lock.yaml'), lockOf(name, from, file));
     if (version !== '1.0.0') {
       // 更新用のファイル自身も、新しい版で変わる
       fs.writeFileSync(path.join(this.theirs, '足したファイル.txt'), version);
@@ -114,6 +154,18 @@ export class UpdateWorld {
         );
     }
     this.commit(this.theirs, version);
+  }
+
+  /** インストールの時に、動いた印を書くパッケージ */
+  #pack(): Buffer {
+    const dir = path.join(this.base, 'part', 'package');
+    fs.mkdirSync(dir, { recursive: true });
+    const postinstall = `node -e "require('fs').writeFileSync(process.env.KM_SCRIPTS, '')"`;
+    const own = { name: 'part', version: '1.0.0', scripts: { postinstall } };
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(own));
+    // 相対のパスにする。Windowsのtarには、ドライブの「:」を別のPCの名前と読むものがある
+    execFileSync('tar', ['-czf', 'part.tgz', 'package'], { cwd: path.dirname(dir) });
+    return fs.readFileSync(path.join(dir, '..', 'part.tgz'));
   }
 
   #put(file: string, value: object): void {
@@ -154,12 +206,15 @@ export class UpdateWorld {
     this.before = fs.existsSync(path.join(this.mine, 'dist')) ? this.state() : '';
     this.output = '';
     this.#builds = this.#count();
+    // Windowsの「Path」と「PATH」が、2つにならないようにする
+    const own = Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH');
     const env = {
-      ...process.env,
+      ...Object.fromEntries(own),
+      PATH: process.env['PATH'],
       KM_HOME: this.#home,
       KM_BUILDS: this.#log,
-      npm_config_fetch_retries: '0',
-      npm_config_cache: path.join(TMP, 'npm-cache'),
+      KM_SCRIPTS: this.scripts,
+      pnpm_config_fetch_retries: '0',
       ...this.env,
     };
     const stdio = ['ignore', 'pipe', 'pipe'] as const;
@@ -246,6 +301,28 @@ export class UpdateWorld {
       `Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '${version}' } });\n`,
     );
     this.env = { ...this.env, NODE_OPTIONS: `--import=${pathToFileURL(file).href}` };
+  }
+
+  /** pnpmのない、PATHにする。Node.jsと同じフォルダにあることもあるので、Node.jsは写しを使う */
+  hidePnpm(): void {
+    const bin = path.join(this.base, 'bin');
+    fs.mkdirSync(bin);
+    fs.copyFileSync(process.execPath, path.join(bin, path.basename(process.execPath)));
+    const rest = (process.env['PATH'] ?? '').split(path.delimiter).filter((d) => !hasPnpm(d));
+    this.#setPath([bin, ...rest]);
+  }
+
+  /** 決まった版だけを答え、ほかの版を用意できないpnpmを、先に見つかる所に置く */
+  oldPnpm(version: string): void {
+    const bin = path.join(this.base, 'bin');
+    fs.mkdirSync(bin);
+    if (WIN) fs.writeFileSync(path.join(bin, 'pnpm.cmd'), `@echo ${version}\r\n`);
+    else fs.writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho ${version}\n`, { mode: 0o755 });
+    this.#setPath([bin, process.env['PATH'] ?? '']);
+  }
+
+  #setPath(dirs: readonly string[]): void {
+    this.env = { ...this.env, PATH: dirs.join(path.delimiter) };
   }
 
   async leave(): Promise<void> {

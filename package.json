@@ -1,12 +1,12 @@
 {
   "name": "kiro-manager",
-  "version": "2.17.0",
+  "version": "2.17.1",
   "private": true,
   "description": "1つのメインから、いろいろな場所のKiro CLIをまとめて動かす、Windows向けの画面つきツール（非公式）",
   "type": "module",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning dist/app.js",
-    "practice": "npm run start -- --practice",
+    "practice": "pnpm run start --practice",
     "build": "vite build && vite build -c vite.worker.config.ts && vite build -c vite.server.config.ts && node tools/finish-build.ts",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
@@ -14,7 +14,7 @@
     "types": "tsc -p .",
     "test": "vitest run --project unit --project e2e",
     "test:screens": "vitest run --project screens-light --project screens-dark",
-    "check": "npm run format:check && npm run lint && npm run types && npm run build && vitest run",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run types && pnpm run build && vitest run",
     "mutate": "mutator",
     "storybook": "storybook dev -p 6006",
     "test:checks": "cd checks/1-basic && node test.mjs && cd ../2-followup && node test.mjs"
@@ -55,5 +55,6 @@
   },
   "engines": {
     "node": ">=24"
-  }
+  },
+  "packageManager": "pnpm@12.31.0"
 }

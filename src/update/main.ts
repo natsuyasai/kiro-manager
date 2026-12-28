@@ -13,7 +13,7 @@ import { asText, dig, parseJson } from '../server/common/json.ts';
 import { run } from '../server/common/proc.ts';
 import { alone } from './alone.ts';
 import { Builds, mark, readBuild } from './builds.ts';
-import { npm } from './npm.ts';
+import { checkPnpm, pnpm } from './pnpm.ts';
 import { Repo } from './repo.ts';
 import { Stop } from './stop.ts';
 
@@ -48,12 +48,17 @@ async function waitForQuit(): Promise<void> {
 
 /** 必要なパッケージの一覧が前と同じなら、前に入れたものを使う */
 async function install(): Promise<void> {
-  const lock = fs.readFileSync(path.join(WORK, 'package-lock.json'));
-  const id = createHash('sha256').update(lock).update(process.version).digest('hex');
+  const hash = createHash('sha256').update(process.version);
+  for (const f of ['pnpm-lock.yaml', 'pnpm-workspace.yaml'])
+    hash.update(fs.readFileSync(path.join(WORK, f)));
+  const id = hash.digest('hex');
   if (fs.existsSync(PACKED) && fs.readFileSync(PACKED, 'utf8') === id) return;
   say('必要なパッケージを取得しています。初めは数分かかることがあります…');
   fs.rmSync(PACKED, { force: true });
-  const r = await npm('ci --include=dev --no-audit --no-fund', WORK);
+  // 2.17.0までの版がnpmで入れたものは、形が違うので使わない
+  const modules = path.join(WORK, 'node_modules');
+  if (!fs.existsSync(path.join(modules, '.modules.yaml'))) remove(modules);
+  const r = await pnpm('install --frozen-lockfile --prod=false', WORK);
   fs.appendFileSync(LOG, r.text);
   if (!r.ok) {
     throw new Stop(
@@ -66,7 +71,7 @@ async function install(): Promise<void> {
 }
 
 /** 新しい版を、今の版に触らずに作る。できたフォルダを返す */
-async function prepare(commit: string): Promise<string> {
+async function prepare(commit: string, source: string): Promise<string> {
   const made = path.join(WORK, 'dist');
   // 前に入れ替える前で止まった時は、できているものを使う
   if (readBuild(made)?.commit === commit) return made;
@@ -75,9 +80,10 @@ async function prepare(commit: string): Promise<string> {
   for (const name of fs.readdirSync(WORK))
     if (name !== 'node_modules') remove(path.join(WORK, name));
   await repo.export(commit, WORK, path.join(HOLD, 'index'));
+  await checkPnpm(asText(dig(parseJson(source), 'packageManager')), WORK);
   await install();
   say('ビルドしています…');
-  const r = await npm('run build', WORK);
+  const r = await pnpm('run build', WORK);
   fs.appendFileSync(LOG, r.text);
   if (!r.ok) {
     throw new Stop(
@@ -131,7 +137,7 @@ async function update(): Promise<boolean> {
     return false;
   }
   checkNode(source);
-  const made = await prepare(to);
+  const made = await prepare(to, source);
   await waitForQuit();
   await repo.forward(to);
   await builds.swap(made);
