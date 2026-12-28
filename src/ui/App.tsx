@@ -21,7 +21,7 @@ import type { OpenProject } from './home/Home.tsx';
 import { Alert, Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
 import { Pane } from './detail/Pane.tsx';
 import { ProjectSettings } from './settings/Places.tsx';
-import { MAIN, openNow, settingUp } from './common/select.ts';
+import { MAIN, openNow, requestSpot, settingUp } from './common/select.ts';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
 import { GroupsContext } from './settings/Groups.tsx';
@@ -129,10 +129,21 @@ function ProjectPage({
   const [opened, setOpened] = useState(0);
   /** 構成の図を、頼まれて開いた回数 */
   const [mapped, setMapped] = useState(0);
-  const overview = (): void => {
+  /** 詳細で見たい依頼。countが増えるたびに、そこへ移る */
+  const [wanted, setWanted] = useState({ job: '', count: 0 });
+  const overview = (job?: string): void => {
     onPick(MAIN);
     onPaned(true);
+    if (job !== undefined) setWanted(({ count }) => ({ job, count: count + 1 }));
   };
+  useEffect(() => {
+    if (wanted.count === 0) return;
+    const box = document.getElementById(requestSpot(wanted.job));
+    const fold = box?.closest('details');
+    if (fold instanceof HTMLDetailsElement) fold.open = true;
+    box?.scrollIntoView({ block: 'start' });
+    box?.focus({ preventScroll: true });
+  }, [wanted]);
   const open = useCallback(
     (task: string) => {
       onPick(task);

@@ -633,11 +633,37 @@ const saidIn = (text: string): HTMLElement => {
   if (hit === undefined) throw new Error(`発言「${text}」がありません`);
   return hit;
 };
-const menuIn = (root: HTMLElement): HTMLElement =>
-  within(root).getByRole('button', { name: /^メニュー: / });
-const choose = async (find: () => HTMLElement): Promise<void> => {
-  await userEvent.click(await waitFor(() => menuIn(find()), SLOW));
-  await userEvent.click(await screen.findByRole('menuitem', { name: '返信' }));
+const replyButton = (root: HTMLElement): HTMLElement =>
+  within(root).getByRole('button', { name: /^返信: / });
+const barIn = (root: HTMLElement): HTMLElement => {
+  const e = root.querySelector<HTMLElement>('.say-bar');
+  if (e === null) throw new Error('ボタンがありません');
+  return e;
+};
+/** 透明で押せない間は、見えていないと数える */
+const barSeen = (root: HTMLElement): boolean =>
+  seen(barIn(root)) && getComputedStyle(barIn(root)).opacity === '1';
+/** 人と同じに、発言に合わせてから、出たボタンを押す */
+const reach = async (find: () => HTMLElement): Promise<HTMLElement> => {
+  const root = await waitFor(find, SLOW);
+  await userEvent.hover(root);
+  await waitFor(() => expect(barSeen(find())).toBe(true), SLOW);
+  return find();
+};
+const choose = async (find: () => HTMLElement): Promise<void> =>
+  await userEvent.click(replyButton(await reach(find)));
+const LONG = '長い返事の1行目です。';
+/** 発言の上下の端の片方を、会話の見えている所に合わせる */
+const scrollTo = async (end: 'start' | 'end'): Promise<void> => {
+  const e = await waitFor(() => saidIn(LONG), SLOW);
+  e.scrollIntoView({ block: end });
+  await reach(() => saidIn(LONG));
+};
+/** 発言の文だけの場所。横のボタンは含まない */
+const wordsAt = (text: string): DOMRect => {
+  const e = saidIn(text).querySelector('.reply');
+  if (e === null) throw new Error(`「${text}」の文がありません`);
+  return e.getBoundingClientRect();
 };
 const original = (reply: string): HTMLElement => {
   const e = saidIn(reply).querySelector<HTMLElement>('.original');
@@ -983,8 +1009,86 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '表示していない古い発言「{}」への返信「{}」がある': (w, old, text) =>
     add(w, myReply(text, replyOf('m0', old, 'user'))),
-  '「{}」に、メニューから返信する': async (_w, text) => await choose(() => saidIn(text)),
-  '「{}」のカードに、メニューから返信する': async (_w, text) => await choose(() => cardOf(text)),
+  '「{}」に返信する': async (_w, text) => await choose(() => saidIn(text)),
+  '「{}」のカードに返信する': async (_w, text) => await choose(() => cardOf(text)),
+  '「{}」にマウスを合わせる': async (w, text) => {
+    const found = await waitFor(() => saidIn(text), SLOW);
+    w.words = found.querySelector('.reply')?.getBoundingClientRect() ?? null;
+    await userEvent.hover(found);
+  },
+  '「{}」のボタンへ、マウスを動かす': async (_w, text) =>
+    await userEvent.hover(replyButton(saidIn(text))),
+  マウスを会話の外へ動かす: async () => await userEvent.unhover(one('.sayable[data-near]')),
+  '「{}」のボタンは、まだ見えていない': async (_w, text) =>
+    await waitFor(() => expect(barSeen(saidIn(text))).toBe(false), SLOW),
+  '「{}」のボタンが見えている': async (_w, text) =>
+    await waitFor(() => expect(barSeen(saidIn(text))).toBe(true), SLOW),
+  '「{}」のカードの返信のボタンが見えている': async (_w, text) => {
+    await waitFor(() => expect(barSeen(cardOf(text))).toBe(true), SLOW);
+    await expect(seen(replyButton(cardOf(text)))).toBe(true);
+  },
+  '「{}」の横に、「返信」と「コピー」のボタンと時刻が見えている': async (_w, text) => {
+    const row = await reach(() => saidIn(text));
+    const [words, at] = [wordsAt(text), barIn(row).getBoundingClientRect()];
+    await expect(seen(within(row).getByRole('button', { name: /^コピー: / }))).toBe(true);
+    await expect(at.left).toBeGreaterThanOrEqual(words.right);
+    await expect(at.left - words.right).toBeLessThan(24);
+    const time = row.querySelector('time');
+    await expect(time?.getBoundingClientRect().left).toBeGreaterThanOrEqual(at.right);
+    await expect(time === null ? '' : getComputedStyle(time).opacity).toBe('1');
+  },
+  'ボタンは、「{}」の文に重ならず、文も動いていない': async (w, text) => {
+    const now = wordsAt(text);
+    await expect([now.left, now.top, now.width]).toEqual([
+      w.words?.left,
+      w.words?.top,
+      w.words?.width,
+    ]);
+    await expect(barIn(saidIn(text)).getBoundingClientRect().left).toBeGreaterThan(now.right);
+  },
+  '自分が「{}」と送信してある': (w, text) => add(w, said({ who: 'user', to: 'main', text })),
+  '「{}」の左に、ボタンが見えている': async (_w, text) => {
+    const row = await reach(() => saidIn(text));
+    const at = barIn(row).getBoundingClientRect();
+    await expect(at.right).toBeLessThanOrEqual(row.getBoundingClientRect().left);
+    await expect(at.left).toBeGreaterThanOrEqual(log().getBoundingClientRect().left);
+  },
+  'メインセッションが、画面に入りきらない長い返事をしている': (w) => {
+    const rest = Array.from({ length: 80 }, (_, i) => `${i + 2}行目です。`);
+    add(w, said({ text: [LONG, ...rest].join('\n\n') }));
+  },
+  '長い返事の初めを表示して、マウスを合わせる': async () => await scrollTo('start'),
+  '長い返事の終わりを表示して、マウスを合わせる': async () => await scrollTo('end'),
+  '長い返事のボタンは、会話の見えている所にある': async () =>
+    await waitFor(() => {
+      const [box, at] = [log(), barIn(saidIn(LONG))].map((e) => e.getBoundingClientRect());
+      void expect(at?.top).toBeGreaterThanOrEqual(box?.top ?? 0);
+      void expect(at?.bottom).toBeLessThanOrEqual(box?.bottom ?? 0);
+    }, SLOW),
+  '「{}」の文をコピーする': async (w, text) => {
+    if (w.copying) clipboard(async (copied) => await Promise.resolve(void w.copied.push(copied)));
+    const row = await reach(() => saidIn(text));
+    await userEvent.click(within(row).getByRole('button', { name: /^コピー: / }));
+  },
+  '「{}」がコピーされ、「{}」と分かる': async (w, text, told) => {
+    await isShown(() => saidIn(text), told);
+    await expect(w.copied).toEqual([text]);
+  },
+  そのままEnterを押す: async () => await userEvent.keyboard('{Enter}'),
+  '「{}」のメニューから、「{}」へ進む': async (_w, text, item) => {
+    const row = await reach(() => saidIn(text));
+    await userEvent.click(within(row).getByRole('button', { name: /^メニュー: / }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+  },
+  '詳細の依頼「{}」に、キーボードの位置がある': async (_w, title) =>
+    await waitFor(
+      () => expect(within(pane()).getByRole('region', { name: title })).toHaveFocus(),
+      SLOW,
+    ),
+  '「{}」に、メニューのボタンはない': async (_w, text) => {
+    const row = await reach(() => saidIn(text));
+    await expect(within(row).queryByRole('button', { name: /^メニュー: / })).toBeNull();
+  },
   入力欄でEscを押す: async () => await userEvent.keyboard('{Escape}'),
   '入力欄の中に、返信先「{}」が出ている': async (_w, text) =>
     await waitFor(() => {
@@ -1025,25 +1129,20 @@ export const screenSteps: Steps<ScreenWorld> = {
     await expect(original(reply).tagName).toBe('P');
     await expect(original(reply)).toHaveTextContent(text);
   },
-  '会話の記録からTabを押し、いちばん新しい発言のメニューのボタンへ移る': async () => {
+  '会話の記録からTabを押し、いちばん新しい発言の返信のボタンへ移る': async () => {
     await waitFor(() => cardOf(SECOND), SLOW);
-    const menus = [...log().querySelectorAll<HTMLElement>('.say-menu')];
-    // Tabで止まるのは、会話の中で1つだけ
-    await expect(menus.filter((b) => b.tabIndex === 0)).toEqual([menus.at(-1)]);
+    const all = [...log().querySelectorAll<HTMLElement>('.say-reply')];
+    // Tabで止まるのは、会話の中で1つの発言だけ
+    await expect(all.filter((b) => b.tabIndex === 0)).toEqual([all.at(-1)]);
     log().focus();
     await userEvent.tab();
-    await expect(menus.at(-1)).toHaveFocus();
+    await expect(all.at(-1)).toHaveFocus();
   },
-  '上の矢印キーで、「{}」のメニューのボタンまで戻る': async (_w, text) => {
-    const wanted = menuIn(saidIn(text));
+  '上の矢印キーで、「{}」の返信のボタンまで戻る': async (_w, text) => {
+    const wanted = replyButton(saidIn(text));
     for (let i = 0; i < 20 && document.activeElement !== wanted; i++)
       await userEvent.keyboard('{ArrowUp}');
     await expect(wanted).toHaveFocus();
-  },
-  'Enterでメニューを開き、もう一度Enterを押す': async () => {
-    await userEvent.keyboard('{Enter}');
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '返信' })).toHaveFocus());
-    await userEvent.keyboard('{Enter}');
   },
   '日本語の変換中に、Escを押す': async (w) => {
     const init = { key: 'Escape', bubbles: true, cancelable: true, isComposing: true };
@@ -1061,8 +1160,9 @@ export const screenSteps: Steps<ScreenWorld> = {
         msgs: [...v.msgs, said({ who: 'manager', to: 'main', text, asked, job: 'k2' })],
       };
     }),
-  '「{}」のメニューのボタンは、画面の中に見えていて、指で押せる大きさがある': async (_w, text) => {
-    const at = (await waitFor(() => menuIn(saidIn(text)), SLOW)).getBoundingClientRect();
+  '「{}」の返信のボタンは、画面の中に見えていて、指で押せる大きさがある': async (_w, text) => {
+    const at = (await waitFor(() => replyButton(saidIn(text)), SLOW)).getBoundingClientRect();
+    await expect(barSeen(saidIn(text))).toBe(true);
     await expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(24);
     await expect(at.left).toBeGreaterThanOrEqual(0);
     await expect(at.right).toBeLessThanOrEqual(window.innerWidth);

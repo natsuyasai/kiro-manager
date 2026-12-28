@@ -7,7 +7,7 @@ import { StateIcon } from '../common/icons.tsx';
 import { Care, clock, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { Thought } from '../common/Thought.tsx';
-import { Original, SayMenu } from './Replying.tsx';
+import { Original, Sayable, SayBar } from './Replying.tsx';
 
 export type Open = (task: string) => void;
 
@@ -49,53 +49,57 @@ interface SaidProps {
   onOpen: Open;
 }
 
-/** 発言の時刻と、メニュー */
+/** 発言の時刻と、返信などのボタン。広い時は発言の横、狭い時は下に出る */
 function When({ m, tasks, folded }: Omit<SaidProps, 'onOpen'> & { folded?: boolean }): ReactNode {
   return (
-    <p className="when">
-      <time dateTime={m.at}>{clock(m.at)}</time>
-      <SayMenu target={messageTarget(m, tasks)} folded={folded ?? false} />
-    </p>
+    <div className="say-side">
+      <p className="when">
+        <SayBar
+          target={messageTarget(m, tasks)}
+          task={m.task}
+          folded={folded ?? false}
+          // 記録は短い1行なので、コピーのボタンは省く
+          {...(m.who === 'user' || m.who === 'main' ? { words: m.text } : {})}
+        />
+        <time dateTime={m.at}>{clock(m.at)}</time>
+      </p>
+    </div>
   );
 }
 
-/** 元の発言へ移る時の、行き先の番号 */
-export const placeOf = (message: string): string => `msg-${message}`;
-
 export function Bubble({ m, tasks, onOpen }: SaidProps): ReactNode {
-  const spot = { id: placeOf(m.id), tabIndex: -1 };
   if (m.who === 'user') {
     return (
-      <li className="me" {...spot}>
+      <Sayable id={m.id} className="me">
         <span className="sr">あなた: </span>
         {m.reply === undefined ? null : <Original to={m.reply} />}
         <p className="lines">
           <Prose>{m.text}</Prose>
         </p>
         <When m={m} tasks={tasks} />
-      </li>
+      </Sayable>
     );
   }
   if (m.who === 'main') {
     return (
-      <li className="said" {...spot}>
+      <Sayable id={m.id} className="said">
         <span className="sr">メインセッション: </span>
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
         {m.thought === undefined ? null : <Thought id={m.thought} />}
         <Reply top={2}>{m.text}</Reply>
         <When m={m} tasks={tasks} />
-      </li>
+      </Sayable>
     );
   }
   const chosen = m.asked !== undefined;
   return (
-    <li className={chosen ? 'event chosen' : 'event'} {...spot}>
+    <Sayable id={m.id} className={chosen ? 'event chosen' : 'event'}>
       {chosen ? <StateIcon mark="done" /> : null}
       <div>
         <EventText m={m} onOpen={onOpen} />
       </div>
       <When m={m} tasks={tasks} />
-    </li>
+    </Sayable>
   );
 }
 
@@ -115,12 +119,12 @@ export function Quiet({
           <Fold title={`ほかの進行の記録 ${before.length}件`}>
             <ol className="plain">
               {before.map((m) => (
-                <li key={m.id} className="event" id={placeOf(m.id)} tabIndex={-1}>
+                <Sayable key={m.id} id={m.id} className="event">
                   <div>
                     <EventText m={m} onOpen={onOpen} />
                   </div>
                   <When m={m} tasks={tasks} folded />
-                </li>
+                </Sayable>
               ))}
             </ol>
           </Fold>

@@ -374,6 +374,8 @@ export class ScreenWorld {
     wide: ['node -e 1'],
     replaces: 0,
   };
+  /** マウスを合わせる前の、発言の文の場所 */
+  words: DOMRect | null = null;
   /** まだマージされていない変更の場所 */
   unmerged: OpResults['mergedAll']['missing'] = [];
   /** フォルダを付け直す前に見せる内容 */

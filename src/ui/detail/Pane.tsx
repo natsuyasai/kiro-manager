@@ -45,6 +45,7 @@ import {
   openRequests,
   placeName,
   requestRows,
+  requestSpot,
   spots,
   turnOf,
   visible,
@@ -461,7 +462,12 @@ function RequestBox({
   // 計画にない作業も、見落とさないように並べる
   const others = tasks.filter((t) => plan?.steps.every((s) => s.task !== t.id) !== false);
   return (
-    <section className="stack request" aria-label={job.title}>
+    <section
+      className="stack request"
+      id={requestSpot(job.id)}
+      tabIndex={-1}
+      aria-label={job.title}
+    >
       <div className="row">
         <h4>{job.title}</h4>
         <RequestChip state={state} />

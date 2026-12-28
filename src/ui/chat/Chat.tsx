@@ -27,12 +27,21 @@ import { Alert, Button, CardOwner, Field, PlaceTag } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
-import { ReplyBand, ReplyContext, SayMenu } from './Replying.tsx';
+import { placeOf, ReplyBand, ReplyContext, SayBar } from './Replying.tsx';
+import type { SayItem } from './Replying.tsx';
 import { QuietNotice } from './Quiet.tsx';
-import { Bubble, placeOf, Quiet } from './Says.tsx';
+import { Bubble, Quiet } from './Says.tsx';
 import type { Open } from './Says.tsx';
 import { ResultCard } from './ResultCard.tsx';
-import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
+import {
+  MAIN,
+  placeName,
+  detailed,
+  sendTargets,
+  settingUp,
+  spots,
+  turnsOf,
+} from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
 import { FlowLines } from './FlowLines.tsx';
@@ -157,7 +166,7 @@ function TurnCard({
             </Button>
           </>
         )}
-        {canReply(turn) ? <SayMenu target={turnTarget(turn)} /> : null}
+        {canReply(turn) ? <SayBar target={turnTarget(turn)} /> : null}
       </p>
       <CardOwner value={task === undefined ? undefined : owner}>
         {ask !== undefined ? (
@@ -264,8 +273,8 @@ interface Props {
   onAddPlace?: () => void;
   /** 構成の図を、詳細に出す */
   onStructure?: () => void;
-  /** すべての依頼を、詳細に出す */
-  onMore?: () => void;
+  /** 依頼を、詳細に出す。番号があれば、その依頼まで移る */
+  onMore?: (job?: string) => void;
 }
 
 const nothing = (): void => undefined;
@@ -313,8 +322,6 @@ function replyNote(tied: Job | undefined, to: string, title: string | undefined)
     ? `返信として送信します。${sendNote(AUTO, undefined)}`
     : '返信の内容で、新しい依頼として送信します。';
 }
-
-const SAY_MENU = [['reply', '返信']] as const;
 
 export function Chat({
   view: latest,
@@ -373,9 +380,12 @@ export function Chat({
   }, [packed]);
   const answers = useRef('');
   const log = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ target: Target; at: DOMRect; side: 'start' | 'end' } | null>(
-    null,
-  );
+  const [menu, setMenu] = useState<{
+    target: Target;
+    task: string | undefined;
+    at: DOMRect;
+    side: 'start' | 'end';
+  } | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [cursor, setCursor] = useState('');
   /** いちばん下を追いかける */
@@ -537,17 +547,30 @@ export function Chat({
     box.scrollTop += body.top - frame.top - Math.max(GAP, (frame.height - body.height) / 2);
     (el.querySelector<HTMLElement>('[data-turn]') ?? el).focus({ preventScroll: true });
   };
+  const menuOf = ({ job }: Target, task: string | undefined): readonly SayItem[] => [
+    ...(job !== undefined && detailed(view, project, job)
+      ? [['request', '依頼の詳細を開く'] as const]
+      : []),
+    ...(task !== undefined && view.tasks.some((t) => t.id === task)
+      ? [['task', '作業の詳細を開く'] as const]
+      : []),
+  ];
   const replying = {
     stop: reachable.includes(cursor) ? cursor : (reachable.at(-1) ?? ''),
     onStop: setCursor,
     open: menu?.target.to.id ?? null,
-    onMenu: (target: Target, button: HTMLButtonElement) => {
+    onReply: (target: Target) => {
+      setPacked(packTarget(target));
+      toInput();
+    },
+    menuOf,
+    onMenu: (target: Target, task: string | undefined, button: HTMLButtonElement) => {
       opener.current = button;
       const [at, box] = [button, log.current ?? button].map((e) => e.getBoundingClientRect());
       if (at === undefined || box === undefined) return;
       // 左のツリーに重ならないよう、左寄りのボタンからは右へ広げる
       const side = at.left < box.left + box.width / 2 ? 'start' : 'end';
-      setMenu({ target, at, side });
+      setMenu({ target, task, at, side });
     },
     has: (to: ReplyTo) => spotOf(to, view.msgs, turns) !== null,
     onGo: go,
@@ -652,7 +675,7 @@ export function Chat({
                     </li>
                   )}
                   {live === '' ? null : (
-                    <li>
+                    <li className="said">
                       <Reply top={2}>{live}</Reply>
                     </li>
                   )}
@@ -667,20 +690,20 @@ export function Chat({
           at={menu.at}
           side={menu.side}
           name={menu.target.to.text}
-          items={SAY_MENU}
+          items={menuOf(menu.target, menu.task)}
           onClose={closeMenu}
-          onPick={() => {
-            setPacked(packTarget(menu.target));
+          onPick={(item) => {
             setMenu(null);
-            toInput();
+            if (item === 'task') onOpen(menu.task ?? '');
+            else onMore(menu.target.job);
           }}
         />
       )}
       <div className="talk-foot" ref={foot}>
         <QuietNotice view={view} project={project} />
         <div className="foot-rows">
-          <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onMore} />
-          <FlowLines view={view} project={project} onOpen={onOpen} onMore={onMore} />
+          <RequestStrip view={view} project={project} onOpen={onOpen} onMore={() => onMore()} />
+          <FlowLines view={view} project={project} onOpen={onOpen} onMore={() => onMore()} />
           {project.main === 'running' ? (
             <p className="with-button thinking">
               <span>

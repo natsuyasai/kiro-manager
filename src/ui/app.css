@@ -1840,27 +1840,143 @@ legend {
   gap: 8px;
   color: var(--mut);
 }
-.messages .event > div {
+.messages .event > div:not(.say-side) {
   flex: 1;
   min-width: 0;
 }
-/* 発言の時刻とメニュー。ボタンは、行の高さを増やさずに押せる大きさにする */
+/* 発言の時刻と、返信などのボタン。狭い時は発言の下に、いつも出しておく。
+   行の高さを増やさずに押せる大きさにする */
 .messages .when {
   display: flex;
   flex: none;
-  gap: 4px;
+  gap: 8px;
   align-items: center;
   height: 20px;
 }
 .messages .me .when {
-  justify-content: end;
+  flex-direction: row-reverse;
 }
-.messages .say-menu {
-  margin: -4px;
+.say-side {
+  flex: none;
 }
-.messages .event .say-menu,
-.messages .me .say-menu {
-  margin-inline-end: -6px;
+.say-bar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.messages .when .say-bar {
+  margin: -4px -6px;
+}
+.messages .event .when .say-bar {
+  margin-inline: 0;
+}
+/* コピーの結果。短い間だけ、ボタンの下に重ねて出す */
+.say-told {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  inset-inline-start: 0;
+  width: max-content;
+  max-width: 200px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--raise);
+  color: var(--ink);
+  font: var(--small);
+}
+.talk .messages {
+  container: talk / inline-size;
+}
+/* 長いカードを読んでいる間も、見出しと返信のボタンを上に残す */
+.messages .turn > .meta {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+@container talk (width >= 600px) {
+  /* 発言の横に、ボタンと時刻の場所を空けておく。出ても文は動かず、重ならない */
+  .messages ol.plain > .said {
+    justify-self: start;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .said > * {
+    grid-column: 1;
+  }
+  .said > .say-side {
+    grid-area: 1 / 2 / span 6;
+  }
+  /* 書いている途中の返事。届いてボタンの場所が付いても、文の幅を変えない */
+  .said:not(.sayable) {
+    padding-inline-end: 150px;
+  }
+  .messages .me {
+    position: relative;
+    margin-inline-start: max(15%, 172px);
+  }
+  .me > .say-side {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+  }
+  .said > .say-side,
+  .me > .say-side {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  /* 普段は発言の中ほど。長い発言では、見えている所に留まる */
+  .said .when,
+  .me .when {
+    position: sticky;
+    inset-block: 12px;
+    height: auto;
+    padding-inline: 8px;
+  }
+  /* コピーの結果が、次の発言の下に隠れないようにする */
+  .when:has(.say-told) {
+    z-index: 2;
+  }
+  .said time,
+  .me time {
+    max-width: 44px;
+  }
+  .messages .when .say-bar {
+    margin: 0;
+    padding: 1px;
+    border: 1px solid var(--soft);
+    border-radius: var(--round-large);
+    background: var(--raise);
+  }
+  .messages .event .when .say-bar {
+    margin-block: -6px;
+  }
+}
+@container talk (width >= 1140px) {
+  /* 横に余りがあれば、文の幅を狭めずに、外側へ出す */
+  .messages ol.plain > .said {
+    max-width: none;
+    margin-inline-end: -160px;
+  }
+}
+/* マウスでは、合わせた発言だけに出す。指では合わせられないので、いつも出しておく */
+@media (hover: hover) {
+  @container talk (width >= 600px) {
+    .sayable:not([data-near], :focus-within, :has(.say-told)) .say-bar,
+    .sayable:not(.event, [data-near], :focus-within, :has(.say-told)) time,
+    .messages:has([data-near])
+      .sayable:not([data-near], :focus-visible, :has(:focus-visible, .say-told))
+      .say-bar,
+    .messages:has([data-near])
+      .sayable:not(.event, [data-near], :focus-visible, :has(:focus-visible, .say-told))
+      time {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
 }
 /* 元の発言から移ってきた所 */
 .messages li[tabindex='-1']:focus {
@@ -1914,12 +2030,12 @@ button.original:hover {
   flex: 1;
 }
 @media (pointer: coarse) {
-  .messages .say-menu,
+  .say-bar .icon,
   .replying .icon {
     width: 40px;
     height: 40px;
   }
-  .messages .say-menu {
+  .messages .when .say-bar {
     margin-block: -10px;
   }
 }

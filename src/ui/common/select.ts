@@ -82,3 +82,11 @@ export const settingUp = (view: View, project: ProjectView): boolean =>
 
 export const turnOf = (view: View, project: string, now: Selected): Turn | undefined =>
   turnsOf(view, project).find((t) => (t.task ?? MAIN) === now);
+
+/** 詳細の「依頼と作業」に出ている依頼か。終わって作業もないものは、出ていない */
+export const detailed = (view: View, project: ProjectView, job: string): boolean =>
+  openRequests(view, project).some((r) => r.job.id === job) ||
+  (requestsIn(project).some((j) => j.id === job) &&
+    view.tasks.some((t) => t.job === job && visible(t) && !isOwn(t)));
+/** 詳細の中の、依頼の場所 */
+export const requestSpot = (job: string): string => `request-${job}`;
