@@ -12,6 +12,8 @@ export const turnsOf = (view: View, project: string): Turn[] =>
   view.turns.filter((t) => t.project === project);
 
 export const visible = (t: TaskView): boolean => t.state !== 'dropped';
+/** メインセッションが自分で書いた成果物の記録。作業ではない */
+export const isOwn = (t: TaskView): boolean => t.own === true;
 
 /** 詳細を出すもの。選んでいないか、もうなければ、プロジェクトの全体 */
 export const openNow = (view: View, picked: Selected | null): Selected =>

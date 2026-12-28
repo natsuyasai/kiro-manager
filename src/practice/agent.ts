@@ -29,6 +29,13 @@ interface Report {
   options?: string[];
   steps?: { id: string; title: string; what: string; changes: boolean }[];
 }
+/** 承認された計画の手順。メインセッションが覚えている分 */
+interface Known {
+  place: string;
+  title: string;
+  kind: string;
+  begun: boolean;
+}
 interface Talk {
   id: string;
   cwd: string;
@@ -42,6 +49,11 @@ interface Talk {
   key: string;
   last: Report | null;
   body: string;
+  steps: Map<string, Known>;
+  /** 任された進め方で、結果まで済んだ作業 */
+  over: Set<string>;
+  /** 利用者に聞いている、作業の番号 */
+  relayed: string;
   /** ワークフローが有効な会話 */
   flows: boolean;
   /** 作業の初めに受け取った指示 */
@@ -242,6 +254,22 @@ async function put(t: Talk, file: string, body: string): Promise<boolean> {
   return true;
 }
 
+/** ファイルを読む許可を求める */
+async function look(t: Talk, file: string): Promise<void> {
+  const id = toolId();
+  update(t.id, {
+    sessionUpdate: 'tool_call',
+    toolCallId: id,
+    title: `読む ${file}`,
+    kind: 'read',
+    status: 'pending',
+    rawInput: { path: file },
+  });
+  progress(t, id, (await permit(t.id, id)) ? 'completed' : 'failed');
+}
+/** 利用者の文に書かれた、初めの場所 */
+const placeIn = (q: string): string => /利用者から:\n[\s\S]*?「([^」]+)」/.exec(q)?.[1] ?? '';
+
 const read = (t: Talk, file: string): string => fs.readFileSync(path.join(t.cwd, file), 'utf8');
 const has = (t: Talk, file: string): boolean => fs.existsSync(path.join(t.cwd, file));
 const commit = async (t: Talk, message: string): Promise<boolean> => {
@@ -363,9 +391,232 @@ function nextActions(t: Talk, q: string): { words: string; actions: Json[] } {
   return { words: '状況を確認しました。', actions: [] };
 }
 
+// ── まとめて任せる進め方のメインセッション ──
+const SECOND = '使い方の説明を書く';
+
+const step = (place: string, kind: string, title: string, what: string): Json => ({
+  place,
+  kind,
+  title,
+  what,
+});
+
+/** 利用者の文から、計画を1つ作る */
+function planFor(t: Talk, text: string): { words: string; actions: Json[] } {
+  const named = [...text.matchAll(/「([^」]+)」/g)].map((m) => slashes(m[1] ?? ''));
+  if (named.length > 0) t.places = named;
+  const [first, second] = t.places;
+  if (first === undefined) return { words: '状況を確認しました。', actions: [] };
+  if (/使い方/.test(text)) {
+    const steps = [step(first, 'work', SECOND, '配送日の使い方をREADME.mdに書く。')];
+    return {
+      words: '説明を書く作業を、計画に追加します。',
+      actions: [{ type: 'plan', goal: SECOND, steps }],
+    };
+  }
+  if (second !== undefined) {
+    const steps = [
+      step(first, 'agree', '配送日のAPI契約を決める', '省略できるdeliveryDateを、契約に足す。'),
+      step(first, 'work', '注文APIに配送日を足す', 'APIが配送日を返すようにする。'),
+      step(second, 'work', '注文の行に配送日を出す', '注文の一覧に配送日を表示する。'),
+    ];
+    return {
+      words: '先に、APIと画面が合わせる契約を決め、その後に両方を並行して変更します。',
+      actions: [{ type: 'plan', goal: '注文に配送日を足す', steps }],
+    };
+  }
+  if (/まとめ/.test(text)) {
+    const what = 'メモを読み、決まったことを まとめ.md に書く。';
+    return {
+      words: 'メモを1つのファイルにまとめます。',
+      actions: [
+        {
+          type: 'plan',
+          goal: '打ち合わせメモをまとめる',
+          steps: [step(first, 'work', '打ち合わせメモをまとめる', what)],
+        },
+      ],
+    };
+  }
+  const p = plan(t, text);
+  return p === null
+    ? { words: '状況を確認しました。', actions: [] }
+    : { words: 'ファイルは変えずに調べます。', actions: [p.action] };
+}
+
+/** 始められる手順を始める。共通仕様があれば、それだけを先にする */
+function begin(t: Talk): Json[] {
+  const left = [...t.steps].filter(([, s]) => !s.begun);
+  const agree = left.filter(([, s]) => s.kind === 'agree');
+  return (agree.length > 0 ? agree : left).map(([step, s]) => {
+    s.begun = true;
+    return { type: 'start', step, goal: `${s.title}。`, done: 'テストが通ること' };
+  });
+}
+
+const HELP = 'YYYY-MM-DD の形のまま出してください。値がない時は「未定」です。';
+const send = (task: string, text: string): Json => ({ type: 'send', task, text });
+
+/** 自分でプロジェクトのフォルダに書く依頼 */
+async function ownWork(t: Talk, q: string): Promise<string | null> {
+  const said = q.slice(q.lastIndexOf('利用者から:\n'));
+  const file = /お知らせ/.test(said)
+    ? 'お知らせ.md'
+    : /メモに/.test(said)
+      ? 'メモ.md'
+      : 'レポート.md';
+  if (!/レポート|お知らせの文|メモに追記/.test(said)) return null;
+  const at = /資料の中/.test(said) ? `資料/${file}` : file;
+  const before = has(t, at) ? read(t, at) : '# まとめ\n';
+  if (!(await put(t, at, `${before}メインセッションの追記\n`))) return '書き込みを拒否されました。';
+  const run = process.env['KM_MAINRUN'] ?? '';
+  if (run !== '' && !(await shell(t, run))) return 'コマンドを拒否されました。';
+  return `${at} に書きました。`;
+}
+
+/** 届いた知らせ1つへの答え */
+function answerTo(t: Talk, news: string): { words?: string; actions: Json[] } {
+  const task = /作業 (t\d+)/.exec(news)?.[1] ?? '';
+  const said = /^利用者から:\n([\s\S]*)/.exec(news)?.[1];
+  if (said !== undefined) {
+    const answer = /への回答: (.+)/.exec(said)?.[1];
+    if (answer !== undefined && t.relayed !== '') {
+      const to = t.relayed;
+      t.relayed = '';
+      return { words: 'その形で進めます。', actions: [send(to, answer)] };
+    }
+    if (/「|作り直して|使い方/.test(said))
+      return planFor(t, /作り直して/.test(said) ? t.places.map((p) => `「${p}」`).join('') : said);
+    return { words: '分かりました。', actions: [] };
+  }
+  if (/承認しました。始められる手順/.test(news)) {
+    const extra = {
+      type: 'start',
+      place: t.places[0] ?? '',
+      kind: 'work',
+      title: '計画にない作業',
+      goal: 'x',
+      done: 'x',
+    };
+    return {
+      words: '計画に沿って始めます。',
+      actions: [
+        ...begin(t),
+        ...(bad('mainextra') ? [extra] : []),
+        ...(bad('mainfinish') ? [{ type: 'finish', summary: '終わりました。' }] : []),
+      ],
+    };
+  }
+  if (bad('mainsilent')) return { actions: [] };
+  // 調べるだけの依頼なら、分かったことを伝えて終える
+  if (/^調査 t\d+（.*が終わりました/.test(news) && t.steps.size === 0)
+    return { words: '調べ終わりました。', actions: [{ type: 'finish', summary: DONE }] };
+  if (/共通仕様として記録しました/.test(news))
+    return { words: '契約が決まったので、APIと画面の変更を始めます。', actions: begin(t) };
+  if (/からの質問/.test(news)) {
+    if (!bad('mainrelay')) return { actions: [send(task, HELP)] };
+    t.relayed = task;
+    const question = '配送日はどの形で出しますか？';
+    return { actions: [{ type: 'ask_user', question, options: ['2026-12-27', '12月27日'] }] };
+  }
+  if (/受け入れられません。テストに不合格/.test(news))
+    return {
+      words: 'テストに不合格だったので、直してもらいます。',
+      actions: [send(task, '直してください。')],
+    };
+  if (/が終わったと報告しました/.test(news)) {
+    if (bad('mainloop')) return { actions: [send(task, 'もう一度お願いします。')] };
+    if (/マージ待ちです/.test(news)) t.over.add(task);
+    else if (/よければ "accept"/.test(news) || bad('acceptall')) {
+      if (!/「配送日のAPI契約を決める」/.test(news) && !bad('acceptall')) t.over.add(task);
+      return { actions: [{ type: 'accept', task }] };
+    } else if (/テストに不合格/.test(news)) return { actions: [send(task, '直してください。')] };
+    else if (/コミットしていない変更が/.test(news))
+      return { actions: [send(task, `変更をコミットしてください。${HELP}`)] };
+    return { actions: [] };
+  }
+  if (news.startsWith('今、動いている作業がなく')) {
+    const rest = begin(t);
+    return rest.length > 0
+      ? { actions: rest }
+      : { words: 'すべて終わりました。', actions: [{ type: 'finish', summary: DONE }] };
+  }
+  return { actions: [] };
+}
+const DONE = '依頼された内容が完了しました。';
+
+/** 知らせに書かれた手順を覚える。始め直した時も、記録の文から分かる */
+function learn(t: Talk, q: string): void {
+  const line = /^- (s\d+): (.*?)「(.+?)」（(\w+)）: .*?(?: … (.+?)(?:、作業 t\d+)?)?$/gm;
+  for (const [, id = '', place = '', title = '', kind = '', state = '開始前'] of q.matchAll(line)) {
+    const begun = state !== '開始前' || t.steps.get(id)?.begun === true;
+    t.steps.set(id, { place, title, kind, begun });
+  }
+}
+
+const ask = (question: string): Json => ({ type: 'ask_user', question, options: ['省略可'] });
+
+function lead(t: Talk, q: string): { words: string; actions: Json[] } {
+  learn(t, q);
+  const text = q.replace(/\n\n---\n返答のいちばん最後に[\s\S]*$/, '');
+  const start = /^(利用者から:|利用者が|作業 t|調査 t|共通仕様|今、|計画|「)/;
+  const parts: string[] = [];
+  for (const part of text.split('\n\n')) {
+    if (start.test(part) || parts.length === 0) parts.push(part);
+    else parts.push(`${parts.pop() ?? ''}\n\n${part}`);
+  }
+  const answers = parts.filter((p) => start.test(p)).map((p) => answerTo(t, p));
+  const actions = answers.flatMap((a) => a.actions);
+  const words = answers.map((a) => a.words ?? '').join('');
+  const planned = actions.some((a) => a['type'] === 'plan');
+  if (planned && bad('mainask2')) {
+    return { words: '', actions: [ask('配送日は必須にしますか？'), ask('画面にも出しますか？')] };
+  }
+  if (planned && bad('mainearly'))
+    actions.push({ type: 'start', step: 's1', goal: 'x', done: 'x' });
+  const [place = ''] = t.places;
+  if (planned && bad('mainclaims')) {
+    const stray = { type: 'start', place, kind: 'work', title: 'x', goal: 'x', done: 'x' };
+    return { words: '利用者が承認したので、作業を始めます。', actions: [...actions, stray] };
+  }
+  if (planned && bad('scout4')) {
+    const scout = (n: number): Json => ({
+      type: 'start',
+      place,
+      kind: 'research',
+      title: `調査${n}`,
+      goal: '調べる。',
+      done: '分かること',
+    });
+    return { words: '先に調べます。', actions: [1, 2, 3, 4].map(scout) };
+  }
+  const works = [...t.steps.values()].filter((s) => s.kind === 'work');
+  const all = works.length > 0 && works.every((s) => s.begun) && t.over.size >= works.length;
+  if (all && !planned && !actions.some((a) => a['type'] === 'finish')) {
+    actions.push({ type: 'finish', summary: DONE });
+    return { words: 'すべての作業が終わりました。', actions };
+  }
+  return { words, actions };
+}
+
 const block = (name: string, body: string): string => `\n\n${FENCE}${name}\n${body}\n${FENCE}`;
 
 async function playMain(t: Talk, q: string): Promise<void> {
+  const done = await ownWork(t, q);
+  if (done !== null) {
+    const actions = [{ type: 'finish', summary: done }];
+    const kept = /"type": "plan"/.test(q) ? actions : [];
+    const words = kept.length > 0 ? '' : done;
+    await say(t.id, words + block('manager', JSON.stringify({ v: 1, key: t.key, actions: kept })));
+    return;
+  }
+  if (/"type": "plan"/.test(q)) {
+    if (bad('mainread')) await look(t, path.join(t.places[0] ?? placeIn(q), 'openapi.json'));
+    const { words, actions } = lead(t, q);
+    if (once('maincrash')) process.exit(3);
+    await say(t.id, words + block('manager', JSON.stringify({ v: 1, key: t.key, actions })));
+    return;
+  }
   const next = nextActions(t, q);
   const { words } = next;
   let { actions } = next;
@@ -442,6 +693,16 @@ async function notes(t: Talk): Promise<Report> {
   return { status: 'done', summary: `${files.length}件のメモを まとめ.md にまとめました。` };
 }
 
+async function guide(t: Talk): Promise<Report> {
+  await put(
+    t,
+    'README.md',
+    '# 注文API\n\ndeliveryDateは配送日です。決まっていなければnullです。\n',
+  );
+  await commit(t, '使い方を書く');
+  return { status: 'done', summary: '配送日の使い方をREADME.mdに書きました。' };
+}
+
 function research(t: Talk): Report {
   t.body = has(t, 'openapi.json')
     ? '注文のAPIは、次の2つを返します。\n- id: 整数（openapi.json）\n- name: 文字（openapi.json）\n'
@@ -476,6 +737,7 @@ async function work(t: Talk, q: string): Promise<Report> {
     return refused('調べるだけの作業なので、書けませんでした。');
   }
   if (/調べるだけの作業です/.test(q)) return research(t);
+  if (/作業: 使い方の説明を書く/.test(q)) return await guide(t);
   if (/実装はしないでください/.test(q)) return await agree(t);
   if (has(t, 'openapi.json')) return await backend(t, q);
   if (has(t, 'src/orderRow.js')) return await frontend(t, q);
@@ -696,6 +958,9 @@ async function receive(m: Json): Promise<void> {
         key: '',
         last: null,
         body: '',
+        steps: new Map(),
+        over: new Set(),
+        relayed: '',
         flows: enabled,
         order: '',
         plan: ['read', 'change'],

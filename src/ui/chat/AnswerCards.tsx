@@ -263,7 +263,14 @@ export function MainStoppedCard({ project, onDone }: MainProps): ReactNode {
   );
 }
 
-export function FinishCard({ project, onDone }: MainProps): ReactNode {
+export function FinishCard({
+  project,
+  merges = 0,
+  onDone,
+}: MainProps & {
+  /** マージを待っている変更の数 */
+  merges?: number;
+}): ReactNode {
   const action = useAction();
   const close = async (): Promise<void> => {
     if ((await action.run('keepGoing', { project: project.id })) !== null) onDone();
@@ -271,6 +278,12 @@ export function FinishCard({ project, onDone }: MainProps): ReactNode {
   return (
     <Card title="メインセッションが、依頼が完了したと報告しました">
       <p className="lines">{project.finish}</p>
+      {merges === 0 ? null : (
+        <p>
+          <b>マージ待ちの変更が{merges}件あります。</b>
+          確認済みにすると、マージの手順を1件ずつ表示します。
+        </p>
+      )}
       <p className="mut">次の依頼は、メインセッションの入力欄から送信できます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions">

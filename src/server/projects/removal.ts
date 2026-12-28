@@ -131,6 +131,7 @@ export class Removal {
     const id = asText(a['project'] ?? a['id']);
     const owner =
       store.get('task', id)?.project ??
+      store.get('plan', id)?.project ??
       store.get('place', id)?.project ??
       store.get('area', id)?.project ??
       this.#parts.permits.asks.get(id)?.view.project ??
@@ -178,6 +179,8 @@ export class Removal {
   // 調べる
 
   #nameOf(a: Area): string {
+    // ワークスペースのない分は、メインセッションがプロジェクトのフォルダに作った成果物
+    if (a.place === '') return 'メインセッションの成果物';
     return this.#core.store.get('place', a.place)?.name ?? '';
   }
 
@@ -221,7 +224,7 @@ export class Removal {
     const same = { dir: a.dir, place: this.#nameOf(a), bytes: a.bytes };
     if (!fs.existsSync(a.dir)) return { ...same, files: [] };
     try {
-      const files = this.#parts.areas.keepOf(a)?.scan() ?? [];
+      const files = this.#parts.areas.keepOf(a)?.scan(this.#parts.own.skipped(a)) ?? [];
       return { ...same, files: files.filter((f) => !f.undone).map((f) => f.file) };
     } catch {
       return { ...same, files: [] };
@@ -260,7 +263,7 @@ export class Removal {
     for (const a of this.#copies(p)) copies.push(await this.#copyLoss(a));
     const backups = this.#areas(id, 'plain').map((a) => this.#backupLoss(a));
     const folder = this.#folder(p);
-    const tasks = this.#core.tasksOf(id);
+    const tasks = this.#core.tasksOf(id).filter((t) => t.own !== true);
     return {
       stamp: `${markOf([copies, backups])}:${folder.mark}`,
       running:
@@ -268,6 +271,7 @@ export class Removal {
       msgs: store.all('msg', (m) => m.project === id).length,
       jobs: p.jobs?.length ?? 0,
       tasks: tasks.length,
+      plans: this.#parts.plans.all(id).length,
       perms: store.all('perm', (x) => x.project === id).length,
       copies,
       backups,
@@ -282,6 +286,10 @@ export class Removal {
   async #stopAll(p: Project): Promise<void> {
     const { actors, checks } = this.#parts;
     this.#parts.permits.autoOn.delete(p.id);
+    // 削除をやめた時に、1枚のカードから続きを再開できるようにする
+    for (const t of this.#core.tasksOf(p.id))
+      if (isLive(t.state) || t.checking) this.#parts.plans.keepForResume(t);
+    this.#parts.plans.halt(p.id, STOPPED);
     const end = Date.now() + STOP_MS;
     for (;;) {
       const tasks = this.#core.tasksOf(p.id);

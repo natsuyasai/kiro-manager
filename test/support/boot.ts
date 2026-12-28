@@ -14,6 +14,7 @@ import type {
   OpError,
   OpResult,
   Ops,
+  Pace,
   PlaceInput,
   TaskKind,
   TaskView,
@@ -67,6 +68,8 @@ export class Tool {
   readonly process: ChildProcess;
   readonly output: () => string;
   project = '';
+  /** 後から作るプロジェクトにも当てる、進め方 */
+  pace: Pace | null = null;
 
   constructor(home: string, data: string, process: ChildProcess, output: () => string) {
     this.home = home;
@@ -97,7 +100,17 @@ export class Tool {
     const body = (await r.json()) as OpResult<K> & Partial<OpError>;
     if (!r.ok)
       throw new Error(`${body.error ?? ''}${body.field === undefined ? '' : ` [${body.field}]`}`);
+    if (op === 'newProject' && this.pace !== null) {
+      const { id = '' } = body as Partial<OpResult<'newProject'>>;
+      await this.do('setPace', { project: id, pace: this.pace });
+    }
     return body;
+  }
+
+  /** どのプロジェクトでも、この進め方にする */
+  async setPace(pace: Pace): Promise<void> {
+    this.pace = pace;
+    for (const p of (await this.view()).projects) await this.do('setPace', { project: p.id, pace });
   }
 
   async view(): Promise<View> {
@@ -129,7 +142,12 @@ export class Tool {
           asks: v.asks.map((a) => a.command ?? a.title),
           projects: v.projects.map((p) => [p.main, p.mainWhy, p.waiting]),
         };
-        throw new Error(`待っても来ない: ${what} ${JSON.stringify(now)}\n${this.output()}`);
+        throw new Error(
+          `待っても来ない: ${what} ${JSON.stringify(now)}\n${this.output()}\n${v.msgs
+            .slice(-8)
+            .map((m) => `${m.who}→${m.to}: ${m.text.slice(-300)}`)
+            .join('\n')}`,
+        );
       }
       await sleep(40);
     }
@@ -155,6 +173,8 @@ export class Tool {
   async ask(example: number): Promise<void> {
     const v = await this.view();
     this.project = v.projects[0]?.id ?? '';
+    // 1つずつ確認する進め方で、カードを順に押す
+    await this.setPace('each');
     await this.do('say', { project: this.project, text: v.examples[example] ?? '' });
   }
 

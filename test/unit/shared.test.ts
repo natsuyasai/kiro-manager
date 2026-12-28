@@ -21,6 +21,8 @@ import {
   STATE_LABEL,
   stateAfterCheck,
   stateAfterReport,
+  stateText,
+  withMain,
 } from '../../src/shared/states.ts';
 import type { AreaMode, TaskKind, TaskState, TestResult } from '../../src/shared/types.ts';
 import { text } from './arbitraries.ts';
@@ -138,6 +140,9 @@ describe('表示名とフォルダ名', () => {
 
 const result = (ok: boolean): TestResult => ({ ok, out: '', cmd: 'x', ms: 1 });
 
+const shownAs = (o: Partial<Parameters<typeof stateText>[0]>): string =>
+  stateText({ state: 'check', checking: false, ...o });
+
 const judged = (test: TestResult | null, notes: string[]): TaskState =>
   stateAfterCheck('work', 'worktree', { test, notes });
 
@@ -151,11 +156,33 @@ describe('作業の状態', () => {
   });
   test('動いている、開いている、利用者を待つ', () => {
     expect(states.filter(isLive)).toEqual(['preparing', 'running']);
-    expect(states.filter((s) => !isOpen(s))).toEqual(['proposed', 'done', 'dropped']);
+    expect(states.filter((s) => !isOpen(s))).toEqual(['proposed', 'queued', 'done', 'dropped']);
     const waits = states.filter((state) => needsUser({ state, checking: false }));
-    // 動いているものと、終わったもの以外は、すべて利用者の番になる。誰も待たない状態を作らない
-    expect(waits).toEqual(states.filter((s) => !isLive(s) && s !== 'done' && s !== 'dropped'));
+    // 動いているものと、順番待ちと、終わったもの以外は、すべて利用者の番になる。誰も待たない状態を作らない
+    const moves = new Set<TaskState>(['queued', 'done', 'dropped']);
+    expect(waits).toEqual(states.filter((s) => !isLive(s) && !moves.has(s)));
     expect(states.some((state) => needsUser({ state, checking: true }))).toBe(false);
+  });
+  test('任せた作業は、利用者かメインセッションのどちらか一方だけが次を決める', () => {
+    const waits = states.filter((state) => needsUser({ state, checking: false }));
+    for (const state of states) {
+      const t = { state, checking: false, led: true };
+      expect(needsUser(t) && withMain(t)).toBe(false);
+      // マージだけは、完了の報告の後に利用者へ渡す
+      expect(needsUser(t) || withMain(t) || state === 'ready').toBe(waits.includes(state));
+      expect(withMain({ ...t, led: false })).toBe(false);
+      expect(needsUser({ ...t, next: '続き' }) || withMain({ ...t, next: '続き' })).toBe(false);
+    }
+    // 始めること、ワークフローの計画、止まった後は、任せていても利用者が決める
+    const only = states.filter((state) => needsUser({ state, checking: false, led: true }));
+    expect(only).toEqual(['proposed', 'plan', 'stopped']);
+  });
+  test('画面に出す状態', () => {
+    expect(shownAs({})).toBe('結果の確認待ち');
+    expect(shownAs({ led: true })).toBe('メインセッションが確認中');
+    expect(shownAs({ led: true, state: 'ready' })).toBe('マージ待ち');
+    expect(shownAs({ led: true, checking: true })).toBe('検査中');
+    expect(shownAs({ led: true, next: '続き' })).toBe('順番待ち');
   });
   test('報告の後の状態', () => {
     expect(stateAfterReport('work', { status: 'done' })).toBe('check');

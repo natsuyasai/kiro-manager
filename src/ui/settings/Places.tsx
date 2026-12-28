@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { foldersBeside, folderOf, folderProblem, labelProblem } from '../../shared/names.ts';
 import type {
+  Pace,
   Area,
   CleanupPreview,
   Place,
@@ -272,6 +273,48 @@ function ProjectName({ view, project }: { view: View; project: ProjectView }): R
   );
 }
 
+const PACES: readonly [Pace, string, string][] = [
+  [
+    'plan',
+    'まとめて任せる',
+    'メインセッションの計画を1回承認すると、その中の開始、Kiroへの回答、結果の確認は、メインセッションが進めます。',
+  ],
+  ['each', '1つずつ確認する', '作業の開始、Kiroへの回答、結果の確認のたびに、カードで確認します。'],
+];
+
+/** 作業をどこまでメインセッションに任せるか */
+function PaceChoice({ project }: { project: ProjectView }): ReactNode {
+  const action = useAction();
+  const now = project.pace ?? 'plan';
+  return (
+    <section className="stack" aria-label="進め方">
+      <h2>進め方</h2>
+      <fieldset className="choices" disabled={action.busy}>
+        <legend>作業を任せる範囲</legend>
+        {PACES.map(([pace, name, text]) => (
+          <label key={pace}>
+            <input
+              type="radio"
+              name="pace"
+              aria-label={name}
+              checked={now === pace}
+              onChange={() => void action.run('setPace', { project: project.id, pace })}
+            />
+            <span>
+              {name}
+              <span className="mut"> {text}</span>
+            </span>
+          </label>
+        ))}
+        <p className="hint">
+          どちらでも、初めて使うフォルダ、コマンド、元に戻せない変更、マージは確認します。
+        </p>
+      </fieldset>
+      <Alert>{action.error}</Alert>
+    </section>
+  );
+}
+
 /** メインセッションと、すべてのワークスペースのモデルを並べる */
 function ModelTable({ view, project }: { view: View; project: ProjectView }): ReactNode {
   const targets = [
@@ -344,10 +387,11 @@ export function ProjectSettings({
     <div className="page">
       <h1>プロジェクト設定: {project.name}</h1>
       <ProjectName view={view} project={project} />
+      <PaceChoice project={project} />
       <section className="stack" aria-label="ワークスペース">
         <h2>ワークスペース</h2>
         <p className="mut">
-          作業をするフォルダです。メインセッションが動く、プロジェクトのフォルダとは別に追加します。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
+          ほかのフォルダの作業も任せる時に追加します。なくても、メインセッションは、プロジェクトのフォルダに成果物を作れます。使用の許可は、このプロジェクトだけに有効です。ここで追加しなくても、依頼にフォルダのパスを書けば、開始する前に確認して追加できます。
         </p>
         {view.places.length === 0 ? <p>まだありません。</p> : null}
         <ul className="plain">

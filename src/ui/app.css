@@ -1091,6 +1091,32 @@ legend {
   border-radius: var(--round);
   padding: 4px 4px 4px 12px;
 }
+.strip {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: start;
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+  padding: 4px 4px 4px 12px;
+}
+.strip .steps {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.strip > .error {
+  grid-column: 1 / -1;
+}
+.now {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+.now-task {
+  display: grid;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--soft);
+}
 .waiting svg {
   vertical-align: -3px;
 }

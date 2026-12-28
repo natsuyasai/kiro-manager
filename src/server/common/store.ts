@@ -8,6 +8,7 @@ import type {
   Message,
   Permission,
   Place,
+  Plan,
   Project,
   Settings,
   Task,
@@ -30,6 +31,7 @@ export interface GuideRecord {
 
 export interface Docs {
   task: Task;
+  plan: Plan;
   project: Project;
   place: Place;
   area: Area;
@@ -42,7 +44,7 @@ export interface Docs {
 export type Kind = keyof Docs;
 
 /** プロジェクトの番号を持つ記録 */
-const OWNED = ['task', 'place', 'area', 'msg', 'perm'] as const;
+const OWNED = ['task', 'plan', 'place', 'area', 'msg', 'perm'] as const;
 
 const SEQUENCE = 'seq';
 
@@ -60,6 +62,7 @@ export class Store {
   readonly #sequence = new Map<string, number>();
   readonly #docs: { [K in Kind]: Map<string, Docs[K]> } = {
     task: new Map(),
+    plan: new Map(),
     project: new Map(),
     place: new Map(),
     area: new Map(),

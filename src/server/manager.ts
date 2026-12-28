@@ -27,7 +27,11 @@ import { Places } from './projects/places.ts';
 import { Projects } from './projects/projects.ts';
 import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
+import { Lead } from './sessions/lead.ts';
 import { MainSession } from './sessions/main.ts';
+import { Own } from './sessions/own.ts';
+import { Plans } from './sessions/plans.ts';
+import { Queue } from './sessions/queue.ts';
 import { Starts } from './sessions/starts.ts';
 import { Tasks } from './sessions/tasks.ts';
 
@@ -49,6 +53,10 @@ function build(o: ManagerOptions): Parts {
     guides: new Guides(parts),
     models: new Models(parts),
     main: new MainSession(parts),
+    lead: new Lead(parts),
+    plans: new Plans(parts),
+    own: new Own(parts),
+    queue: new Queue(parts),
     starts: new Starts(parts),
     tasks: new Tasks(parts),
     areas: new Areas(parts),
@@ -67,6 +75,11 @@ const doerOf = (p: Parts): Doer => ({
   say: (a) => p.main.say(a),
   resumeMain: (a) => p.main.resumeMain(a),
   stopMain: async (a) => await p.main.stopMain(a),
+  approvePlan: async (a) => await p.plans.approvePlan(a),
+  dropPlan: (a) => p.plans.dropPlan(a),
+  resumePlan: (a) => p.plans.resumePlan(a),
+  stopAll: async (a) => await p.plans.stopAll(a),
+  setPace: (a) => p.plans.setPace(a),
   keepGoing: (a) => p.main.keepGoing(a),
   newProject: (a) => p.projects.newProject(a),
   lookProject: async (a) => await p.projects.lookProject(a),
@@ -158,6 +171,7 @@ export class Manager {
       }
     }
     this.#stopAll(INTERRUPTED);
+    this.#parts.own.recover();
     // 初めの既定のフォルダを記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#core.store.get('kv', 'settings') === undefined)
       this.#core.store.put('kv', this.#core.settings());
@@ -171,6 +185,7 @@ export class Manager {
 
   #stopAll(why: string): void {
     for (const t of this.#core.store.all('task')) {
+      if (isLive(t.state) || t.checking) this.#parts.plans.keepForResume(t);
       if (isLive(t.state)) this.#core.setTask(t, { state: 'stopped', why, halt: null });
       else if (t.checking) this.#core.setTask(t, { checking: false });
       // Kiroはもう動いていない。途中のワークフローも、続きからは動かない
@@ -182,6 +197,7 @@ export class Manager {
     }
     for (const p of this.#core.store.all('project')) {
       if (p.main === 'running') this.#core.setProject(p, { main: 'stopped', mainWhy: why });
+      this.#parts.plans.halt(p.id, why);
     }
   }
 
@@ -189,7 +205,11 @@ export class Manager {
     if (this.#core.closing) return;
     this.#core.closing = true;
     for (const p of this.#parts.checks.commands.values()) killTree(p.pid);
-    for (const t of this.#core.store.all('task')) if (isLive(t.state)) t.halt = CLOSED;
+    for (const t of this.#core.store.all('task')) {
+      if (!isLive(t.state)) continue;
+      this.#parts.plans.keepForResume(t);
+      t.halt = CLOSED;
+    }
     await Promise.all(
       [...this.#parts.actors.running.keys()].map(
         async (id) => await this.#parts.actors.stopActor(id),

@@ -308,6 +308,18 @@ describe('許可の判断', () => {
     expect(judge(file('edit', path.join(out, 'a')), scope).auto).toBeNull();
     expect(judge(file('read', path.join(TMP, 'a')), scope).auto).toBeNull();
   });
+  test('ワークスペースと重なる所の編集は、確認する。読むだけなら確認しない', () => {
+    fs.mkdirSync(path.join(root, 'web'), { recursive: true });
+    const scope = { root, fences: [path.join(root, 'web')] };
+    expect(judge(file('edit', path.join(root, 'web', 'a.js')), scope)).toMatchObject({
+      auto: null,
+      care: [expect.stringContaining('ワークスペースの中のファイル')],
+    });
+    expect(judge(file('edit', path.join(root, 'web', '..', 'web', 'a')), scope).auto).toBeNull();
+    expect(judge(file('read', path.join(root, 'web', 'a.js')), scope).auto).toBe('allow');
+    expect(judge(file('edit', path.join(root, 'website')), scope).auto).toBe('allow');
+    expect(judge(file('edit', path.join(root, 'a.md')), scope).auto).toBe('allow');
+  });
 });
 
 describe('調べるだけの作業と、メインセッション', () => {

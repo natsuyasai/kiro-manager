@@ -5,6 +5,7 @@ import type {
   Op,
   OpResults,
   Ops,
+  Pace,
   PlaceInput,
   SendKey,
   Theme,
@@ -33,6 +34,16 @@ function whole(a: Json, field: string): number {
 function texts(a: Json, field: string): string[] {
   const v = a[field];
   if (!Array.isArray(v) || !v.every((x): x is string => typeof x === 'string')) throw wrong(field);
+  return v;
+}
+function list(a: Json, field: string): Json[] {
+  const v = a[field];
+  if (!Array.isArray(v)) throw wrong(field);
+  return v.map(asJson);
+}
+function pace(a: Json): Pace {
+  const v = text(a, 'pace');
+  if (v !== 'plan' && v !== 'each') throw wrong('pace');
   return v;
 }
 function sendKey(a: Json): SendKey {
@@ -74,7 +85,21 @@ export type Doable = Exclude<Op, 'quit'>;
 
 const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   permit: (a) => ({ ...byId(a), yes: yes(a, 'yes'), remember: yes(a, 'remember') }),
-  say: (a) => ({ ...byProject(a), text: text(a, 'text'), fresh: a['fresh'] === true }),
+  say: (a) => ({
+    ...byProject(a),
+    text: text(a, 'text'),
+    fresh: a['fresh'] === true,
+    ...(a['plan'] === undefined ? {} : { plan: text(a, 'plan') }),
+  }),
+  approvePlan: (a) => ({
+    ...byId(a),
+    places: list(a, 'places').map((x) => ({ ...place(x), dir: text(x, 'dir') })),
+    ...(a['flows'] === undefined ? {} : { flows: texts(a, 'flows') }),
+  }),
+  dropPlan: byId,
+  resumePlan: byId,
+  stopAll: byProject,
+  setPace: (a) => ({ ...byProject(a), pace: pace(a) }),
   resumeMain: byProject,
   stopMain: byProject,
   keepGoing: byProject,

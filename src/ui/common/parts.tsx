@@ -4,9 +4,9 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { ChevronRight, Folder, TriangleAlert } from 'lucide-react';
 import { splitPaths } from '../../shared/prose.ts';
 import { KEY_HINT, onEnter as whatEnterDoes } from '../../shared/keys.ts';
-import type { SendKey, TaskState, TaskView } from '../../shared/types.ts';
+import type { SendKey, TaskView } from '../../shared/types.ts';
 import { StateIcon } from './icons.tsx';
-import { needsUser, STATE_LABEL } from '../../shared/states.ts';
+import { needsUser, stateText } from '../../shared/states.ts';
 
 /** 文を送る欄で使う、送信のキー */
 export const SendKeyContext = createContext<SendKey>('enter');
@@ -154,21 +154,22 @@ export function Fold({
   );
 }
 
-const toneOf = (state: TaskState): ChipTone => {
+type Chipped = Pick<TaskView, 'state' | 'checking' | 'asking'> &
+  Pick<Partial<TaskView>, 'led' | 'next'>;
+
+const toneOf = (task: Chipped): ChipTone => {
+  const { state } = task;
   if (state === 'done') return 'ok';
   if (state === 'dropped') return 'end';
   if (state === 'stopped') return 'ng';
-  return needsUser({ state, checking: false }) ? 'you' : 'run';
+  if (state === 'queued' || task.next !== undefined) return 'end';
+  return needsUser(task) ? 'you' : 'run';
 };
 
-export function TaskChip({
-  task,
-}: {
-  task: Pick<TaskView, 'state' | 'checking' | 'asking'>;
-}): ReactNode {
+export function TaskChip({ task }: { task: Chipped }): ReactNode {
   if (task.asking) return <StatusChip tone="you">許可待ち</StatusChip>;
   if (task.checking) return <StatusChip tone="run">検査中</StatusChip>;
-  return <StatusChip tone={toneOf(task.state)}>{STATE_LABEL[task.state]}</StatusChip>;
+  return <StatusChip tone={toneOf(task)}>{stateText(task)}</StatusChip>;
 }
 
 export function duration(ms: number): string {

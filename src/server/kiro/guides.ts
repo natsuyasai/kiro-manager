@@ -53,7 +53,7 @@ export class Guides {
     const name = p?.name ?? '（プロジェクトの名前）';
     const main =
       p === undefined
-        ? mainParts({ name }, [], this.#core.settings().max)
+        ? mainParts({ name }, [], this.#core.settings().max, true)
         : this.#parts.main.parts(p);
     const place = { name: '（ワークスペースの名前）', test: '（テストのコマンド）' };
     const work = { title: '（作業名）', goal: '（すること）', done: '（完了の条件）' };
@@ -61,7 +61,11 @@ export class Guides {
       main: this.#view('main', [
         {
           name: 'メインセッション',
-          parts: [...main, { text: LATER }, { text: managerRule(KEY).trim() }],
+          parts: [
+            ...main,
+            { text: LATER },
+            { text: managerRule(KEY, p === undefined || this.#parts.lead.leads(p)).trim() },
+          ],
         },
       ]),
       task: this.#view(

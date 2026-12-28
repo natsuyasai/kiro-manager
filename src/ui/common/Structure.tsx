@@ -1,9 +1,9 @@
 // 構成の図。メインセッションが動くフォルダと、作業を任せるワークスペースのつながりを見せる。
 import { ArrowDown, Folder, MessagesSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { isLive, needsUser } from '../../shared/states.ts';
+import { isLive, isOpen, needsUser, withMain } from '../../shared/states.ts';
 import type { Disk, Place, PlaceView, ProjectView, TaskView } from '../../shared/types.ts';
-import { Button, PathText, StatusChip } from './parts.tsx';
+import { Button, PathText, StatusChip, TaskChip } from './parts.tsx';
 
 export const gitText = (p: Pick<Place, 'git'>): string =>
   p.git === null ? 'Gitなし' : `Gitあり（${p.git.base}）`;
@@ -24,12 +24,46 @@ function Facts({ disk, git }: { disk: Disk; git?: string }): ReactNode {
 
 function Work({ tasks }: { tasks: readonly TaskView[] }): ReactNode {
   const waits = tasks.filter((t) => t.asking || needsUser(t)).length;
-  const live = tasks.filter((t) => !t.asking && (isLive(t.state) || t.checking)).length;
+  const live = tasks.filter(
+    (t) => !t.asking && (isLive(t.state) || t.checking || withMain(t)),
+  ).length;
   return (
     <>
       {waits === 0 ? null : <StatusChip tone="you">確認が必要 {waits}</StatusChip>}
       {live === 0 ? null : <StatusChip tone="run">{live}つの作業を実行中</StatusChip>}
     </>
+  );
+}
+
+const MAX_NOW = 3;
+
+/** テストと変更の結果を短く */
+export function resultText({ check }: Pick<TaskView, 'check'>): string {
+  if (check === null) return '';
+  const { test } = check;
+  const files = `変更${check.files.length}ファイル`;
+  return test === null ? files : `テスト${test.ok ? '合格' : '不合格'}、${files}`;
+}
+
+/** このワークスペースで、今進めている作業 */
+function Now({ tasks }: { tasks: readonly TaskView[] }): ReactNode {
+  const open = tasks.filter((t) => isOpen(t.state) || t.state === 'queued').toReversed();
+  if (open.length === 0) return <span className="mut">今の作業はありません</span>;
+  return (
+    <span className="now">
+      {open.slice(0, MAX_NOW).map((t) => (
+        <span key={t.id} className="now-task">
+          <span className="one-line">{t.title}</span>
+          <span className="row">
+            <TaskChip task={t} />
+            <span className="mut">{resultText(t)}</span>
+          </span>
+        </span>
+      ))}
+      {open.length > MAX_NOW ? (
+        <span className="mut">ほか{open.length - MAX_NOW}つの作業</span>
+      ) : null}
+    </span>
   );
 }
 
@@ -44,7 +78,7 @@ export function Structure({
   disk,
   main = 'idle',
   places,
-  tasks = [],
+  tasks,
   empty = 'まだありません。',
   onPick,
   onAdd,
@@ -55,6 +89,7 @@ export function Structure({
   disk?: Disk;
   main?: ProjectView['main'];
   places: readonly Pick<PlaceView, 'id' | 'name' | 'dir' | 'git' | 'disk'>[];
+  /** 渡せば、ワークスペースごとに、今の作業も出す */
   tasks?: readonly TaskView[];
   /** ワークスペースが1つもない時の文 */
   empty?: string;
@@ -69,15 +104,13 @@ export function Structure({
           <b>メインセッション</b>
           {MAIN_STATE[main]}
         </span>
-        <span className="mut">
-          依頼する相手です。作業に分けて任せます。プロジェクトのフォルダで起動
-        </span>
+        <span className="mut">依頼する相手です。このフォルダで起動し、成果物もここに作ります</span>
         <PathText>{dir}</PathText>
         {disk === undefined ? null : <Facts disk={disk} />}
       </div>
       <p className="map-arrow">
         <ArrowDown size={16} aria-hidden="true" />
-        作業ごとに、別のKiroをワークスペースで起動
+        ほかのフォルダの作業は、作業ごとに別のKiroをワークスペースで起動
       </p>
       <div className="map-spaces">
         <p>
@@ -91,8 +124,9 @@ export function Structure({
                 <span className="row">
                   <Folder size={16} aria-hidden="true" />
                   <b>{p.name}</b>
-                  <Work tasks={tasks.filter((t) => t.place === p.id)} />
+                  <Work tasks={tasks?.filter((t) => t.place === p.id) ?? []} />
                 </span>
+                {tasks === undefined ? null : <Now tasks={tasks.filter((t) => t.place === p.id)} />}
                 <PathText>{p.dir}</PathText>
                 <Facts disk={p.disk} git={gitText(p)} />
                 <span className="mut">{startsIn(p)}</span>

@@ -33,8 +33,11 @@ export interface Survey {
   nested: string[];
 }
 
-/** フォルダの中を数える。リンクはたどらない */
-export function survey(dir: string, limits: Limits = LIMITS): Survey {
+const under = (rel: string, dirs: readonly string[]): boolean =>
+  dirs.some((d) => rel === d || rel.startsWith(`${d}/`));
+
+/** フォルダの中を数える。リンクはたどらない。skipの中は見ない */
+export function survey(dir: string, limits: Limits = LIMITS, skip: readonly string[] = []): Survey {
   const s: Survey = { files: [], bytes: 0, tooLarge: false, big: [], nested: [] };
   const queue = [''];
   for (let at = queue.shift(); at !== undefined && !s.tooLarge; at = queue.shift()) {
@@ -48,7 +51,7 @@ export function survey(dir: string, limits: Limits = LIMITS): Survey {
     for (const e of entries.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
       const rel = at === '' ? e.name : `${at}/${e.name}`;
       if (e.isDirectory()) {
-        if (!REMAKE.has(e.name.toLowerCase())) queue.push(rel);
+        if (!REMAKE.has(e.name.toLowerCase()) && !under(rel, skip)) queue.push(rel);
         continue;
       }
       if (!e.isFile()) continue;
@@ -108,8 +111,13 @@ export class Keep {
   }
 
   /** 始める前の保管。大きすぎるフォルダは、編集の直前に1つずつ保管する形にする */
-  static take(root: string, dir: string, limits: Limits = LIMITS): Keep {
-    const s = survey(root, limits);
+  static take(
+    root: string,
+    dir: string,
+    limits: Limits = LIMITS,
+    skip: readonly string[] = [],
+  ): Keep {
+    const s = survey(root, limits, skip);
     const book: Book = {
       mode: s.tooLarge ? 'edits' : 'full',
       before: {},
@@ -123,7 +131,17 @@ export class Keep {
     fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
     const keep = new Keep(root, dir, limits.one, book);
     if (!s.tooLarge) {
-      for (const rel of s.files) book.before[rel] = keep.#store(rel);
+      for (const rel of s.files) {
+        let body: Buffer;
+        try {
+          body = fs.readFileSync(keep.#full(rel));
+        } catch {
+          // ほかのプログラムが使っていて読めない。大きいファイルと同じに、変わった時だけ伝える
+          book.big[rel] = keep.#stamp(rel);
+          continue;
+        }
+        book.before[rel] = keep.#keepBody(body);
+      }
       for (const rel of s.big) book.big[rel] = keep.#stamp(rel);
     }
     keep.#save();
@@ -183,7 +201,10 @@ export class Keep {
     const st = fs.lstatSync(this.#full(rel), { throwIfNoEntry: false });
     if (st === undefined) return null;
     if (!st.isFile()) throw new Error('ふつうのファイルではありません');
-    const body = fs.readFileSync(this.#full(rel));
+    return this.#keepBody(fs.readFileSync(this.#full(rel)));
+  }
+
+  #keepBody(body: Buffer): string {
     const hash = createHash('sha256').update(body).digest('hex');
     if (!fs.existsSync(this.#kept(hash))) {
       fs.writeFileSync(`${this.#kept(hash)}.new`, body);
@@ -203,6 +224,8 @@ export class Keep {
       if (st !== undefined && st.size > this.#one) {
         return { ok: false, care: '大きいファイルのためバックアップがなく、後で元に戻せません' };
       }
+      if (own(b.big, rel) !== undefined)
+        return { ok: false, care: '読み取れなかったためバックアップがなく、後で元に戻せません' };
       const before = own(b.before, rel);
       const last = own(b.edits, rel) ?? before;
       if (last === undefined) {
@@ -233,6 +256,7 @@ export class Keep {
         if (last === undefined || this.#now(rel) !== last) {
           b.before[rel] = this.#store(rel);
           delete b.edits[rel];
+          delete b.big[rel];
         }
       }
     } catch {
@@ -257,12 +281,12 @@ export class Keep {
   }
 
   /** 始める前と今を比べる。結果の中身も保管し、後で差分を出せるようにする */
-  scan(): ChangedFile[] {
+  scan(skip: readonly string[] = []): ChangedFile[] {
     const b = this.#book;
     const names = new Set([...Object.keys(b.before), ...Object.keys(b.edits)]);
     if (b.mode === 'full') {
       // 元から多くのファイルがない前提なので、増えすぎていたら途中で打ち切る
-      for (const rel of survey(this.#root, { files: 20_000, bytes: Infinity, one: this.#one })
+      for (const rel of survey(this.#root, { files: 20_000, bytes: Infinity, one: this.#one }, skip)
         .files) {
         names.add(rel);
       }
@@ -272,6 +296,8 @@ export class Keep {
     b.after = {};
     for (const rel of [...names].toSorted()) {
       if (b.lost.includes(rel) || own(b.big, rel) !== undefined) continue;
+      // ほかの作業の変更は混ぜない。許可を得てKiroが直接書いた分は含める
+      if (under(rel, skip) && own(b.edits, rel) === undefined) continue;
       try {
         const now = this.#now(rel);
         if (now !== (own(b.before, rel) ?? null))

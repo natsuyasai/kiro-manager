@@ -14,8 +14,15 @@ export type StepRun<W> = (world: W, ...args: string[]) => unknown;
 export type Steps<W> = Record<string, StepRun<W>>;
 
 const escape = (s: string): string => s.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
-const patternOf = (key: string): RegExp =>
-  new RegExp(`^${key.split('{}').map(escape).join('(.+?)')}$`, 'u');
+const patterns = new Map<string, RegExp>();
+/** 同じ動かし方は、何百回も照らし合わせる。1回だけ作る */
+function patternOf(key: string): RegExp {
+  const known = patterns.get(key);
+  if (known !== undefined) return known;
+  const made = new RegExp(`^${key.split('{}').map(escape).join('(.+?)')}$`, 'u');
+  patterns.set(key, made);
+  return made;
+}
 
 export interface Match {
   key: string;

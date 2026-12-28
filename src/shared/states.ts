@@ -6,6 +6,7 @@ import type {
   FlowState,
   FlowStep,
   Job,
+  Plan,
   Project,
   Report,
   Task,
@@ -15,6 +16,7 @@ import type {
 
 export const STATE_LABEL: Record<TaskState, string> = {
   proposed: '開始の許可待ち',
+  queued: '順番待ち',
   preparing: '準備中',
   running: '実行中',
   plan: '計画の承認待ち',
@@ -36,7 +38,7 @@ export const KIND_LABEL: Record<TaskKind, string> = {
 };
 
 const LIVE: ReadonlySet<TaskState> = new Set(['preparing', 'running']);
-const CLOSED: ReadonlySet<TaskState> = new Set(['proposed', 'done', 'dropped']);
+const CLOSED: ReadonlySet<TaskState> = new Set(['proposed', 'queued', 'done', 'dropped']);
 const WAITS_FOR_USER: ReadonlySet<TaskState> = new Set([
   'proposed',
   'plan',
@@ -53,9 +55,36 @@ const WAITS_FOR_USER: ReadonlySet<TaskState> = new Set([
 export const isLive = (state: TaskState): boolean => LIVE.has(state);
 /** 始まっていて、まだ終わっていない */
 export const isOpen = (state: TaskState): boolean => !CLOSED.has(state);
-/** 利用者の返事か判断を待っている */
-export const needsUser = (task: Pick<Task, 'state' | 'checking'>): boolean =>
-  WAITS_FOR_USER.has(task.state) && !task.checking;
+/** メインセッションに任せていても、利用者だけが決められる状態 */
+const ONLY_USER: ReadonlySet<TaskState> = new Set(['proposed', 'plan', 'stopped']);
+/** 利用者の返事か判断を待っている。メインセッションに任せた作業と、順番を待つ作業は、含めない */
+export const needsUser = (
+  task: Pick<Task, 'state' | 'checking'> & Pick<Partial<Task>, 'led' | 'next'>,
+): boolean =>
+  WAITS_FOR_USER.has(task.state) &&
+  !task.checking &&
+  task.next === undefined &&
+  (task.led !== true || ONLY_USER.has(task.state));
+
+/** メインセッションが、報告や結果を見て、次を決めるところ */
+export const withMain = (
+  task: Pick<Task, 'state' | 'checking'> & Pick<Partial<Task>, 'led' | 'next'>,
+): boolean =>
+  task.led === true &&
+  WAITS_FOR_USER.has(task.state) &&
+  task.state !== 'ready' &&
+  !needsUser(task) &&
+  !task.checking &&
+  task.next === undefined;
+
+/** 画面に出す、作業の今の状態 */
+export function stateText(
+  task: Pick<Task, 'state' | 'checking'> & Pick<Partial<Task>, 'led' | 'next'>,
+): string {
+  if (task.checking) return '検査中';
+  if (task.next !== undefined) return STATE_LABEL.queued;
+  return withMain(task) ? 'メインセッションが確認中' : STATE_LABEL[task.state];
+}
 
 /** 報告を受けた後の状態。「完了」と書かれても、変更する作業はこのアプリが調べるまで確認中にする */
 export function stateAfterReport(kind: TaskKind, report: Pick<Report, 'status'>): TaskState {
@@ -96,11 +125,15 @@ export const lastJob = (p: Pick<Project, 'jobs'>): Job | undefined =>
 export function currentJob(
   p: Pick<Project, 'jobs' | 'main' | 'question'>,
   tasks: readonly Pick<Task, 'state' | 'job'>[],
+  plans: readonly Pick<Plan, 'state'>[] = [],
 ): Job | null {
   const last = lastJob(p);
   if (last === undefined) return null;
-  const going = tasks.some((t) => t.job === last.id && (isOpen(t.state) || t.state === 'proposed'));
-  return going || p.main === 'running' || p.question !== null ? last : null;
+  const going = tasks.some(
+    (t) => t.job === last.id && (isOpen(t.state) || t.state === 'proposed' || t.state === 'queued'),
+  );
+  const planned = plans.some((x) => x.state !== 'done' && x.state !== 'over');
+  return going || planned || p.main === 'running' || p.question !== null ? last : null;
 }
 
 export const FLOW_LABEL: Record<FlowStep['state'], string> = {

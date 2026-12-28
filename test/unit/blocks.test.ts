@@ -14,7 +14,7 @@ import { plain } from './arbitraries.ts';
 const F = '```';
 const wrap = (name: string, body: unknown): string =>
   `${F}${name}\n${typeof body === 'string' ? body : JSON.stringify(body)}\n${F}`;
-const known: Known = { places: ['backend'], open: ['t1'], closed: ['t2'] };
+const known: Known = { places: ['backend'], open: ['t1'], lead: false, closed: ['t2'] };
 const report = { v: 1, key: 'k', status: 'done', summary: '終わり' };
 const start = {
   type: 'start',
@@ -87,6 +87,8 @@ describe('報告の枠', () => {
   });
 });
 
+const planWith = (...steps: unknown[]): string => manager({ type: 'plan', goal: '計画', steps });
+
 describe('メインセッションの枠', () => {
   test('4種類の頼みを読む', () => {
     const others = [
@@ -99,7 +101,7 @@ describe('メインセッションの枠', () => {
     expect(r).toEqual({
       ok: true,
       body: '本文',
-      actions: [{ ...start, after: 't2', flow: false }, ...others],
+      actions: [{ ...start, step: null, after: 't2', flow: false }, ...others],
     });
   });
   test.each([
@@ -112,6 +114,40 @@ describe('メインセッションの枠', () => {
     expect(readManager(manager({ ...start, kind }), 'k', known)).toMatchObject({
       actions: [{ kind: expected, after: null, flow: false }],
     });
+  });
+  const step = { place: 'backend', kind: 'work', title: '直す', what: '直すこと' };
+  const leading = { ...known, lead: true };
+  test('計画と受け入れは、まとめて任せる進め方の時だけ読む', () => {
+    for (const text of [planWith(step), manager({ type: 'accept', task: 't1' })]) {
+      expect(readManager(text, 'k', leading).ok).toBe(true);
+      expect(readManager(text, 'k', known)).toMatchObject({ ok: false, miss: ['actions[0].type'] });
+    }
+  });
+  test('計画の手順を読む。共通仕様を決める手順では、ワークフローを使わない', () => {
+    const agree = { ...step, kind: 'agree', workflow: true };
+    const r = readManager(planWith({ ...step, workflow: true }, agree, step), 'k', leading);
+    expect(r).toMatchObject({
+      actions: [
+        { goal: '計画', steps: [{ flow: true }, { flow: false }, { ...step, flow: false }] },
+      ],
+    });
+  });
+  test.each([
+    [[], 'steps'],
+    [[{ ...step, place: '知らない名前' }], 'steps[0].place'],
+    [[step, { ...step, title: '' }], 'steps[1].title'],
+    [[step, 'x'], 'steps[1].what'],
+    [Array.from({ length: 13 }, () => step), 'steps'],
+  ])('使えない計画 %# は、足りない所を返す', (steps, miss) => {
+    const r = readManager(planWith(...steps), 'k', leading);
+    expect(r).toMatchObject({ ok: false });
+    expect(r.ok ? [] : r.miss).toContain(`actions[0].${miss}`);
+  });
+  test('計画の手順の番号で始める時は、場所と題名がなくてもよい', () => {
+    const { goal, done } = start;
+    expect(
+      readManager(manager({ type: 'start', step: 's1', goal, done }), 'k', leading),
+    ).toMatchObject({ ok: true, actions: [{ type: 'start', step: 's1', place: '' }] });
   });
   test('ワークフローは、頼まれた作業だけで使う。共通仕様を決める作業では使わない', () => {
     expect(flowOf({ workflow: true })).toBe(true);

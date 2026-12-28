@@ -3,10 +3,18 @@ import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
-import type { DeletePreview, Leftover, TaskView } from '../../../src/shared/types.ts';
+import type {
+  DeletePreview,
+  LeadStep,
+  Leftover,
+  Message,
+  Plan,
+  TaskView,
+} from '../../../src/shared/types.ts';
 import { HOLD_MS } from '../../../src/ui/chat/PermitCard.tsx';
 import {
   ago,
+  area,
   ask,
   calls,
   check,
@@ -235,6 +243,55 @@ const partOf = (text: string): HTMLElement => {
   return part;
 };
 
+const PLAN_TITLES = ['配送日のAPI契約を決める', '注文APIに配送日を足す', '画面に出す'];
+
+const leadStep = (o: Partial<LeadStep> = {}): LeadStep => ({
+  id: 's1',
+  place: 'l1',
+  look: null,
+  kind: 'work',
+  title: '注文APIに配送日を足す',
+  what: 'APIが配送日を返すようにする。',
+  task: null,
+  ...o,
+});
+const leadPlan = (o: Partial<Plan> = {}): Plan => ({
+  id: 'n1',
+  project: 'j1',
+  job: 'k1',
+  goal: '注文に配送日を足す',
+  steps: PLAN_TITLES.map((title, i) =>
+    leadStep({ id: `s${i + 1}`, title, kind: i === 0 ? 'agree' : 'work' }),
+  ),
+  state: 'proposed',
+  adds: null,
+  pause: null,
+  used: 0,
+  max: 34,
+  since: ago(20),
+  at: ago(20),
+  ...o,
+});
+/** 計画と、答えを待つなら、そのカード */
+const showPlan = (w: ScreenWorld, plan: Plan): void => {
+  const waits = plan.state === 'proposed' || plan.state === 'paused';
+  const label = plan.state === 'paused' ? '計画の一時停止' : '計画の承認';
+  const card = turn({ id: plan.id, task: null, label, title: plan.goal, since: plan.since });
+  w.client.change((v) => ({ ...v, plans: [plan], turns: waits ? [card] : [] }));
+};
+/** 1つ目が終わり、2つ目が実行中で、3つ目はまだの計画 */
+const midway = (w: ScreenWorld, goal: string, o: Partial<Plan> = {}): void => {
+  const [first = '', second = ''] = PLAN_TITLES;
+  const led = { plan: 'n1', led: true };
+  addTask(w.client, { id: 't8', title: first, kind: 'agree', state: 'done', ...led });
+  addTask(w.client, { id: 't9', title: second, ...led });
+  const plan = leadPlan({ goal, state: 'active', used: 3, ...o });
+  const steps = plan.steps.map((s, i) => ({ ...s, task: ['t8', 't9'][i] ?? null }));
+  showPlan(w, { ...plan, steps });
+};
+const quietly = (text: string, i: number): Message =>
+  said({ who: 'manager', to: 'main', text, quiet: true, at: ago(60 - i) });
+
 /** 最後に選んだものが、そのまま届く */
 const told = async (place: string | null, model: string, effort: string): Promise<void> =>
   await waitFor(
@@ -260,6 +317,89 @@ const shelve = (w: ScreenWorld, name: string, left: Leftover[] | null): void =>
   w.client.change((v) => ({ ...v, shelf: [{ id: 'j8', name, dir: 'C:\\work\\old', left }] }));
 
 export const screenSteps: Steps<ScreenWorld> = {
+  // 計画
+  'メインセッションが、計画「{}」を出している': (w, goal) => showPlan(w, leadPlan({ goal })),
+  'メインセッションが、初めて使うフォルダでの計画「{}」を出している': (w, goal) =>
+    showPlan(w, leadPlan({ goal, steps: [leadStep({ title: goal, place: null, look: look() })] })),
+  '計画が「{}」に入れ替わる': (w, goal) => showPlan(w, leadPlan({ id: 'n2', goal })),
+  '計画のカードに、手順「{}」と、ワークスペース「{}」がある': async (_w, title, name) =>
+    await waitFor(() => {
+      const row = [...cardOf('この計画で進めますか？').querySelectorAll('.steps > li')].find((li) =>
+        li.textContent.includes(title),
+      );
+      void expect(row).toHaveTextContent(name);
+    }, SLOW),
+  '計画の承認が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('approvePlan')).toEqual([{ id: 'n1', places: [], flows: [] }])),
+  '計画の承認と、フォルダ「{}」の使用の許可が、アプリに伝わる': async (_w, dir) =>
+    await waitFor(() =>
+      expect(sent('approvePlan')).toEqual([
+        {
+          id: 'n1',
+          flows: [],
+          places: [expect.objectContaining({ dir, prepare: 'npm ci', test: 'npm test' })],
+        },
+      ]),
+    ),
+  '手順「{}」だけをワークフローで進める承認が、アプリに伝わる': async (_w, title) => {
+    const id = `s${PLAN_TITLES.indexOf(title) + 1}`;
+    await waitFor(() =>
+      expect(sent('approvePlan')).toEqual([{ id: 'n1', places: [], flows: [id] }]),
+    );
+  },
+  '「{}」が、計画「注文に配送日を足す」への返事として送信される': async (_w, text) =>
+    await waitFor(() => expect(sent('say')).toEqual([{ project: 'j1', text, plan: 'n1' }])),
+  '計画の中止が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('dropPlan')).toEqual([{ id: 'n1' }])),
+  '計画の再開が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('resumePlan')).toEqual([{ id: 'n1' }])),
+  'すべての停止が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('stopAll')).toEqual([{ project: 'j1' }])),
+  '計画「{}」の、1つ目が終わり、2つ目が実行中': (w, goal) => midway(w, goal),
+  '計画「{}」が、「{}」という理由で一時停止している': (w, goal, why) =>
+    midway(w, goal, { state: 'paused', pause: { by: 'stop', why } }),
+  '入力欄の上に、計画「{}」と「{}」が出る': async (_w, goal, count) =>
+    await waitFor(() => {
+      void expect(one('.strip')).toHaveTextContent(goal);
+      void expect(one('.strip')).toHaveTextContent(count);
+    }, SLOW),
+  計画の手順を開く: async () => await userEvent.click(one('.strip summary')),
+  '計画の手順は「{}」': async (_w, states) =>
+    await waitFor(() => {
+      const marks = [...document.querySelectorAll('.strip [data-step]')].map((e) => e.textContent);
+      void expect(marks).toEqual(states.split('、'));
+    }, SLOW),
+  'メインセッションが、利用者に聞かずに「{}」「{}」「{}」と進めている': (w, ...texts) =>
+    w.client.change((v) => ({ ...v, msgs: [...v.msgs, ...texts.map(quietly)] })),
+  '会話に「{}」は、まだ見えていない': async (_w, text) => {
+    const line = [...log().querySelectorAll('details')].find((d) => d.textContent.includes(text));
+    await expect(line?.open).toBe(false);
+  },
+  '計画が終わり、作業「{}」がマージを待っている': (w, title) => {
+    addTask(w.client, { title, state: 'ready', led: true, plan: 'n1', check: check() });
+    const card = turn({ id: 'j1-finish', task: null, title: '終わりました。', since: ago(30) });
+    w.client.change((v) => ({
+      ...v,
+      plans: [leadPlan({ state: 'done' })],
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, finish: '終わりました。' } : p)),
+      turns: [card],
+    }));
+  },
+  'メインセッションに任せた作業「{}」が、結果の確認まで進んでいる': (w, title) =>
+    addTask(w.client, { title, state: 'check', led: true, check: check() }),
+  確認が必要なカードはない: async () => await expect(cards()).toEqual([]),
+  'メインセッションが、依頼「{}」で「{}」を作っている': (w, title, file) => {
+    const files = [{ file, add: 3, del: 0, origin: 'kiro' as const, undone: false }];
+    const own = { id: 't7', title, own: true, place: null, area: 'f7', state: 'done' as const };
+    const made = task({ ...own, check: check({ test: null, log: [], files }) });
+    const kept = area({ id: 'f7', place: '', mode: 'plain', dir: project().dir, branch: '' });
+    w.client.change((v) => ({ ...v, tasks: [...v.tasks, made], areas: [...v.areas, kept] }));
+  },
+  '詳細の「{}」を押す': async (_w, name) =>
+    await userEvent.click(await within(pane()).findByRole('button', { name }, SLOW)),
+  '進め方「{}」が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('setPace')).toEqual([{ project: 'j1', pace: 'each' }])),
+
   // モデルとエフォート
   'モデルの一覧があるプロジェクト「{}」を開いている': async (w, name) => {
     w.client.change((v) => ({ ...v, models: MODELS }));

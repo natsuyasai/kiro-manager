@@ -1,0 +1,331 @@
+// 計画。メインセッションの案を記録し、利用者が承認した分だけを任せる。どこまで任せたかは、ここの記録だけで決まる。
+import { foldName } from '../../shared/names.ts';
+import { isGoing, isGoOn, isYes, turnsFor } from '../../shared/plan.ts';
+import { isOpen } from '../../shared/states.ts';
+import type { Job, Ops, PauseReason, Plan, LeadStep, Project, Task } from '../../shared/types.ts';
+import type { Core } from '../common/core.ts';
+import { found, must } from '../common/errors.ts';
+import { unchecked } from '../changes/checks.ts';
+import { mainId, now } from '../common/values.ts';
+import type { Action } from '../kiro/blocks.ts';
+import { planApproved, planResumed } from '../kiro/lead-prompts.ts';
+import type { Parts } from '../parts.ts';
+
+const STOPPED = 'あなたが停止しました';
+
+const PAUSED: Record<PauseReason, string> = {
+  stop: '一時停止しました',
+  limit: '一時停止しました',
+  stuck: '一時停止しました。残りは、カードで1つずつ確認してください',
+};
+
+export class Plans {
+  readonly #core: Core;
+  readonly #parts: Parts;
+
+  constructor(parts: Parts) {
+    this.#core = parts.core;
+    this.#parts = parts;
+  }
+
+  of(id: string): Plan {
+    return found(this.#core.store.get('plan', id), 'この計画は見つかりません。');
+  }
+  all(project: string): Plan[] {
+    return this.#core.store.all('plan', (p) => p.project === project);
+  }
+  /** 進行中か一時停止の計画。プロジェクトに1つだけ */
+  going(project: string): Plan | undefined {
+    return this.all(project).find(isGoing);
+  }
+  proposed(project: string): Plan | undefined {
+    return this.all(project).find((p) => p.state === 'proposed');
+  }
+  tasks(plan: Plan): Task[] {
+    return this.#core.store.all('task', (t) => t.plan === plan.id);
+  }
+
+  set(plan: Plan, change: Partial<Plan>): void {
+    const at = now();
+    if (change.state !== undefined && change.state !== plan.state)
+      Object.assign(plan, { since: at });
+    this.#core.store.put('plan', Object.assign(plan, change, { at }));
+    this.#core.touch();
+  }
+
+  /** 新しい案にする。前の案は、もう承認できない。進行中の計画があれば、その追加になる */
+  propose(
+    p: Project,
+    goal: string,
+    steps: readonly Omit<LeadStep, 'id' | 'task'>[],
+    job: Job | undefined,
+  ): Plan {
+    const old = this.proposed(p.id);
+    if (old !== undefined) this.set(old, { state: 'over' });
+    const at = now();
+    const plan = this.#core.store.put('plan', {
+      id: `n${this.#core.store.next('plan')}`,
+      project: p.id,
+      ...(job === undefined ? {} : { job: job.id }),
+      goal,
+      steps: steps.map((s) => ({ ...s, id: `s${this.#core.store.next('step')}`, task: null })),
+      state: 'proposed',
+      adds: this.going(p.id)?.id ?? null,
+      pause: null,
+      used: 0,
+      max: turnsFor(steps.length),
+      since: at,
+      at,
+    });
+    this.#core.touch();
+    return plan;
+  }
+
+  #needsFolder(plan: Plan): boolean {
+    const places = this.#core.placesOf(plan.project);
+    return plan.steps.some(
+      ({ look }) => look !== null && !places.some((x) => foldName(x.dir) === foldName(look.dir)),
+    );
+  }
+
+  async approvePlan({ id, places, flows }: Ops['approvePlan']): Promise<void> {
+    const plan = this.of(id);
+    const still = (): void =>
+      must(
+        plan.state === 'proposed',
+        'この計画は、もう承認を待っていません。新しい計画があれば、そちらを確認してください。',
+      );
+    still();
+    const known = new Map(this.#core.placesOf(plan.project).map((x) => [foldName(x.dir), x.id]));
+    for (const { look } of plan.steps) {
+      if (look === null || known.has(foldName(look.dir))) continue;
+      const input = found(
+        places.find((x) => foldName(x.dir) === foldName(look.dir)),
+        '初めて使うフォルダの設定がありません。画面を再読み込みしてください。',
+      );
+      const made = await this.#parts.places.allowPlace(plan.project, look.dir, input);
+      known.set(foldName(look.dir), made.id);
+    }
+    // フォルダを調べている間に、入れ替わったかもしれない
+    still();
+    this.#approve(
+      plan,
+      plan.steps.map((s) => ({
+        ...s,
+        look: null,
+        place: s.look === null ? s.place : (known.get(foldName(s.look.dir)) ?? null),
+        flow: s.kind !== 'agree' && (flows === undefined ? s.flow === true : flows.includes(s.id)),
+      })),
+      'ボタン',
+    );
+  }
+
+  #approve(plan: Plan, steps: LeadStep[], how: string): void {
+    const { since } = plan;
+    const base = this.going(plan.project);
+    const told = steps.map((s) => ({ ...s, place: this.#core.placeOf(s.place).name }));
+    if (base === undefined) this.set(plan, { state: 'active', steps });
+    else {
+      // 進行中の計画に足す。上限も、足した手順の分だけ増える
+      this.set(plan, { state: 'over', steps });
+      this.set(base, {
+        steps: [...base.steps, ...steps],
+        max: base.max + turnsFor(steps.length) - turnsFor(0),
+      });
+    }
+    const p = this.#core.projectOf(plan.project);
+    this.#core.setProject(p, { finish: null, nudged: false });
+    this.#parts.main.inform(
+      plan.project,
+      planApproved(plan.goal, told, how),
+      `計画「${plan.goal}」を承認しました。`,
+      false,
+      { asked: since },
+    );
+  }
+
+  /** 利用者が開始を許可した、計画にない作業を、進行中の計画に入れる。返事と結果も、メインセッションに任せる */
+  adopt(t: Task, place: string): void {
+    const p = this.#core.projectOf(t.project);
+    if (p.pace === 'each' || t.direct === true) return;
+    const plan = this.going(t.project);
+    if (plan?.state !== 'active') {
+      this.#core.setTask(t, { led: t.kind === 'research' });
+      return;
+    }
+    const { kind, title, goal } = t;
+    const id = `s${this.#core.store.next('step')}`;
+    this.set(plan, {
+      steps: [...plan.steps, { id, place, look: null, kind, title, what: goal, task: t.id }],
+      max: plan.max + turnsFor(1) - turnsFor(0),
+    });
+    this.#core.setTask(t, { plan: plan.id, led: true });
+  }
+
+  dropPlan({ id }: Ops['dropPlan']): void {
+    const plan = this.of(id);
+    must(
+      plan.state === 'proposed' || plan.state === 'paused',
+      '進行中の計画は、先にすべて停止してから中止してください。',
+    );
+    const { since } = plan;
+    this.set(plan, { state: 'over', pause: null });
+    this.release(plan);
+    for (const t of this.tasks(plan)) {
+      if (t.state === 'queued') this.#parts.starts.drop(t);
+      else if (t.next !== undefined) this.#core.setTask(t, { next: undefined });
+    }
+    this.#parts.main.inform(
+      plan.project,
+      `利用者が計画「${plan.goal}」を中止しました。残りの作業は始めないでください。`,
+      `計画「${plan.goal}」を中止しました。`,
+      true,
+      { asked: since },
+    );
+  }
+
+  /** メインセッションに任せるのをやめ、残りを今までどおり1つずつ利用者に聞く */
+  release(plan: Plan): void {
+    for (const t of this.tasks(plan))
+      if (t.led === true) this.#core.setTask(t, { led: false, paused: false });
+  }
+
+  pause(plan: Plan, by: PauseReason, why: string): void {
+    if (plan.state !== 'active') return;
+    this.set(plan, { state: 'paused', pause: { by, why } });
+    if (by === 'stuck') this.release(plan);
+    this.#core.log(
+      plan.project,
+      'manager',
+      'main',
+      `計画「${plan.goal}」を${PAUSED[by]}。理由: ${why}`,
+    );
+    this.set(plan, { since: now() });
+  }
+
+  resumePlan({ id }: Ops['resumePlan']): void {
+    const plan = this.of(id);
+    must(plan.state === 'paused', 'この計画は、一時停止していません。');
+    const { since, pause } = plan;
+    this.#wake(plan);
+    const p = this.#core.projectOf(plan.project);
+    for (const t of this.tasks(plan)) {
+      if (t.paused !== true) continue;
+      this.#core.setTask(t, { paused: false });
+      if (t.state === 'stopped') this.#parts.queue.add(t, '続きから進めてください。');
+      else if (t.state === 'check' && unchecked(t))
+        void this.#parts.checks.inspect(t, this.#core.areaOf(t), 0);
+    }
+    if (p.main === 'stopped') this.#core.setProject(p, { main: 'idle', mainWhy: '' });
+    this.#parts.main.inform(
+      plan.project,
+      planResumed(pause?.why ?? ''),
+      `計画「${plan.goal}」を再開しました。`,
+      false,
+      { asked: since },
+    );
+  }
+
+  /** もう一度任せる。続けるたびに、上限の分だけ余裕を足す */
+  #wake(plan: Plan): void {
+    const room = turnsFor(plan.steps.length);
+    const max = plan.max - plan.used < room / 2 ? plan.used + room : plan.max;
+    this.set(plan, { state: 'active', pause: null, max });
+    for (const t of this.tasks(plan))
+      if (isOpen(t.state) || t.state === 'queued') this.#core.setTask(t, { led: true });
+    this.#core.setProject(this.#core.projectOf(plan.project), { nudged: false });
+  }
+
+  /** 進め方が決まらずに止まった計画は、利用者がカードで答えたら、また任せる */
+  answered(t: Task): void {
+    const plan = this.#core.store.get('plan', t.plan ?? '');
+    if (plan?.state === 'paused' && plan.pause?.by === 'stuck') this.#wake(plan);
+  }
+
+  /** 動いているものを、すべて停止する。計画は、続きから再開できる */
+  async stopAll({ project }: Ops['stopAll']): Promise<void> {
+    this.halt(project, STOPPED);
+    const busy = this.#core
+      .tasksOf(project)
+      .filter((t) => t.state === 'preparing' || t.state === 'running' || t.checking);
+    await Promise.all([
+      ...busy.map(async (t) => {
+        // 計画のない作業は、いつもの停止と同じカードになる
+        if (t.led === true && t.plan !== undefined) this.#core.setTask(t, { paused: true });
+        await this.#parts.tasks.stop({ id: t.id });
+      }),
+      this.#parts.actors.stopActor(mainId(project)),
+    ]);
+  }
+
+  /** 計画だけを止める。アプリの終了の時は、作業は別に止まる */
+  halt(project: string, why: string): void {
+    const plan = this.going(project);
+    if (plan !== undefined) this.pause(plan, 'stop', why);
+  }
+
+  /** 途中でアプリが終わった時に動いていた作業は、計画と一緒に再開する */
+  keepForResume(t: Task): void {
+    if (t.led === true && t.plan !== undefined) this.#core.setTask(t, { paused: true });
+  }
+
+  /** 計画を止めている間は、その計画の作業のカードを出さない。計画のカード1枚にまとめる */
+  covers(t: Task): boolean {
+    const plan = this.#core.store.get('plan', t.plan ?? '');
+    return plan?.state === 'paused' && plan.pause?.by !== 'stuck' && t.led === true;
+  }
+
+  /**
+   * 画面の計画を見ながら書いた、短い承諾の返事。計画を承認するか、続きから進める。
+   * 会話の文なので、フォルダの使用を許可したことにはしない
+   */
+  replied(p: Project, id: string, text: string): 'did' | 'folder' | null {
+    const plan = this.#core.store.get('plan', id);
+    // 別の質問が出ていれば、どちらへの答えか分からない
+    if (plan === undefined || plan.project !== p.id || p.question !== null) return null;
+    if (plan.state === 'paused' && isGoOn(text)) {
+      this.resumePlan({ id });
+      return 'did';
+    }
+    if (plan.state !== 'proposed' || !isYes(text)) return null;
+    if (this.#needsFolder(plan)) return 'folder';
+    const places = this.#core.placesOf(p.id);
+    const steps = plan.steps.map((s) => {
+      const at = places.find((x) => foldName(x.dir) === foldName(s.look?.dir ?? ''));
+      return s.look === null ? s : { ...s, look: null, place: at?.id ?? null };
+    });
+    this.#approve(plan, steps, '会話の返事');
+    return 'did';
+  }
+
+  /** 計画の案の手順を、使える場所と使えない場所に分けて調べる */
+  async stepsOf(
+    p: Project,
+    raw: Extract<Action, { type: 'plan' }>['steps'],
+  ): Promise<Omit<LeadStep, 'id' | 'task'>[] | string> {
+    const out: Omit<LeadStep, 'id' | 'task'>[] = [];
+    for (const { place, kind, title, what, flow } of raw) {
+      const at = await this.#parts.places.whereIs(p, place);
+      if (typeof at === 'string') return `「${title}」のフォルダ ${place}: ${at}`;
+      out.push({ ...at, kind, title, what, ...(flow ? { flow } : {}) });
+    }
+    return out;
+  }
+
+  setPace({ project, pace }: Ops['setPace']): void {
+    const p = this.#core.projectOf(project);
+    if ((p.pace ?? 'plan') === pace) return;
+    this.#core.setProject(p, { pace });
+    // 会話を始める前なら、初めに渡す文がこの進め方になる
+    if (!p.started) return;
+    const each = pace === 'each';
+    this.#parts.main.inform(
+      project,
+      each
+        ? '進め方が変わりました。次の計画からは作らず、作業を1つずつ "start" で提案してください。進行中の計画は、そのまま進めてください。'
+        : '進め方が変わりました。次からは、作業を始める前に "plan" で計画を提案してください。',
+      `進め方を「${each ? '1つずつ確認する' : 'まとめて任せる'}」に変えました。`,
+      true,
+    );
+  }
+}

@@ -56,6 +56,20 @@ export class Places {
     return { ...r, notes: [note, ...r.notes] };
   }
 
+  /** 名前かフォルダのパスから、使うワークスペースを決める。使えなければ理由の文を返す */
+  async whereIs(
+    p: Project,
+    asked: string,
+  ): Promise<{ place: string | null; look: Look | null } | string> {
+    const places = this.#core.placesOf(p.id);
+    const known = places.find((x) => x.name === asked);
+    if (known !== undefined) return { place: known.id, look: null };
+    const seen = await this.lookAt(p, asked);
+    if (typeof seen === 'string') return seen;
+    const same = places.find((x) => foldName(x.dir) === foldName(seen.dir));
+    return same === undefined ? { place: null, look: seen } : { place: same.id, look: null };
+  }
+
   /** ワークスペースの候補。使えない所と、もう追加したものは出さない */
   nearby({ project }: Ops['nearby']): { items: FolderItem[] } {
     const p = this.#core.projectOf(project);
@@ -143,11 +157,20 @@ export class Places {
   }
 
   removePlace({ id }: Ops['removePlace']): void {
-    const used = this.#core.store.all('task', (t) => t.place === id && isOpen(t.state));
+    const used = this.#core.store.all(
+      'task',
+      (t) => t.place === id && (isOpen(t.state) || t.state === 'queued'),
+    );
     must(
       used.length === 0,
       'このワークスペースに、終わっていない作業があります。完了か中止にしてから外してください。',
     );
+    const { project } = this.#core.placeOf(id);
+    const { plans } = this.#parts;
+    const uses = [plans.going(project), plans.proposed(project)].some(
+      (p) => p?.steps.some((s) => s.place === id) === true,
+    );
+    must(!uses, '計画で使うワークスペースです。計画が終わるか、中止してから外してください。');
     const left = this.#core.store.all('area', (a) => a.place === id && !a.gone);
     must(
       left.length === 0,

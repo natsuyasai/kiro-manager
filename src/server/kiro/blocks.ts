@@ -8,6 +8,8 @@ import { planRule } from './flow-prompts.ts';
 export type Action =
   | {
       type: 'start';
+      /** 承認された計画の手順。計画にない作業ならnull */
+      step: string | null;
       place: string;
       kind: TaskKind;
       title: string;
@@ -16,6 +18,12 @@ export type Action =
       after: string | null;
       flow: boolean;
     }
+  | {
+      type: 'plan';
+      goal: string;
+      steps: { place: string; kind: TaskKind; title: string; what: string; flow: boolean }[];
+    }
+  | { type: 'accept'; task: string }
   | { type: 'send'; task: string; text: string }
   | { type: 'ask_user'; question: string; options: string[] }
   | { type: 'finish'; summary: string };
@@ -42,12 +50,15 @@ export interface Known {
   open: readonly string[];
   /** 続きを頼める作業 */
   closed: readonly string[];
+  /** 計画で進めるプロジェクト。計画と、結果の受け入れを書ける */
+  lead: boolean;
 }
 
 const FENCE = '```';
 const MAX_ACTIONS = 10;
 const MAX_OPTIONS = 6;
 const MAX_TITLE = 120;
+const MAX_LEAD = 12;
 
 const unread = (why: string, miss: string[] = []): Unread => ({ ok: false, why, miss });
 
@@ -118,6 +129,39 @@ export function readReport(text: string, key: string, flows = false): Unread | R
 export const isFullPath = (p: string): boolean =>
   path.posix.isAbsolute(p) || path.win32.isAbsolute(p);
 
+const kindOf = (v: unknown): TaskKind => (v === 'agree' || v === 'research' ? v : 'work');
+
+/** 名前か、省略のない場所か */
+const isPlace = (value: unknown, known: Known): value is string =>
+  isText(value) && (known.places.includes(value) || isFullPath(value));
+
+function readSteps(
+  raw: unknown,
+  known: Known,
+  miss: (field: string) => void,
+): Extract<Action, { type: 'plan' }>['steps'] {
+  const list = asList(raw);
+  if (list.length === 0 || list.length > MAX_LEAD) miss('steps');
+  return list.slice(0, MAX_LEAD).map((x, i) => {
+    const s = isJson(x) ? x : {};
+    const need = (field: string): string => {
+      const value = s[field];
+      if (isText(value)) return value;
+      miss(`steps[${i}].${field}`);
+      return '';
+    };
+    const { place } = s;
+    if (!isPlace(place, known)) miss(`steps[${i}].place`);
+    return {
+      place: isPlace(place, known) ? place : '',
+      kind: kindOf(s['kind']),
+      title: need('title').slice(0, MAX_TITLE),
+      what: need('what'),
+      flow: s['workflow'] === true && s['kind'] !== 'agree',
+    };
+  });
+}
+
 function readAction(raw: unknown, known: Known, miss: (field: string) => void): Action | null {
   const a = isJson(raw) ? raw : {};
   const need = (field: string): string => {
@@ -135,22 +179,36 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
   // 名前か、省略のない場所。どちらでもなければ誤りとして返す
   const placeOf = (): string => {
     const value = a['place'];
-    if (isText(value) && (known.places.includes(value) || isFullPath(value))) return value;
+    if (isPlace(value, known)) return value;
     miss('place');
     return '';
   };
   switch (a['type']) {
-    case 'start':
+    case 'plan':
+      if (!known.lead) break;
+      return {
+        type: 'plan',
+        goal: need('goal').slice(0, MAX_TITLE),
+        steps: readSteps(a['steps'], known, miss),
+      };
+    case 'accept':
+      if (!known.lead) break;
+      return { type: 'accept', task: oneOf('task', known.open) };
+    case 'start': {
+      const planned = isText(a['step']);
       return {
         type: 'start',
-        place: placeOf(),
-        kind: a['kind'] === 'agree' || a['kind'] === 'research' ? a['kind'] : 'work',
-        title: need('title').slice(0, MAX_TITLE),
+        // 承認されていない番号は、始める時に理由を付けて断る
+        step: planned ? need('step') : null,
+        place: planned ? '' : placeOf(),
+        kind: kindOf(a['kind']),
+        title: planned ? '' : need('title').slice(0, MAX_TITLE),
         goal: need('goal'),
         done: need('done'),
         after: isText(a['continue']) ? oneOf('continue', known.closed) : null,
         flow: a['workflow'] === true && a['kind'] !== 'agree',
       };
+    }
     case 'send':
       return { type: 'send', task: oneOf('task', known.open), text: need('text') };
     case 'ask_user':
@@ -158,9 +216,10 @@ function readAction(raw: unknown, known: Known, miss: (field: string) => void): 
     case 'finish':
       return { type: 'finish', summary: need('summary') };
     default:
-      miss('type');
-      return null;
+      break;
   }
+  miss('type');
+  return null;
 }
 
 /** メインセッションの枠。知らない場所や作業への指示は、黙って捨てずに形の誤りとして返す */
@@ -208,7 +267,30 @@ ${FENCE}report
 ${FENCE}${flows ? planRule(key) : ''}
 keyは上の値をそのまま写してください。`;
 
-export const managerRule = (key: string): string => `
+/** 計画で進める時の枠。計画と、結果の受け入れが加わる */
+const leadRule = (key: string): string => `
+
+---
+返答のいちばん最後に、次の形の枠を1つだけ付けてください。枠の後には何も書かないでください。することがない時は "actions": [] にします。
+${FENCE}manager
+{ "v": 1, "key": "${key}", "actions": [
+  { "type": "plan", "goal": "計画の題名", "steps": [
+    { "place": "ワークスペースの名前か、C:/から始まるフォルダ", "kind": "work", "title": "短い題名", "what": "することを1文か2文", "workflow": false }
+  ] },
+  { "type": "start", "step": "承認された手順の番号（s1など）", "goal": "すること", "done": "完了の条件", "continue": "" },
+  { "type": "start", "place": "ワークスペースの名前", "kind": "research", "title": "短い題名", "goal": "調べること", "done": "完了の条件" },
+  { "type": "send", "task": "作業の番号（t1など）", "text": "作業への回答か、追加の指示" },
+  { "type": "accept", "task": "結果を受け入れる作業の番号" },
+  { "type": "ask_user", "question": "利用者への質問", "options": ["答え1", "答え2"] },
+  { "type": "finish", "summary": "依頼の結果を1文か2文" }
+] }
+${FENCE}
+使えるtypeは "plan"、"start"、"send"、"accept"、"ask_user"、"finish" です。要るものだけを書いてください。kindは、ファイルを変える作業なら "work"、変えずに調べるだけなら "research"、ほかの作業の前に決めておくこと（API契約など）なら "agree" です。フォルダの区切りは / で書きます。stepは、利用者が計画を承認した後に知らせる番号です。continueは、終わった作業の続きを同じ作業用コピーでする時だけ、その番号（t1など）を書きます。workflowは、利用者がワークフローを使うよう頼んだ手順だけ true にします。keyは上の値をそのまま写してください。`;
+
+export const managerRule = (key: string, lead = false): string =>
+  lead
+    ? leadRule(key)
+    : `
 
 ---
 返答のいちばん最後に、次の形の枠を1つだけ付けてください。枠の後には何も書かないでください。頼むことがない時は "actions": [] にします。

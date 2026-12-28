@@ -2,6 +2,7 @@ import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { PANE, paneWidth } from '../../src/shared/states.ts';
 import { nameIn, timeline } from '../../src/shared/timeline.ts';
+import type { Item } from '../../src/shared/timeline.ts';
 import type { Message, Turn } from '../../src/shared/types.ts';
 
 const at = (n: number): string => new Date(1_700_000_000_000 + n * 1000).toISOString();
@@ -26,6 +27,11 @@ const turn = (id: string, n: number): Turn => ({
 });
 const ids = (messages: Message[], turns: Turn[]): string[] =>
   timeline(messages, turns).map((i) => i.id);
+
+const timeOf = (i: Item): string => {
+  if (i.kind === 'card') return i.turn.since;
+  return (i.kind === 'quiet' ? i.messages[0] : i.message)?.at ?? '';
+};
 
 describe('会話に並べる順番', () => {
   test('起きた順に並べ、同じ時刻なら、出来事の下にカードを置く', () => {
@@ -61,8 +67,40 @@ describe('会話に並べる順番', () => {
         expect(items.map((i) => i.id).toSorted()).toEqual(
           [...messages, ...turns].map((x) => x.id).toSorted(),
         );
-        const seen = items.map((i) => (i.kind === 'message' ? i.message.at : i.turn.since));
+        const seen = items.map(timeOf);
         expect(seen).toEqual(seen.toSorted());
+      }),
+    );
+  });
+});
+
+describe('確認のいらない進行の記録', () => {
+  test('続いた分だけを1つにまとめ、間に会話かカードがあれば分ける', () => {
+    const quiet = (id: string, n: number): Message => message(id, n, { quiet: true });
+    const items = timeline(
+      [quiet('a', 1), quiet('b', 2), message('c', 3), quiet('d', 4), quiet('e', 6)],
+      [turn('x', 5)],
+    );
+    expect(
+      items.map((i) => (i.kind === 'quiet' ? i.messages.map((m) => m.id).join('+') : i.id)),
+    ).toEqual(['a+b', 'c', 'd', 'x', 'e']);
+  });
+
+  test('まとめても、何も失わず、順番も変わらない。隣り合うまとまりはない', () => {
+    const list = fc.array(fc.record({ n: fc.nat(20), quiet: fc.boolean() }), { maxLength: 30 });
+    void fc.assert(
+      fc.property(list, fc.array(fc.nat(20), { maxLength: 10 }), (a, b) => {
+        const messages = a.map(({ n, quiet }, i) => message(`m${i}`, n, { quiet }));
+        const turns = b.map((n, i) => turn(`t${i}`, n));
+        const items = timeline(messages, turns);
+        const flat = items.flatMap((i) =>
+          i.kind === 'quiet' ? i.messages.map((m) => m.id) : i.id,
+        );
+        const loud = messages.map((m) => ({ ...m, quiet: false }));
+        expect(flat).toEqual(timeline(loud, turns).map((i) => i.id));
+        expect(items.some((i, k) => i.kind === 'quiet' && items[k + 1]?.kind === 'quiet')).toBe(
+          false,
+        );
       }),
     );
   });

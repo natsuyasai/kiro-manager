@@ -12,6 +12,7 @@ import type {
   Project,
   Task,
 } from '../../shared/types.ts';
+import { eachGuide, leadGuide } from './lead-prompts.ts';
 import { cut } from '../common/text.ts';
 
 const UTF8 =
@@ -46,12 +47,13 @@ export interface PlaceOutline {
 }
 
 const NO_PLACE =
-  '（まだありません。利用者の文にフォルダのパスが書いてあれば、それを "place" に書きます。分からない時は、推測せずに "ask_user" でパスを聞きます）';
+  '（まだありません。なくても、プロジェクトのフォルダに成果物を作れます。ほかのフォルダの変更を頼まれた時は、利用者の文にあるパスを "place" に書きます。分からない時は、推測せずに "ask_user" で聞きます）';
 
 export function mainParts(
   project: Pick<Project, 'name'>,
   places: readonly PlaceOutline[],
   max: number,
+  lead: boolean,
 ): GuidePart[] {
   const list = places.map(({ place, docs }) => {
     const about = place.about === '' ? '' : `: ${place.about}`;
@@ -60,7 +62,7 @@ export function mainParts(
   });
   return [
     {
-      text: `あなたは「メインセッション」です。利用者の頼みを、いくつかの作業に分けて別のKiroに任せ、報告をまとめます。自分ではファイルを変えません。
+      text: `あなたは「メインセッション」です。利用者の頼みを受けて、自分で進めるか、作業に分けて別のKiroに任せ、結果をまとめます。
 
 プロジェクト: ${project.name}
 
@@ -70,12 +72,7 @@ ${orNone(list, NO_PLACE)}`,
     ...OWN,
     {
       text: `${RULES}
-1. 作業は "start" で頼みます。PCのどのフォルダでも頼めます。上にないフォルダは、フルパスで書いてください。初めて使うワークスペースは、利用者が許可してから始まります。
-2. 同時に動くのは、ほかのプロジェクトも合わせて${max}つまでです。Gitのないワークスペースで同時に変更できるのは1つだけです。
-3. 作業は、互いの会話もあなたの会話も見えません。要ることは "goal" と "done" にすべて書きます。
-4. 作業への返事は "send"、利用者への質問は "ask_user" で書きます。
-5. 開始と返信は、利用者が確認してから送られます。プッシュと、元のブランチへのマージは利用者が行うので、頼まないでください。
-6. 頼まれたことがすべて済んだら "finish" を書きます。利用者は、その後も続けて別のことを頼めます。`,
+${lead ? leadGuide(max) : eachGuide(max)}`,
     },
   ];
 }
@@ -93,6 +90,7 @@ export function mainHandover(
   agreement: Agreement | null,
   tasks: readonly { task: Task; place: string }[],
   messages: readonly Message[],
+  planned = '',
 ): string {
   const states = tasks.map(({ task, place }) => {
     const report = task.report === null ? '' : `。最後の報告: ${cut(task.report.summary, 300)}`;
@@ -111,7 +109,7 @@ export function mainHandover(
 これは前の会話の続きです。前の会話の記録は次のとおりです。
 共通仕様: ${agreed}
 作業の状況:
-${orNone(states, '- なし')}
+${orNone(states, '- なし')}${planned === '' ? '' : `\n\n${planned}`}
 
 やり取り:
 ${orNone(talk, 'なし', '\n\n')}`;

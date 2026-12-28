@@ -62,18 +62,13 @@ function Guide({
           add={
             project === undefined ? null : (
               <div className="actions">
-                <Button
-                  tone={places.length === 0 ? 'primary' : 'plain'}
-                  onClick={() => onAddPlace(project.id)}
-                >
-                  ワークスペースを追加
-                </Button>
+                <Button onClick={() => onAddPlace(project.id)}>ワークスペースを追加</Button>
               </div>
             )
           }
           ask={
             <div className="actions">
-              <Button tone={places.length === 0 ? 'plain' : 'primary'} onClick={onRequest}>
+              <Button tone="primary" onClick={onRequest}>
                 依頼を入力する
               </Button>
             </div>

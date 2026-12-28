@@ -2,6 +2,8 @@
 import type { Message, Turn } from './types.ts';
 
 export type Item =
+  /** 利用者が何もしなくてよい、進行の記録。続いた分を1つにまとめる */
+  | { kind: 'quiet'; id: string; messages: Message[] }
   | { kind: 'message'; id: string; message: Message }
   /** 利用者が答えるカード */
   | { kind: 'card'; id: string; turn: Turn };
@@ -21,7 +23,21 @@ export function timeline(messages: readonly Message[], turns: readonly Turn[]): 
     ...turns.map((t) => ({ at: t.since, item: { kind: 'card', id: t.id, turn: t } as const })),
   ];
   // 同じ時刻なら、渡された順のまま。出来事の下に、そのカードが来る
-  return items.toSorted((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((x) => x.item);
+  return gathered(
+    items.toSorted((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((x) => x.item),
+  );
+}
+
+/** 続いた進行の記録を、1つにまとめる。間に会話やカードがあれば、そこで分ける */
+function gathered(items: readonly Item[]): Item[] {
+  const out: Item[] = [];
+  for (const i of items) {
+    const before = out.at(-1);
+    if (i.kind !== 'message' || i.message.quiet !== true) out.push(i);
+    else if (before?.kind === 'quiet') before.messages.push(i.message);
+    else out.push({ kind: 'quiet', id: i.id, messages: [i.message] });
+  }
+  return out;
 }
 
 /** 出来事の文のうち、作業の名前にあたる部分。前と後ろに分ける */

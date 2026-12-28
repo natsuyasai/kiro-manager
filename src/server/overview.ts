@@ -1,8 +1,9 @@
 // 画面に渡す全体と、確認が必要なものの一覧。
 import fs from 'node:fs';
 import path from 'node:path';
+import { isGoing } from '../shared/plan.ts';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
-import type { ActorView, Disk, Message, Turn as Waiting, View } from '../shared/types.ts';
+import type { ActorView, Disk, Message, Plan, Turn as Waiting, View } from '../shared/types.ts';
 import { commandOf } from './approvals/policy.ts';
 import type { Core } from './common/core.ts';
 import { asText } from './common/json.ts';
@@ -98,14 +99,19 @@ export class Overview {
       };
       const said = this.#core.messages((m) => m.project === p.id && m.who === 'main', 1)[0]?.at;
       const at = p.mainAt ?? said ?? p.at;
-      if (p.main === 'stopped')
+      const { plans } = this.#parts;
+      const going = plans.going(p.id);
+      if (p.main === 'stopped' && going?.pause?.by !== 'stop')
         add(`${p.id}-main`, null, 'メインセッションが停止中', p.mainWhy, at);
       if (p.question !== null)
         add(`${p.id}-question`, null, 'メインセッションからの質問', p.question.text, at);
       if (p.finish !== null) add(`${p.id}-finish`, null, '依頼の完了', p.finish, at);
+      const planned = plans.proposed(p.id);
+      if (planned !== undefined) add(planned.id, null, '計画の承認', planned.goal, planned.since);
+      if (going?.state === 'paused') add(going.id, null, '計画の一時停止', going.goal, going.since);
       const tasks = this.#core.tasksOf(p.id);
       for (const t of tasks) {
-        if (needsUser(t))
+        if (needsUser(t) && !plans.covers(t))
           add(t.id, t.id, STATE_LABEL[t.state], `${this.#core.placeName(t)}: ${t.title}`, t.since);
       }
       for (const { view: a } of this.#parts.permits.asks.values()) {
@@ -115,6 +121,13 @@ export class Overview {
       }
     }
     return out.toSorted((a, b) => (a.since < b.since ? -1 : 1));
+  }
+
+  /** 承認待ち、進行中、最後に終わった計画 */
+  #plans(project: string): Plan[] {
+    const all = this.#parts.plans.all(project);
+    const last = all.findLast((p) => p.state === 'done');
+    return all.filter((p) => p.state === 'proposed' || isGoing(p) || p === last);
   }
 
   view(project: string, temporary: boolean): View {
@@ -151,21 +164,26 @@ export class Overview {
         act: this.#actorView(t.id),
         asking: asks.some((a) => a.actor === t.id),
       })),
+      plans: this.#plans(project),
       tree: projects.flatMap((p) =>
         this.#core
           .tasksOf(p.id)
-          .filter((t) => t.state !== 'dropped')
-          .map(({ id, project: of, title, state, checking, since, job, place, look }) => ({
-            id,
-            project: of,
-            title,
-            state,
-            checking,
-            since,
-            ...(job === undefined ? {} : { job }),
-            place: this.#core.store.get('place', place ?? '')?.name ?? look?.name ?? '',
-            placeId: place,
-          })),
+          .filter((t) => t.state !== 'dropped' && t.own !== true)
+          .map(
+            ({ id, project: of, title, state, checking, since, job, led, next, place, look }) => ({
+              id,
+              project: of,
+              title,
+              state,
+              checking,
+              since,
+              ...(job === undefined ? {} : { job }),
+              ...(led === undefined ? {} : { led }),
+              ...(next === undefined ? {} : { next }),
+              place: this.#core.store.get('place', place ?? '')?.name ?? look?.name ?? '',
+              placeId: place,
+            }),
+          ),
       ),
       treePlaces: projects.flatMap((p) =>
         this.#core

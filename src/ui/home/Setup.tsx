@@ -1,4 +1,4 @@
-// 依頼を始めるまでの3つの手順。どこまで進んだかと、次にすることを、ホームと会話で同じ形で見せる。
+// 依頼を始めるまでの手順。ワークスペースの追加は、要る時だけでよい。どこまで進んだかと、次にすることを、ホームと会話で同じ形で見せる。
 import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -56,19 +56,23 @@ export function Setup({
           </p>
           {create}
         </Step>
-        <Step title="ワークスペースを追加する" state={added ? 'done' : later(ready)}>
+        <Step title="ワークスペースを追加する（任意）" state={added ? 'done' : 'later'}>
           {added ? <p className="mut">{`${places.join('、')} を追加しました。`}</p> : null}
           {added ? null : (
-            <p>作業をするフォルダです。フロントとバックのように、いくつでも追加できます。</p>
+            <p>
+              ほかのフォルダの作業も任せる時だけ、追加します。frontendとbackendのように、いくつでも追加できます。
+            </p>
           )}
           {added ? null : (
-            <p className="mut">後でもかまいません。依頼にフォルダのパスを書いても使えます。</p>
+            <p className="mut">後からでも追加できます。依頼にフォルダのパスを書いても使えます。</p>
           )}
           {ready ? add : null}
         </Step>
-        <Step title="メインセッションに依頼する" state={later(ready && added)}>
+        <Step title="メインセッションに依頼する" state={later(ready)}>
           <p>
-            「APIはbackend、画面はfrontendで」のように書いて送信します。作業の案が出て、許可するまで何も変更しません。
+            {added
+              ? '「APIはbackend、画面はfrontendで」のように書いて送信します。計画が出て、承認するまでワークスペースは変更しません。'
+              : '調べものや文書の作成は、このまま依頼できます。成果物は、プロジェクトのフォルダにできます。'}
           </p>
           {ready ? ask : null}
         </Step>

@@ -5,8 +5,9 @@ import { FLOW_LABEL, isLive, isOpen, stateAfterCheck } from '../../shared/states
 import type { Area, ChangedFile, Check, Ops, Task, TaskState } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, messageOf, must } from '../common/errors.ts';
+import { afterCheck } from '../kiro/lead-prompts.ts';
 import { killTree } from '../common/proc.ts';
-import { Tail } from '../common/text.ts';
+import { cut, Tail } from '../common/text.ts';
 import { MAX_SHOWN, now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import * as Git from './git.ts';
@@ -14,6 +15,14 @@ import * as Git from './git.ts';
 const TEST_MS = Number(process.env['KM_TEST_MS'] ?? 15 * 60_000);
 
 const MAX_OUTPUT = 4_000_000;
+/** メインセッションに見せる、共通仕様のファイルの数と長さ */
+const MAX_AGREED = 10;
+const MAX_DIFF = 8000;
+
+/** 検査が最後まで終わっていない。メインセッションは受け入れられない */
+const UNDONE = '検査が終わっていません。';
+export const unchecked = (t: Pick<Task, 'check'>): boolean =>
+  t.check === null || t.check.bar?.why === UNDONE;
 
 export const noCheck = (note: string): Check => ({
   test: null,
@@ -22,6 +31,7 @@ export const noCheck = (note: string): Check => ({
   head: '',
   dirty: [],
   notes: [note],
+  bar: { by: 'fix', why: UNDONE },
   at: now(),
 });
 
@@ -50,10 +60,21 @@ function checkLine(c: Check): string {
 function checkMessage(t: Task, place: string, c: Check): string {
   const failed =
     c.test === null || c.test.ok ? '' : `\nテストの出力の終わり:\n${c.test.out.slice(-1500)}`;
-  const wait = t.kind === 'agree' ? '\nこの共通仕様は、利用者が承認するまで待ってください。' : '';
+  const wait =
+    t.led === true
+      ? afterCheck(
+          t.state === 'ready'
+            ? 'マージ待ちです。マージは利用者が行います。することはありません。'
+            : (c.bar?.why ?? null),
+        )
+      : t.kind === 'agree'
+        ? '\nこの共通仕様は、利用者が承認するまで待ってください。'
+        : '';
   return `作業 ${t.id}（${place}「${t.title}」）が終わったと報告しました: ${t.report?.summary ?? ''}
 管理アプリの検査: ${checkLine(c)}${failed}${wait}`;
 }
+
+const fix = (why: string): Pick<Check, 'bar'> => ({ bar: { by: 'fix', why } });
 
 export class Checks {
   readonly #core: Core;
@@ -85,27 +106,75 @@ export class Checks {
         ...s,
         test: test === null ? null : { ...test, cmd: place.test },
         notes,
+        ...this.#bar(t, w, s, test, open),
         at: now(),
       };
       if (paused) {
         this.#core.setTask(t, { checking: false, check });
         return;
       }
+      // 状態を変えてから待つ間があると、止まっているように見える。先に用意する
+      const diff = await this.#agreeDiff(t, w, check);
       this.#core.setTask(t, {
         checking: false,
         check,
+        // 元に戻せない変更があるかもしれない結果は、任されていても利用者が決める
+        ...(check.bar?.by === 'user' ? { led: false } : {}),
         state: stateAfterCheck(t.kind, w.mode, check),
       });
       this.#parts.main.report(
         t,
-        checkMessage(t, place.name, check),
+        checkMessage(t, place.name, check) + diff,
         `作業「${t.title}」の変更とテストを検査しました: ${checkLine(check)}`,
       );
       this.#core.waitsForUser(t);
     } catch (e) {
       const note = `変更の検査中にエラーが起きました。「もう一度検査」で、やり直せます: ${messageOf(e).slice(0, 300)}`;
-      this.#core.setTask(t, { checking: false, check: noCheck(note) });
+      // やり直すかどうかは、任されていても利用者が決める
+      this.#core.setTask(t, {
+        checking: false,
+        check: noCheck(note),
+        ...(paused ? {} : { led: false }),
+      });
+      if (!paused) this.#core.waitsForUser(t);
     }
+  }
+
+  /** メインセッションだけでは受け入れられない理由 */
+  #bar(
+    t: Task,
+    w: Area,
+    s: { files: ChangedFile[]; dirty: string[] },
+    test: { ok: boolean } | null,
+    open: number,
+  ): Pick<Check, 'bar'> {
+    if (test?.ok === false) return fix('テストに不合格です。');
+    if (s.files.length === 0) return fix('変更が1つもありません。');
+    if (s.dirty.length > 0) return fix('コミットしていない変更があります。');
+    if (open > 0) return fix('まだ終わっていないコマンドがあるかもしれません。');
+    const run = t.flow?.run;
+    if (run && (run.state !== 'completed' || run.steps.some((x) => x.extra === true)))
+      return {
+        bar: {
+          by: 'user',
+          why: 'ワークフローが計画のとおりに終わっていないため、利用者が確認します。',
+        },
+      };
+    const keep = this.#parts.areas.keepOf(w);
+    if (keep !== null && (keep.mode === 'edits' || keep.lost.length > 0)) {
+      const why = '元に戻せない変更があるかもしれないため、利用者が確認します。';
+      return { bar: { by: 'user', why } };
+    }
+    return {};
+  }
+
+  /** 共通仕様は、ほかの作業が合わせる元になる。中身を見てから決められるように、差分も渡す */
+  async #agreeDiff(t: Task, w: Area, c: Check): Promise<string> {
+    if (t.led !== true || t.kind !== 'agree') return '';
+    const parts: string[] = [];
+    for (const { file } of c.files.slice(0, MAX_AGREED))
+      parts.push(`${file}\n${await this.#parts.areas.diff(t.id, file)}`);
+    return `\n変更の内容（${w.mode === 'worktree' ? 'コミット済み' : '元のフォルダに反映済み'}）:\n${cut(parts.join('\n'), MAX_DIFF)}`;
   }
 
   async changes(w: Area): Promise<Omit<Check, 'test' | 'notes' | 'at'>> {
@@ -200,6 +269,20 @@ export class Checks {
     void this.inspect(t, this.#core.areaOf(t), 0);
   }
 
+  /** 任されたメインセッションが、検査の結果を受け入れた。できない結果は、呼ぶ前に断ってある */
+  take(t: Task): void {
+    const plain = this.#core.areaOf(t).mode !== 'worktree';
+    this.#core.setTask(t, plain ? { state: 'done', merged: '' } : { state: 'ready' });
+    if (plain) void this.#parts.actors.stopActor(t.id);
+    this.#core.log(
+      t.project,
+      'manager',
+      'main',
+      `メインセッションが、作業「${t.title}」の結果を確認し、${plain ? '完了' : 'マージ待ち'}にしました。`,
+      { task: t.id, quiet: true },
+    );
+  }
+
   /** 確認した。Gitならマージ待ちに、その場の変更なら完了にする */
   accept({ id }: Ops['accept']): void {
     const t = this.#core.taskOf(id);
@@ -207,6 +290,7 @@ export class Checks {
       t.state === 'check' && !t.checking,
       'この作業は、今は承認できません。画面の表示が変わるまで待ってください。',
     );
+    this.#parts.plans.answered(t);
     if (this.#core.areaOf(t).mode !== 'worktree') {
       this.#complete(t, '');
       return;
@@ -239,7 +323,8 @@ export class Checks {
       t,
       `作業 ${t.id} の結果を、利用者が確認して完了にしました。`,
       `作業「${t.title}」を完了にしました。`,
-      { asked: since },
+      // 完了の報告を見た後のマージは、メインセッションを起こすほどのことではない
+      { asked: since, hold: this.#core.store.get('plan', t.plan ?? '')?.state === 'done' },
     );
   }
 }

@@ -158,6 +158,13 @@ class Acting extends FakeClient {
       this.change((v) => ({ ...v, turns: [] }));
       this.#line('依頼の完了を確認済みにしました: 終わりました。', ago(30));
     } else if (op === 'setAuto') this.#project(args.project, { auto: args.on, autoTold: 'plain' });
+    else if (op === 'setPace') this.#project(args.project, { pace: args.pace });
+    else if (op === 'approvePlan')
+      this.change((v) => ({
+        ...v,
+        plans: v.plans.map((p) => (p.id === args.id ? { ...p, state: 'active' as const } : p)),
+        turns: v.turns.filter((t) => t.id !== args.id),
+      }));
     else if (op === 'setTheme') this.#settings(args);
     else if (op === 'setStandard') this.#settings({ pick: args });
     else if (op === 'setPane') this.#settings({ pane: args.width });

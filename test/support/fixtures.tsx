@@ -231,6 +231,7 @@ export const view = (o: Partial<View> = {}): View => ({
   asks: [],
   places: [place(), plainPlace()],
   tasks: [],
+  plans: [],
   main: null,
   msgs: [
     {
@@ -267,6 +268,7 @@ export const deletion = (o: Partial<DeletePreview> = {}): DeletePreview => ({
   msgs: 12,
   jobs: 2,
   tasks: 3,
+  plans: 0,
   perms: 5,
   copies: [],
   backups: [],

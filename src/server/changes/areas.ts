@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isOpen } from '../../shared/states.ts';
-import type { Area, CleanupPreview, Ops, Task } from '../../shared/types.ts';
+import type { Area, CleanupPreview, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { random } from '../common/values.ts';
@@ -10,7 +10,7 @@ import type { Progress } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
 import { realDir } from '../projects/place.ts';
 import * as Git from './git.ts';
-import { Keep } from './keep.ts';
+import { Keep, LIMITS } from './keep.ts';
 
 export class Areas {
   readonly #core: Core;
@@ -57,6 +57,43 @@ export class Areas {
     this.#core.store.put('area', area);
     this.#core.setTask(t, { area: id });
     return area;
+  }
+
+  /** メインセッションが自分で書く時の、プロジェクトのフォルダの記録 */
+  /** skipは、別に記録するフォルダ（プロジェクトのフォルダからの場所） */
+  ownArea(p: Project, skip: readonly string[]): Area {
+    const id = `f${this.#core.store.next('area')}`;
+    const dir = this.#keepDir(id);
+    let keep: Keep;
+    try {
+      keep = Keep.take(p.dir, dir, LIMITS, skip);
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+    this.keeps.set(id, keep);
+    return this.#core.store.put('area', {
+      id,
+      project: p.id,
+      place: '',
+      mode: 'plain',
+      dir: p.dir,
+      cwd: p.dir,
+      branch: '',
+      base: '',
+      copied: [],
+      prepared: true,
+      bytes: keep.bytes,
+      gone: false,
+    });
+  }
+
+  /** 何も変わらなかった記録を消す */
+  discard(a: Area): void {
+    this.keeps.delete(a.id);
+    fs.rmSync(this.#keepDir(a.id), { recursive: true, force: true });
+    this.#core.store.del('area', a.id);
+    this.#core.touch();
   }
 
   #keepDir(area: string): string {

@@ -6,11 +6,13 @@ import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
-import { STATE_LABEL } from '../../src/shared/states.ts';
+import { isLive, STATE_LABEL } from '../../src/shared/states.ts';
 import type {
   Ask,
   DeletePreview,
   NewSession,
+  Pace,
+  Plan,
   PlaceInput,
   TaskState,
   TaskView,
@@ -29,8 +31,16 @@ const stateOf = (label: string): TaskState => {
   return hit as TaskState;
 };
 
+/** Kiroが1つも動いていない */
+const rest = (v: View): boolean =>
+  v.projects.every((p) => p.main !== 'running') && v.tasks.every((t) => !isLive(t.state));
+
 export class AppWorld {
   options: BootOptions = {};
+  /** 進め方。決めていなければ、起動した時のまま */
+  pace: Pace | null = null;
+  /** 書き始めた時に画面に出ていた計画 */
+  seenPlan = '';
   /** 会話の順番など、後で比べるもの */
   before = '';
   /** 直前の元に戻す操作で、戻さなかったファイル */
@@ -70,6 +80,7 @@ export class AppWorld {
       const dir = path.join(x.data, 'places', name);
       if (fs.existsSync(dir)) this.#heads.set(dir, git(dir, 'rev-parse', 'main'));
     }
+    if (this.pace !== null) await x.setPace(this.pace);
     if (this.#answer !== null) this.answerAll(this.#answer);
     return x;
   }
@@ -121,8 +132,10 @@ export class AppWorld {
     const x = await this.tool();
     this.#auto?.stop();
     await x.kill();
-    fs.renameSync(x.data, path.join(x.home, 'sample'));
     this.#tool = null;
+    // もう記録の残る形で使っていれば、そのまま起動し直す
+    if (this.options.args?.includes('--sample') !== true)
+      fs.renameSync(x.data, path.join(x.home, 'sample'));
     this.options = { home: x.home, args: ['--sample', '--kiro', fakeKiro(x.home)] };
     await this.tool();
   }
@@ -144,6 +157,13 @@ export class AppWorld {
     return name.startsWith('/') ? name : path.join(this.options.home ?? '', name);
   }
 
+  /** 開いているプロジェクトのフォルダの中 */
+  async inProject(name: string): Promise<string> {
+    const x = await this.tool();
+    const dir = (await x.view()).projects.find((p) => p.id === x.project)?.dir ?? '';
+    return path.join(dir, name);
+  }
+
   /** サンプルのフォルダ */
   async dir(name: string): Promise<string> {
     return path.join((await this.tool()).data, 'places', name);
@@ -163,6 +183,21 @@ export class AppWorld {
       `作業「${title}」が「${label}」`,
       40_000,
     );
+  }
+
+  /** 承認を待っている計画 */
+  async planned(goal = ''): Promise<Plan> {
+    const x = await this.tool();
+    return await x.until(
+      (v) => v.plans.find((p) => p.state === 'proposed' && (goal === '' || p.goal === goal)),
+      `計画「${goal}」の承認待ち`,
+    );
+  }
+
+  /** 進行中か一時停止の計画 */
+  async going(state: Plan['state']): Promise<Plan> {
+    const x = await this.tool();
+    return await x.until((v) => v.plans.find((p) => p.state === state), `計画が${state}`, 60_000);
   }
 
   /** 提案された作業を、表示されたままの内容で始める */
@@ -212,6 +247,17 @@ export class AppWorld {
     expect([...this.#seen, ...(this.#auto?.seen ?? [])]).toEqual([]);
   }
 
+  /** 今動いているKiroがなく、しばらくたっても、会話も増えない */
+  async still(): Promise<void> {
+    const x = await this.tool();
+    await x.until(rest, '止まる');
+    const before = (await x.view()).msgs.length;
+    await sleep(A_WHILE);
+    const after = await x.view();
+    expect(rest(after)).toBe(true);
+    expect(after.msgs).toHaveLength(before);
+  }
+
   async wait(): Promise<void> {
     await sleep(A_WHILE);
   }
@@ -219,7 +265,7 @@ export class AppWorld {
   /** どのシナリオでも、会話に内部の番号を出さない */
   async saysNoNumbers(): Promise<void> {
     const shown = (await this.view()).msgs.filter((m) => m.who === 'manager' && m.to === 'main');
-    expect(shown.filter((m) => /\bt\d+\b/.test(m.text))).toEqual([]);
+    expect(shown.filter((m) => /\b[ts]\d+\b/.test(m.text))).toEqual([]);
   }
 
   /** 作業用コピーで、始めてから増えたコミット */

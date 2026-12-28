@@ -14,8 +14,10 @@ import type {
   DeletePreview,
   GuideKind,
   GuideView,
+  Plan,
   Project,
   ShelfProject,
+  TaskView,
   View,
 } from '../../src/shared/types.ts';
 import { fakeKiro, git, PLAIN, TMP } from '../support/boot.ts';
@@ -48,6 +50,18 @@ const ACTS: Record<string, string> = {
   使えないフォルダの作業を提案し続ける: 'mainsystem',
   知らない名前のワークスペースの作業を提案する: 'mainunknown',
   終了の合図を無視する: 'stubborn,orphan',
+  '承認の前に、計画の作業を始めようとする': 'mainearly',
+  '利用者が承認したと書いて、作業を始めようとする': 'mainclaims',
+  承認した計画にない作業も始めようとする: 'mainextra',
+  作業からの質問を利用者に聞く: 'mainrelay',
+  一度に2つの質問をする: 'mainask2',
+  '誤った変更をして完了と報告し、メインセッションがそのまま受け入れようとする':
+    'testfail,acceptall',
+  作業が残っているのに完了と報告する: 'mainfinish',
+  計画の前に調査を4つ始めようとする: 'scout4',
+  終わった作業に何度も同じ指示を送る: 'mainloop',
+  メインセッションで作業を始めた後は何も決めない: 'mainsilent',
+  メインセッションでワークスペースのファイルを読む: 'mainread',
   受け取った文を書き残す: 'record',
   受け取った指定を書き残す: 'setlog',
   モデルの一覧を後から送る: 'latelist',
@@ -101,8 +115,36 @@ const placeId = async (w: AppWorld, name: string): Promise<string> =>
 
 const order = (v: View): string =>
   timeline(v.msgs, v.turns)
-    .map((i) => (i.kind === 'message' ? i.message.text : `［カード］${i.turn.title}`))
+    .flatMap((i) => {
+      if (i.kind === 'card') return [`［カード］${i.turn.title}`];
+      return (i.kind === 'quiet' ? i.messages : [i.message]).map((m) => m.text);
+    })
     .join('\n');
+
+const MINE = '自分で書いた内容\n';
+const changedIn = (t: TaskView): string[] =>
+  (t.check?.files ?? []).filter((f) => !f.undone).map((f) => f.file);
+const ownFiles = (v: View): string[] => v.tasks.filter((t) => t.own === true).flatMap(changedIn);
+
+async function approveAll(w: AppWorld, flows: string[] = []): Promise<void> {
+  const plan = await w.planned();
+  const dirs = new Map(plan.steps.flatMap(({ look }) => (look ? [[look.dir, look]] : [])));
+  const places = [...dirs.values()].map((look) => ({
+    ...PLAIN,
+    dir: look.dir,
+    name: look.name,
+    base: look.git?.base ?? '',
+    test: look.test,
+  }));
+  await (await w.tool()).do('approvePlan', { id: plan.id, places, flows });
+}
+
+const labelOf = (text: string): string =>
+  text.startsWith('計画') ? '計画の承認' : text.startsWith('依頼の完了') ? '依頼の完了' : text;
+
+const run = async (w: AppWorld, step: string): Promise<void> => {
+  await appSteps[step]?.(w);
+};
 
 const undo = async (w: AppWorld, title: string, file: string, force: boolean): Promise<void> => {
   const { id } = await w.task(title);
@@ -372,6 +414,38 @@ export const appSteps: Steps<AppWorld> = {
     w.options = { bad: 'split' };
     await w.tool();
   },
+  '進め方は、{}にしている': (w, pace) => {
+    w.pace = pace === 'まとめて任せる' ? 'plan' : 'each';
+  },
+  '記録の残るサンプルで、進め方をまとめて任せるにして開いている': async (w) => {
+    w.pace = 'plan';
+    const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
+    w.options = { home, args: ['--sample', '--kiro', fakeKiro(home)] };
+    await w.tool();
+  },
+  'サンプルのフォルダで、進め方をまとめて任せるにして開いている': async (w) => {
+    w.pace = 'plan';
+    w.options = { bad: 'split' };
+    await w.tool();
+  },
+  'メインセッションのKiroが、コマンド「{}」を実行しようとする': (w, command) => {
+    w.pace = 'plan';
+    w.options = { env: { KM_MAINRUN: command } };
+  },
+  'メインセッションのKiroが、成果物を1つ書いた後にコマンド「{}」を実行しようとする': (
+    w,
+    command,
+  ) => {
+    w.pace = 'plan';
+    w.options = { env: { KM_MAINRUN: command } };
+  },
+  '記録の残るサンプルで、メインセッションのKiroが、成果物を1つ書いた後にコマンド「{}」を実行しようとする':
+    (w, command) => {
+      w.pace = 'plan';
+      const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
+      const args = ['--sample', '--kiro', fakeKiro(home)];
+      w.options = { home, args, env: { KM_MAINRUN: command } };
+    },
   'Kiroが、{}': (w, act) => {
     const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
     if (run !== undefined) w.options = { env: { ...w.options.env, KM_RUN: run } };
@@ -614,7 +688,10 @@ export const appSteps: Steps<AppWorld> = {
   },
   '作業「{}」のフォルダで、承認した共通仕様を読める': async (w, title) => {
     const area = await (await w.tool()).area((await w.task(title)).id);
-    const copy = path.join(area.dir, '.kiro-manager/g1/openapi.json');
+    const [id = ''] = fs
+      .readdirSync(path.join(area.dir, '.kiro-manager'))
+      .filter((f) => !f.startsWith('.'));
+    const copy = path.join(area.dir, '.kiro-manager', id, 'openapi.json');
     expect(fs.readFileSync(copy, 'utf8')).toContain('deliveryDate');
   },
   '作業「{}」のコミットは、まだない': async (w, title) => {
@@ -703,6 +780,261 @@ export const appSteps: Steps<AppWorld> = {
   '会話とカードは、終了する前と同じ順に並んでいる': async (w) => {
     expect(w.before).toContain('［カード］');
     expect(order(await w.view())).toBe(w.before);
+  },
+
+  // メインセッションの成果物
+  '「{}」と依頼する': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text });
+  },
+  'プロジェクトのフォルダに「{}」ができる': async (w, file) => {
+    const x = await w.tool();
+    await x.until((v) => ownFiles(v).includes(file), file);
+    expect(fs.readFileSync(await w.inProject(file), 'utf8')).toContain('メインセッションの追記');
+  },
+  'プロジェクトのフォルダに、自分で書いた「{}」がある': async (w, file) => {
+    fs.writeFileSync(await w.inProject(file), MINE);
+  },
+  'プロジェクトのフォルダの「{}」は、自分で書いた内容になる': async (w, file) => {
+    expect(fs.readFileSync(await w.inProject(file), 'utf8')).toBe(MINE);
+  },
+  'プロジェクトのフォルダの「{}」を、自分で書き換える': async (w, file) => {
+    fs.writeFileSync(await w.inProject(file), MINE);
+  },
+  'プロジェクトのフォルダの中の「{}」を、ワークスペースに追加してある': async (w, name) => {
+    const x = await w.tool();
+    const dir = await w.inProject(name);
+    fs.mkdirSync(dir);
+    await x.do('addPlace', { project: x.project, dir, ...PLAIN, name });
+  },
+  '左のツリーに、作業は増えていない': async (w) => {
+    expect((await w.view()).tree).toEqual([]);
+  },
+  'メインセッションの成果物は「{}」になる': async (w, files) => {
+    const x = await w.tool();
+    await x.until((v) => ownFiles(v).join('、') === files, files);
+  },
+  '成果物「{}」の差分に「{}」とある': async (w, file, text) => {
+    const x = await w.tool();
+    const t = (await x.view()).tasks.find((n) => n.own === true);
+    const r = await x.fetch(`/api/diff?id=${t?.id ?? ''}&file=${encodeURIComponent(file)}`);
+    expect(await r.text()).toContain(text);
+  },
+  '成果物「{}」を元に戻す': async (w, file) => {
+    const x = await w.tool();
+    const v = await x.until((n) => n.projects[0]?.main === 'idle' && n, '応答の終わり');
+    const { id = '' } = v.tasks.findLast((n) => n.own === true) ?? {};
+    expect((await x.do('undo', { id, files: [file], force: false })).done).toEqual([file]);
+  },
+  'すぐに「{}」と、新しい依頼として送信する': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text, fresh: true });
+  },
+  '依頼「{}」の成果物は「{}」になる': async (w, title, file) => {
+    const x = await w.tool();
+    const files = (v: View): string[] =>
+      v.tasks.filter((t) => t.own === true && t.title === title).flatMap(changedIn);
+    await x.until((v) => files(v).length > 0, title);
+    expect(files(await x.view())).toEqual([file]);
+  },
+
+  // 計画
+  '順番待ちの作業「{}」を中止する': async (w, title) => {
+    await (await w.tool()).do('dropTask', { id: (await w.task(title)).id });
+  },
+  '作業「{}」は、一度も始まっていない': async (w, title) => {
+    const t = (await w.view()).tasks.find((x) => x.title === title);
+    expect([t?.state, t?.begun]).toEqual(['dropped', false]);
+  },
+  '「{}」のテストは、終わるまで時間がかかる': async (w, name) => {
+    const x = await w.tool();
+    const test = 'node -e "setTimeout(() => {}, 2500)"';
+    await x.do('addPlace', { project: x.project, ...(await w.folder(name)), base: 'main', test });
+  },
+  '作業「{}」が、検査に入る': async (w, title) => {
+    await (
+      await w.tool()
+    ).until((v) => v.tasks.some((t) => t.title === title && t.checking), title, 40_000);
+  },
+  '作業「{}」は、テストに合格している': async (w, title) => {
+    const t = (await w.view()).tasks.find((x) => x.title === title);
+    expect(t?.check?.test?.ok).toBe(true);
+  },
+  '計画「{}」の承認を待つカードが出る': async (w, goal) => {
+    const plan = await w.planned(goal);
+    w.seenPlan = plan.id;
+    expect((await w.view()).turns).toContainEqual(
+      expect.objectContaining({ id: plan.id, label: '計画の承認', title: goal, task: null }),
+    );
+  },
+  '計画の手順は「{}」になる': async (w, steps) => {
+    const v = await w.view();
+    const plan = await w.planned();
+    const place = (s: Plan['steps'][number]): string =>
+      v.places.find((p) => p.id === s.place)?.name ?? s.look?.name ?? '';
+    expect(plan.steps.map((s) => `${place(s)}: ${s.title}`)).toEqual(list(steps));
+  },
+  計画を承認する: async (w) => {
+    await approveAll(w);
+  },
+  '計画「{}」を、すべての手順でワークフローを使うことにして承認する': async (w, goal) => {
+    const plan = await w.planned();
+    expect(plan.goal).toBe(goal);
+    await approveAll(
+      w,
+      plan.steps.map((x) => x.id),
+    );
+  },
+  計画を中止する: async (w) => {
+    await (await w.tool()).do('dropPlan', { id: (await w.planned()).id });
+  },
+  計画を再開する: async (w) => {
+    await (await w.tool()).do('resumePlan', { id: (await w.going('paused')).id });
+  },
+  すべて停止する: async (w) => {
+    const x = await w.tool();
+    w.seenPlan = (await x.view()).plans.find((p) => p.state === 'active')?.id ?? '';
+    await x.do('stopAll', { project: x.project });
+  },
+  '計画が出ている会話で「{}」と返事をする': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text, plan: w.seenPlan });
+  },
+  '「{}」と返事をし、新しい計画が出る': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text });
+    await x.until(
+      (v) => v.plans.some((p) => p.state === 'proposed' && p.id !== w.seenPlan),
+      '新しい計画',
+    );
+  },
+  '前の計画が出ていた時に書き始めた「{}」を送る': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text, plan: w.seenPlan });
+  },
+  '前の計画は、もう承認できない': async (w) => {
+    const tried = (await w.tool()).do('approvePlan', { id: w.seenPlan, places: [] });
+    await expect(tried).rejects.toThrow('もう承認を待っていません');
+  },
+  '計画は「{}」になる': async (w, state) => {
+    expect(state).toBe('進行中');
+    await w.going('active');
+  },
+  'しばらく待っても、計画は「{}」のまま': async (w, state) => {
+    expect(state).toBe('承認待ち');
+    await w.wait();
+    await w.planned();
+    expect((await w.view()).plans.map((p) => p.state)).toEqual(['proposed']);
+  },
+  '計画は「{}」という理由で一時停止する': async (w, why) => {
+    const plan = await w.going('paused');
+    expect(plan.pause?.why).toContain(why);
+  },
+  '計画のカードには、追加の計画だと書いてある': async (w) => {
+    expect((await w.planned()).adds).toBe((await w.going('active')).id);
+  },
+  計画は1つもない: async (w) => {
+    expect((await w.view()).plans).toEqual([]);
+  },
+  'フォルダ「{}」と「{}」は、ワークスペースに追加してある': async (w, ...names) => {
+    const x = await w.tool();
+    for (const name of names) {
+      const { dir, ...input } = await w.folder(name);
+      await x.do('addPlace', { project: x.project, dir, ...input, base: 'main', test: 'npm test' });
+    }
+  },
+  '作業「{}」が始まる': async (w, title) => {
+    const { id } = await w.task(title);
+    await (await w.tool()).until((v) => v.tasks.some((t) => t.id === id && t.begun), title);
+  },
+  'しばらく待っても、始まった作業はない': async (w) => {
+    await w.wait();
+    expect((await w.view()).tasks.filter((t) => t.state !== 'proposed')).toEqual([]);
+  },
+  '作業「{}」の質問には、メインセッションが答えている': async (w, title) => {
+    const { id } = await w.task(title);
+    const { msgs } = await w.view();
+    expect(msgs.filter((m) => m.to === 'main' && m.text.includes('に直接伝え'))).toEqual([]);
+    expect(msgs.some((m) => m.to === id && m.text.includes('YYYY-MM-DD の形のまま'))).toBe(true);
+  },
+  '利用者に確認したのは、コマンドのほかには「{}」だけになる': async (w, labels) => {
+    const { msgs } = await w.view();
+    const asked = msgs.filter((m) => m.asked !== undefined && !m.text.includes('コマンドを許可'));
+    expect(asked.map((m) => labelOf(m.text))).toEqual(list(labels));
+  },
+  依頼の完了を確認済みにする: async (w) => {
+    const x = await w.tool();
+    await x.do('keepGoing', { project: x.project });
+  },
+  '確認が必要なものは、1つもない': async (w) => {
+    expect((await w.view()).turns).toEqual([]);
+  },
+  '確認が必要なものは「{}」だけになる': async (w, label) => {
+    const x = await w.tool();
+    await x.until((v) => v.turns.length === 1 && v.turns[0]?.label === label, label);
+    await w.still();
+    expect((await x.view()).turns.map((t) => t.label)).toEqual([label]);
+  },
+  'しばらく待っても、{}は動かない': async (w) => await w.still(),
+  '「{}」と、進行中の依頼に書き足す': async (w, text) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text });
+  },
+  'メインセッションが「{}」と質問する': async (w, text) => {
+    await (await w.tool()).until((v) => v.projects[0]?.question?.text === text, text, 40_000);
+  },
+  'メインセッションの質問に「{}」と回答する': async (w, answer) => {
+    const x = await w.tool();
+    const text = (await x.view()).projects[0]?.question?.text ?? '';
+    await x.do('say', { project: x.project, text: `質問「${text}」への回答: ${answer}` });
+  },
+  '作業「{}」に、「{}」が伝わる': async (w, title, text) => {
+    const { id } = await w.task(title);
+    await (
+      await w.tool()
+    ).until((v) => v.msgs.some((m) => m.to === id && m.text.includes(text)), text);
+  },
+  '会話に「{}」と出る': async (w, text) => {
+    const x = await w.tool();
+    await x.until(
+      (v) => v.msgs.some((m) => m.to === 'main' && m.text.includes(text)),
+      text,
+      40_000,
+    );
+  },
+  '作業「{}」のカードが、会話に出ている': async (w, title) => {
+    const { id } = await w.task(title);
+    await (await w.tool()).until((v) => v.turns.some((t) => t.task === id), title);
+  },
+  同時に動かせる作業は1つにしている: async (w) => {
+    const x = await w.tool();
+    await x.do('setSettings', { ...(await x.view()).settings, max: 1 });
+  },
+  '注文に配送日を足すよう依頼し、共通仕様が決まるところまで進める': async (w) => {
+    await request(w, 0);
+    await run(w, '計画を承認する');
+    const x = await w.tool();
+    // 共通仕様の作業のコマンドだけを許可する。次の作業は、初めの許可で待つ
+    for (;;) {
+      const v = await x.until((n) => (n.tasks.length > 1 || n.asks.length > 0) && n, '共通仕様');
+      if (v.tasks.some((t) => t.title === AGREE && t.state === 'done')) break;
+      for (const a of v.asks.filter((q) =>
+        v.tasks.some((t) => t.id === q.actor && t.title === AGREE),
+      ))
+        await x.do('permit', { id: a.id, yes: true, remember: false }).catch(() => undefined);
+    }
+    await x.until((v) => v.asks.length > 0, '次の作業の許可');
+  },
+  'しばらく待っても、依頼の完了は報告されない': async (w) => {
+    await w.wait();
+    expect((await w.view()).projects.map((p) => p.finish)).toEqual([null]);
+  },
+  '調査のうち3つは「{}」になり、残りの1つは「{}」になる': async (w, over, left) => {
+    for (const n of [1, 2, 3]) await w.becomes(`調査${n}`, over);
+    await w.becomes('調査4', left);
+  },
+  '進め方を、{}に変える': async (w, pace) => {
+    await (await w.tool()).setPace(pace === 'まとめて任せる' ? 'plan' : 'each');
   },
 
   // 許可
@@ -942,6 +1274,20 @@ export const appSteps: Steps<AppWorld> = {
   },
   '「{}」を元に戻せなくなると分かる': (w, file) => {
     expect(w.loss?.preview.backups.flatMap((b) => b.files)).toContain(file);
+  },
+  'メインセッションの成果物の「{}」は、元に戻せなくなると分かる': (w, file) => {
+    expect(w.loss?.preview.backups).toEqual([
+      expect.objectContaining({ place: 'メインセッションの成果物', files: [file] }),
+    ]);
+  },
+  '作業は0件で、プロジェクトのフォルダの「{}」は消えないと分かる': async (w, file) => {
+    expect(w.loss?.preview).toMatchObject({ tasks: 0, copies: [] });
+    w.before = await w.inProject(file);
+    expect(fs.existsSync(w.before)).toBe(true);
+  },
+  '成果物「{}」は、プロジェクトのフォルダに残っている': (w, file) => {
+    expect(fs.readFileSync(w.before, 'utf8')).toContain('まとめ');
+    expect(w.before).toContain(file);
   },
   まだ何も消えていない: async (w) => {
     const v = await w.view();

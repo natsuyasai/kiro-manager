@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { isLive, needsUser } from '../../shared/states.ts';
 import type { TaskView } from '../../shared/types.ts';
 import { TaskChip } from '../common/parts.tsx';
+import { resultText } from '../common/Structure.tsx';
 
 const rank = (t: TaskView): number =>
   t.asking || needsUser(t) ? 0 : isLive(t.state) || t.checking ? 1 : 2;
@@ -29,6 +30,7 @@ export function SessionList({
               <span className="row">
                 <TaskChip task={t} />
                 {placeOf === undefined ? null : <span className="mut">{placeOf(t)}</span>}
+                <span className="mut">{resultText(t)}</span>
               </span>
             </button>
           </li>

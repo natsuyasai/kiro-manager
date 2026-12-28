@@ -21,6 +21,8 @@ export interface Scope {
   reads?: readonly string[];
   /** 何も指定しない時に、コマンドが始まる場所。なければroot */
   cwd?: string;
+  /** 中のファイルを変える時に、必ず確認するフォルダ。作業に任せるワークスペース */
+  fences?: readonly string[];
   /** 変更前のバックアップがない。自動承認で、上書きするコマンドを通さない */
   noBackup?: boolean;
   /** 自動承認がオンの時だけ。cwdはコマンドが始まる場所 */
@@ -213,6 +215,13 @@ export function judge(tool: Json, scope: Scope): Verdict {
   if (places.some((p) => p !== null && /(^|\/)(\.git|\.kiro)(\/|$)/i.test(p))) {
     return ask('Kiroの設定かGitの管理ファイルを変えようとしています');
   }
+  if (
+    kind !== 'read' &&
+    (scope.fences ?? []).some((f) => files.some((x) => inside(f, path.resolve(root, x)) !== null))
+  )
+    return ask(
+      'ワークスペースの中のファイルです。作業に任せずに、メインセッションが直接変えようとしています',
+    );
   if (kind === 'delete') return ask('ファイルを削除しようとしています');
   if (kind === 'edit' && edits === 'free') return { auto: 'allow', note: '自動' };
   // 自動承認でも、種類の分からない操作は確認する

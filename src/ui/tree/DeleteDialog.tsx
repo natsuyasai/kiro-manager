@@ -14,6 +14,8 @@ import {
 } from '../common/parts.tsx';
 
 const SHOWN = 5;
+/** プロジェクトのフォルダに、メインセッションが作った分のバックアップの名前 */
+const OWN = 'メインセッションの成果物';
 
 const some = (names: readonly string[]): string =>
   names.length <= SHOWN
@@ -60,7 +62,7 @@ function Goes({ preview: p }: { preview: DeletePreview }): ReactNode {
   const lines = [
     p.msgs + p.jobs + p.tasks + p.perms === 0
       ? ''
-      : `会話${p.msgs}件、依頼${p.jobs}件、作業${p.tasks}件、許可の履歴${p.perms}件`,
+      : `会話${p.msgs}件、依頼${p.jobs}件、計画${p.plans}件、作業${p.tasks}件、許可の履歴${p.perms}件`,
     p.places.length === 0 ? '' : `ワークスペースの登録${p.places.length}件`,
     p.copies.length === 0 ? '' : `作業用コピー${p.copies.length}件`,
     p.backups.length === 0
@@ -105,6 +107,9 @@ function Stays({ preview: p, folder }: { preview: DeletePreview; folder: boolean
         {p.folder === null || folder ? null : (
           <li>
             プロジェクトのフォルダ: <PathText>{p.folder.dir}</PathText>
+            {p.backups.some((b) => b.place === OWN)
+              ? '。メインセッションの成果物も残ります。'
+              : null}
             {p.folder.why === '' ? null : <span className="mut"> {p.folder.why}</span>}
           </li>
         )}

@@ -8,6 +8,8 @@ import { now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import { within } from '../projects/place.ts';
 
+const mergesWith = (t: Task): string => `続きの作業「${t.title}」と一緒にマージします`;
+
 export class Starts {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -20,7 +22,7 @@ export class Starts {
   newTask(
     p: Project,
     o: Pick<Task, 'place' | 'look' | 'kind' | 'title' | 'goal' | 'done' | 'after'> &
-      Pick<Partial<Task>, 'job' | 'direct' | 'flow'>,
+      Pick<Partial<Task>, 'job' | 'direct' | 'own' | 'plan' | 'led' | 'flow'>,
   ): Task {
     const at = now();
     const task = this.#core.store.put('task', {
@@ -128,8 +130,24 @@ export class Starts {
     // 共通仕様は、決める内容だけを1つの会話で書く
     if (o.flow === true && t.kind !== 'agree') t.flow = { approved: false, run: null };
     else delete t.flow;
+    this.#parts.plans.adopt(t, where);
     this.#start(t, where, { title: title.trim(), goal: goal.trim(), done: done.trim() });
     this.#core.chose(t, since, 'の開始を許可しました。');
+  }
+
+  /** 任された作業。使うフォルダと共通仕様を決める。始めるのは、順番が来てから */
+  ready(t: Task): void {
+    const { agreement } = this.#core.projectOf(t.project);
+    const old = this.#core.store.get('task', t.after ?? '');
+    const area = this.#continued(t, t.place ?? '', agreement);
+    const agreed = t.kind === 'agree' ? null : (agreement?.id ?? null);
+    this.#core.setTask(t, { area, agreed });
+    // マージ待ちの作業の続きなら、変更は続きのブランチに入る。マージは1回で済む
+    if (area !== null && old?.state === 'ready' && old.area === area)
+      this.#core.setTask(old, {
+        state: 'done',
+        merged: mergesWith(t),
+      });
   }
 
   #start(t: Task, where: string, change: Partial<Task> = {}): void {
@@ -149,10 +167,15 @@ export class Starts {
     const area = this.#core.store.get('area', old?.area ?? '');
     const usable =
       area !== undefined && !area.gone && area.mode === 'worktree' && area.place === place;
-    if (!usable || old?.state !== 'done') return null;
+    const over = old?.state === 'done' || (old?.state === 'ready' && old.led === true);
+    if (!usable || !over) return null;
     const shared = this.#core.store.all(
       'task',
-      (x) => x.area === area.id && x.id !== t.id && isOpen(x.state),
+      (x) =>
+        x.area === area.id &&
+        x.id !== t.id &&
+        x.id !== old.id &&
+        (isOpen(x.state) || x.state === 'queued'),
     );
     return shared.length === 0 ? area.id : null;
   }
@@ -166,8 +189,7 @@ export class Starts {
         ? '開始せずに中止しました'
         : '中止しました。変更は作業フォルダに残っています';
     const { since } = t;
-    this.#core.setTask(t, { state: 'dropped', proposal: null, checking: false });
-    void this.#parts.actors.stopActor(id);
+    this.drop(t);
     this.#parts.main.report(
       t,
       `利用者が作業 ${id}「${t.title}」を${what}。`,
@@ -176,6 +198,18 @@ export class Starts {
         asked: since,
       },
     );
+  }
+
+  /** 作業を終わらせる。マージ待ちを引き継いでいたら、前の作業に戻す */
+  drop(t: Task): void {
+    this.#core.setTask(t, { state: 'dropped', proposal: null, checking: false, next: undefined });
+    void this.#parts.actors.stopActor(t.id);
+    const old = this.#core.store.get('task', t.after ?? '');
+    if (old?.state !== 'done' || old.area !== t.area || old.merged !== mergesWith(t)) return;
+    this.#core.setTask(old, { state: t.begun ? 'check' : 'ready', merged: '', led: false });
+    // 同じ作業用コピーに変更が足されているかもしれない。今の中身を見せ直す
+    if (t.begun) void this.#parts.checks.inspect(old, this.#core.areaOf(old), 0);
+    this.#core.waitsForUser(old);
   }
 
   slot(): void {

@@ -7,7 +7,8 @@ import { mainParts, taskParts } from '../../src/server/kiro/prompts.ts';
 const place = { name: 'backend', test: 'npm test' };
 const task = { title: '題名', goal: 'すること', done: '条件', kind: 'work' } as const;
 const all = [
-  mainParts({ name: '店' }, [], 2),
+  mainParts({ name: '店' }, [], 2, true),
+  mainParts({ name: '店' }, [], 2, false),
   ...(['worktree', 'plain', 'read'] as const).map((mode) =>
     taskParts({ task, project: { name: '店' }, place, mode, agreement: '', windows: true }),
   ),

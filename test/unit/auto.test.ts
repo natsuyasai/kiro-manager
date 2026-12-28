@@ -628,8 +628,8 @@ describe('自動承認の判断', () => {
   ])('通すものとつなげても、確認するものは確認する', (good, bad, link, first) => {
     // cdは、後ろのコマンドの場所を変えるので除く
     fc.pre(!good.startsWith('cd'));
-    // 「&&」で終わる行は、次の行と合わせて、正しい1つのコマンドになる
-    fc.pre(!(first && link === '\n' && bad.endsWith('&&')));
+    // 途中で切れた「npm test &&」は、次の行に続きがあれば、1つの正しいコマンドになる
+    fc.pre(!(first && link === '\n' && /[&|]\s*$/.test(bad)));
     expect(why(first ? bad + link + good : good + link + bad)).not.toBeNull();
   });
 

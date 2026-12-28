@@ -11,6 +11,7 @@ const HIDDEN = new Set([
   'src/server/kiro/prompts.ts',
   'src/server/kiro/blocks.ts',
   'src/server/kiro/flow-prompts.ts',
+  'src/server/kiro/lead-prompts.ts',
 ]);
 
 const sources = fs

@@ -1,7 +1,7 @@
 // 変更前の内容の保管の、起きにくいけれど失敗すると困る場合。
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Keep } from '../../src/server/changes/keep.ts';
 import { LIMITS as REAL, survey } from '../../src/server/changes/keep.ts';
 import { bench, edit, write } from './bench.ts';
@@ -173,5 +173,37 @@ test('決めた上限と、ちょうどの大きさ', () => {
   expect(survey(root, { files: 9, bytes: 99, one: 10 })).toMatchObject({
     files: ['a.bin'],
     big: ['b.bin'],
+  });
+});
+
+describe('読めないファイルと、別に記録するフォルダ', () => {
+  test('読めないファイルがあっても残りは保管し、そのファイルだけは確認する', () => {
+    const read = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((p: string, o: undefined) => {
+      if (p.endsWith('locked.txt')) throw new Error('EBUSY');
+      return read(p, o);
+    }) as typeof fs.readFileSync);
+    const b = bench({ 'locked.txt': '使用中', 'a.txt': '1' });
+    spy.mockRestore();
+    expect(b.keep.guard('a.txt')).toEqual({ ok: true });
+    expect(b.keep.guard('locked.txt')).toMatchObject({
+      ok: false,
+      care: expect.stringContaining('元に戻せません'),
+    });
+    expect(b.keep.scan()).toEqual([]);
+    expect(b.keep.lost).toEqual([]);
+    write(b.root, 'locked.txt', '変わった');
+    b.keep.scan();
+    expect(b.keep.lost).toEqual(['locked.txt']);
+  });
+
+  test('外したフォルダの変更は混ぜない。Kiroが許可を得て直接書いた分は残す', () => {
+    const b = bench({ 'a.txt': '1', '資料/b.txt': '1', '資料2/c.txt': '1' });
+    write(b.root, '資料/b.txt', '別の作業');
+    write(b.root, '資料2/c.txt', '2');
+    edit(b, '資料/d.txt', 'Kiro');
+    const names = b.keep.scan(['資料']).map((f) => f.file);
+    expect(names).toEqual(['資料/d.txt', '資料2/c.txt']);
+    expect(survey(b.root, REAL, ['資料']).files.toSorted()).toEqual(['a.txt', '資料2/c.txt']);
   });
 });

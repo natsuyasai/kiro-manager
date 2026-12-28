@@ -39,7 +39,8 @@ export class Agreements {
     return path.join(this.#core.options.data, 'agreements', id);
   }
 
-  async approveAgreement({ id }: Ops['approveAgreement']): Promise<void> {
+  /** byMainは、任されたメインセッションが内容を見て決めた時 */
+  async approveAgreement({ id }: Ops['approveAgreement'], byMain = false): Promise<void> {
     const t = this.#core.taskOf(id);
     const w = this.#core.areaOf(t);
     const place = this.#core.placeOf(t.place);
@@ -70,13 +71,14 @@ export class Agreements {
     await this.#copyAgreement(w, this.#agreementDir(agreement.id), files, s.head);
     this.#core.setProject(this.#core.projectOf(t.project), { agreement });
     const { since } = t;
+    if (!byMain) this.#parts.plans.answered(t);
     this.#core.setTask(t, { state: 'done' });
     void this.#parts.actors.stopActor(id);
     this.#parts.main.report(
       t,
-      `利用者が共通仕様を承認しました。${place.name} の ${agreement.version}、ファイル: ${files.join('、')}。内容の要約: ${t.report?.summary ?? ''}\n残りの作業を頼んでください。`,
-      `「${t.title}」を共通仕様として承認しました。ファイル: ${files.join('、')}`,
-      { asked: since },
+      `${byMain ? '共通仕様として記録しました' : '利用者が共通仕様を承認しました'}。${place.name} の ${agreement.version}、ファイル: ${files.join('、')}。内容の要約: ${t.report?.summary ?? ''}\n残りの作業を頼んでください。`,
+      `${byMain ? 'メインセッションが内容を確認し、' : ''}「${t.title}」を共通仕様として承認しました。ファイル: ${files.join('、')}`,
+      byMain ? {} : { asked: since },
     );
   }
 

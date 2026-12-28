@@ -25,6 +25,7 @@ import { PlanCard } from './FlowCard.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
+import { goingPlan, PausedCard, PlanStrip, ProposedCard } from './LeadCards.tsx';
 
 /** 書きかけの枠は見せない */
 export const withoutBlock = (live: string): string =>
@@ -108,6 +109,34 @@ function Bubble({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
   );
 }
 
+/** 利用者が何もしなくてよい記録。最後の1つだけ見せ、前の分はたたむ */
+function Quiet({ messages, onOpen }: { messages: Message[]; onOpen: Open }): ReactNode {
+  const now = messages.at(-1);
+  const before = messages.slice(0, -1);
+  if (now === undefined) return null;
+  return (
+    <>
+      {before.length === 0 ? null : (
+        <li className="event">
+          <Fold title={`ほかの進行の記録 ${before.length}件`}>
+            <ol className="plain">
+              {before.map((m) => (
+                <li key={m.id} className="event">
+                  <div>
+                    <EventText m={m} onOpen={onOpen} />
+                  </div>
+                  <time dateTime={m.at}>{clock(m.at)}</time>
+                </li>
+              ))}
+            </ol>
+          </Fold>
+        </li>
+      )}
+      <Bubble m={now} onOpen={onOpen} />
+    </>
+  );
+}
+
 function TaskCard({
   view,
   project,
@@ -149,6 +178,7 @@ function TaskCard({
           <ResultCard {...shared} place={place} area={area} onOpen={open} />
         </>
       );
+    case 'queued':
     case 'preparing':
     case 'running':
     case 'done':
@@ -173,6 +203,7 @@ function TurnCard({
 }): ReactNode {
   const task = view.tasks.find((t) => t.id === turn.task);
   const ask = view.asks.find((a) => a.id === turn.id);
+  const plan = view.plans.find((p) => p.id === turn.id);
   const card = { project, onDone };
   const owner = useId();
   return (
@@ -201,10 +232,14 @@ function TurnCard({
           <PermitCard ask={ask} onDone={onDone} />
         ) : task !== undefined ? (
           <TaskCard view={view} project={project} task={task} onDone={onDone} onOpen={onOpen} />
+        ) : plan?.state === 'proposed' ? (
+          <ProposedCard key={plan.id} view={view} plan={plan} {...card} />
+        ) : plan !== undefined ? (
+          <PausedCard plan={plan} tasks={view.tasks} onDone={onDone} />
         ) : turn.id.endsWith('-question') ? (
           <MainQuestionCard key={turn.title} {...card} />
         ) : turn.id.endsWith('-finish') ? (
-          <FinishCard {...card} />
+          <FinishCard {...card} merges={view.tasks.filter((t) => t.state === 'ready').length} />
         ) : (
           <MainStoppedCard {...card} />
         )}
@@ -235,9 +270,7 @@ function Start({
           places={places.map((p) => p.name)}
           add={
             <div className="actions">
-              <Button tone={places.length === 0 ? 'primary' : 'plain'} onClick={onAddPlace}>
-                ワークスペースを追加
-              </Button>
+              <Button onClick={onAddPlace}>ワークスペースを追加</Button>
             </div>
           }
           ask={
@@ -330,6 +363,7 @@ export function Chat({
     form.current?.querySelector('textarea')?.focus();
     onComposed();
   }, [composing, onComposed]);
+  const answers = useRef('');
   const log = useRef<HTMLDivElement>(null);
   /** いちばん下を追いかける */
   const stick = useRef(true);
@@ -349,7 +383,9 @@ export function Chat({
   const live = project.main === 'running' ? withoutBlock(view.main?.live ?? '') : '';
   /** 始め方の案内を出している。案内は上から読む */
   const guiding = settingUp(view, project);
-  const shape = items.map((i) => i.id).join(' ');
+  const shape = items
+    .map((i) => (i.kind === 'quiet' ? `${i.id}+${i.messages.length}` : i.id))
+    .join(' ');
   useLayoutEffect(() => {
     const box = log.current;
     // 前の会話を読んでいる間は、勝手に動かさない
@@ -402,7 +438,12 @@ export function Chat({
   const send = async (): Promise<void> => {
     if (action.busy || text.trim() === '') return;
     stick.current = true;
-    const args = { project: project.id, text, ...(fresh ? { fresh } : {}) };
+    const args = {
+      project: project.id,
+      text,
+      ...(fresh ? { fresh } : {}),
+      ...(answers.current === '' ? {} : { plan: answers.current }),
+    };
     if ((await action.run('say', args)) === null) return;
     setText('');
     setMode('');
@@ -410,7 +451,15 @@ export function Chat({
   const stop = async (): Promise<void> => {
     await action.run('stopMain', { project: project.id });
   };
-  const job = currentJob(project, view.tasks);
+  /** 書き始めた時に見ていた計画。途中で入れ替わっても、新しい計画への返事にしない */
+  const write = (next: string): void => {
+    if (text.trim() === '') {
+      const proposed = view.plans.find((p) => p.project === project.id && p.state === 'proposed');
+      answers.current = (proposed ?? goingPlan(view, project.id))?.id ?? '';
+    }
+    setText(next);
+  };
+  const job = currentJob(project, view.tasks, view.plans);
   const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
   const fresh = mode === FRESH && job !== null;
   return (
@@ -472,7 +521,9 @@ export function Chat({
           <SettlingContext value={settling}>
             <ol className={settling ? 'plain settling' : 'plain'}>
               {items.map((i) =>
-                i.kind === 'message' ? (
+                i.kind === 'quiet' ? (
+                  <Quiet key={i.id} messages={i.messages} onOpen={onOpen} />
+                ) : i.kind === 'message' ? (
                   <Bubble key={i.id} m={i.message} onOpen={onOpen} />
                 ) : (
                   <TurnCard
@@ -501,6 +552,7 @@ export function Chat({
             </Button>
           </p>
         ) : null}
+        <PlanStrip view={view} project={project} onOpen={onOpen} />
         {turns.length === 0 ? null : (
           <p className="with-button waiting">
             <span>
@@ -530,7 +582,7 @@ export function Chat({
                 : `進行中の依頼「${job.title}」への指示として送信します。`
             }
             value={text}
-            onChange={setText}
+            onChange={write}
             error={action.errorOf('text') ?? action.general() ?? undefined}
           />
           <div className="actions">

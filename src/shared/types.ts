@@ -1,6 +1,8 @@
 // このアプリと画面の両方で使う形。どちらかだけを変えると、型の検査で分かる。
 export type TaskState =
   | 'proposed'
+  /** 開始は決まっていて、順番を待っている */
+  | 'queued'
   | 'preparing'
   | 'running'
   | 'plan'
@@ -130,6 +132,8 @@ export interface Check {
   head: string;
   dirty: string[];
   notes: string[];
+  /** メインセッションだけでは受け入れられない理由。fix: 直せばよい / user: 利用者が決める。2.8までの記録にはない */
+  bar?: { by: 'fix' | 'user'; why: string };
   at: string;
 }
 
@@ -209,6 +213,16 @@ export interface Task {
   job?: string;
   /** 利用者が、メインセッションを通さずに始めた */
   direct?: boolean;
+  /** メインセッションが、プロジェクトのフォルダに自分で書いた分。作業ではなく、変更の記録 */
+  own?: boolean;
+  /** どの計画の作業か。計画なしで始めた作業にはない */
+  plan?: string;
+  /** 利用者に任されて、メインセッションが返事と結果の受け入れを進めている */
+  led?: boolean;
+  /** 順番が来たら渡す文。あれば、空きを待っている */
+  next?: string | undefined;
+  /** すべて停止したか、アプリが終わった時に動いていた。計画を再開すると、一緒に再開する */
+  paused?: boolean;
   /** まだ許可していない場所ならnull */
   place: string | null;
   look: Look | null;
@@ -262,6 +276,49 @@ export interface Agreement {
   at: string;
 }
 
+/** plan: 計画を1回承認すれば、メインセッションが進める / each: 開始、返事、結果を1つずつ確認する */
+export type Pace = 'plan' | 'each';
+
+/** proposed: 承認待ち / active: 進行中 / paused: 一時停止 / done: 完了の報告済み / over: 中止したか、別の計画に入れ替わった */
+export type PlanState = 'proposed' | 'active' | 'paused' | 'done' | 'over';
+
+/** stop: 利用者かアプリの終了で止まった / limit: 続けて進められる回数に届いた / stuck: 次に進める方法が決まらない */
+export type PauseReason = 'stop' | 'limit' | 'stuck';
+
+/** 任せる計画の手順。ワークフローの段（PlanStep）とは別のもの */
+export interface LeadStep {
+  id: string;
+  /** まだ許可していない場所ならnull */
+  place: string | null;
+  look: Look | null;
+  kind: TaskKind;
+  title: string;
+  /** すること。利用者が読む短い説明 */
+  what: string;
+  /** Kiroのワークフローで進めるか。承認する時に、利用者が決める */
+  flow?: boolean;
+  /** 始めた作業 */
+  task: string | null;
+}
+
+/** 利用者が1回承認すると、この中だけは、メインセッションが確認なしで進める */
+export interface Plan {
+  id: string;
+  project: string;
+  job?: string;
+  goal: string;
+  steps: LeadStep[];
+  state: PlanState;
+  /** 進行中の計画への追加なら、その計画 */
+  adds: string | null;
+  pause: { by: PauseReason; why: string } | null;
+  /** 承認してから、利用者を待たずにKiroを動かした回数と、その上限 */
+  used: number;
+  max: number;
+  since: string;
+  at: string;
+}
+
 export type MainState = 'idle' | 'running' | 'stopped';
 
 /** 利用者の依頼1つ。メインセッションは、これを作業に分ける */
@@ -286,7 +343,17 @@ export interface Project {
   inbox: string[];
   agreement: Agreement | null;
   question: Question | null;
+  /** 今の質問に答えた後に出す質問。2.8までの記録にはない */
+  more?: Question[];
   finish: string | null;
+  /** メインセッションが自分で書いている依頼と、変更前の内容を残した記録。openは、まだまとめていない */
+  own?: { job: string; area: string; open: boolean } | null;
+  /** 進め方。なければplan */
+  pace?: Pace;
+  /** 何も動いていないことを、メインセッションに1度伝えた */
+  nudged?: boolean;
+  /** 計画のない間に、利用者の文なしで応答した回数 */
+  solo?: number;
   started: boolean;
   /** 2.9までの版で、一覧から外した。削除の途中もtrue */
   hidden: boolean;
@@ -352,6 +419,8 @@ export interface Message {
   bad: string;
   /** どの作業の出来事か。2.1までの記録にはない */
   task?: string;
+  /** メインセッションが進めた作業の記録。会話では、続いた分をまとめて見せる */
+  quiet?: boolean;
   /** 利用者がカードで答えた記録。カードが出た時刻。会話では、カードのあった所に1行で残す */
   asked?: string;
   at: string;
@@ -479,7 +548,7 @@ export type TreePlace = Pick<Place, 'id' | 'project' | 'name' | 'dir'>;
 /** 横の一覧に出す作業。開いていないプロジェクトの分も届く */
 export type TreeTask = Pick<
   Task,
-  'id' | 'project' | 'title' | 'state' | 'checking' | 'job' | 'since'
+  'id' | 'project' | 'title' | 'state' | 'checking' | 'job' | 'since' | 'led' | 'next'
 > & {
   place: string;
   /** まだ許可していないフォルダならnull */
@@ -520,6 +589,8 @@ export interface View {
   asks: Ask[];
   places: PlaceView[];
   tasks: TaskView[];
+  /** このプロジェクトの、承認待ち、進行中、最後に終わった計画 */
+  plans: Plan[];
   tree: TreeTask[];
   treePlaces: TreePlace[];
   main: ActorView | null;
@@ -587,6 +658,7 @@ export interface DeletePreview {
   msgs: number;
   jobs: number;
   tasks: number;
+  plans: number;
   perms: number;
   copies: CopyLoss[];
   backups: BackupLoss[];
@@ -640,7 +712,16 @@ interface ByProject {
 export interface Ops {
   permit: { id: string; yes: boolean; remember: boolean };
   /** freshなら、進行中の依頼があっても、新しい依頼として始める */
-  say: { project: string; text: string; fresh?: boolean };
+  /** planは、書き始めた時に画面に出ていた計画。短い承諾の返事を、この計画への答えとして扱う */
+  say: { project: string; text: string; fresh?: boolean; plan?: string };
+  /** 新しいフォルダがあれば、その設定も渡す */
+  /** flowsは、ワークフローを使う手順。省くと、案のとおり */
+  approvePlan: { id: string; places: (PlaceInput & { dir: string })[]; flows?: string[] };
+  dropPlan: ById;
+  resumePlan: ById;
+  /** プロジェクトで動いているものを、すべて停止する */
+  stopAll: ByProject;
+  setPace: { project: string; pace: Pace };
   resumeMain: ByProject;
   stopMain: ByProject;
   keepGoing: ByProject;

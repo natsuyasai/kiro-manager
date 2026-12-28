@@ -49,7 +49,9 @@ import { FlowSteps } from './FlowSteps.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { SessionList } from './SessionList.tsx';
 import { Structure } from '../common/Structure.tsx';
-import { MAIN, placeName, turnOf, visible } from '../common/select.ts';
+import { PlanSteps } from '../chat/LeadCards.tsx';
+import { countSteps, stepMark } from '../../shared/plan.ts';
+import { isOwn, MAIN, placeName, turnOf, visible } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 
 const QUIET_LIMIT = 120;
@@ -416,6 +418,80 @@ function TaskPane({
   );
 }
 
+/** メインセッションが、プロジェクトのフォルダに自分で書いた分。差分を見て、元に戻せる */
+function OwnPane({ view, task }: { view: View; task: TaskView }): ReactNode {
+  const area = view.areas.find((a) => a.id === task.area) ?? null;
+  return (
+    <section className="stack" aria-label="成果物">
+      <p>メインセッションが、プロジェクトのフォルダで変更したファイルです。</p>
+      <Changes task={task} area={area} />
+      {area?.gone === true ? (
+        <p className="mut">変更前のバックアップは削除済みのため、元に戻せません。</p>
+      ) : null}
+    </section>
+  );
+}
+
+/** メインセッションの成果物。依頼ごとに1行 */
+function OwnWork({
+  tasks,
+  onOpen,
+}: {
+  tasks: readonly TaskView[];
+  onOpen: (task: string) => void;
+}): ReactNode {
+  if (tasks.length === 0) return null;
+  return (
+    <section className="stack" aria-label="メインセッションの成果物">
+      <h3>メインセッションの成果物</h3>
+      <ul className="plain">
+        {tasks.toReversed().map((t) => {
+          const files = (t.check?.files ?? []).filter((f) => !f.undone).map((f) => f.file);
+          return (
+            <li key={t.id}>
+              <button
+                type="button"
+                className="item wide"
+                aria-label={t.title}
+                onClick={() => onOpen(t.id)}
+              >
+                <span className="one-line">{t.title}</span>
+                <span className="mut one-line">
+                  {files.length === 0 ? '元に戻しました' : files.join('、')}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** 計画の手順と、今どこまで進んだか */
+function PlanOverview({
+  view,
+  project,
+  onOpen,
+}: {
+  view: View;
+  project: ProjectView;
+  onOpen: (task: string) => void;
+}): ReactNode {
+  const plan = view.plans.findLast((p) => p.project === project.id && p.state !== 'proposed');
+  if (plan === undefined) return null;
+  const marks = plan.steps.map((s) => stepMark(s, view.tasks));
+  return (
+    <section className="stack" aria-label="計画">
+      <h3>計画: {plan.goal}</h3>
+      <p className="mut">
+        {countSteps(marks)}。続けて動いた回数は、{plan.max}回のうち{plan.used}回です。
+      </p>
+      <PlanSteps plan={plan} places={view.places} tasks={view.tasks} onOpen={onOpen} />
+    </section>
+  );
+}
+
 /** 依頼ごとに作業をまとめる。新しい依頼を上にする */
 function byRequest(
   project: ProjectView,
@@ -452,18 +528,23 @@ function Overview({
   onOpen: (picked: Selected) => void;
   onAddPlace: () => void;
 }): ReactNode {
-  const groups = byRequest(project, view.tasks.filter(visible));
+  const groups = byRequest(
+    project,
+    view.tasks.filter((t) => visible(t) && !isOwn(t)),
+  );
   const { agreement } = project;
   const use = view.main?.use ?? project.used;
   return (
     <>
+      <PlanOverview view={view} project={project} onOpen={onOpen} />
+      <OwnWork tasks={view.tasks.filter((t) => isOwn(t) && visible(t))} onOpen={onOpen} />
       <Structure
         dir={project.dir}
         disk={project.disk}
         main={project.main}
         places={view.places}
         tasks={view.tasks}
-        empty="まだありません。追加するか、依頼に書いたフォルダを許可すると、ここに出ます。"
+        empty="ありません。なくても、メインセッションだけで依頼を進められます。追加するか、依頼に書いたフォルダを許可すると、ここに出ます。"
         onPick={onOpen}
         onAdd={onAddPlace}
       />
@@ -621,6 +702,8 @@ export function Pane({
           />
         ) : task === undefined ? (
           <Overview view={view} project={project} onOpen={onPick} onAddPlace={onAddPlace} />
+        ) : isOwn(task) ? (
+          <OwnPane key={task.id} view={view} task={task} />
         ) : (
           <TaskPane
             key={task.id}

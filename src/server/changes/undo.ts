@@ -21,6 +21,10 @@ export class Undo {
       !isLive(t.state) && !t.checking,
       'この作業は実行中です。停止してから、元に戻してください。',
     );
+    must(
+      t.own !== true || this.#core.projectOf(t.project).main !== 'running',
+      'メインセッションが応答しています。終わってから、元に戻してください。',
+    );
     const area = this.#core.areaOf(t);
     must(!area.gone, 'バックアップを削除したため、元に戻せません。');
     const keep = found(

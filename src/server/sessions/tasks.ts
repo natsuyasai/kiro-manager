@@ -60,6 +60,7 @@ export class Tasks {
     this.#core.setTask(t, {
       ...change,
       queued: [],
+      next: undefined,
       state: 'preparing',
       why: '',
       proposal: null,
@@ -196,6 +197,14 @@ export class Tasks {
   async #received(t: Task, w: Area, r: ReadReport | Unread, open: number): Promise<void> {
     if (!r.ok) {
       this.#core.setTask(t, { state: 'unread', why: `決められた形式の報告がない（${r.why}）` });
+      if (t.led === true) {
+        const [last] = this.#core.messages((m) => m.project === t.project && m.who === t.id, 1);
+        this.#parts.main.report(
+          t,
+          `作業 ${t.id} の報告を読み取れませんでした（${r.why}）。終わっていれば、報告だけをもう一度書くよう "send" で伝えてください。返信の終わり:\n${(last?.text ?? '').slice(-1500)}`,
+          `作業「${t.title}」の報告を読み取れませんでした。`,
+        );
+      }
       return;
     }
     const { report } = r;
@@ -245,6 +254,7 @@ export class Tasks {
     const said = text.trim();
     const { since } = t;
     this.begin(t, said);
+    this.#parts.plans.answered(t);
     if (own) {
       this.#parts.main.report(
         t,
@@ -350,6 +360,7 @@ export class Tasks {
     }
     this.#core.setTask(t, { state: 'check' });
     this.#core.chose(t, since, 'は終わっていると判断しました。変更とテストを検査します。');
+    this.#parts.plans.answered(t);
     void this.#parts.checks.inspect(t, this.#core.areaOf(t), 0);
   }
 }

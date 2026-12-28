@@ -1,5 +1,5 @@
 // 横のツリーの中身と、キーボードでの動き。画面からは切り離して、決まりだけを書く。
-import { isLive, STATE_LABEL } from './states.ts';
+import { isLive, STATE_LABEL, withMain } from './states.ts';
 import { foldName } from './names.ts';
 import type { ProjectView, TaskState, TreePlace, TreeTask, Turn } from './types.ts';
 
@@ -67,7 +67,14 @@ const DONE = '完了した作業';
 
 const own = (text: string, count: number): string => (count > 1 ? `${text} ${count}` : text);
 
-const busy = (t: TreeTask): boolean => isLive(t.state) || t.checking;
+const busy = (t: TreeTask): boolean => isLive(t.state) || t.checking || withMain(t);
+
+/** 1行に収まる長さの、今の状態 */
+function shortState(t: TreeTask): string {
+  if (t.checking) return '検査中';
+  if (t.next !== undefined) return SHORT.queued;
+  return withMain(t) ? '確認中' : SHORT[t.state];
+}
 
 function taskMark(t: TreeTask, waits: boolean): Mark {
   if (waits) return 'you';
@@ -152,7 +159,7 @@ export function rowsOf(o: TreeInput): Row[] {
   const taskRow = (t: TreeTask, level: 3 | 4, parent: string): Bare => {
     const turns = waitsOf(t.project, t.id);
     const permit = turns.some((w) => w.label === '許可待ち');
-    const state = permit ? '許可待ち' : t.checking ? '検査中' : SHORT[t.state];
+    const state = permit ? '許可待ち' : shortState(t);
     return {
       id: t.id,
       kind: 'task',

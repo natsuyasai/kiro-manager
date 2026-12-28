@@ -1,20 +1,21 @@
 // メインセッション。依頼と出来事を渡し、提案を受け取る。
 import fs from 'node:fs';
 import path from 'node:path';
-import { foldName, jobTitle } from '../../shared/names.ts';
+import { jobTitle } from '../../shared/names.ts';
 import { currentJob, isOpen, lastJob } from '../../shared/states.ts';
-import type { GuidePart, Job, Look, Ops, Project, Task } from '../../shared/types.ts';
+import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Fail, must, reasonOf } from '../common/errors.ts';
 import { mainId, now } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
+import { planNow } from '../kiro/lead-prompts.ts';
 import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
 import type { Parts } from '../parts.ts';
 
-/** 使えない場所を続けて頼まれた時に、メインセッションへすぐ返す回数 */
-const MAX_REFUSALS = 2;
+const FROM_USER = '利用者から:\n';
+const isFromUser = (text: string): boolean => text.startsWith(FROM_USER);
 
 /** メインセッションの提案のうち、作業の記録にそのまま入れる分 */
 const pick = (
@@ -58,12 +59,14 @@ function listDocs(root: string, max = 60): string[] {
 export class MainSession {
   readonly #core: Core;
   readonly #parts: Parts;
-  readonly #refusals = new Map<string, number>();
   /** 応答が終わったら、続けて文を渡すプロジェクト */
   readonly #awake = new Set<string>();
 
   /** それぞれの会話に、最後に渡した利用者の指示 */
   readonly #told = new WeakMap<Actor, string>();
+
+  /** 今の応答が、どの依頼のものか */
+  readonly #turns = new Map<string, Job | undefined>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -73,7 +76,7 @@ export class MainSession {
   /** 会話の初めに渡す文の部分 */
   parts(p: Project): GuidePart[] {
     const places = this.#core.placesOf(p.id).map((place) => ({ place, docs: listDocs(place.dir) }));
-    return mainParts(p, places, this.#core.settings().max);
+    return mainParts(p, places, this.#core.settings().max, this.#parts.lead.leads(p));
   }
 
   #intro(p: Project): string {
@@ -83,14 +86,18 @@ export class MainSession {
   #handover(p: Project): string {
     const tasks = this.#core
       .tasksOf(p.id)
-      .filter((t) => t.state !== 'dropped')
+      .filter((t) => t.state !== 'dropped' && t.own !== true)
       .slice(-30)
       .map((task) => ({ task, place: this.#core.placeName(task) }));
     const talk = this.#core.messages(
       (m) => m.project === p.id && (m.who === 'main' || (m.who === 'user' && m.to === 'main')),
       20,
     );
-    return mainHandover(this.#intro(p), p.agreement, tasks, talk);
+    const plan = this.#parts.plans.going(p.id);
+    const name = (id: string | null): string => this.#core.store.get('place', id ?? '')?.name ?? '';
+    const planned = plan === undefined ? '' : planNow(plan, this.#parts.plans.tasks(plan), name);
+    const past = [planned, this.#parts.own.outline(p)].filter((x) => x !== '').join('\n\n');
+    return mainHandover(this.#intro(p), p.agreement, tasks, talk, past);
   }
 
   /**
@@ -102,12 +109,14 @@ export class MainSession {
     text: string,
     shown: string,
     hold = false,
-    about: { task?: string; asked?: string } = {},
+    about: { task?: string; asked?: string; quiet?: boolean } = {},
   ): void {
     const p = this.#core.projectOf(project);
     this.#core.setProject(p, { inbox: [...p.inbox, text] });
-    this.#core.log(project, 'manager', 'main', shown, about);
-    if (!hold) this.#wake(project);
+    if (shown !== '') this.#core.log(project, 'manager', 'main', shown, about);
+    if (about.asked !== undefined) this.#parts.lead.heard(p);
+    // 計画を止めている間は、利用者の文だけで起こす。出来事は、再開した時にまとめて渡す
+    if (!hold && this.#parts.plans.going(project)?.state !== 'paused') this.#wake(project);
   }
 
   /** 作業の出来事を伝える。利用者が直接始めた作業では、メインセッションを起こさず、次に動く時にまとめて渡す */
@@ -120,6 +129,7 @@ export class MainSession {
     this.inform(t.project, text, shown, hold || t.direct === true, {
       task: t.id,
       ...(asked === undefined ? {} : { asked }),
+      ...(t.led === true && asked === undefined ? { quiet: true } : {}),
     });
   }
 
@@ -132,7 +142,7 @@ export class MainSession {
     const tasks = this.#core.tasksOf(p.id);
     const title = jobTitle(text);
     const started: Job[] = [...jobs, { id: `k${this.#core.store.next('job')}`, title }];
-    if (currentJob(p, tasks) !== null) return fresh ? started : jobs;
+    if (currentJob(p, tasks, this.#parts.plans.all(p.id)) !== null) return fresh ? started : jobs;
     const last = lastJob(p);
     const mine = tasks.filter((t) => t.job !== undefined && t.job === last?.id);
     if (last !== undefined && mine.length === 0) {
@@ -141,18 +151,28 @@ export class MainSession {
     return started;
   }
 
-  say({ project, text, fresh = false }: Ops['say']): void {
+  say({ project, text, fresh = false, plan }: Ops['say']): void {
     const p = this.#core.projectOf(project);
     must(text.trim() !== '', '内容を入力してください。', 'text');
-    this.#refusals.delete(project);
+    this.#parts.lead.heard(p);
     this.#core.log(project, 'user', 'main', text.trim());
+    const did = plan === undefined ? null : this.#parts.plans.replied(p, plan, text);
+    if (did === 'did') return;
+    if (did === 'folder') {
+      const why = '初めて使うフォルダがあるため、カードのボタンで承認してください。';
+      this.#core.log(project, 'manager', 'main', why);
+      return;
+    }
+    const [question = null, ...more] = p.question === null ? [] : (p.more ?? []);
+    this.#parts.lead.settle(project);
     this.#core.setProject(p, {
       jobs: this.#jobsAfter(p, text, fresh),
-      question: null,
+      question,
+      more,
       finish: null,
       hidden: false,
       main: p.main === 'stopped' ? 'idle' : p.main,
-      inbox: [...p.inbox, `利用者から:\n${text.trim()}`],
+      inbox: [...p.inbox, `${FROM_USER}${text.trim()}`],
     });
     this.#wake(project);
   }
@@ -166,11 +186,13 @@ export class MainSession {
   async #pump(id: string): Promise<void> {
     const p = this.#core.projectOf(id);
     if (this.#core.closing || this.#core.ending.has(id)) return;
-    if (p.main !== 'idle' || p.inbox.length === 0) return;
+    if (p.hidden || p.main !== 'idle' || p.inbox.length === 0) return;
+    if (!this.#parts.lead.mayThink(p, p.inbox.some(isFromUser))) return;
     this.#awake.delete(id);
     const batch = [...p.inbox];
     // 応答の間に新しい依頼が届いても、この応答の提案は、今の依頼のものにする
     const job = lastJob(p);
+    this.#turns.set(id, job);
     this.#core.setProject(p, { main: 'running', mainWhy: '' });
     try {
       const { actor, text } = await this.#mainActor(p, batch.join('\n\n'));
@@ -178,15 +200,28 @@ export class MainSession {
       const known = {
         places: this.#core.placesOf(id).map((x) => x.name),
         open: tasks.filter((t) => isOpen(t.state)).map((t) => t.id),
-        closed: tasks.filter((t) => t.state === 'done').map((t) => t.id),
+        closed: tasks
+          .filter(
+            (t) =>
+              t.own !== true && (t.state === 'done' || (t.led === true && t.state === 'ready')),
+          )
+          .map((t) => t.id),
+        lead: this.#parts.lead.leads(p),
       };
-      const { read, raw } = await this.#parts.actors.converse(actor, text, managerRule, (t, key) =>
+      const rule = (key: string): string => managerRule(key, known.lead);
+      const { read, raw } = await this.#parts.actors.converse(actor, text, rule, (t, key) =>
         readManager(t, key, known),
       );
       this.#core.setProject(p, { inbox: p.inbox.slice(batch.length) });
+      this.#parts.own.settle(p);
       if (read.ok) {
-        this.#core.log(id, 'main', 'user', read.body === '' ? '（本文なし）' : read.body);
-        for (const a of read.actions) await this.#act(p, a, job);
+        const { body, actions } = read;
+        // することだけを書いた返答は、その記録が会話に残る
+        if (body !== '' || actions.length === 0) {
+          const quiet = body === '' && known.lead;
+          this.#core.log(id, 'main', 'user', body === '' ? '（本文なし）' : body, { quiet });
+        }
+        for (const a of actions) await this.#parts.lead.act(p, a, job);
       } else {
         const bad =
           'メインセッションの返信を正しく読み取れませんでした。受け取った全文を表示しています。続ける時は、もう一度依頼を送信してください。';
@@ -197,6 +232,7 @@ export class MainSession {
       if (this.#awake.has(id)) void this.#pump(id);
     } catch (e) {
       await this.#parts.actors.stopActor(mainId(id));
+      this.#parts.own.settle(p);
       this.#core.setProject(p, { main: 'stopped', mainWhy: reasonOf(e) });
     }
   }
@@ -219,13 +255,21 @@ export class MainSession {
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),
       onUse: (used) => this.#core.setProject(p, { used }),
-      onAsk: async (tool) =>
-        await this.#parts.permits.decide(
-          who,
-          { root: p.dir, edits: 'ask', noBackup: true },
-          p.dir,
-          tool,
-        ),
+      onAsk: async (tool) => {
+        const { own } = this.#parts;
+        const { keep, safe } = own.keepFor(p, this.#turns.get(p.id), tool);
+        const fences = own.fences(p);
+        // ワークスペースと重なる所では、作業の変更まで元に戻しかねない
+        const scope = {
+          root: p.dir,
+          edits: safe ? 'free' : 'ask',
+          fences,
+          noBackup: !safe || fences.length > 0,
+          reads: this.#readable(p),
+        } as const;
+        return await this.#parts.permits.decide(who, scope, p.dir, tool, keep);
+      },
+      onDone: (tool) => this.#parts.own.wrote(p, tool),
     });
     const head = p.started
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
@@ -235,46 +279,22 @@ export class MainSession {
     return { actor, text: `${head}\n\n${text}` };
   }
 
-  async #act(p: Project, a: Action, job: Job | undefined): Promise<void> {
-    switch (a.type) {
-      case 'start':
-        await this.#propose(p, a, job);
-        break;
-      case 'send':
-        this.#core.setTask(this.#core.taskOf(a.task), { proposal: a.text });
-        break;
-      case 'ask_user':
-        this.#core.setProject(p, { question: { text: a.question, options: a.options } });
-        break;
-      case 'finish':
-        this.#core.setProject(p, { finish: a.summary });
-        break;
-    }
+  /** メインセッションが、聞かずに読んでよいフォルダ。利用者が使用を許可した所と、その作業用コピー */
+  #readable(p: Project): string[] {
+    const areas = this.#core.store.all('area', (a) => a.project === p.id && !a.gone);
+    return [...this.#core.placesOf(p.id), ...areas].map((x) => x.dir);
   }
 
   /** メインセッションの頼みを、利用者が確かめる案にする。使えない場所なら、案にせず理由を返す */
-  async #propose(p: Project, a: Action & { type: 'start' }, job: Job | undefined): Promise<void> {
-    const places = this.#core.placesOf(p.id);
-    let place = places.find((x) => x.name === a.place);
-    let seen: Look | null = null;
-    if (place === undefined) {
-      const r = await this.#parts.places.lookAt(p, a.place);
-      if (typeof r === 'string') {
-        const n = (this.#refusals.get(p.id) ?? 0) + 1;
-        this.#refusals.set(p.id, n);
-        const text = `「${a.title}」は開始できません。フォルダ ${a.place}: ${r}`;
-        this.inform(p.id, text, `作業${text}`, n > MAX_REFUSALS);
-        return;
-      }
-      place = places.find((x) => foldName(x.dir) === foldName(r.dir));
-      if (place === undefined) seen = r;
+  async propose(p: Project, a: Action & { type: 'start' }, job: Job | undefined): Promise<boolean> {
+    const at = await this.#parts.places.whereIs(p, a.place);
+    if (typeof at === 'string') {
+      const text = `「${a.title}」は開始できません。フォルダ ${a.place}: ${at}`;
+      this.#parts.lead.refuse(p, text, `作業${text}`);
+      return false;
     }
-    this.#parts.starts.newTask(p, {
-      ...pick(a, job),
-      place: place?.id ?? null,
-      look: seen,
-      after: a.after,
-    });
+    this.#parts.starts.newTask(p, { ...pick(a, job), ...at, after: a.after });
+    return true;
   }
 
   resumeMain({ project }: Ops['resumeMain']): void {
@@ -284,6 +304,7 @@ export class MainSession {
     this.#core.log(project, 'manager', 'main', 'メインセッションを再開しました。', {
       asked: p.mainAt ?? now(),
     });
+    this.#parts.lead.heard(p);
     this.#core.setProject(p, {
       main: 'idle',
       mainWhy: '',
@@ -303,5 +324,6 @@ export class MainSession {
       asked: p.mainAt ?? now(),
     });
     this.#core.setProject(p, { finish: null });
+    this.#parts.lead.settle(project);
   }
 }
