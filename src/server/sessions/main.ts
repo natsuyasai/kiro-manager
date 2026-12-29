@@ -13,7 +13,7 @@ import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerBrief, managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
-import { fromUser, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
+import { fromUser, handOver, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
 import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
 import { rangeNote } from '../kiro/range-prompts.ts';
 import type { Parts } from '../parts.ts';
@@ -314,10 +314,12 @@ export class MainSession {
     this.#causes.delete(id);
     this.#turns.set(id, talk);
     this.#halted.delete(id);
+    // 前の応答が終わる間際に押された「待つのをやめる」が残っていると、次の停止が、始め直しになる
+    this.#renewing.delete(id);
     this.#core.setProject(p, { main: 'running', mainWhy: '', mainWith: false });
     const which = talk.draft === null ? '' : whichRequest(jobs.outline(p));
     try {
-      const { actor, text } = await this.#mainActor(p, `${batch.join('\n\n')}${which}`);
+      const { actor, text } = await this.#mainActor(p, `${handOver(batch).join('\n\n')}${which}`);
       // Kiroを起動する間に止められた
       if (this.#halted.has(id)) throw new Fail(STOPPED);
       const tasks = this.#core.tasksOf(id);

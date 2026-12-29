@@ -41,6 +41,38 @@ ${lines.map((l) => `> ${l}`).join('\n')}
 }
 export const isFromUser = (text: string): boolean => /^利用者から(?:（[^\n]*）)?:\n/.test(text);
 
+/** 1回の応答に渡す、アプリからの知らせの数と、合わせた長さの上限 */
+export const MAX_NEWS = 60;
+export const MAX_NEWS_CHARS = 60_000;
+
+/**
+ * ためておいた文を、1回の応答に渡す形にする。
+ * 知らせが多すぎる時は、新しいほうを残して古いものを省き、省いた数を1行で伝える。利用者の文は、1つも省かない
+ */
+export function handOver(batch: readonly string[]): string[] {
+  let count = 0;
+  let chars = 0;
+  let full = false;
+  const keep = new Set<number>();
+  for (let i = batch.length - 1; i >= 0; i--) {
+    const text = batch[i] ?? '';
+    if (isFromUser(text)) continue;
+    if (full) continue;
+    // いちばん新しい知らせは、長くても渡す
+    if (count > 0 && (count >= MAX_NEWS || chars + text.length > MAX_NEWS_CHARS)) {
+      full = true;
+      continue;
+    }
+    keep.add(i);
+    count += 1;
+    chars += text.length;
+  }
+  const out = batch.filter((text, i) => isFromUser(text) || keep.has(i));
+  const dropped = batch.length - out.length;
+  if (dropped === 0) return out;
+  return [`（これより前の知らせは、ほかに${dropped}件ありましたが、多いため省きました。）`, ...out];
+}
+
 /** 番号のない文に添える、今の依頼の一覧 */
 export const whichRequest = (outline: string): string =>
   `
