@@ -142,7 +142,14 @@ export function Changes({ task, area }: { task: Task; area: Area | null }): Reac
       {check.files.length === 0 ? null : (
         <div className="files">
           {check.files.map((f, i) => (
-            <FileDiff key={f.file} task={task.id} file={f} stamp={check.at} open={i === 0} />
+            <FileDiff
+              key={f.file}
+              task={task.id}
+              file={f}
+              // 元に戻した後と、再適用した後にも、読み直す
+              stamp={`${check.at}:${f.undone ? 'undone' : ''}`}
+              open={i === 0}
+            />
           ))}
         </div>
       )}

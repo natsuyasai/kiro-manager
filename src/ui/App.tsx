@@ -268,14 +268,14 @@ function useTheme(theme: Theme | undefined): void {
   }, [theme]);
 }
 
-/** 窓が狭くなったら、詳細に会話を隠させない。広がったら、前の開き方に戻す */
+/** 窓が狭くなったら、詳細に会話を隠させない。広がったら、前の開き方に戻す。狭い間に開いた詳細は、閉じない */
 function usePaneRoom(paned: boolean, onPaned: (open: boolean) => void): void {
   const before = useRef(true);
   useEffect(() => {
     const wide = matchMedia(WIDE);
     const changed = (): void => {
       if (!wide.matches) before.current = paned;
-      onPaned(wide.matches && before.current);
+      onPaned(wide.matches && (before.current || paned));
     };
     wide.addEventListener('change', changed);
     return () => wide.removeEventListener('change', changed);

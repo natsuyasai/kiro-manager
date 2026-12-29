@@ -58,6 +58,7 @@ export function EffectSelect({
   value: RuleEffect;
   /** 今の値。違う時は、前と後を並べて出す */
   before?: RuleEffect;
+  /** 保存している間。選んだ欄からキーボードの位置が外れないよう、無効にはせず、変更だけを受け付けない */
   disabled: boolean;
   onChange: (effect: RuleEffect) => void;
 }): ReactNode {
@@ -78,9 +79,9 @@ export function EffectSelect({
         id={id}
         className={`effect ${EFFECT_TONE[value]}`}
         value={value}
-        disabled={disabled}
+        aria-busy={disabled}
         onChange={(e) => {
-          if (isEffect(e.target.value)) onChange(e.target.value);
+          if (!disabled && isEffect(e.target.value)) onChange(e.target.value);
         }}
       >
         {can.map((effect) => (
@@ -194,12 +195,15 @@ export function RangeChoice({
     if (done !== null) setAsking(done.saved ? null : next);
   };
   const choose = (next: AutoRange): void => {
+    // 保存している間は、次の変更を受け付けない
+    if (action.busy) return;
     if (loosened(range, next).length > 0) setAsking(next);
     else void set(next, false);
   };
   return (
     <>
-      <fieldset className="choices" disabled={action.busy}>
+      {/* 選んだ欄からキーボードの位置が外れないよう、保存している間も無効にはしない */}
+      <fieldset className="choices" aria-busy={action.busy}>
         <legend>オンの間に、確認せずに進める範囲</legend>
         {RANGE_NAMES.map((name) => (
           <label key={name}>
