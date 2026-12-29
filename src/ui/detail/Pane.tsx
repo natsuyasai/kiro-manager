@@ -7,6 +7,7 @@ import type {
   Area,
   KiroPick,
   KiroUse,
+  MainState,
   Place,
   ProjectView,
   StepTalk,
@@ -335,6 +336,10 @@ function TaskPane({
   );
 }
 
+/** その作業のプロジェクトで、メインセッションが今していること */
+const mainOf = (view: View, task: TaskView): MainState =>
+  view.projects.find((p) => p.id === task.project)?.main ?? 'idle';
+
 /** 作業の内容、変更、許可の履歴 */
 function Info({ view, task, area }: { view: View; task: TaskView; area: Area | null }): ReactNode {
   const place = spots(view).find((p) => p.id === task.place) ?? null;
@@ -366,7 +371,7 @@ function Info({ view, task, area }: { view: View; task: TaskView; area: Area | n
       {task.check === null || task.checking || area?.gone === true ? null : (
         <section className="stack" aria-label="変更">
           <h3>変更</h3>
-          <Changes task={task} area={area} />
+          <Changes task={task} area={area} main={mainOf(view, task)} />
         </section>
       )}
       {perms.length === 0 ? null : (
@@ -397,7 +402,7 @@ function OwnPane({ view, task }: { view: View; task: TaskView }): ReactNode {
   return (
     <section className="stack" aria-label="成果物">
       <p>メインセッションが、プロジェクトのフォルダで変更したファイルです。</p>
-      <Changes task={task} area={area} />
+      <Changes task={task} area={area} main={mainOf(view, task)} />
       {area?.gone === true ? (
         <p className="mut">変更前のバックアップは削除済みのため、元に戻せません。</p>
       ) : null}

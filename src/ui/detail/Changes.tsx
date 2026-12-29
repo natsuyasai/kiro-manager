@@ -1,7 +1,8 @@
 // 変更の一覧と差分。Gitのないフォルダでは、選んだファイルを元に戻せる。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Area, ChangedFile, Check, Task, UndoResult } from '../../shared/types.ts';
+import { whyNoUndo } from '../../shared/states.ts';
+import type { Area, ChangedFile, Check, MainState, Task, UndoResult } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import {
   Alert,
@@ -32,8 +33,19 @@ export function TestResult({ check }: { check: Check }): ReactNode {
   );
 }
 
-/** Gitのない場所の変更。選んだファイルを始める前に戻せる */
-function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
+/**
+ * Gitのない場所の変更。選んだファイルを始める前に戻せる。
+ * heldは、今は元に戻せない理由。押してから断られないように、ボタンを押せなくして理由を出す
+ */
+function UndoList({
+  task,
+  check,
+  held,
+}: {
+  task: Task;
+  check: Check;
+  held: string | null;
+}): ReactNode {
   const action = useAction();
   const live = check.files.filter((f) => !f.undone);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(
@@ -59,7 +71,12 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
         <span className="undone">
           <StatusChip tone="end">元に戻しました</StatusChip>
           <span>{f.file}</span>
-          <Button small disabled={action.busy} onClick={() => void redo(f.file)}>
+          <Button
+            small
+            label={`再適用: ${f.file}`}
+            disabled={action.busy || held !== null}
+            onClick={() => void redo(f.file)}
+          >
             再適用
           </Button>
         </span>
@@ -85,6 +102,7 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
             <ul className="plain">{other.map(row)}</ul>
           </>
         )}
+        {held === null ? null : <Care>{held}</Care>}
         <Alert>{action.error}</Alert>
         {result !== null && result.failed.length > 0 ? (
           <Alert>
@@ -93,7 +111,7 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
         ) : null}
         <div className="actions">
           <Button
-            disabled={action.busy || picked.length === 0}
+            disabled={action.busy || held !== null || picked.length === 0}
             onClick={() => void undo(picked, false)}
           >
             選んだ{picked.length}件を元に戻す
@@ -124,8 +142,16 @@ function UndoList({ task, check }: { task: Task; check: Check }): ReactNode {
   );
 }
 
-/** 変更の一覧と差分。止まっている作業でも使う */
-export function Changes({ task, area }: { task: Task; area: Area | null }): ReactNode {
+/** 変更の一覧と差分。止まっている作業でも使う。mainは、プロジェクトのメインセッションの今の状態 */
+export function Changes({
+  task,
+  area,
+  main,
+}: {
+  task: Task;
+  area: Area | null;
+  main: MainState;
+}): ReactNode {
   const { check } = task;
   if (check === null) return null;
   return (
@@ -154,7 +180,7 @@ export function Changes({ task, area }: { task: Task; area: Area | null }): Reac
         </div>
       )}
       {area?.mode === 'plain' && !area.gone && check.files.length > 0 ? (
-        <UndoList key={check.at} task={task} check={check} />
+        <UndoList key={check.at} task={task} check={check} held={whyNoUndo(task, main)} />
       ) : null}
     </div>
   );

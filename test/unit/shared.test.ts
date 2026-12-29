@@ -22,6 +22,7 @@ import {
   stateAfterCheck,
   stateAfterReport,
   stateText,
+  whyNoUndo,
   withMain,
 } from '../../src/shared/states.ts';
 import type { AreaMode, TaskKind, TaskState, TestResult } from '../../src/shared/types.ts';
@@ -146,6 +147,8 @@ const shownAs = (o: Partial<Parameters<typeof stateText>[0]>): string =>
 const judged = (test: TestResult | null, notes: string[]): TaskState =>
   stateAfterCheck('work', 'worktree', { test, notes });
 
+const task = (state: TaskState, own = false, checking = false) => ({ state, checking, own });
+
 describe('作業の状態', () => {
   const states = Object.keys(STATE_LABEL) as TaskState[];
   test('画面に出す名前は、空でなく、どれも違う', () => {
@@ -162,6 +165,22 @@ describe('作業の状態', () => {
     const moves = new Set<TaskState>(['queued', 'done', 'dropped']);
     expect(waits).toEqual(states.filter((s) => !isLive(s) && !moves.has(s)));
     expect(states.some((state) => needsUser({ state, checking: true }))).toBe(false);
+  });
+  test('変更を元に戻せるのは、その作業も、成果物を書くメインセッションも動いていない時だけ', () => {
+    for (const state of states) {
+      // 動いている作業は、止めてから戻す
+      expect(whyNoUndo(task(state), 'idle') ?? '戻せる', state).toContain(
+        isLive(state) ? '停止してから' : '戻せる',
+      );
+      // 検査の途中は、どの状態でも戻せない
+      expect(whyNoUndo(task(state, false, true), 'idle'), state).toContain('停止してから');
+    }
+    // メインセッションの成果物は、応答の途中でも書き換わる
+    expect(whyNoUndo(task('done', true), 'running')).toContain('メインセッションが応答しています');
+    expect(whyNoUndo(task('done', true), 'idle')).toBeNull();
+    expect(whyNoUndo(task('done', true), 'stopped')).toBeNull();
+    // 作業の変更は、メインセッションが応答していても戻せる
+    expect(whyNoUndo(task('check'), 'running')).toBeNull();
   });
   test('任せた作業は、利用者かメインセッションのどちらか一方だけが次を決める', () => {
     const waits = states.filter((state) => needsUser({ state, checking: false }));

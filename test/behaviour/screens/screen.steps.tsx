@@ -2921,6 +2921,15 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(target).toHaveFocus();
     }),
   '「{}」は押せない': async (w, name) => await expect(button(w, name)).toBeDisabled(),
+  '「{}」を押せるようになる': async (w, name) => {
+    await pressable(w, name);
+  },
+  メインセッションの応答が終わる: (w) =>
+    w.client.change((v) => ({
+      ...v,
+      main: null,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'idle' } : p)),
+    })),
   '「{}」のスイッチが{}になる': async (w, name, on) =>
     await waitFor(() => {
       const box = w.canvas.getByRole('switch', { name: new RegExp(`^${name}`) });

@@ -6,6 +6,7 @@ import type {
   FlowState,
   FlowStep,
   Job,
+  MainState,
   Project,
   Report,
   Task,
@@ -52,6 +53,22 @@ const WAITS_FOR_USER: ReadonlySet<TaskState> = new Set([
 
 /** Kiroが動いている */
 export const isLive = (state: TaskState): boolean => LIVE.has(state);
+
+/**
+ * 変更を、今は元に戻せない理由。戻せる時はnull。
+ * 画面はこの理由でボタンを押せなくし、アプリは同じ理由で求めを受けない
+ */
+export function whyNoUndo(
+  t: Pick<Task, 'state' | 'checking' | 'own'>,
+  main: MainState,
+): string | null {
+  if (isLive(t.state) || t.checking)
+    return 'この作業は実行中です。停止してから、元に戻してください。';
+  // メインセッションの成果物は、応答の途中でも書き換わる
+  if (t.own === true && main === 'running')
+    return 'メインセッションが応答しています。終わってから、元に戻してください。';
+  return null;
+}
 /** 始まっていて、まだ終わっていない */
 export const isOpen = (state: TaskState): boolean => !CLOSED.has(state);
 /** メインセッションに任せていても、利用者だけが決められる状態 */

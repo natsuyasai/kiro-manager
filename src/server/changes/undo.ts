@@ -1,5 +1,5 @@
 // Gitのないフォルダの変更を、元に戻す。
-import { isLive } from '../../shared/states.ts';
+import { whyNoUndo } from '../../shared/states.ts';
 import type { Ops, Task, UndoResult } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
@@ -17,14 +17,8 @@ export class Undo {
 
   #undoable(id: string): { t: Task; keep: Keep } {
     const t = this.#core.taskOf(id);
-    must(
-      !isLive(t.state) && !t.checking,
-      'この作業は実行中です。停止してから、元に戻してください。',
-    );
-    must(
-      t.own !== true || this.#core.projectOf(t.project).main !== 'running',
-      'メインセッションが応答しています。終わってから、元に戻してください。',
-    );
+    const why = whyNoUndo(t, this.#core.projectOf(t.project).main);
+    must(why === null, why ?? '');
     const area = this.#core.areaOf(t);
     must(!area.gone, 'バックアップを削除したため、元に戻せません。');
     const keep = found(

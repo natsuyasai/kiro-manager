@@ -50,7 +50,7 @@ type Story = StoryObj<typeof meta>;
 
 /** 右の詳細に出る、変更の一覧と差分 */
 const changes: Pick<Story, 'render'> = {
-  render: ({ task: t, area: a }) => <Changes task={t} area={a} />,
+  render: ({ task: t, area: a }) => <Changes task={t} area={a} main="idle" />,
 };
 
 export const マージ待ち: Story = {
@@ -213,7 +213,7 @@ export const 戻した後にもう一度入れる: Story = {
   ],
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByText('変更を元に戻す'));
-    await userEvent.click(canvas.getByRole('button', { name: '再適用' }));
+    await userEvent.click(canvas.getByRole('button', { name: '再適用: まとめ.md' }));
     await expect(calls).toHaveBeenCalledWith('redo', { id: 't1', files: ['まとめ.md'] });
     await expect(await canvas.findByRole('alert')).toHaveTextContent('まとめ.md（使用中）');
   },
