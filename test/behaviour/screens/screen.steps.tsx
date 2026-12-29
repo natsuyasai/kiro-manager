@@ -1387,7 +1387,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(sent('setNote')).toEqual([{ project: 'j1', id, text }])),
   '新しい記憶「{}」が、アプリに伝わる': async (_w, text) =>
     await waitFor(() => expect(sent('setNote')).toEqual([{ project: 'j1', id: null, text }])),
-  '記憶「{}」を消すことが、アプリに伝わる': async (_w, id) =>
+  '記憶「{}」を削除することが、アプリに伝わる': async (_w, id) =>
     await waitFor(() => expect(sent('dropNote')).toEqual([{ project: 'j1', id }])),
 
   // 計画

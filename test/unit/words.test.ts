@@ -54,6 +54,39 @@ const PAGES = fs
 
 const words = retired(read('docs/glossary.md'));
 
+/** 「操作の言葉」の表から、ボタンや窓の名前に使わない動詞を取り出す */
+function retiredVerbs(doc: string): string[] {
+  const table = doc.split('## 操作の言葉')[1]?.split('\n## ')[0] ?? '';
+  return table
+    .split('\n')
+    .filter((l) => l.startsWith('| '))
+    .slice(2)
+    .flatMap((l) => (l.split('|')[4] ?? '').split('、'))
+    .map((w) => w.trim())
+    .filter((w) => w !== '');
+}
+
+/**
+ * ボタンや窓の名前として書いた動詞。行がその言葉だけの時と、引用符の中が「言葉」「〜を言葉」「言葉: 〜」の時。
+ * 「付け直す」「取り消す」のような別の言葉と、説明の文の中の言葉は、数えない
+ */
+const asName = (verb: string): RegExp =>
+  new RegExp(`^\\s*${verb}\\s*$|(['"\`])(?:[^'"\`]*を)?${verb}(?:: [^'"\`]*)?\\1`, 'u');
+
+function namedWith(text: string, verbs: readonly string[]): string[] {
+  return text
+    .split('\n')
+    .flatMap((line, i) =>
+      verbs
+        .filter((v) => asName(v).test(line))
+        .map((v) => `${i + 1}行目「${v}」: ${line.trim().slice(0, 80)}`),
+    );
+}
+
+const verbs = retiredVerbs(read('docs/glossary.md'));
+/** 画面の部品。見本の中の作業名などは、利用者が書く文なので調べない */
+const screens = sources.filter((f) => f.startsWith('src/ui/') && !f.includes('.stories.'));
+
 describe('画面の言葉', () => {
   test('用語集から、使わない言葉を読み取れる', () => {
     expect(words.length).toBeGreaterThan(30);
@@ -83,5 +116,33 @@ describe('画面の言葉', () => {
     'back.cmd',
   ])('%s', (f) => {
     expect(leftovers(read(f), words)).toEqual([]);
+  });
+});
+
+describe('操作の言葉', () => {
+  test('用語集から、使わない動詞を読み取れる', () => {
+    expect(verbs).toEqual(['直す', '消す']);
+  });
+  test('ボタンや窓の名前に使った時だけ、挙げる', () => {
+    const text = [
+      '<Button label={`直す: ${note.text}`}>',
+      '  直す',
+      '</Button>',
+      'action="消す"',
+      "title={note === null ? '記憶を追加' : '記憶を直す'}",
+      "'フォルダを付け直す'",
+      "'使用許可を取り消す'",
+      '後から直すことも消すこともできます。',
+      'label={`添付を外す: ${f.name}`}',
+    ].join('\n');
+    expect(namedWith(text, verbs)).toEqual([
+      '1行目「直す」: <Button label={`直す: ${note.text}`}>',
+      '2行目「直す」: 直す',
+      '4行目「消す」: action="消す"',
+      "5行目「直す」: title={note === null ? '記憶を追加' : '記憶を直す'}",
+    ]);
+  });
+  test.each(screens)('%s', (f) => {
+    expect(namedWith(noComments(read(f)), verbs)).toEqual([]);
   });
 });

@@ -170,7 +170,7 @@ export function LearnPart({
           <div aria-live="polite">{look === null ? null : <Looked look={look} />}</div>
           <Alert>{error}</Alert>
           <p className="mut">
-            許可のルールとして保存します。設定の「許可のルール」で、後から直すことも消すこともできます。
+            許可のルールとして保存します。設定の「許可のルール」で、後から編集も削除もできます。
           </p>
         </div>
       )}

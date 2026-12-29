@@ -39,7 +39,7 @@ export function LaterSection({ project }: { project: ProjectView }): ReactNode {
                   <Play size={12} aria-hidden="true" />
                   始める
                 </Button>
-                <IconButton label={`消す: ${x.text}`} onClick={() => setDropping(x)}>
+                <IconButton label={`削除: ${x.text}`} onClick={() => setDropping(x)}>
                   <Trash2 size={16} aria-hidden="true" />
                 </IconButton>
               </li>
@@ -63,8 +63,8 @@ export function LaterSection({ project }: { project: ProjectView }): ReactNode {
         <Alert>{action.general(['later'])}</Alert>
         {dropping === null ? null : (
           <ConfirmDialog
-            title="後でやることから消しますか？"
-            action="消す"
+            title="後でやることから削除しますか？"
+            action="削除"
             onYes={() => {
               setDropping(null);
               void action.run('dropLater', of(dropping.id));

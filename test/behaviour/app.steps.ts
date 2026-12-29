@@ -1845,7 +1845,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.do('setNote', { project: x.project, id: (await noteOf(w, text)).id, text: next });
   },
-  '記憶「{}」を消す': async (w, text) => {
+  '記憶「{}」を削除する': async (w, text) => {
     const x = await w.tool();
     await x.do('dropNote', { project: x.project, id: (await noteOf(w, text)).id });
   },

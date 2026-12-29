@@ -151,7 +151,7 @@ function RuleDialog({
   };
   return (
     <FormDialog
-      title={rule === null ? 'ルールを追加' : 'ルールを直す'}
+      title={rule === null ? 'ルールを追加' : 'ルールを編集'}
       action={wide.length > 0 ? 'それでも保存' : 'ルールを保存'}
       busy={action.busy}
       ready={problem === null && !same}
@@ -236,22 +236,22 @@ function RuleRow({
         <Alert>{action.error}</Alert>
       </div>
       <div className="actions">
-        <Button small label={`直す: ${ruleName(rule)}`} disabled={action.busy} onClick={onEdit}>
-          直す
+        <Button small label={`編集: ${ruleName(rule)}`} disabled={action.busy} onClick={onEdit}>
+          編集
         </Button>
         <Button
           small
-          label={`消す: ${ruleName(rule)}`}
+          label={`削除: ${ruleName(rule)}`}
           disabled={action.busy}
           onClick={() => setDropping(true)}
         >
-          消す
+          削除
         </Button>
       </div>
       {dropping ? (
         <ConfirmDialog
-          title="このルールを消しますか？"
-          action="消す"
+          title="このルールを削除しますか？"
+          action="削除"
           danger={effect !== 'allow'}
           onYes={() => void drop()}
           onClose={() => setDropping(false)}
@@ -261,7 +261,7 @@ function RuleRow({
           </p>
           {effect === 'allow' ? null : (
             <Care>
-              消すと、今まで{EFFECT_LABEL[effect]}
+              削除すると、今まで{EFFECT_LABEL[effect]}
               していた操作が、ほかのルールや自動承認で、止まらずに進むことがあります。
             </Care>
           )}

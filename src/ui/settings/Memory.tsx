@@ -71,7 +71,7 @@ function NoteDialog({
   const problem = text === '' ? null : noteProblem(tidy(text));
   return (
     <FormDialog
-      title={note === null ? '記憶を追加' : '記憶を直す'}
+      title={note === null ? '記憶を追加' : '記憶を編集'}
       action="記憶を保存"
       busy={action.busy}
       ready={tidy(text) !== '' && problem === null}
@@ -118,22 +118,22 @@ function NoteRow({
         <Alert>{action.error}</Alert>
       </div>
       <div className="actions">
-        <Button small label={`直す: ${note.text}`} disabled={action.busy} onClick={onEdit}>
-          直す
+        <Button small label={`編集: ${note.text}`} disabled={action.busy} onClick={onEdit}>
+          編集
         </Button>
         <Button
           small
-          label={`消す: ${note.text}`}
+          label={`削除: ${note.text}`}
           disabled={action.busy}
           onClick={() => setDropping(true)}
         >
-          消す
+          削除
         </Button>
       </div>
       {dropping ? (
         <ConfirmDialog
-          title="この記憶を消しますか？"
-          action="消す"
+          title="この記憶を削除しますか？"
+          action="削除"
           onYes={() => void drop()}
           onClose={() => setDropping(false)}
         >

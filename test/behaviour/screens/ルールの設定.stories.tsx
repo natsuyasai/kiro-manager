@@ -11,4 +11,4 @@ export const コマンドがどう判定されるかを試す = scenario(
   'ルールの設定',
   'コマンドがどう判定されるかを試す',
 );
-export const ルールを消す = scenario('ルールの設定', 'ルールを消す');
+export const ルールを削除する = scenario('ルールの設定', 'ルールを削除する');
