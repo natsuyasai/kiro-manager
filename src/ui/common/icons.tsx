@@ -1,5 +1,13 @@
 // 絵は、文字の横に添えるだけにする。絵だけで意味を伝えない。
-import { Check, Circle, CircleAlert, CircleDot, LoaderCircle, Minus } from 'lucide-react';
+import {
+  Check,
+  Circle,
+  CircleAlert,
+  CircleDot,
+  LoaderCircle,
+  MessageCircle,
+  Minus,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Mark } from '../../shared/tree.ts';
 
@@ -7,6 +15,7 @@ const ICON = {
   you: CircleDot,
   run: LoaderCircle,
   done: Check,
+  new: MessageCircle,
   none: Circle,
   ng: CircleAlert,
   end: Minus,

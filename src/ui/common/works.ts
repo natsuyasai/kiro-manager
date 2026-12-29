@@ -120,10 +120,6 @@ export function sought(works: readonly Work[], find: string, view: View): Work[]
 export const progressOf = (w: Work, view: View): { all: number; over: number } | null =>
   w.plan === undefined ? null : stepsOver(w.plan, view.tasks);
 
-/** 右の一覧に出ている依頼か */
-export const detailed = (view: View, project: ProjectView, job: string): boolean =>
-  worksOf(view, project).some((w) => w.job?.id === job);
-
 /** 変わったファイルとテスト。「変更 2ファイル・テスト合格」 */
 export function factsOf(tasks: readonly TaskView[]): string {
   const files = tasks.reduce(

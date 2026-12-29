@@ -151,6 +151,8 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   dropPlan: byId,
   resumePlan: byId,
   stopAll: byProject,
+  resumeAll: byProject,
+  setSeen: (a) => ({ ...byProject(a), ...byId(a) }),
   stopRequest: byRequest,
   setTrust: (a) => ({ ...byProject(a), trust: trust(a) }),
   resumeMain: withModel,

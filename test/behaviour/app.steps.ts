@@ -1560,6 +1560,10 @@ export const appSteps: Steps<AppWorld> = {
     w.seenPlan = (await x.view()).plans.find((p) => p.state === 'active')?.id ?? '';
     await x.do('stopAll', { project: x.project });
   },
+  すべて再開する: async (w) => {
+    const x = await w.tool();
+    await x.do('resumeAll', { project: x.project });
+  },
   '計画が出ている会話で「{}」と返事をする': async (w, text) => {
     const x = await w.tool();
     await x.do('say', { project: x.project, text, plan: w.seenPlan });
@@ -3171,6 +3175,20 @@ export const appSteps: Steps<AppWorld> = {
   },
   '作業「{}」に渡した文に「{}」とはない': async (w, title, text) =>
     expect(await given(w, title)).not.toContain(text),
+  '新しい返事は{}件': async (w, n) => {
+    const x = await w.tool();
+    await x.until((v) => v.projects[0]?.fresh === Number(n), `${n}件の新しい返事`);
+  },
+  会話をいちばん下まで見る: async (w) => {
+    const x = await w.tool();
+    const id = (await x.view()).msgs.at(-1)?.id ?? '';
+    await x.do('setSeen', { project: x.project, id });
+  },
+  '遅れて、会話の初めだけを見たことが届く': async (w) => {
+    const x = await w.tool();
+    const id = (await x.view()).msgs[0]?.id ?? '';
+    await x.do('setSeen', { project: x.project, id });
+  },
   'メインセッションに「{}」と送り、返事を待つ': async (w, text) => {
     const x = await w.tool();
     const before = replies(await x.view());

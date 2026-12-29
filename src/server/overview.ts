@@ -60,6 +60,12 @@ export function past(
   return { msgs: old.slice(-max), older: Math.max(0, old.length - max) };
 }
 
+/** 見た所より後の、メインセッションの返事の数。見た所の記録がなければ、全部見たものとする */
+export const freshOf = (msgs: readonly Message[], seen: string | undefined): number =>
+  seen === undefined
+    ? 0
+    : msgs.filter((m) => m.who === 'main' && m.quiet !== true && m.id > seen).length;
+
 const iso = (ms: number): string => new Date(ms).toISOString();
 
 /** ワークフローが動いているかの手がかり。作業の会話の知らせは数えない */
@@ -309,12 +315,14 @@ export class Overview {
   view(project: string, temporary: boolean): View {
     const turns = this.#turns();
     const asks = [...this.#parts.permits.asks.values()].map((a) => a.view);
+    const msgs = Map.groupBy(this.#core.store.all('msg'), (m) => m.project);
     const projects = this.#core.store
       .all('project', (p) => !p.hidden)
       .map(({ inbox, ...p }) => ({
         ...p,
         waiting: inbox.length,
         live: this.#core.tasksOf(p.id).filter((t) => isLive(t.state)).length,
+        fresh: freshOf(msgs.get(p.id) ?? [], p.seen),
         disk: this.#disk(p.dir),
         auto: this.#parts.permits.autoOn.has(p.id),
         advice: this.#parts.advisor.of(p.id) ?? null,
@@ -373,7 +381,7 @@ export class Overview {
           .map(({ id, project: of, name, dir }) => ({ id, project: of, name, dir })),
       ),
       main: this.#actorView(mainId(project)),
-      ...recent(this.#core.store.all('msg', (m) => m.project === project)),
+      ...recent(msgs.get(project) ?? []),
       perms: this.#core.store.all('perm', (p) => p.project === project).slice(-300),
       areas: this.#core.store.all('area', (a) => a.project === project && a.mode !== 'read'),
       running: this.#parts.actors.running.size,

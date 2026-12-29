@@ -15,6 +15,9 @@ export interface Shell {
   onKey: (changed: () => void) => () => void;
   /** 今の画面のほかに、インストールしたウィンドウも開いている */
   beside: () => Promise<boolean>;
+  /** 利用者が、この画面を見ているか */
+  front: () => boolean;
+  onFront: (changed: () => void) => () => void;
   reload: () => void;
   close: () => void;
   /** 終了したアプリが、もう一度起動するまで待つ */
@@ -49,10 +52,18 @@ export const ShellContext = createContext<Shell>({
   takeUrl: async () => await Promise.resolve(null),
   onKey: nothing,
   beside: async () => await Promise.resolve(false),
+  front: () => true,
+  onFront: nothing,
   reload: () => undefined,
   close: () => undefined,
   restarted: async () => await Promise.resolve(),
 });
+
+/** この画面を見ているか。別のウィンドウに移っている間はfalse */
+export function useFront(): boolean {
+  const shell = useContext(ShellContext);
+  return useSyncExternalStore(shell.onFront, shell.front);
+}
 
 export function useInstall(): Install {
   const shell = useContext(ShellContext);

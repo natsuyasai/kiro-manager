@@ -1,7 +1,8 @@
 // 会話の発言と、出来事の記録。
+import { memo } from 'react';
 import type { ReactNode } from 'react';
-import { messageTarget } from '../../shared/reply-to.ts';
-import type { Message, TaskView } from '../../shared/types.ts';
+import { targetOf } from '../../shared/reply-to.ts';
+import type { Message } from '../../shared/types.ts';
 import { nameIn } from '../../shared/timeline.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Care, clock, Fold, Prose } from '../common/parts.tsx';
@@ -10,6 +11,8 @@ import { Thought } from '../common/Thought.tsx';
 import { Original, Sayable, SayBar } from './Replying.tsx';
 
 export type Open = (task: string) => void;
+/** 作業の番号から、その依頼を引く表 */
+export type JobOfTask = Readonly<Record<string, string | undefined>>;
 
 /** 出来事の文。作業の名前から、詳細を開ける */
 function EventText({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
@@ -30,6 +33,7 @@ function EventText({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
     );
   return (
     <>
+      {m.thought === undefined ? null : <Thought id={m.thought} />}
       <p className="lines">{line}</p>
       {rest.length === 0 ? null : (
         <Fold title="続きを表示">
@@ -38,24 +42,32 @@ function EventText({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
           </p>
         </Fold>
       )}
-      {m.thought === undefined ? null : <Thought id={m.thought} />}
     </>
   );
 }
 
+const REFUSED = /を拒否しました/;
+const ENDED = /を中止しました/;
+/** カードで答えた記録の印。拒否と中止を、受け入れたものと見分けられるようにする */
+function answerMark(m: Message): 'done' | 'ng' | 'end' | null {
+  if (m.asked === undefined) return null;
+  const [first = ''] = m.text.split('\n');
+  return REFUSED.test(first) ? 'ng' : ENDED.test(first) ? 'end' : 'done';
+}
+
 interface SaidProps {
   m: Message;
-  tasks: readonly TaskView[];
+  jobs: JobOfTask;
   onOpen: Open;
 }
 
 /** 発言の時刻と、返信などのボタン。広い時は発言の横、狭い時は下に出る */
-function When({ m, tasks, folded }: Omit<SaidProps, 'onOpen'> & { folded?: boolean }): ReactNode {
+function When({ m, jobs, folded }: Omit<SaidProps, 'onOpen'> & { folded?: boolean }): ReactNode {
   return (
     <div className="say-side">
       <p className="when">
         <SayBar
-          target={messageTarget(m, tasks)}
+          target={targetOf(m, m.job ?? jobs[m.task ?? ''])}
           task={m.task}
           folded={folded ?? false}
           // 記録は短い1行なので、コピーのボタンは省く
@@ -67,7 +79,8 @@ function When({ m, tasks, folded }: Omit<SaidProps, 'onOpen'> & { folded?: boole
   );
 }
 
-export function Bubble({ m, tasks, onOpen }: SaidProps): ReactNode {
+/** 会話は長いので、変わった発言だけを描き直す */
+export const Bubble = memo(function Bubble({ m, jobs, onOpen }: SaidProps): ReactNode {
   if (m.who === 'user') {
     return (
       <Sayable id={m.id} className="me">
@@ -76,7 +89,7 @@ export function Bubble({ m, tasks, onOpen }: SaidProps): ReactNode {
         <p className="lines">
           <Prose>{m.text}</Prose>
         </p>
-        <When m={m} tasks={tasks} />
+        <When m={m} jobs={jobs} />
       </Sayable>
     );
   }
@@ -87,26 +100,26 @@ export function Bubble({ m, tasks, onOpen }: SaidProps): ReactNode {
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
         {m.thought === undefined ? null : <Thought id={m.thought} />}
         <Reply top={2}>{m.text}</Reply>
-        <When m={m} tasks={tasks} />
+        <When m={m} jobs={jobs} />
       </Sayable>
     );
   }
-  const chosen = m.asked !== undefined;
+  const mark = answerMark(m);
   return (
-    <Sayable id={m.id} className={chosen ? 'event chosen' : 'event'}>
-      {chosen ? <StateIcon mark="done" /> : null}
+    <Sayable id={m.id} className={mark === null ? 'event' : 'event chosen'}>
+      {mark === null ? null : <StateIcon mark={mark} />}
       <div>
         <EventText m={m} onOpen={onOpen} />
       </div>
-      <When m={m} tasks={tasks} />
+      <When m={m} jobs={jobs} />
     </Sayable>
   );
-}
+});
 
 /** 利用者が何もしなくてよい記録。最後の1つだけ見せ、前の分はたたむ */
-export function Quiet({
+export const Quiet = memo(function Quiet({
   messages,
-  tasks,
+  jobs,
   onOpen,
 }: Omit<SaidProps, 'm'> & { messages: Message[] }): ReactNode {
   const now = messages.at(-1);
@@ -123,14 +136,14 @@ export function Quiet({
                   <div>
                     <EventText m={m} onOpen={onOpen} />
                   </div>
-                  <When m={m} tasks={tasks} folded />
+                  <When m={m} jobs={jobs} folded />
                 </Sayable>
               ))}
             </ol>
           </Fold>
         </li>
       )}
-      <Bubble m={now} tasks={tasks} onOpen={onOpen} />
+      <Bubble m={now} jobs={jobs} onOpen={onOpen} />
     </>
   );
-}
+});

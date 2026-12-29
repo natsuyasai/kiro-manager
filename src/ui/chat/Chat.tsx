@@ -1,11 +1,20 @@
 // 画面の中央。メインセッションとの会話。確認が必要なものも、起きた順にカードで並べ、その場で答える。
-import { ArrowUp, CircleAlert, PanelRight, SendHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, CircleAlert, PanelRight, SendHorizontal } from 'lucide-react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ReactNode } from 'react';
 import { isGoing } from '../../shared/plan.ts';
 import {
   canReply,
-  messageTarget,
+  jobOf,
   packTarget,
   spotOf,
   turnTarget,
@@ -19,6 +28,7 @@ import { timeline } from '../../shared/timeline.ts';
 import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
+import { useFront } from '../browser/shell.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
@@ -36,13 +46,15 @@ import { ResultCard } from './ResultCard.tsx';
 import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
+import { freshFrom, useNewLine, useSeen } from './seen.ts';
 import { FlowLines } from './FlowLines.tsx';
 import { usePast } from './past.ts';
 import { MissingBand } from '../common/MoveDialog.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
-import { detailed } from '../common/works.ts';
+import { useCalls, useSame } from '../common/same.ts';
+import { worksOf } from '../common/works.ts';
 import { PausedCard, ProposedCard, RequestStrip } from './LeadCards.tsx';
 
 /** 会話の中で見せたいカード。countが増えるたびに、そこへ動く */
@@ -236,6 +248,10 @@ function Start({
 }
 
 const NEAR = 60;
+/** これより下に続いていれば、いちばん下へ移るボタンを出す */
+const FAR = 200;
+/** 見えている所より下に続く長さ */
+const leftOf = (box: HTMLElement): number => box.scrollHeight - box.scrollTop - box.clientHeight;
 /** カードの上下に空ける幅 */
 const GAP = 12;
 const seen = (box: HTMLElement, el: HTMLElement): boolean => {
@@ -269,6 +285,18 @@ interface Props {
   /** 依頼を、詳細に出す。番号があれば、その依頼まで移る */
   onMore?: (job?: string) => void;
 }
+
+/** 発言のメニューに入れるもの。詳細で開けるものだけ */
+const itemsFor = (
+  { requests, tasks }: { requests: readonly string[]; tasks: readonly string[] },
+  job: string | undefined,
+  task: string | undefined,
+): readonly SayItem[] => [
+  ...(job !== undefined && requests.includes(job)
+    ? [['request', '依頼の詳細を開く'] as const]
+    : []),
+  ...(task !== undefined && tasks.includes(task) ? [['task', '作業の詳細を開く'] as const] : []),
+];
 
 const nothing = (): void => undefined;
 const FRESH = 'fresh';
@@ -352,9 +380,7 @@ export function Chat({
     spot !== null && 'message' in spot ? view.msgs.find((m) => m.id === spot.message) : undefined;
   // どの依頼の発言かは、選んだ後で分かることがある
   const about =
-    replied?.job ??
-    (source === undefined ? undefined : messageTarget(source, view.tasks).job) ??
-    chosen?.job;
+    replied?.job ?? (source === undefined ? undefined : jobOf(source, view.tasks)) ?? chosen?.job;
   const tied = requestsIn(project).find((j) => about !== undefined && j.id === about);
   const to = tied?.id ?? (open.length === 0 ? FRESH : known ? mode : usual);
   const toInput = (): void => form.current?.querySelector('textarea')?.focus();
@@ -392,6 +418,13 @@ export function Chat({
   };
   /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
   const held = useRef<number | null>(null);
+  const front = useFront();
+  const line = useNewLine(project, front);
+  useSeen(project, front, view.msgs);
+  /** もう見せた線。1回だけ、そこから読めるようにする */
+  const landed = useRef<string | undefined>(undefined);
+  /** 下に、まだ見えていない会話が続いている */
+  const [above, setAbove] = useState(false);
   const first = view.msgs[0]?.id;
   useLayoutEffect(() => {
     const box = log.current;
@@ -404,7 +437,14 @@ export function Chat({
   useEffect(() => () => clearTimeout(timer.current), []);
   const turns = turnsOf(view, project.id);
   const waiting = pressing(turns).length;
-  const items = timeline(view.msgs, turns);
+  // 入力や、途中の返事が届くたびに、長い会話の全部を描き直さないようにする
+  const items = useSame(timeline(view.msgs, turns));
+  const firstNew = freshFrom(view.msgs, line.id);
+  const jobs = useSame(Object.fromEntries(view.tasks.map((t) => [t.id, t.job])));
+  const details = useMemo(() => {
+    const requests = worksOf(view, project).flatMap((w) => (w.job === undefined ? [] : [w.job.id]));
+    return { requests, tasks: view.tasks.map((t) => t.id) };
+  }, [view, project]);
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutHalf(withoutBlock(view.main?.live ?? '')) : '';
   const { thought } = view.main ?? {};
@@ -440,11 +480,29 @@ export function Chat({
     const oldest = cards.find((c) => !c.classList.contains('calm'));
     if (oldest !== undefined && box.scrollHeight > box.clientHeight) {
       box.scrollTop = Math.min(box.scrollTop, oldest.offsetTop - GAP);
+      return;
     }
-  }, [shape, live, isThinking, project.main, guiding, choosing]);
+    // 見ていない返事が長ければ、その初めから読めるようにして、後は動かさない
+    const from = box.querySelector<HTMLElement>('.new-line');
+    if (from === null || landed.current === line.id) return;
+    box.scrollTop = Math.min(box.scrollTop, from.offsetTop - GAP);
+    const isLong = leftOf(box) >= NEAR;
+    if (isLong) stick.current = false;
+    if (isLong || front) landed.current = line.id;
+  }, [shape, live, isThinking, project.main, guiding, choosing, line.id, front]);
+  useEffect(() => {
+    const box = log.current;
+    if (box === null) return undefined;
+    const body = box.firstElementChild;
+    // 送らなくても、会話が増えたり、入力欄が高くなったりすると、下に続く長さは変わる
+    const watch = new ResizeObserver(() => setAbove(leftOf(box) > FAR));
+    watch.observe(box);
+    if (body !== null) watch.observe(body);
+    return () => watch.disconnect();
+  }, []);
   const measure = useCallback((): void => {
     const box = log.current;
-    if (box !== null) stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
+    if (box !== null) stick.current = leftOf(box) < NEAR;
   }, []);
   const show = useCallback((to: Selected | null, focus: boolean, turn?: string): void => {
     const box = log.current;
@@ -466,6 +524,13 @@ export function Chat({
     jumped.current = asked;
     show(target, focus, wanted);
   }, [asked, target, focus, wanted, show]);
+  const toEnd = (): void => {
+    const box = log.current;
+    if (box === null) return;
+    stick.current = true;
+    box.scrollTop = box.scrollHeight;
+    box.focus({ preventScroll: true });
+  };
   const answered = useCallback((): void => {
     // 縮んだ分だけ下のカードが上がる。続けて押した時に、読んでいないカードを押さないようにする
     setSettling(true);
@@ -481,6 +546,7 @@ export function Chat({
   const send = async (): Promise<void> => {
     if (action.busy || text.trim() === '') return;
     stick.current = true;
+    line.clear();
     // 答え終わったカードは、その記録の1行を返信先にする
     const reply = spot === null ? chosen?.to.id : 'turn' in spot ? spot.turn : spot.message;
     const args = {
@@ -540,23 +606,13 @@ export function Chat({
     box.scrollTop += body.top - frame.top - Math.max(GAP, (frame.height - body.height) / 2);
     (el.querySelector<HTMLElement>('[data-turn]') ?? el).focus({ preventScroll: true });
   };
-  const menuOf = ({ job }: Target, task: string | undefined): readonly SayItem[] => [
-    ...(job !== undefined && detailed(view, project, job)
-      ? [['request', '依頼の詳細を開く'] as const]
-      : []),
-    ...(task !== undefined && view.tasks.some((t) => t.id === task)
-      ? [['task', '作業の詳細を開く'] as const]
-      : []),
-  ];
-  const replying = {
-    stop: reachable.includes(cursor) ? cursor : (reachable.at(-1) ?? ''),
-    onStop: setCursor,
-    open: menu?.target.to.id ?? null,
+  const menuOf = ({ job }: Target, task: string | undefined): readonly SayItem[] =>
+    itemsFor(details, job, task);
+  const calls = useCalls({
     onReply: (target: Target) => {
       setPacked(packTarget(target));
       toInput();
     },
-    menuOf,
     onMenu: (target: Target, task: string | undefined, button: HTMLButtonElement) => {
       opener.current = button;
       const [at, box] = [button, log.current ?? button].map((e) => e.getBoundingClientRect());
@@ -565,9 +621,26 @@ export function Chat({
       const side = at.left < box.left + box.width / 2 ? 'start' : 'end';
       setMenu({ target, task, at, side });
     },
-    has: (to: ReplyTo) => spotOf(to, view.msgs, turns) !== null,
     onGo: go,
-  };
+  });
+  const state = useSame({
+    stop: reachable.includes(cursor) ? cursor : (reachable.at(-1) ?? ''),
+    open: menu?.target.to.id ?? null,
+    details,
+    turns,
+  });
+  const { msgs } = view;
+  const replying = useMemo(
+    () => ({
+      stop: state.stop,
+      onStop: setCursor,
+      open: state.open,
+      menuOf: ({ job }: Target, task: string | undefined) => itemsFor(state.details, job, task),
+      has: (to: ReplyTo) => spotOf(to, msgs, state.turns) !== null,
+      ...calls,
+    }),
+    [state, msgs, calls],
+  );
   const title = tied?.title ?? open.find((r) => r.job.id === to)?.job.title;
   const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
   return (
@@ -608,7 +681,8 @@ export function Chat({
         onKeyDown={touched}
         onScroll={(e) => {
           const box = e.currentTarget;
-          if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR) stick.current = true;
+          setAbove(leftOf(box) > FAR);
+          if (leftOf(box) < NEAR) stick.current = true;
           else if (performance.now() - hand.current < 1000) stick.current = false;
         }}
       >
@@ -646,22 +720,24 @@ export function Chat({
             <ReplyContext value={replying}>
               <SettlingContext value={settling}>
                 <ol className={settling ? 'plain settling' : 'plain'}>
-                  {items.map((i) =>
-                    i.kind === 'quiet' ? (
-                      <Quiet key={i.id} messages={i.messages} tasks={view.tasks} onOpen={onOpen} />
-                    ) : i.kind === 'message' ? (
-                      <Bubble key={i.id} m={i.message} tasks={view.tasks} onOpen={onOpen} />
-                    ) : (
-                      <TurnCard
-                        key={i.id}
-                        view={view}
-                        project={project}
-                        turn={i.turn}
-                        onDone={answered}
-                        onOpen={onOpen}
-                      />
-                    ),
-                  )}
+                  {items.map((i) => (
+                    <Fragment key={i.id}>
+                      {i.id === firstNew ? <li className="new-line">ここから新しい返事</li> : null}
+                      {i.kind === 'quiet' ? (
+                        <Quiet messages={i.messages} jobs={jobs} onOpen={onOpen} />
+                      ) : i.kind === 'message' ? (
+                        <Bubble m={i.message} jobs={jobs} onOpen={onOpen} />
+                      ) : (
+                        <TurnCard
+                          view={view}
+                          project={project}
+                          turn={i.turn}
+                          onDone={answered}
+                          onOpen={onOpen}
+                        />
+                      )}
+                    </Fragment>
+                  ))}
                   {thinking === undefined ? null : (
                     <li>
                       <Thought key={thinking.id} {...thinking} />
@@ -677,6 +753,18 @@ export function Chat({
             </ReplyContext>
           </ReadingContext>
         </div>
+        {above && !guiding ? (
+          <div className="to-end">
+            <button
+              type="button"
+              aria-label="いちばん下へ移動"
+              title="いちばん下へ移動"
+              onClick={toEnd}
+            >
+              <ArrowDown size={16} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
       </div>
       {menu === null ? null : (
         <Menu

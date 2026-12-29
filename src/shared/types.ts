@@ -569,6 +569,8 @@ export interface Project {
   used?: KiroUse;
   /** メインセッションの、いちばん新しいKiroのセッション。2.27までの記録にはない */
   chat?: KiroChat;
+  /** 利用者が見た、いちばん新しい会話の番号。2.35までの記録にはなく、全部見たものとして扱う */
+  seen?: string;
   /** プロジェクトのフォルダを、このアプリが新しく作った。2.9までの記録にはない */
   made?: boolean;
   /** 削除の途中。終わると、記録ごとなくなる */
@@ -958,6 +960,8 @@ export type TaskView = Task & {
 export type ProjectView = Omit<Project, 'inbox'> & {
   waiting: number;
   live: number;
+  /** まだ見ていない、メインセッションの返事の数 */
+  fresh: number;
   /** プロジェクトのフォルダの様子 */
   disk: Disk;
   /** 自動承認がオン。記録には残さず、起動するたびにオフから始める */
@@ -1152,6 +1156,10 @@ export interface Ops {
   resumePlan: ById;
   /** プロジェクトで動いているものを、すべて停止する */
   stopAll: ByProject;
+  /** 利用者が停止した計画を、すべて続きから再開する */
+  resumeAll: ByProject;
+  /** 会話を、この番号の発言まで見た */
+  setSeen: { project: string; id: string };
   /** 1つの依頼で動いているものだけを停止する */
   stopRequest: { project: string; job: string };
   setTrust: { project: string; trust: Trust };

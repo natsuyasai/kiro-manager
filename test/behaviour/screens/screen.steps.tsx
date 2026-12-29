@@ -107,7 +107,9 @@ const pressable = async (w: ScreenWorld, name: string): Promise<HTMLElement> => 
 const sent = (op: string): unknown[] =>
   calls.mock.calls.filter(([o]) => o === op).map(([, args]) => args);
 const writes = (): string[] =>
-  calls.mock.calls.map(([op]) => op).filter((op) => op !== 'setPane' && op !== 'setTheme');
+  calls.mock.calls
+    .map(([op]) => op)
+    .filter((op) => op !== 'setPane' && op !== 'setTheme' && op !== 'setSeen');
 const idOf = (title: string): string => {
   const id = cards().find((c) => c.textContent.includes(title))?.dataset['of'];
   return id ?? 't1';
@@ -153,6 +155,13 @@ const from = (id: string): Pick<Message, 'who' | 'to' | 'task'> => ({
   to: 'manager',
   task: id,
 });
+/** いちばん新しい発言まで見たことが伝わるまで待つ */
+const sawAll = async (w: ScreenWorld): Promise<void> => {
+  await waitFor(() => expect(sent('setSeen')).not.toEqual([]), SLOW);
+  const { msgs } = await w.client.view('j1');
+  const last = msgs.at(-1)?.id;
+  await waitFor(() => expect(sent('setSeen').at(-1)).toEqual({ project: 'j1', id: last }), SLOW);
+};
 /** 見えている所より下に残っている長さ */
 const leftBelow = (box: HTMLElement): number => box.scrollHeight - box.scrollTop - box.clientHeight;
 
@@ -935,6 +944,67 @@ export const screenSteps: Steps<ScreenWorld> = {
     twoRequests(w);
     midway(w, goal, { state: 'paused', pause: { by: 'stop', why: 'あなたが停止しました' } });
     addPlan(w, memoPlan());
+  },
+  '依頼「{}」と「{}」は、どちらも停止したまま': (w, goal) => {
+    twoRequests(w);
+    const halted = { state: 'paused', pause: { by: 'stop', why: 'あなたが停止しました' } } as const;
+    midway(w, goal, halted);
+    addPlan(w, { ...memoPlan(), ...halted });
+  },
+  'すべての再開が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('resumeAll')).toEqual([{ project: 'j1' }])),
+  '入力欄の上で、「{}」と「{}」は同じ行にある': async (_w, ...texts) =>
+    await waitFor(() => {
+      const foot = one('.foot-rows');
+      const [a, b] = texts.map((t) => {
+        const row = [...foot.children].find((e) => e.textContent.includes(t));
+        if (row === undefined) throw new Error(`「${t}」がありません`);
+        return row.getBoundingClientRect();
+      });
+      void expect(Math.abs((a?.top ?? 0) - (b?.top ?? 99))).toBeLessThan(8);
+    }, SLOW),
+  '終わった依頼が{}件ある': (w, n) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1'
+          ? {
+              ...p,
+              jobs: Array.from({ length: Number(n) }, (_, i) => ({
+                id: `old${i}`,
+                title: `終わった依頼${i}`,
+                result: '終わりました。',
+                over: ago(9000 - i),
+              })),
+            }
+          : p,
+      ),
+    })),
+  '詳細に、終わった依頼が{}件並んでいる': async (_w, n) =>
+    await waitFor(
+      () => expect(pane().querySelectorAll('.works .plain > li')).toHaveLength(Number(n)),
+      SLOW,
+    ),
+  '作業「{}」が、マージを待っている': (w, title) =>
+    addTask(w.client, { title, state: 'ready', check: check() }, true),
+  '詳細に、動いている印はない': async () =>
+    await waitFor(() => expect(pane().querySelector('.mark.run')).toBeNull(), SLOW),
+  'コマンド「{}」を拒否した記録と、コマンド「{}」を許可した記録が届く': (w, no, yes) =>
+    w.client.change((v) => ({
+      ...v,
+      msgs: [
+        ...v.msgs,
+        ...[
+          `作業「1」のコマンドを拒否しました: ${no}`,
+          `作業「2」のコマンドを許可しました: ${yes}`,
+        ].map((text) => said({ who: 'manager', to: 'main', text, asked: now() })),
+      ],
+    })),
+  '「{}」の記録の印は、{}の印になっている': async (_w, text, kind) => {
+    await isShown(log, text);
+    const line = [...log().querySelectorAll('.event')].find((e) => e.textContent.includes(text));
+    const mark = kind === '拒否' ? '.mark.ng' : '.mark.done';
+    await expect(line?.querySelector('.mark') ?? null).toBe(line?.querySelector(mark) ?? undefined);
   },
   '依頼「{}」と「{}」が、どちらも計画の承認を待っている': (w, goal) => {
     twoRequests(w);
@@ -1764,7 +1834,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '「{}」のボタンがある': async (w, name) =>
     await expect(await w.canvas.findByRole('button', { name })).toBeVisible(),
   '「{}」のボタンはない': async (w, name) =>
-    await expect(w.canvas.queryByRole('button', { name })).toBeNull(),
+    await waitFor(() => expect(w.canvas.queryByRole('button', { name })).toBeNull(), SLOW),
 
   // デスクトップ通知
   'ブラウザーに、通知の許可をまだ求めていない': async (w) => await expect(w.browser.asked).toBe(0),
@@ -2891,7 +2961,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   ツリーは出ていない: async () => await expect(seen(one('[role="tree"]'))).toBe(false),
 
   // アプリに伝わったこと
-  まだ何も操作していない: async () => await expect(calls).not.toHaveBeenCalled(),
+  まだ何も操作していない: async () => await expect(writes()).toEqual([]),
   まだ送信していない: async () => await expect(sent('say')).toEqual([]),
   'メインセッションには、何も送信していない': async () => await expect(sent('say')).toEqual([]),
   '「{}」を許可したことが、アプリに伝わる': async () =>
@@ -3088,6 +3158,61 @@ export const screenSteps: Steps<ScreenWorld> = {
       }));
       await isShown(log, `${n}つ目の長い返事です。`);
     }
+  },
+  // 見ていない返事
+  'メインセッションの返事「{}」を見た': async (w, text) => {
+    w.client.change((v) => ({ ...v, msgs: [...v.msgs, said({ id: 'first', text })] }));
+    await isShown(log, text);
+    await sawAll(w);
+  },
+  '会話が長く、いちばん下まで見た': async (w) => {
+    w.client.change((v) => ({ ...v, msgs: talk(60) }));
+    await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
+    await sawAll(w);
+  },
+  別のアプリのウィンドウに移る: (w) => w.shell.look(false),
+  アプリの画面に戻る: (w) => w.shell.look(true),
+  'メインセッションの返事「{}」が届く': async (w, text) => {
+    w.client.change((v) => ({ ...v, msgs: [...v.msgs, said({ text })] }));
+    await isShown(log, text);
+  },
+  '会話の「ここから新しい返事」の線は、「{}」と「{}」の間にある': async (_w, above, below) =>
+    await waitFor(() => {
+      const [before, line, after] = [
+        within(log()).getByText(above),
+        within(log()).getByText('ここから新しい返事'),
+        within(log()).getByText(below),
+      ].map((e) => e.getBoundingClientRect().top);
+      void expect(line).toBeGreaterThan(before ?? 0);
+      void expect(line).toBeLessThan(after ?? 0);
+    }, SLOW),
+  '「{}」まで見たことが、アプリに伝わる': async (w, text) =>
+    await waitFor(async () => {
+      const v = await w.client.view('j1');
+      const id = v.msgs.find((m) => m.text === text)?.id;
+      void expect(sent('setSeen').at(-1)).toEqual({ project: 'j1', id });
+    }, SLOW),
+  '会話に、「{}」の線はない': async (_w, text) =>
+    await waitFor(() => expect(within(log()).queryByText(text)).toBeNull(), SLOW),
+  '会話の「{}」の線が、見えている所の上のほうにある': async (_w, text) =>
+    await waitFor(() => {
+      const line = within(log()).getByText(text).getBoundingClientRect();
+      const box = log().getBoundingClientRect();
+      void expect(line.top).toBeGreaterThanOrEqual(box.top);
+      void expect(line.top).toBeLessThan(box.top + 60);
+    }, SLOW),
+  'プロジェクト「{}」に、見ていない返事が{}件ある': (w, name, n) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.name === name ? { ...p, fresh: Number(n) } : p)),
+    })),
+  '左のツリーの「{}」に「{}」と出る': async (_w, title, text) =>
+    await waitFor(() => expect(treeRow(title)).toHaveTextContent(text), SLOW),
+  'ホームのプロジェクト「{}」に「{}」と出る': async (w, name, text) => {
+    const list = within(await w.canvas.findByRole('region', { name: 'プロジェクト' }, SLOW));
+    await expect(list.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveTextContent(
+      text,
+    );
   },
   '会話の記録は、いちばん下が見えている': async () =>
     await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW),

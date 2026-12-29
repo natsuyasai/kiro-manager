@@ -324,6 +324,7 @@ export function Home({
                   <span className="row">
                     <b>{p.name}</b>
                     <State project={p} turns={waits.filter((t) => t.project === p.id).length} />
+                    {p.fresh === 0 ? null : <span className="fresh">新しい返事 {p.fresh}件</span>}
                     {p.disk.found ? null : (
                       <StatusChip tone="ng">フォルダが見つかりません</StatusChip>
                     )}

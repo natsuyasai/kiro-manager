@@ -56,7 +56,7 @@ const input: fc.Arbitrary<TreeInput> = fc
       });
       for (let n = 0; n < p.places; n++)
         places.push({ id: `${id}l${n}`, project: id, name: `場${n}`, dir: '' });
-      return { id, name: `企画${i}`, main: p.main };
+      return { id, name: `企画${i}`, main: p.main, fresh: 0 };
     });
     const project = `j${o.open % projects.length}`;
     const mine = tasks.filter((t) => t.project === project);
@@ -153,8 +153,8 @@ const task = (id: string, state: TaskState, more: Partial<TreeTask> = {}): TreeT
 });
 const input1 = (more: Partial<TreeInput>): TreeInput => ({
   projects: [
-    { id: 'j1', name: '店', main: 'idle', jobs: [{ id: 'k1', title: '配送日の依頼' }] },
-    { id: 'j2', name: '別', main: 'running' },
+    { id: 'j1', name: '店', main: 'idle', fresh: 0, jobs: [{ id: 'k1', title: '配送日の依頼' }] },
+    { id: 'j2', name: '別', main: 'running', fresh: 0 },
   ],
   places: [
     { id: 'l1', project: 'j1', name: 'web', dir: 'C:\\web' },

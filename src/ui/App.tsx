@@ -6,6 +6,7 @@ import { PANE } from '../shared/states.ts';
 import type { ProjectView, Theme, View } from '../shared/types.ts';
 import type { Target } from '../shared/notices.ts';
 import { EVERY, useNotices } from './browser/notifier.ts';
+import { share } from './browser/share.ts';
 import { ShellContext } from './browser/shell.ts';
 import { AutoBand } from './chat/Auto.tsx';
 import { BesideBand, LostBand } from './common/Bands.tsx';
@@ -57,7 +58,7 @@ function useView(
       try {
         const next = await client.view(project, rev, stop.signal);
         if (stop.signal.aborted) return;
-        setView(next);
+        setView((old) => share(old, next));
         setLost(null);
         void loop(next.rev);
       } catch (e) {

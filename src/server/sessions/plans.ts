@@ -1,6 +1,6 @@
 // 計画。メインセッションの案を記録し、利用者が承認した分だけを任せる。どこまで任せたかは、ここの記録だけで決まる。
 import { foldName } from '../../shared/names.ts';
-import { isGoing, isGoOn, isYes, turnsFor } from '../../shared/plan.ts';
+import { isGoing, isGoOn, isHalted, isYes, turnsFor } from '../../shared/plan.ts';
 import { partsOf, TRUST, trustOf } from '../../shared/trust.ts';
 import { isLive, isOpen } from '../../shared/states.ts';
 import type {
@@ -300,6 +300,13 @@ export class Plans {
       }),
       this.#parts.main.stopMain({ project }),
     ]);
+  }
+
+  /** 利用者が止めた計画を、まとめて再開する。上限や行き詰まりで止まった計画は、理由を読んでからにする */
+  resumeAll({ project }: Ops['resumeAll']): void {
+    const stopped = this.going(project).filter(isHalted);
+    must(stopped.length > 0, '再開できる依頼は、もうありません。');
+    for (const { id } of stopped) this.resumePlan({ id });
   }
 
   /** 計画のない順番待ちは、止めないと、空いた時に動き出す */

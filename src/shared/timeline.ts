@@ -8,6 +8,9 @@ export type Item =
   /** 利用者が答えるカード */
   | { kind: 'card'; id: string; turn: Turn };
 
+/** 中身のない進行の記録。見せるものがない */
+const isBlank = (m: Message): boolean => m.quiet === true && m.text === '（本文なし）';
+
 /**
  * 会話と、確認が必要なカードを、起きた順に並べる。
  * カードで答えた記録は、答えた時刻ではなく、カードのあった所に置く。カードが1行に縮んだように見える。
@@ -15,7 +18,7 @@ export type Item =
 export function timeline(messages: readonly Message[], turns: readonly Turn[]): Item[] {
   const items = [
     ...messages
-      .filter((m) => m.who === 'main' || m.to === 'main')
+      .filter((m) => (m.who === 'main' || m.to === 'main') && !isBlank(m))
       .map((m) => ({
         at: m.asked ?? m.at,
         item: { kind: 'message', id: m.id, message: m } as const,

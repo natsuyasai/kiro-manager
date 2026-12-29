@@ -1,5 +1,6 @@
 // 右の一覧。依頼と作業の進み具合を、確認が必要、進行中、マージ待ち、完了に分けて並べる。
 import { ChevronRight, Play, Square } from 'lucide-react';
+import { useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { countText, STEP_LABEL } from '../../shared/plan.ts';
 import { outcomes, pressing } from '../../shared/requests.ts';
@@ -326,12 +327,22 @@ const onArrow = (e: KeyboardEvent<HTMLElement>): void => {
   rows[at + to]?.focus();
 };
 
+/** 完了を、一度に並べる数。何百件もたまっても、画面が重くならないようにする */
+export const MANY = 20;
+export interface Many {
+  /** 完了のうち、並べる数 */
+  many: number;
+  onMany: (many: number) => void;
+}
+
 /** 状態ごとのまとまり。空のまとまりは出さない。完了は、探している時だけ開いておく */
 function Groups({
   works,
   opened,
+  many,
+  onMany,
   children,
-}: {
+}: Many & {
   works: readonly Work[];
   /** 完了も開いて見せる */
   opened: boolean;
@@ -345,12 +356,20 @@ function Groups({
         const all = groups[g];
         if (all.length === 0) return null;
         const name = `${GROUP_LABEL[g]} ${all.length}件`;
+        const rest = g === 'done' ? all.length - many : 0;
         const rows = (
-          <ul className="plain">
-            {all.map((w) => (
-              <li key={w.id}>{children(w, g)}</li>
-            ))}
-          </ul>
+          <>
+            <ul className="plain">
+              {(rest > 0 ? all.slice(0, many) : all).map((w) => (
+                <li key={w.id}>{children(w, g)}</li>
+              ))}
+            </ul>
+            {rest <= 0 ? null : (
+              <Button small onClick={() => onMany(many + MANY)}>
+                さらに{Math.min(rest, MANY)}件を表示
+              </Button>
+            )}
+          </>
         );
         return g === 'done' ? (
           <Fold key={g} className="work-group" open={opened} title={name}>
@@ -376,15 +395,18 @@ export function WorkList({
   onToggle,
   onOpen,
   onShow,
-}: WorkActions & {
-  view: View;
-  project: ProjectView;
-  works: readonly Work[];
-  find: string;
-  /** 利用者が自分で開け閉めした依頼 */
-  toggled: ReadonlyMap<string, boolean>;
-  onToggle: (id: string, open: boolean) => void;
-}): ReactNode {
+  many,
+  onMany,
+}: WorkActions &
+  Many & {
+    view: View;
+    project: ProjectView;
+    works: readonly Work[];
+    find: string;
+    /** 利用者が自分で開け閉めした依頼 */
+    toggled: ReadonlyMap<string, boolean>;
+    onToggle: (id: string, open: boolean) => void;
+  }): ReactNode {
   const looking = find.trim() !== '';
   const shown = looking ? sought(works, find, view) : works;
   // どの依頼のものでもない、メインセッションの用
@@ -412,7 +434,13 @@ export function WorkList({
             : 'まだありません。依頼を送信すると、進み具合がここに並びます。'}
         </p>
       ) : null}
-      <Groups key={looking ? 'found' : 'all'} works={shown} opened={looking}>
+      <Groups
+        key={looking ? 'found' : 'all'}
+        works={shown}
+        opened={looking}
+        many={many}
+        onMany={onMany}
+      >
         {(w, g) => {
           const [only] = w.tasks;
           return w.job === undefined && only !== undefined ? (
@@ -444,9 +472,10 @@ export function TaskGroups({
   tasks: readonly TaskView[];
   onOpen: (task: string) => void;
 }): ReactNode {
+  const [many, setMany] = useState(MANY);
   if (tasks.length === 0) return <p className="mut">まだありません。</p>;
   return (
-    <Groups works={tasks.map((t) => single(t, []))} opened={false}>
+    <Groups works={tasks.map((t) => single(t, []))} opened={false} many={many} onMany={setMany}>
       {(w) => w.tasks.map((t) => <TaskLine key={t.id} view={view} task={t} onOpen={onOpen} />)}
     </Groups>
   );

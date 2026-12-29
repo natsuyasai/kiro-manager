@@ -40,6 +40,8 @@ function hold(name: string): () => void {
 const held = async (): Promise<string[]> =>
   ((await navigator.locks.query()).held ?? []).map((l) => l.name ?? '');
 
+/** 利用者が、この画面を見ている */
+const inFront = (): boolean => document.visibilityState === 'visible' && document.hasFocus();
 const keysOf = (data: unknown): string[] => {
   const keys = dig(data, 'keys');
   return Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string') : [];
@@ -94,7 +96,7 @@ export function browserEnv(): NotifyEnv {
       const all = [...((await (await worker())?.getNotifications()) ?? []), ...plain];
       for (const n of all) if (old(keysOf(n.data))) n.close();
     },
-    focused: () => document.visibilityState === 'visible' && document.hasFocus(),
+    focused: inFront,
     onFocus: (changed) => {
       for (const name of ['focus', 'blur']) window.addEventListener(name, changed);
       document.addEventListener('visibilitychange', changed);
@@ -162,6 +164,16 @@ export function browserShell(): Shell {
       return () => window.removeEventListener('storage', heard);
     },
     beside: async () => !inWindow && 'locks' in navigator && (await held()).includes(WINDOW),
+    front: inFront,
+    onFront: (changed) => {
+      const names = ['focus', 'blur'] as const;
+      for (const name of names) window.addEventListener(name, changed);
+      document.addEventListener('visibilitychange', changed);
+      return () => {
+        for (const name of names) window.removeEventListener(name, changed);
+        document.removeEventListener('visibilitychange', changed);
+      };
+    },
     reload: () => location.reload(),
     close: () => window.close(),
     restarted: async (signal) => await started(true, signal),

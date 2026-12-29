@@ -30,10 +30,17 @@ const whoOf = (m: Pick<Message, 'who'>): ReplyTo['who'] =>
   m.who === 'user' || m.who === 'main' ? m.who : 'manager';
 
 /** 作業の出来事は、依頼の記録がない前の版のものでも、作業から依頼が分かる */
-export const messageTarget = (m: Message, tasks: readonly Pick<Task, 'id' | 'job'>[]): Target => ({
+export const jobOf = (
+  m: Pick<Message, 'job' | 'task'>,
+  tasks: readonly Pick<Task, 'id' | 'job'>[],
+): string | undefined => m.job ?? tasks.find((t) => t.id === m.task)?.job;
+
+export const targetOf = (m: Message, job: string | undefined): Target => ({
   to: { id: m.id, at: m.at, who: whoOf(m), text: excerpt(m.text) },
-  job: m.job ?? tasks.find((t) => t.id === m.task)?.job,
+  job,
 });
+export const messageTarget = (m: Message, tasks: readonly Pick<Task, 'id' | 'job'>[]): Target =>
+  targetOf(m, jobOf(m, tasks));
 
 /** 止まったメインセッションのカードには、返信する相手がいない。再開のボタンだけで答える */
 export const canReply = (t: Pick<Turn, 'kind'>): boolean => t.kind !== 'main';

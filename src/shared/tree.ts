@@ -5,8 +5,8 @@ import { foldName } from './names.ts';
 import { pressing } from './requests.ts';
 import type { ProjectView, TreePlace, TreeTask, Turn } from './types.ts';
 
-/** you: 利用者の番 / run: 動いている / done: 新しい報告がある / none: 何もしていない */
-export type Mark = 'you' | 'run' | 'done' | 'none';
+/** you: 利用者の番 / run: 動いている / done: 新しい報告がある / new: まだ見ていない返事がある / none: 何もしていない */
+export type Mark = 'you' | 'run' | 'done' | 'new' | 'none';
 
 /** main: メインセッション / place: ワークスペース / add: ワークスペースを追加する行 */
 export type RowKind = 'project' | 'main' | 'place' | 'add';
@@ -36,7 +36,7 @@ export interface Row {
 }
 
 export interface TreeInput {
-  projects: readonly Pick<ProjectView, 'id' | 'name' | 'main' | 'jobs'>[];
+  projects: readonly Pick<ProjectView, 'id' | 'name' | 'main' | 'jobs' | 'fresh'>[];
   places: readonly TreePlace[];
   tasks: readonly TreeTask[];
   turns: readonly Pick<Turn, 'project' | 'job' | 'calm' | 'task'>[];
@@ -86,7 +86,7 @@ function hitsOf(
   return matched.length + loose.length;
 }
 
-/** プロジェクトの今。確認の数、動いているか、まだ見ていない報告の順に見る */
+/** プロジェクトの今。確認の数、動いているか、まだ見ていない報告、返事の順に見る */
 function stateOf(p: TreeInput['projects'][number], o: TreeInput): Pick<Row, 'mark' | 'text'> {
   const waits = pressing(o.turns).filter((t) => t.project === p.id).length;
   if (waits > 0) return { mark: 'you', text: String(waits) };
@@ -94,7 +94,8 @@ function stateOf(p: TreeInput['projects'][number], o: TreeInput): Pick<Row, 'mar
     return { mark: 'run', text: '' };
   // 作業のマージ待ちは、右の一覧で分かる
   const told = o.turns.some((t) => t.calm === true && t.project === p.id && t.task === null);
-  return told ? { mark: 'done', text: '新しい報告' } : { mark: 'none', text: '' };
+  if (told) return { mark: 'done', text: '新しい報告' };
+  return p.fresh > 0 ? { mark: 'new', text: '新しい返事' } : { mark: 'none', text: '' };
 }
 
 /** 見えている行を、上から順に並べる */
@@ -157,7 +158,7 @@ export function spoken(row: Row): string {
   const state =
     row.count > 0
       ? `${row.count}件の確認が必要`
-      : { you: '', run: '実行中', done: '新しい報告', none: '' }[row.mark];
+      : { you: '', run: '実行中', done: '新しい報告', new: '新しい返事', none: '' }[row.mark];
   return [row.hits > 0 ? row.text : '', state].filter((x) => x !== '').join('、');
 }
 

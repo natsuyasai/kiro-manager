@@ -83,7 +83,11 @@ export function Tree({
   }, []);
   const dismiss = useCallback(() => closeMenu(), [closeMenu]);
   const input = {
-    projects: view.projects,
+    // 開いているプロジェクトの返事は、今読んでいる
+    projects:
+      now === null
+        ? view.projects
+        : view.projects.map((p) => (p.id === project ? { ...p, fresh: 0 } : p)),
     places: view.treePlaces,
     tasks: view.tree,
     turns: view.turns,

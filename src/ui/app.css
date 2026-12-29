@@ -668,6 +668,7 @@ select {
   font-weight: 600;
 }
 .chip.ok,
+.mark.new,
 .mark.done {
   color: var(--ok);
 }
@@ -945,6 +946,9 @@ legend {
   font: var(--small);
   color: var(--mut);
 }
+.node .state.new {
+  color: var(--ok);
+}
 .node .state.you {
   color: var(--you);
   font-weight: 600;
@@ -1017,6 +1021,42 @@ legend {
 }
 .messages ol.plain > li {
   display: grid;
+}
+.messages ol.plain > .new-line {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font: var(--small);
+  font-weight: 600;
+  color: var(--ok);
+}
+.new-line::before,
+.new-line::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid currentcolor;
+}
+/* 会話の上に重ねる。出たり消えたりしても、会話の高さを変えない */
+.to-end {
+  position: sticky;
+  inset-block-end: 0;
+  height: 0;
+}
+.to-end button {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+  cursor: pointer;
 }
 .messages .older {
   display: flex;
@@ -1137,6 +1177,9 @@ legend {
 .foot-rows > .slim {
   padding-block: 3px;
 }
+.foot-rows > .strip {
+  flex: 3 1 max-content;
+}
 .foot-rows > .brief {
   flex: 1 1 240px;
 }
@@ -1158,6 +1201,12 @@ legend {
   flex: 0 1 auto;
   max-width: 45%;
   min-width: 0;
+}
+.slim .strip-open {
+  white-space: nowrap;
+}
+.strip.slim .strip-foot {
+  column-gap: 12px;
 }
 /* 題名が長い時は、題名だけを省く。状態と数は残す */
 .slim .strip-foot > .strip-open {

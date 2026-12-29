@@ -36,7 +36,8 @@ import { PlacePane } from './PlacePane.tsx';
 import { RequestPane } from './RequestPane.tsx';
 import { TalkFoot, TalkLog } from './Talk.tsx';
 import { Structure } from '../common/Structure.tsx';
-import { WorkList } from './Works.tsx';
+import { MANY, WorkList } from './Works.tsx';
+import type { Many } from './Works.tsx';
 import { grouped, sought, worksOf } from '../common/works.ts';
 import type { Work } from '../common/works.ts';
 import { flowGoing, flowShown } from '../../shared/flow-view.ts';
@@ -424,7 +425,9 @@ function Overview({
   onOpen,
   onShow,
   onAddPlace,
-}: {
+  many,
+  onMany,
+}: Many & {
   view: View;
   project: ProjectView;
   works: readonly Work[];
@@ -469,6 +472,8 @@ function Overview({
             onToggle={onToggle}
             onOpen={onOpen}
             onShow={onShow}
+            many={many}
+            onMany={onMany}
           />
         </section>
       ) : (
@@ -684,6 +689,8 @@ export function Pane({
       box.current.querySelector<HTMLElement>('.back, .tab')?.focus();
   }, [now]);
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  /** 完了を並べている数。作業を開いて戻っても、同じ所まで並べる */
+  const [many, setMany] = useState(MANY);
   const task = view.tasks.find((t) => t.id === now);
   const place = view.places.find((p) => p.id === now);
   const works = worksOf(view, project);
@@ -808,6 +815,8 @@ export function Pane({
               onOpen={walk}
               onShow={onShow}
               onAddPlace={onAddPlace}
+              many={many}
+              onMany={setMany}
             />
           ) : (
             <OwnPane key={task.id} view={view} task={task} />

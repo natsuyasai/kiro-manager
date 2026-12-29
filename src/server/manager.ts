@@ -96,6 +96,8 @@ const doerOf = (p: Parts): Doer => ({
   dropPlan: (a) => p.plans.dropPlan(a),
   resumePlan: (a) => p.plans.resumePlan(a),
   stopAll: async (a) => await p.plans.stopAll(a),
+  resumeAll: (a) => p.plans.resumeAll(a),
+  setSeen: (a) => p.projects.setSeen(a),
   stopRequest: async (a) => await p.plans.stopRequest(a),
   setTrust: (a) => p.plans.setTrust(a),
   setRange: (a) => p.permits.setRange(a),

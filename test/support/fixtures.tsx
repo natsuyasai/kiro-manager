@@ -181,6 +181,7 @@ export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   at: ago(900),
   waiting: 0,
   live: 0,
+  fresh: 0,
   auto: false,
   advice: null,
   disk: { found: true, kiro: false },

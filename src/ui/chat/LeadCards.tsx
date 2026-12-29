@@ -1,9 +1,9 @@
 // メインセッションの計画を承認するカードと、一時停止した計画のカード、入力欄の上の依頼の一覧。
-import { ChevronRight, Square } from 'lucide-react';
+import { ChevronRight, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isLive } from '../../shared/states.ts';
-import { countText, stepsOver } from '../../shared/plan.ts';
+import { countText, isHalted, stepsOver } from '../../shared/plan.ts';
 import { REQUEST_LABEL } from '../../shared/requests.ts';
 import type {
   LeadStep,
@@ -289,9 +289,9 @@ export const RequestChip = ({ state }: { state: RequestState }): ReactNode => (
   <StatusChip tone={REQUEST_TONE[state]}>{REQUEST_LABEL[state]}</StatusChip>
 );
 
-/** 状態ごとの数。「要確認 1・進行中 2」 */
+/** 状態ごとの数。「進行中 2・一時停止 1」。確認を待つ数は、すぐ横に出ている */
 function Counts({ all }: { all: readonly Request[] }): ReactNode {
-  const states = [...new Set(all.map((r) => r.state))];
+  const states = [...new Set(all.map((r) => r.state))].filter((s) => s !== 'you');
   return states.map((state) => (
     <StatusChip key={state} tone={REQUEST_TONE[state]}>
       {REQUEST_LABEL[state]} {all.filter((r) => r.state === state).length}
@@ -326,6 +326,10 @@ export function RequestStrip({
   const many = all.length > 1;
   const [only] = all;
   const planned = many ? undefined : only?.plan;
+  const halted = all.filter((r) => r.plan !== undefined && isHalted(r.plan)).length;
+  const resume = async (): Promise<void> => {
+    await action.run('resumeAll', { project: project.id });
+  };
   const stop = async (): Promise<void> => {
     await action.run('stopAll', { project: project.id });
   };
@@ -381,6 +385,13 @@ export function RequestStrip({
               </p>
             ))}
         <span className="far" />
+        {/* 1つだけなら、会話のカードから再開する */}
+        {halted > 1 ? (
+          <Button small disabled={action.busy} onClick={() => void resume()}>
+            <Play size={12} aria-hidden="true" />
+            すべて再開
+          </Button>
+        ) : null}
         {stoppable ? (
           <Button small disabled={action.busy} onClick={() => void stop()}>
             <Square size={12} aria-hidden="true" />

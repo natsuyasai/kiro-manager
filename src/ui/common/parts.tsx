@@ -163,7 +163,8 @@ type Chipped = Pick<TaskView, 'state' | 'checking' | 'asking'> &
 
 const toneOf = (task: Chipped): ChipTone => {
   const { state } = task;
-  if (state === 'done') return 'ok';
+  // マージ待ちは、作業としては終わっている
+  if (state === 'done' || state === 'ready') return 'ok';
   if (state === 'dropped') return 'end';
   if (state === 'stopped') return 'ng';
   if (state === 'queued' || task.next !== undefined) return 'end';

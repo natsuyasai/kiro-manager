@@ -72,8 +72,14 @@ class Acting extends FakeClient {
   override async view(id: string, rev?: number, signal?: AbortSignal): Promise<View> {
     const v = await super.view(id, rev, signal);
     const mine = (x: { project: string }): boolean => id === '' || x.project === id;
+    const freshIn = (p: ProjectView): number => {
+      const of = v.msgs.filter((m) => m.project === p.id);
+      const at = of.findIndex((m) => m.id === p.seen);
+      return of.slice(at + 1).filter((m) => m.who === 'main').length;
+    };
     return {
       ...v,
+      projects: v.projects.map((p) => (p.seen === undefined ? p : { ...p, fresh: freshIn(p) })),
       tasks: v.tasks.filter(mine),
       msgs: v.msgs.filter(mine),
       places: v.places.filter(mine),
@@ -204,6 +210,7 @@ class Acting extends FakeClient {
     else if (op === 'setRange') this.#project(args.project, { range: args.range });
     else if (op === 'setAutoKeep') this.#project(args.project, { autoKeep: args.on });
     else if (op === 'setProjectGuide') this.#project(args.project, { guide: args.text });
+    else if (op === 'setSeen') this.#project(args.project, { seen: args.id });
     else if (op === 'approvePlan')
       this.change((v) => ({
         ...v,

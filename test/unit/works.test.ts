@@ -2,14 +2,7 @@ import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { STATE_LABEL } from '../../src/shared/states.ts';
 import type { Plan, TaskState, TaskView, Turn, View } from '../../src/shared/types.ts';
-import {
-  detailed,
-  factsOf,
-  grouped,
-  progressOf,
-  sought,
-  worksOf,
-} from '../../src/ui/common/works.ts';
+import { factsOf, grouped, progressOf, sought, worksOf } from '../../src/ui/common/works.ts';
 import type { Work } from '../../src/ui/common/works.ts';
 import { check, place, plainPlace, project, task, turn, view } from '../support/fixtures.tsx';
 
@@ -79,8 +72,6 @@ describe('右の一覧に並べるもの', () => {
   });
   test('会話だけの依頼は出さず、作業がなくても、完了を報告した依頼は出す', () => {
     expect(names(worksOf(shape([]), p))).toEqual(['在庫を調べる']);
-    expect(detailed(shape([]), p, 'k2')).toBe(true);
-    expect(detailed(shape([]), p, 'k3')).toBe(false);
   });
   test('作業をすべて中止した依頼は、完了に見せない', () => {
     const off = task({ id: 'a', job: 'k1', state: 'dropped' });

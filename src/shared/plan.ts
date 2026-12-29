@@ -84,5 +84,8 @@ export const countText = ({ all, over }: { all: number; over: number }): string 
   `${all}件中${over}件が終わりました`;
 
 /** 進めている間の計画か。一時停止も含める */
+/** 停止の操作で止まった計画。理由を読まなくても、まとめて再開してよい */
+export const isHalted = (p: Pick<Plan, 'state' | 'pause'>): boolean =>
+  p.state === 'paused' && p.pause?.by === 'stop';
 export const isGoing = (p: Pick<Plan, 'state'>): boolean =>
   p.state === 'active' || p.state === 'paused';

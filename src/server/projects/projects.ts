@@ -265,6 +265,14 @@ export class Projects {
     this.#core.setProject(this.#core.projectOf(id), { name, named: true });
   }
 
+  /** 会話を、この発言まで見た。別のウィンドウから遅れて届いても、前には戻さない */
+  setSeen({ project, id }: Ops['setSeen']): void {
+    const p = this.#core.projectOf(project);
+    const m = this.#core.store.get('msg', id);
+    if (m?.project !== project || id <= (p.seen ?? '')) return;
+    this.#core.setProject(p, { seen: id });
+  }
+
   async moveProject({ id, folder }: Ops['moveProject']): Promise<void> {
     const p = this.#core.projectOf(id);
     this.#checkFolder(path.dirname(p.dir), folder, id);

@@ -105,6 +105,9 @@ export class FakeShell implements Shell {
   closes = 0;
   /** 正しいURLを貼り付けた */
   onTaken: () => void = () => undefined;
+  /** 利用者が、この画面を見ている */
+  #front = true;
+  readonly #looks = new Set<() => void>();
   readonly #listeners = new Set<() => void>();
   readonly #keys = new Set<() => void>();
   readonly #beside = Promise.withResolvers<boolean>();
@@ -113,6 +116,15 @@ export class FakeShell implements Shell {
     this.state = state;
     for (const changed of this.#listeners) changed();
   }
+  look(front: boolean): void {
+    this.#front = front;
+    for (const changed of this.#looks) changed();
+  }
+  readonly front = (): boolean => this.#front;
+  readonly onFront = (changed: () => void): (() => void) => {
+    this.#looks.add(changed);
+    return () => this.#looks.delete(changed);
+  };
   openWindow(): void {
     this.#beside.resolve(true);
   }
