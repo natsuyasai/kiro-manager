@@ -276,6 +276,8 @@ interface Props {
   jump?: Jump;
   /** 詳細パネルを開いているか */
   paned?: boolean;
+  /** 狭い画面で、詳細か左の欄が会話を隠している。その間に届いた返事は、見たことにしない */
+  covered?: boolean;
   onPane?: () => void;
   onOpen?: Open;
   /** 答えた後に、すぐ新しい内容を取りに行く */
@@ -355,6 +357,7 @@ export function Chat({
   onComposed = nothing,
   jump,
   paned = false,
+  covered = false,
   onPane = nothing,
   onOpen = nothing,
   onAnswered = nothing,
@@ -426,7 +429,7 @@ export function Chat({
   };
   /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
   const held = useRef<number | null>(null);
-  const front = useFront();
+  const front = useFront() && !covered;
   const line = useNewLine(project, front);
   useSeen(project, front, view.msgs);
   /** もう見せた線。1回だけ、そこから読めるようにする */

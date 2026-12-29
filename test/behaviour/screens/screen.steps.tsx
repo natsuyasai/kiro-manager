@@ -3435,6 +3435,14 @@ export const screenSteps: Steps<ScreenWorld> = {
       const id = v.msgs.find((m) => m.text === text)?.id;
       void expect(sent('setSeen').at(-1)).toEqual({ project: 'j1', id });
     }, SLOW),
+  '「{}」まで見たことは、まだアプリに伝わっていない': async (w, text) => {
+    await new Promise((next) => {
+      setTimeout(next, 300);
+    });
+    const v = await w.client.view('j1');
+    const id = v.msgs.find((m) => m.text === text)?.id;
+    await expect(sent('setSeen').at(-1)).not.toEqual({ project: 'j1', id });
+  },
   '会話に、「{}」の線はない': async (_w, text) =>
     await waitFor(() => expect(within(log()).queryByText(text)).toBeNull(), SLOW),
   '会話の「{}」の線が、見えている所の上のほうにある': async (_w, text) =>

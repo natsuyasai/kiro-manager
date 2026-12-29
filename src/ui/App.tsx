@@ -1,5 +1,5 @@
 import { LogOut, Menu, Workflow } from 'lucide-react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { pressing } from '../shared/requests.ts';
 import { PANE } from '../shared/states.ts';
@@ -90,6 +90,21 @@ type Page = 'home' | 'work' | 'project-settings' | 'settings';
 
 /** 詳細を会話の横に並べられる広さ */
 const WIDE = '(min-width: 1100px)';
+/** 左の欄を会話の横に並べられる広さ */
+const ROOMY = '(min-width: 720px)';
+
+/** 窓の広さが、その条件に合っているか。変わったら描き直す */
+function useMedia(query: string): boolean {
+  const watch = useCallback(
+    (changed: () => void) => {
+      const media = matchMedia(query);
+      media.addEventListener('change', changed);
+      return () => media.removeEventListener('change', changed);
+    },
+    [query],
+  );
+  return useSyncExternalStore(watch, () => matchMedia(query).matches);
+}
 
 function ProjectPage({
   view,
@@ -100,6 +115,7 @@ function ProjectPage({
   onWidth,
   onKeep,
   paned,
+  covered,
   onPaned,
   find,
   onFind,
@@ -122,6 +138,8 @@ function ProjectPage({
   onWidth: (width: number) => void;
   onKeep: (width: number) => void;
   paned: boolean;
+  /** 狭い画面で、詳細か左の欄が会話を隠している */
+  covered: boolean;
   onPaned: (open: boolean) => void;
   /** 右の一覧を絞る言葉 */
   find: string;
@@ -190,6 +208,7 @@ function ProjectPage({
         onComposed={onComposed}
         jump={jump}
         paned={paned}
+        covered={covered}
         onPane={() => onPaned(!paned)}
         onOpen={open}
         onAnswered={refresh}
@@ -444,6 +463,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const side =
     paned && (view === null || project === undefined || now !== MAIN || !settingUp(view, project));
   /** ほかのプロジェクトのワークスペースは、開いてから届く */
+  const [wide, roomy] = [useMedia(WIDE), useMedia(ROOMY)];
   const enter = (id: string): void => {
     if (id !== project?.id || page !== 'work') open(id, null, false);
   };
@@ -564,6 +584,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                     onWidth={setDrag}
                     onKeep={keepWidth}
                     paned={side}
+                    covered={(side && !wide) || (listed && !roomy)}
                     onPaned={setPaned}
                     find={find}
                     onFind={setFind}
