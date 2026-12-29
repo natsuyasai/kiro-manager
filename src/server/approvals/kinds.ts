@@ -19,6 +19,8 @@ import {
   RECORDS,
   RISKY,
   TOO_WIDE,
+  twinOf,
+  TWINS,
   UNSEEN,
 } from './auto.ts';
 import type { Ground } from './auto.ts';
@@ -171,6 +173,8 @@ const FROM_REASON: ReadonlyMap<string, OpKind> = new Map([
   [NETWORK, 'network'],
   [OUTSIDE, 'outside'],
   [RISKY, 'unknown'],
+  // 別名としては安全で、別のプログラムとして読んだ時だけの理由
+  ...Object.values(TWINS).map((t): [string, OpKind] => [t.why, t.kind]),
 ]);
 /** 許可のルールがあっても、確認か拒否が残る種類 */
 const KEPT: ReadonlySet<OpKind> = new Set(['guard']);
@@ -258,6 +262,9 @@ export function classify(words: readonly string[], copy: boolean, named?: Named)
   const out: OpKind[] = [];
   if (name === 'git') return gitKinds(args, copy);
   const inner = carried(words, named, false);
+  // 「sls」と「ni」は、シェルによって別のプログラム。厳しいほうの読み方の種類も挙げる
+  const twin = twinOf(name);
+  if (twin !== null) out.push(twin.kind);
   if (KIRO.has(name)) out.push('guard');
   if (DELETERS.has(name)) out.push('delete');
   if (name === 'find' && args.includes('-delete')) out.push('delete');
@@ -408,6 +415,9 @@ class Sweep {
     const words = withoutLead(all);
     const { copy } = this.#g;
     const seen = new Map<OpKind, string>();
+    // 2つの読み方がある名前は、どちらの読み方かが分かる理由を先に置く
+    const twin = twinOf(bare(words[0] ?? '').toLowerCase());
+    if (twin !== null) this.#add(seen, twin.kind, twin.why);
     for (const k of [...classify(all, copy, this.#named), ...classify(words, copy, this.#named)])
       this.#add(seen, k);
     if (seen.has('delete')) {
@@ -597,7 +607,9 @@ class Sweep {
       const known = self.has(r) || near.has(r);
       const into = PACKAGERS.has(head) && !known ? late : all;
       const seen = this.#reading(into, words);
-      if (bare(words[0] ?? '').toLowerCase() === head || near.has(r))
+      const first = bare(words[0] ?? '').toLowerCase();
+      // 2つの読み方がある名前は、種類が1つに決まったとは言えない。別名として読んだ時の理由も残す
+      if (twinOf(first) === null && (first === head || near.has(r)))
         // 設定を使うだけでは、ほかに何をするかは分からない
         for (const k of seen.keys()) if (k !== 'guard') mine.add(k);
       const loss = seen.get('loss');

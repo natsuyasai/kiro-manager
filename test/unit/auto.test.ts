@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
 import { afterAll, describe, expect, test } from 'vitest';
-import { doubtsAbout } from '../../src/server/approvals/auto.ts';
+import { doubtsAbout, twinOf, TWINS } from '../../src/server/approvals/auto.ts';
 import { AUTO, judge } from '../../src/server/approvals/policy.ts';
 import { parseCommand } from '../../src/server/approvals/shell.ts';
 import { tempDir } from '../support/places.ts';
@@ -86,7 +86,9 @@ const FINE = [
   'npm run test:unit',
   'gradle build',
   'mvn -q package',
-  'ni src/new.ts',
+  'New-Item src/new.ts',
+  'New-Item src/x-f.txt',
+  'cp -f src/a.ts src/b.ts',
   'uniq src/a',
   'sort src/a',
   'tree /f src',
@@ -349,6 +351,14 @@ const NEAR = [
   'diff --output=a b c',
   'uniq src/a src/b',
   'ni a -Force',
+  // PowerShellの別名と同じ名前の、別のプログラムがある。どのシェルで動くかは分からない
+  'ni src/new.ts',
+  'ni',
+  'ni vite',
+  'sls foo src/a.ts',
+  'cat src/a.ts | sls foo',
+  'sls deploy --stage prod',
+  'SLS.exe deploy',
   'cp * sub',
   'new-item a -itemtype hardlink',
   'cat /abc',
@@ -621,6 +631,35 @@ describe('自動承認の判断', () => {
     expect(why(command)).toEqual(expect.any(String));
   });
 
+  test('シェルによって別のプログラムになる名前は、別名でない書き方を伝える', () => {
+    expect(why('sls foo src/a.ts')).toContain('Select-String');
+    expect(why('ni src/new.ts')).toContain('New-Item');
+    // 調査だけの作業でも、同じ理由で確認する
+    expect(why('sls foo src/a.ts', true)).toContain('Select-String');
+    // 別名でない書き方は、今までどおり通す
+    expect(why('Select-String foo src/a.ts')).toBeNull();
+    expect(why('New-Item src/new.ts')).toBeNull();
+    // 別名として読んでも確認が要る時は、その理由を伝える
+    expect(why('sls foo ../out/a')).toBe(why('Select-String foo ../out/a'));
+    expect(why('ni a -Force')).toBe(why('New-Item a -Force'));
+    expect(why('ni a -Force')).not.toContain('New-Item');
+    // どのオブジェクトにもある名前を、2つの読み方がある名前と取り違えない
+    for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
+      expect(twinOf(name)).toBeNull();
+      expect(why(`${name} a`)).toContain('知らないコマンド');
+    }
+  });
+
+  prop.prop([
+    fc.constantFrom(...Object.keys(TWINS)),
+    fc.array(fc.oneof(relPath, fc.constantFrom('deploy', '-Pattern', 'foo', '-g', 'vite', '.')), {
+      maxLength: 4,
+    }),
+    fc.boolean(),
+  ])('シェルによって別のプログラムになる名前は、何を付けても通さない', (name, args, reading) => {
+    expect(why([name, ...args].join(' '), reading)).not.toBeNull();
+  });
+
   prop.prop([
     fc.constantFrom(...FINE),
     fc.constantFrom(...ASK.filter((c) => c.trim() !== '' && !/^[&|>]/.test(c))),
@@ -811,7 +850,17 @@ describe('元に戻せないフォルダ', () => {
       expect(lossy(c)).toContain('元に戻せません');
     },
   );
-  test.each(['cat a.txt', 'mkdir b', 'npm test', 'git status'])('%s は、そのまま通す', (c) => {
+  test.each([
+    'cat a.txt',
+    'mkdir b',
+    'md b',
+    'New-Item b.txt',
+    'touch b.txt',
+    'Add-Content a.txt x',
+    'ac a.txt x',
+    'npm test',
+    'git status',
+  ])('%s は、そのまま通す', (c) => {
     expect(lossy(c)).toBeNull();
   });
 });

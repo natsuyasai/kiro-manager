@@ -153,6 +153,24 @@ describe('コマンドの種類', () => {
     expect(kinds('npm run loop')).toEqual([]);
   });
 
+  test('シェルによって別のプログラムになる名前は、厳しいほうの種類として扱う', () => {
+    expect(kinds('sls foo src/a.txt')).toEqual(['publish']);
+    expect(kinds('sls deploy --stage prod')).toEqual(['publish']);
+    expect(kinds('cat src/a.txt | sls foo')).toEqual(['publish']);
+    expect(kinds('ni src/new.txt')).toEqual(['install']);
+    expect(kinds('ni vite')).toEqual(['install']);
+    // 理由は、種類の名前だけでなく、別名でない書き方が分かる文にする
+    expect(kindsOf('sls foo src/a.txt', field)[0]?.why).toContain('Select-String');
+    expect(kindsOf('ni src/new.txt', field)[0]?.why).toContain('New-Item');
+    // 別名でない書き方は、種類に当たらない
+    expect(kinds('Select-String foo src/a.txt')).toEqual([]);
+    expect(kinds('New-Item src/new.txt')).toEqual([]);
+    // 禁止した操作のほかは任せる範囲でも、確認なしでは通らない
+    expect(run('sls deploy --stage prod', RANGES.most.range)).not.toBe('allow');
+    expect(run('sls deploy --stage prod', RANGES.known.range)).not.toBe('allow');
+    expect(run('ni vite', RANGES.known.range)).not.toBe('allow');
+  });
+
   test('安全とみなしているコマンドの中で見つけた分は、区別できる', () => {
     expect(kindsOf('npm run ship', field).every((f) => f.within)).toBe(true);
     expect(kindsOf('git push', field).some((f) => f.within)).toBe(false);

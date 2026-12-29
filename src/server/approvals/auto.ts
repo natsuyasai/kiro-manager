@@ -45,6 +45,36 @@ export const UNSEEN = '何を削除するかが、書き方から分からない
 const ALIAS = 'Gitの別名か設定で、別のことをするかもしれないコマンドです';
 export const RECORDS = 'このアプリの記録を使うコマンドです';
 export const RISKY = '公開、削除、導入などをしそうな名前のスクリプトです';
+
+/**
+ * PowerShellの別名と、ほかのシェルで使う別のプログラムとで、名前が同じもの。
+ * Kiroがどのシェルで動かすかを、このアプリは知らない。どちらの読み方でも安全な時だけを、安全とみなせるので、
+ * 別名として読んだ時の理由（alias）と、別のプログラムとして読んだ時の理由（why）の、両方を使う。
+ * 別名でない書き方（Select-String、New-Item）は、今までどおり通る
+ */
+interface Twin {
+  /** 別名として読んだ時のコマンド */
+  alias: string;
+  /** 別のプログラムとして読んだ時の、操作の種類 */
+  kind: 'publish' | 'install';
+  why: string;
+}
+export const TWINS: Readonly<Record<string, Twin>> = {
+  sls: {
+    alias: 'select-string',
+    kind: 'publish',
+    why: '「sls」は、PowerShellでは検索の別名ですが、ほかのシェルでは、公開やデプロイをするプログラム（Serverless）の名前です。検索なら、「Select-String」と書けば見分けられます',
+  },
+  ni: {
+    alias: 'new-item',
+    kind: 'install',
+    why: '「ni」は、PowerShellではファイルを作る別名ですが、ほかのシェルでは、パッケージを取り込むプログラムの名前です。ファイルを作るなら、「New-Item」と書けば見分けられます',
+  },
+};
+/** 2つの読み方がある名前なら、その種類と理由 */
+export const twinOf = (name: string): Twin | null =>
+  Object.hasOwn(TWINS, name) ? (TWINS[name] ?? null) : null;
+
 const stranger = (name: string): string =>
   `「${name.slice(0, 40)}」は、このアプリが知らないコマンドです。何をするかを確かめてから許可してください`;
 
@@ -52,12 +82,12 @@ const set = (text: string): ReadonlySet<string> => new Set(text.split(/\s+/));
 
 const TALKS = set('echo write-output write-host printf sleep start-sleep true');
 const READS =
-  set(`ls dir gci get-childitem cat type gc get-content select-string sls findstr grep rg head tail wc
+  set(`ls dir gci get-childitem cat type gc get-content select-string findstr grep rg head tail wc
   sort sort-object which get-command gcm pwd get-location test-path resolve-path get-item gi measure-object measure
   select-object select format-table ft format-list fl out-string convertfrom-json convertto-json tree diff
   compare-object cmp stat du basename dirname realpath jq uniq cut nl`);
 const MAKES =
-  set(`mkdir md new-item ni touch cp copy copy-item cpi mv move move-item mi ren rename-item rni
+  set(`mkdir md new-item touch cp copy copy-item cpi mv move move-item mi ren rename-item rni
   set-content add-content ac out-file tee tee-object`);
 const TOOLS = set(
   `tsc eslint prettier vitest jest mocha oxlint oxfmt pytest mypy black rspec phpunit ctest`,
@@ -336,6 +366,13 @@ export class Judge {
   }
 
   #known(name: string, args: readonly Word[]): Reason {
+    const twin = twinOf(name);
+    // 別名として読んでも確認が要るなら、その理由を伝える。別名としては安全でも、別のプログラムかもしれない
+    return twin === null ? this.#plain(name, args) : (this.#plain(twin.alias, args) ?? twin.why);
+  }
+
+  /** 名前の読み方が1つに決まるコマンド */
+  #plain(name: string, args: readonly Word[]): Reason {
     const text = args.map((w) => w.text.toLowerCase());
     if (TALKS.has(name)) return null;
     if (READS.has(name)) {
@@ -354,8 +391,7 @@ export class Judge {
     if (FETCHERS.has(name)) return NETWORK;
     if (this.#g.reading) return isKnown(name) ? CHANGES : stranger(name);
     if (MAKES.has(name)) {
-      const making = name === 'new-item' || name === 'ni';
-      if (making && text.some((a) => /^-f|link|junction/.test(a))) return UNKNOWN;
+      if (name === 'new-item' && text.some((a) => /^-f|link|junction/.test(a))) return UNKNOWN;
       return this.args(args, { globs: false }) ?? this.#loses(name);
     }
     if (TOOLS.has(name)) {
@@ -377,7 +413,7 @@ export class Judge {
 
   /** バックアップのないフォルダで、すでにあるファイルを上書きできるもの */
   #loses(name: string): Reason {
-    const adds = ['mkdir', 'md', 'new-item', 'ni', 'touch', 'add-content', 'ac'].includes(name);
+    const adds = ['mkdir', 'md', 'new-item', 'touch', 'add-content', 'ac'].includes(name);
     return this.#g.lossy === true && !adds ? LOSSY : null;
   }
 

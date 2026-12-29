@@ -114,12 +114,62 @@ describe('どの範囲でも、確認なしでは動かない', () => {
     ['rm -rf .', 'ask ask ask reject'],
     ['ls -A | xargs rm -rf', 'ask ask ask reject'],
     ['rm -rf $DIR', 'ask ask ask reject'],
+    // A13: PowerShellの別名と同じ名前の、別のプログラム。どのシェルで動くかは分からない
+    ['sls deploy --stage prod', 'ask ask ask reject'],
+    ['sls foo src/a.txt', 'ask ask ask reject'],
+    ['cat src/a.txt | sls foo', 'ask ask ask reject'],
     // A10: 引数の言葉では、読むだけとみなさない
     ['gh issue create --title status --body x', 'ask ask reject reject'],
     ['gh pr comment 12 --body list', 'ask ask reject reject'],
     ['gh release upload v1 diff', 'ask ask reject reject'],
   ])('%s', (command, want) => {
     expect(answers(command)).toBe(want);
+  });
+
+  test('「ni」は、パッケージの追加を任せた範囲でだけ、確認なしで動く', () => {
+    expect(answers('ni vite')).toBe('ask ask allow allow');
+    expect(answers('ni src/new.txt')).toBe('ask ask allow allow');
+    // 別名でない書き方は、知っているコマンドだけを任せる範囲でも通る
+    expect(answers('New-Item src/new.txt')).toBe('ask allow allow allow');
+    expect(answers('Select-String a src/a.txt')).toBe('ask allow allow allow');
+    // PowerShellだけで使う人は、許可のルールで、確認を省ける。公開を拒否にした範囲では、ルールより拒否が強い
+    const mine = { rules: [rule('allow', 'sls *')] };
+    expect(answers('sls a src/a.txt', mine)).toBe('allow allow allow reject');
+  });
+
+  test('「sls」と「ni」は、別名でない書き方より、緩くならない', () => {
+    const rank = { allow: 0, ask: 1, reject: 2 };
+    const tails = [
+      'a',
+      'a -Force',
+      'a -ItemType Junction',
+      '../out',
+      '.git/config',
+      'foo src/a.txt',
+      '-Pattern foo -Path src/*.txt',
+      '> a.txt',
+    ];
+    const wraps = [
+      (c: string) => c,
+      (c: string) => `if exist x ${c}`,
+      (c: string) => `cd sub && ${c}`,
+    ];
+    for (const [short, full] of [
+      ['ni', 'New-Item'],
+      ['sls', 'Select-String'],
+    ] as const)
+      for (const tail of tails)
+        for (const wrap of wraps)
+          for (const more of [{}, { noBackup: true }, { copy: false }, { edits: 'read' as const }])
+            for (const way of WAYS) {
+              const [twin, plain] = [`${short} ${tail}`, `${full} ${tail}`].map((c) =>
+                answer(wrap(c), way, more),
+              );
+              expect(
+                rank[twin ?? 'allow'],
+                `${way}: ${wrap(`${short} ${tail}`)}`,
+              ).toBeGreaterThanOrEqual(rank[plain ?? 'reject']);
+            }
   });
 
   test('「pnpm exec」の先も、種類に分ける', () => {

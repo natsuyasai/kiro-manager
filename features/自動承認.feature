@@ -52,6 +52,8 @@
       | eslint --format ./a.js src               | 確認していないオプション |
       | node_modules/.bin/rimraf src             | 削除                 |
       | pwsh -NoProfile -NonInteractive          | 中に書かれたプログラム |
+      | sls deploy --stage prod                  | ほかのシェルでは、公開やデプロイをするプログラム |
+      | ni vite                                  | ほかのシェルでは、パッケージを取り込むプログラム |
 
   @アプリ
   シナリオ: 元に戻せないフォルダでは、ファイルを上書きできるコマンドを、オンでも確認する

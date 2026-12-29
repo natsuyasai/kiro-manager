@@ -43,6 +43,7 @@
       | pnpm --filter api publish            | 公開とデプロイ         |
       | git --namespace x config core.hooksPath hooks | 設定と記録    |
       | pwsh -ec QWxhZGRpbjpvcGVuIHNlc2FtZQ== | PCの設定とほかのプログラム |
+      | sls deploy --stage prod              | 公開とデプロイ         |
 
   @アプリ
   シナリオ: スクリプトの中に書いた禁止した操作も、見つけた分は拒否する
