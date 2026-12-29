@@ -2213,7 +2213,7 @@ dialog:has(.large-picture) {
   background: var(--bg);
 }
 /* 狭い時は、作業の名前に1行を使う。ボタンと並べると、名前が1文字ずつに折り返される */
-@container talk (width < 600px) {
+@container talk (width < 440px) {
   .messages .turn > .meta {
     flex-wrap: wrap;
   }
