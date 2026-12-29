@@ -375,7 +375,7 @@ export function Chat({
   const open = sendTargets(view, project);
   const form = useRef<HTMLFormElement>(null);
   const [text, setText, sent] = useDraft(`say:${project.id}`);
-  /** 送り先。空、新しい依頼、進めている依頼の番号のどれか */
+  /** 送り先。空、新しい依頼、進行中の依頼の番号のどれか */
   const [mode, setMode] = useDraft(`mode:${project.id}`);
   // 1つずつ確認する任せ方では、書いていなければ、いちばん新しい依頼への指示になる
   const newest = requestsIn(project).findLast((j) => open.some((r) => r.job.id === j.id));

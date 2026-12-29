@@ -132,7 +132,7 @@ export class Notifier {
       await this.#env.show({
         tag: 'test',
         title: 'デスクトップ通知をオンにしました',
-        body: '確認が必要な時と、作業が終わった時に、このように知らせます。',
+        body: '確認が必要になった時と、作業が完了か停止した時に、このように知らせます。',
         keys: [],
         open: null,
       });

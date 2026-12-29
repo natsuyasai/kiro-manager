@@ -62,7 +62,7 @@ export const マージ待ち: Story = {
     await expect(args.onOpen).toHaveBeenCalled();
     await expect(canvas.getByText('テスト合格', { selector: '.chip' })).toBeVisible();
     await expect(canvas.getByText('kiro/f1-a3f2c1')).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'マージ済みとして完了にする' }));
+    await userEvent.click(canvas.getByRole('button', { name: '自分でマージしたので、完了にする' }));
     await expect(calls).toHaveBeenCalledWith('merged', { id: 't1' });
     await waitFor(() => expect(args.onDone).toHaveBeenCalled());
   },

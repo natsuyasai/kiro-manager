@@ -1441,7 +1441,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(one('.strip')).toHaveTextContent(count);
     }, SLOW),
   '「{}」の手順を、入力欄の上から開く': async (w, title) => {
-    const strip = within(await w.canvas.findByRole('region', { name: '進めている依頼' }, SLOW));
+    const strip = within(await w.canvas.findByRole('region', { name: '進行中の依頼' }, SLOW));
     await userEvent.click(strip.getByRole('button', { name: new RegExp(`^${title}`) }));
     await waitFor(() => expect(boxOf(title)).toHaveFocus(), SLOW);
   },
@@ -1488,9 +1488,9 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(b.top).toBeGreaterThan(box.top);
       void expect(b.bottom).toBeLessThanOrEqual(box.bottom);
     }, SLOW),
-  進めている依頼の一覧を開く: async (w) =>
+  進行中の依頼の一覧を開く: async (w) =>
     await userEvent.click(
-      await w.canvas.findByRole('button', { name: /^進めている依頼 \d+件$/ }, SLOW),
+      await w.canvas.findByRole('button', { name: /^進行中の依頼 \d+件$/ }, SLOW),
     ),
   '会話のカードに、「{}」と出ている': async (_w, text) =>
     await isShown(() => one('.talk .turn'), text),
@@ -3081,8 +3081,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     const item = list.getByText(step).closest('li');
     await expect(item).toHaveTextContent('ファイルを変更');
   },
-  '許可と安全のルールに、「{}」はあり、「{}」はない': async (w, one, other) => {
-    const rules = within(await w.canvas.findByRole('region', { name: '許可と安全のルール' }));
+  '確認と許可の進め方に、「{}」はあり、「{}」はない': async (w, one, other) => {
+    const rules = within(await w.canvas.findByRole('region', { name: '確認と許可の進め方' }));
     await expect(rules.getByText(one)).toBeVisible();
     await expect(rules.queryByText(other)).toBeNull();
   },

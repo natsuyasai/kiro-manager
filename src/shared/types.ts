@@ -1051,7 +1051,7 @@ export interface View {
   /** 前の版で一覧から外したものと、削除しきれなかったもの */
   shelf: ShelfProject[];
   turns: Turn[];
-  /** 進んでいる依頼のすべてと、最近終わった依頼。新しい順 */
+  /** 進行中の依頼のすべてと、最近終わった依頼。新しい順 */
   requests: RequestItem[];
   asks: Ask[];
   places: PlaceView[];

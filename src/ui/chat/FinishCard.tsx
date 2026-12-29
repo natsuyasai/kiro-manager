@@ -158,7 +158,7 @@ export function FinishCard({
             )}
             <span className="far" />
             <Button disabled={action.busy} onClick={() => void close()}>
-              1件ずつ確認する
+              確認済みにして、1件ずつ完了にする
             </Button>
           </>
         )}

@@ -69,7 +69,7 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
             </dd>
             <dt>止める方法</dt>
             <dd>
-              入力欄の上の「すべて停止」か、依頼ごとの「停止」。入力欄のそばのスイッチを押すと、計画の承認を待つように戻ります。
+              入力欄の上の「すべて停止」か、詳細の依頼ごとの「依頼を停止」。入力欄のそばのスイッチを押すと、計画の承認を待つように戻ります。
             </dd>
           </dl>
           <Care>
