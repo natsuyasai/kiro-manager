@@ -16,7 +16,6 @@ import {
   LOSSY,
   NETWORK,
   OUTSIDE,
-  PACKAGERS,
   RECORDS,
   RISKY,
   TOO_WIDE,
@@ -24,7 +23,25 @@ import {
 } from './auto.ts';
 import type { Ground } from './auto.ts';
 import { inside, isUnder } from './inside.ts';
-import { afterOptions, bare, readings, rough } from './rules.ts';
+import {
+  bare,
+  BEFORE,
+  carried,
+  gitParts,
+  isCarrier,
+  isEncoded,
+  PACK_IN,
+  PACK_OUT,
+  PACK_SELF,
+  PACKAGERS,
+  readings,
+  readsInput,
+  rough,
+  RUNS_PACKAGE,
+  selfReadings,
+  subsAt,
+} from './wraps.ts';
+import type { Named } from './wraps.ts';
 import { parseCommand } from './shell.ts';
 import type { Command, Word } from './shell.ts';
 
@@ -53,19 +70,12 @@ const SYSTEM = set(`reg regedit setx schtasks runas sudo su doas gsudo netsh net
   register-scheduledtask defaults msiexec`);
 const PC_STORES = set('winget choco scoop brew apt apt-get dnf yum pacman snap');
 const STORES = set('pip pip3 gem composer bundle nuget uv poetry pipenv conda mamba');
-const RUNS_PACKAGE = set('npx bunx uvx pipx');
 const NET = set(`curl wget iwr irm invoke-webrequest invoke-restmethod ssh scp sftp ftp rsync
   nslookup ping telnet nc ncat start-bitstransfer bitsadmin certutil`);
 const ELSEWHERE = set(`ssh terraform tofu pulumi kubectl helm aws gcloud az vercel netlify firebase
   wrangler fly flyctl heroku serverless sls cdk sam ansible ansible-playbook eksctl twine railway`);
 const DOCKERS = set('docker podman nerdctl');
 const KIRO = set('kiro kiro-cli kiro-cli-chat q');
-
-const PACK_IN = set(`i install in add ci update up upgrade remove rm uninstall un link unlink dlx x
-  exec create init rebuild approve-builds import dedupe prune patch`);
-const PACK_OUT = set(`publish unpublish deprecate dist-tag owner access login logout adduser token
-  profile star team org hook`);
-const PACK_SELF = set('config c set get pkg env setup self-update cache store');
 
 const LOST_IN_GIT: readonly RegExp[] = [
   /^branch( .*)? (-[a-z]*[dDmMf][a-z]*|--delete|--move|--force)( |$)/,
@@ -112,11 +122,7 @@ const IN_CODE: readonly [OpKind, RegExp][] = [
 const TABLES_GONE = /\b(drop\s+(table|database|schema)|truncate\s+table|delete\s+from)\b/i;
 /** 何を動かすかを、文から読み取れないようにできる書き方 */
 const HIDES =
-  /(^|\s)-(e|en|enc|enco\w*)\s+[A-Za-z0-9+/=]{16,}|frombase64string|base64\s+(-d|--decode)|(^|[\s;|{(])&\s*\(?\s*["'$(]|(^|[;&|\n]\s*)\$\{?\w+\}?\s+[^=\s|;&)+\-.*/<>]/i;
-/** 後ろのコマンドを、そのまま動かす言葉 */
-const BEFORE = set(
-  'then do else elif if while until ! exec command builtin return begin process end',
-);
+  /(^|\s)-(e|ec|en|enc|enco\w*)\s+[A-Za-z0-9+/=]{16,}|frombase64string|base64\s+(-d|--decode)|(^|[\s;|{(])&\s*\(?\s*["'$(]|(^|[;&|\n]\s*)\$\{?\w+\}?\s+[^=\s|;&)+\-.*/<>]/i;
 const HOME =
   /~(?=$|[\\/])|\$(\{)?HOME\b|\$env:(USERPROFILE|HOME\w*|\w*APPDATA|TEMP|TMP|WINDIR|PROGRAM\w*|SYSTEM\w*)|%(USERPROFILE|HOME\w*|\w*APPDATA|TEMP|TMP|WINDIR|PROGRAM\w*|SYSTEM\w*)%/i;
 const GIT_ENV = /\bGIT_(CONFIG|DIR|EXEC|SSH|WORK_TREE|ALTERNATE)\w*/i;
@@ -125,6 +131,11 @@ const HIDDEN_NAME = /(^|[\s"'=:,;\\/(){}`$&|<>])\.(git|kiro)(?=$|[\s"'=:,;\\/(){
 /** ファイルを作るか、書き込むもの */
 const MAKERS =
   /^(mkdir|md|new-item|ni|touch|cp|copy|copy-item|cpi|mv|move|move-item|mi|ren|rename-item|rni|set-content|add-content|ac|out-file|tee|tee-object|ln|install|robocopy|xcopy|tar|unzip|expand-archive)$/;
+/** 実行するまで、何を指すかが決まらない書き方 */
+const UNSET = /[$`%[\]]/;
+/** findの、見つけるものを絞らない指定 */
+const FIND_ALL =
+  /^-(delete|depth|d|print0?|mindepth|maxdepth|type|xdev|mount|follow|exec|execdir|ok|okdir)$/;
 const SHELL_FILE = /\.(sh|bash|zsh|ps1|psm1|cmd|bat)$/i;
 const CODE_FILE = /\.([cm]?[jt]s|[jt]sx|py|rb|php|pl)$/i;
 const RUNNERS =
@@ -132,6 +143,7 @@ const RUNNERS =
 const MAX_SCRIPT = 300_000;
 const MAX_DEPTH = 4;
 
+const FED = 'ほかのコマンドの出力か、ファイルの中身を、プログラムとして実行する書き方です';
 const WHY: Record<OpKind, string> = {
   delete: 'ファイルやフォルダを削除するコマンドです',
   history: 'Gitの履歴か、コミットしていない変更を変えるコマンドです',
@@ -155,29 +167,21 @@ const FROM_REASON: ReadonlyMap<string, OpKind> = new Map([
   [LOSSY, 'loss'],
   [TOO_WIDE, 'loss'],
   [UNSEEN, 'delete'],
+  [FED, 'system'],
   [NETWORK, 'network'],
   [OUTSIDE, 'outside'],
   [RISKY, 'unknown'],
 ]);
+/** 許可のルールがあっても、確認か拒否が残る種類 */
+const KEPT: ReadonlySet<OpKind> = new Set(['guard']);
 const kindFrom = (why: string): OpKind => FROM_REASON.get(why) ?? 'unknown';
 
 const isOption = (w: string): boolean => w.startsWith('-');
 const firstOf = (args: readonly string[]): string => args.find((a) => !isOption(a)) ?? '';
 
-/** Gitの操作の種類。argsは「git」の後ろ */
-function gitKinds(args: readonly string[], copy: boolean): OpKind[] {
+/** Gitの操作の種類。restは、操作の名前から後ろ */
+function gitSub(rest: readonly string[], copy: boolean): OpKind[] {
   const out: OpKind[] = [];
-  const rest = afterOptions(args);
-  const before = args.slice(0, args.length - rest.length);
-  // その場で設定を変えると、別のプログラムを動かすことも、プッシュの止め方を外すこともできる
-  const quiet = /^(core\.quotepath|color\.|i18n\.)/i;
-  if (
-    before.some(
-      (a, i) =>
-        (a === '-c' && !quiet.test(before[i + 1] ?? '')) || /^--(config-env|exec-path)/.test(a),
-    )
-  )
-    out.push('guard');
   const [sub = '', ...more] = rest;
   const text = rest.join(' ');
   if (sub === 'push' || sub === 'send-pack') out.push('push');
@@ -201,64 +205,81 @@ function gitKinds(args: readonly string[], copy: boolean): OpKind[] {
   return out;
 }
 
-function packagerKinds(args: readonly string[]): OpKind[] {
-  const sub = firstOf(args).toLowerCase();
+/** Gitの操作の種類。argsは「git」の後ろ */
+function gitKinds(args: readonly string[], copy: boolean): OpKind[] {
   const out: OpKind[] = [];
-  if (sub === '' || PACK_IN.has(sub)) out.push('install');
-  const script = /^run(-script)?$/.test(sub)
-    ? firstOf(args.slice(args.indexOf(firstOf(args)) + 1))
-    : sub;
-  if (PUBLISHES.test(script)) out.push('publish');
-  if (PACK_OUT.has(sub) || (sub === 'npm' && args.includes('publish'))) out.push('publish');
-  if (PACK_SELF.has(sub)) out.push('system');
-  if (args.some((a) => /^(-g|--global|--location=global)$/.test(a)) || sub === 'global')
-    out.push('system');
+  const { rests, before, odd } = gitParts(args);
+  // その場で設定を変えると、別のプログラムを動かすことも、プッシュの止め方を外すこともできる
+  const quiet = /^(core\.quotepath|color\.|i18n\.)/i;
+  if (
+    before.some(
+      (a, i) =>
+        (a === '-c' && !quiet.test(before[i + 1] ?? '')) || /^--(config-env|exec-path=)/.test(a),
+    )
+  )
+    out.push('guard');
+  // 知らないオプションは、次の言葉を値として取るかもしれない。どちらの読み方の種類も挙げる。
+  // 名前空間などを変えるオプションも、いつもの操作と同じとは言い切れない
+  if (odd || before.some((a) => /^--(namespace|super-prefix|config-env|attr-source)$/.test(a)))
+    out.push('unknown');
+  for (const rest of rests) out.push(...gitSub(rest, copy));
   return out;
 }
 
-/** 1つのコマンドの種類。中でさらに動かすコマンドも見る */
-export function classify(words: readonly string[], copy: boolean, depth = 0): OpKind[] {
+function packagerKinds(args: readonly string[]): OpKind[] {
+  const out: OpKind[] = [];
+  const starts = subsAt(args);
+  if (starts.length === 0) out.push('install');
+  // 値を取るかもしれないオプションの後ろは、どれが操作の名前かを言い切れない
+  if (starts.length > 1) out.push('unknown');
+  // オプションの値を、操作の名前と取り違えないように、操作の名前になりうる言葉のすべてで見る
+  for (const at of starts) {
+    const sub = (args[at] ?? '').toLowerCase();
+    const rest = args.slice(at + 1);
+    if (PACK_IN.has(sub)) out.push('install');
+    const script = /^run(-script)?$/.test(sub) ? firstOf(rest) : sub;
+    if (PUBLISHES.test(script)) out.push('publish');
+    if (PACK_OUT.has(sub) || (sub === 'npm' && rest.includes('publish'))) out.push('publish');
+    if (PACK_SELF.has(sub) || sub === 'global') out.push('system');
+  }
+  if (args.some((a) => /^(-g|--global|--location=global)$/.test(a))) out.push('system');
+  return out;
+}
+
+/**
+ * 1つのコマンドの種類。中に書いた別のコマンドは、readingsが取り出した読み方を、
+ * 1つずつここに渡して調べる
+ */
+export function classify(words: readonly string[], copy: boolean, named?: Named): OpKind[] {
   const [program, ...args] = words;
-  if (program === undefined || depth > MAX_DEPTH) return [];
+  if (program === undefined) return [];
   const name = bare(program).toLowerCase();
   const sub = firstOf(args).toLowerCase();
   const out: OpKind[] = [];
-  const nested = (from: readonly string[]): void => {
-    out.push(...classify(from, copy, depth + 1));
-  };
   if (name === 'git') return gitKinds(args, copy);
-  // cmdの「if exist x del x」と「for %f in (*) do del %f」は、どこからコマンドかを、言葉の数では決められない
-  if ((name === 'if' || name === 'for') && depth === 0)
-    for (const [i] of args.entries()) nested(args.slice(i));
+  const inner = carried(words, named, false);
   if (KIRO.has(name)) out.push('guard');
   if (DELETERS.has(name)) out.push('delete');
-  if (name === 'find') {
-    if (args.includes('-delete')) out.push('delete');
-    const at = args.findIndex((a) => /^-(exec|execdir|ok|okdir)$/.test(a));
-    if (at !== -1) nested(args.slice(at + 1));
-  }
+  if (name === 'find' && args.includes('-delete')) out.push('delete');
   if (name === 'robocopy' && args.some((a) => /^\/(mir|purge|mov|move)$/i.test(a)))
     out.push('delete');
-  if (SYSTEM.has(name)) out.push('system');
+  if (SYSTEM.has(name) || isEncoded(name, args)) out.push('system');
   if (name === 'gh') {
+    // 何をするかは、初めの2つの言葉で決まる。題名や本文の言葉では決めない
+    const [group = '', action = ''] = args;
     const reads = /^(view|list|status|checks|diff|clone)$/;
-    out.push(args.some((a) => reads.test(a)) ? 'network' : 'push');
+    out.push(group === 'status' || reads.test(action) ? 'network' : 'push');
   }
-  if (PACKAGERS.has(name)) {
-    out.push(...packagerKinds(args));
-    if (/^(exec|x|dlx)$/.test(sub))
-      nested(args.slice(args.indexOf(firstOf(args)) + 1).filter((a) => a !== '--'));
-  }
-  if (RUNS_PACKAGE.has(name)) {
-    out.push('install');
-    const from = args.findIndex((a) => !isOption(a));
-    if (from !== -1) nested(args.slice(from));
-  }
+  if (PACKAGERS.has(name)) out.push(...packagerKinds(args));
+  if (RUNS_PACKAGE.has(name)) out.push('install');
+  // 「pnpm changeset publish」のように、動かすプログラムが公開をする
+  if (PACKAGERS.has(name) || RUNS_PACKAGE.has(name))
+    if (inner.some((w) => w.slice(0, 2).some((a) => !isOption(a) && PUBLISHES.test(a))))
+      out.push('publish');
   if (PC_STORES.has(name)) out.push('install', 'system');
   if (STORES.has(name)) {
     if (/^(push|publish|upload)$/.test(sub)) out.push('publish');
     else if (!/^(run|exec|test|check|show|list|freeze|--version)$/.test(sub)) out.push('install');
-    else if (/^(run|exec)$/.test(sub)) nested(args.slice(args.indexOf(firstOf(args)) + 1));
   }
   if (NET.has(name)) out.push('network');
   if (/^(scp|sftp|rsync)$/.test(name) && args.some((a) => /^[^\\/]{2,}:/.test(a)))
@@ -306,11 +327,33 @@ class Sweep {
   readonly found: Found[] = [];
   #at: string[];
   readonly #read = new Set<string>();
+  readonly #scriptsIn = new Map<string, unknown>();
 
   constructor(g: Field) {
     this.#g = g;
     this.#at = [g.cwd];
   }
+
+  /** dirのpackage.jsonに書いてあるスクリプト */
+  #scriptsOf(dir: string): unknown {
+    if (!this.#scriptsIn.has(dir)) {
+      let scripts: unknown = null;
+      try {
+        scripts = dig(
+          parseJson(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')),
+          'scripts',
+        );
+      } catch {
+        // package.jsonがないか、読めない
+      }
+      this.#scriptsIn.set(dir, scripts);
+    }
+    return this.#scriptsIn.get(dir);
+  }
+
+  /** 今いるかもしれない場所のすべてで、その名前のスクリプトがあるか */
+  readonly #named: Named = (script) =>
+    this.#at.every((dir) => isText(dig(this.#scriptsOf(dir), script)));
 
   #add(into: Map<OpKind, string>, kind: OpKind, why = WHY[kind]): void {
     if (!into.has(kind)) into.set(kind, why);
@@ -353,23 +396,44 @@ class Sweep {
   #whole(into: Map<OpKind, string>, args: readonly string[]): void {
     const hit = args.some((a) => {
       if (isOption(a) || /^\/[a-z]{1,2}$/i.test(a)) return false;
-      if (/^[*.\\/]+$/.test(a)) return true;
-      const p = a.replaceAll('\\', '/').replace(/\/\*+$/, '');
+      if (/^[*?.\\/]+$/.test(a)) return true;
+      const p = a.replaceAll('\\', '/').replace(/\/[*?]+$/, '');
       return this.#at.some((cwd) => isUnder(path.resolve(cwd, p), path.resolve(this.#g.root)));
     });
     if (hit) this.#add(into, 'loss', TOO_WIDE);
   }
 
-  /** 1つの読み方を、種類に分ける */
-  #reading(into: Map<OpKind, string>, all: readonly string[]): OpKind[] {
+  /** 1つの読み方を、種類に分ける。見つけた種類と理由を返す */
+  #reading(into: Map<OpKind, string>, all: readonly string[]): Map<OpKind, string> {
     const words = withoutLead(all);
-    const kinds = [...new Set([...classify(all, this.#g.copy), ...classify(words, this.#g.copy)])];
-    for (const k of kinds) this.#add(into, k);
-    if (kinds.includes('delete')) {
-      if (DELETERS.has(bare(words[0] ?? '').toLowerCase())) this.#whole(into, words.slice(1));
-      if (this.#g.lossy === true) this.#add(into, 'loss', LOSSY);
+    const { copy } = this.#g;
+    const seen = new Map<OpKind, string>();
+    for (const k of [...classify(all, copy, this.#named), ...classify(words, copy, this.#named)])
+      this.#add(seen, k);
+    if (seen.has('delete')) {
+      const head = bare(words[0] ?? '').toLowerCase();
+      const args = words.slice(1);
+      if (DELETERS.has(head)) {
+        // 「一覧 | Remove-Item」のように、消すものを前のコマンドから受け取る
+        const targets = args.filter((a) => !isOption(a) && !/^\/[a-z]{1,2}$/i.test(a));
+        // 変数や「[a-z]*」は、実行するまで、何を指すかが決まらない
+        if (targets.length === 0 || targets.some((a) => UNSET.test(a)))
+          this.#add(seen, 'loss', UNSEEN);
+        else this.#whole(seen, args);
+      }
+      if (head === 'find') {
+        // 探し始める場所は、初めのオプションより前に書く。書かなければ、今いる場所
+        const until = args.findIndex((a) => /^[-(!]/.test(a));
+        const from = args.slice(0, until === -1 ? args.length : until);
+        // 名前などで絞っていれば、全体ではない
+        const narrows = args.slice(from.length).some((a) => /^[-(!]/.test(a) && !FIND_ALL.test(a));
+        if (!narrows && from.length === 0) this.#add(seen, 'loss', TOO_WIDE);
+        else if (!narrows) this.#whole(seen, from);
+      }
+      if (this.#g.lossy === true) this.#add(seen, 'loss', LOSSY);
     }
-    return kinds;
+    for (const [k, why] of seen) this.#add(into, k, why);
+    return seen;
   }
 
   /** ワークスペースの外で、このアプリの記録のフォルダを指す文があるか */
@@ -393,10 +457,18 @@ class Sweep {
     const name = bare(program).toLowerCase();
     if (depth > MAX_DEPTH) return;
     if (PACKAGERS.has(name)) {
-      const own = args.filter((a) => !isOption(a));
-      const [sub = '', next = ''] = own;
-      const script = /^(run|run-script)$/.test(sub) ? next : sub === 't' ? 'test' : sub;
-      if (script !== '') this.#named(into, script, depth);
+      // 「-C フォルダ」のように、別のフォルダのpackage.jsonを使う指定
+      const dirs = args.flatMap((a, i) => {
+        const [, joined] = /^--(?:dir|prefix|cwd)=(.+)$/.exec(a) ?? [];
+        if (joined !== undefined) return [joined];
+        return /^(-C|--dir|--prefix|--cwd)$/.test(a) ? [args[i + 1] ?? ''] : [];
+      });
+      for (const at of subsAt(args)) {
+        const sub = args[at] ?? '';
+        const next = firstOf(args.slice(at + 1));
+        const script = /^(run|run-script)$/.test(sub) ? next : sub === 't' ? 'test' : sub;
+        if (script !== '') this.#script(into, script, depth, dirs);
+      }
       return;
     }
     const file = RUNNERS.test(name) ? firstOf(args.filter((a) => !/^\/[ck]$/i.test(a))) : program;
@@ -404,17 +476,10 @@ class Sweep {
     this.#file(into, file, SHELL_FILE.test(file) || /^(bash|sh|zsh|dash)$/.test(name), depth);
   }
 
-  #named(into: Map<OpKind, string>, script: string, depth: number): void {
-    for (const dir of this.#at) {
-      let scripts: unknown;
-      try {
-        scripts = dig(
-          parseJson(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')),
-          'scripts',
-        );
-      } catch {
-        continue;
-      }
+  #script(into: Map<OpKind, string>, script: string, depth: number, dirs: string[]): void {
+    const others = this.#at.flatMap((d) => dirs.map((to) => path.resolve(d, to)));
+    for (const dir of [...this.#at, ...others]) {
+      const scripts = this.#scriptsOf(dir);
       for (const s of [`pre${script}`, script, `post${script}`]) {
         const body = dig(scripts, s);
         const mark = `${dir}\0${s}`;
@@ -464,7 +529,7 @@ class Sweep {
   #lines(into: Map<OpKind, string>, text: string, label: string, depth: number): void {
     const body = text.replaceAll(/^\s*(#|::|rem\s).*$/gim, '');
     const seen = new Map<OpKind, string>();
-    for (const r of rough(body)) {
+    for (const r of rough(body, 0, this.#named)) {
       const words = withoutLead(r.split(' '));
       this.#reading(seen, words);
       if (DELETERS.has(bare(words[0] ?? '').toLowerCase()))
@@ -512,26 +577,55 @@ class Sweep {
     const all = new Map<OpKind, string>();
     /** 知っているコマンドとして、種類が決まったか */
     const mine = new Set<OpKind>();
+    /** 包んだコマンドの中で見つけた、元に戻せない操作。包むコマンドのルールでは、許可にならない */
+    const deep = new Map<OpKind, string>();
     const head = bare(plain[0] ?? '').toLowerCase();
-    for (const r of readings(plain)) {
+    const self = new Set(selfReadings(plain));
+    /** 「pnpm exec」や「if exist」のすぐ後ろのコマンド。その種類は、このコマンドの種類として数える */
+    const near = new Set(
+      isCarrier(head) || (PACKAGERS.has(head) && !/^(exec|x|dlx)$/.test(firstOf(plain.slice(1))))
+        ? []
+        : carried(plain, this.#named).flatMap((w) => selfReadings(w)),
+    );
+    /**
+     * 「pnpm 名前」の先のプログラムで見つけた種類。スクリプトかもしれないので、
+     * 判断できないコマンドとして残す分（#rest）を決めた後に足す
+     */
+    const late = new Map<OpKind, string>();
+    for (const r of readings(plain, 0, this.#named)) {
       const words = r.split(' ');
-      const kinds = this.#reading(all, words);
-      if (bare(words[0] ?? '').toLowerCase() === head)
+      const known = self.has(r) || near.has(r);
+      const into = PACKAGERS.has(head) && !known ? late : all;
+      const seen = this.#reading(into, words);
+      if (bare(words[0] ?? '').toLowerCase() === head || near.has(r))
         // 設定を使うだけでは、ほかに何をするかは分からない
-        for (const k of kinds) if (k !== 'guard') mine.add(k);
-      this.#scripts(all, words, 0);
+        for (const k of seen.keys()) if (k !== 'guard') mine.add(k);
+      const loss = seen.get('loss');
+      if (!self.has(r) && loss !== undefined) this.#add(deep, 'loss', loss);
+      this.#scripts(into, words, 0);
     }
     for (const w of c.words.slice(1)) this.#places(all, w.text, head);
     for (const w of c.writes) this.#places(all, w.text, '>');
     this.#text(all, plain.join(' '));
     // コマンドの中に書かれたプログラム
     if (RUNNERS.test(head)) this.#code(all, plain.slice(1).join(' '), 'コマンド');
+    // 前のコマンドの出力を、そのまま動かす
+    if (c.link === '|' && readsInput(plain)) this.#add(all, 'system', FED);
     this.#rest(all, mine, strict, plain);
+    for (const [k, why] of late) this.#add(all, k, why);
     if (!ruled) {
       this.#push(all, false);
       return;
     }
-    this.#push(all, true);
+    // 設定と記録、全体の削除、消すものが分からない削除は、ルールでは許可にならない
+    const kept = new Map(
+      [...all].filter(
+        ([k, why]) => KEPT.has(k) || (k === 'loss' && (why === TOO_WIDE || why === UNSEEN)),
+      ),
+    );
+    for (const [k, why] of deep) this.#add(kept, k, why);
+    this.#push(new Map([...all].filter(([k]) => !kept.has(k))), true);
+    this.#push(kept, false);
     const left = judge.protects(c, next);
     if (left !== null) this.#push(new Map([[kindFrom(left), left]]), false);
   }
@@ -559,13 +653,16 @@ class Sweep {
   /** 内容を読み切れない文 */
   blind(command: string, why: string): void {
     const all = new Map<OpKind, string>([['unknown', why]]);
-    for (const r of [...rough(command), command.trim()]) {
+    const fed = /[|<]/.test(command);
+    for (const r of [...rough(command, 0, this.#named), command.trim()]) {
       const words = r.split(' ').filter((w) => w !== '');
       this.#reading(all, words);
-      this.#scripts(all, withoutLead(words), 0);
+      const lead = withoutLead(words);
+      this.#scripts(all, lead, 0);
       // 初めの言葉が、読み込むファイルのこともある
-      const head = bare(withoutLead(words)[0] ?? '').toLowerCase();
+      const head = bare(lead[0] ?? '').toLowerCase();
       for (const w of words) this.#places(all, w, head);
+      if (fed && readsInput(lead)) this.#add(all, 'system', FED);
     }
     this.#text(all, command);
     this.#code(all, command, 'コマンド');
@@ -589,4 +686,16 @@ export function kindsOf(
   for (const [i, c] of parsed.commands.entries())
     sweep.one(judge, c, parsed.commands[i + 1], allows(c));
   return sweep.found;
+}
+
+/** Gitのプッシュか。包んだ書き方と、引用符で切った書き方も、種類を調べる時と同じ読み方で見つける */
+export function gitPushes(command: string): boolean {
+  const parsed = parseCommand(command);
+  const all = parsed.ok
+    ? parsed.commands.flatMap((c) => readings(c.words.map((w) => w.text)))
+    : rough(command);
+  return all.some((r) => {
+    const [program = '', ...args] = withoutLead(r.split(' '));
+    return bare(program).toLowerCase() === 'git' && gitKinds(args, true).includes('push');
+  });
 }

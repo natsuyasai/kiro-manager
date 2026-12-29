@@ -53,6 +53,8 @@
       | *      | echo $(whoami)                       | ルールで判断できません           |
       | *      | cat .kiro/settings.json              | KiroかGitの設定フォルダ          |
       | *      | rm -r .                              | ワークスペースの全体か、その外   |
+      | pnpm exec * | pnpm exec rm -rf .              | ワークスペースの全体か、その外   |
+      | git config * | git config core.hooksPath hooks | KiroかGitの設定                 |
 
   @アプリ
   シナリオ: プロジェクトのルールは、ほかのプロジェクトには効かない
@@ -99,6 +101,7 @@
       | git reset --hard       | 確認 | 確認「git reset *」        |
       | git push               | 拒否 | 今の設定では常に拒否       |
       | node a.js              | 確認 | 合うルールがありません     |
+      | git config core.hooksPath hooks | 確認 | KiroかGitの設定   |
 
   @アプリ
   シナリオ: Kiroが確認を求めずに実行したコマンドも、履歴に残す

@@ -10,6 +10,9 @@ import { foldPath, WIN } from '../common/proc.ts';
 import { knownOptions, mayBe } from './options.ts';
 import { parseCommand } from './shell.ts';
 import type { Command, Word } from './shell.ts';
+import { gitParts, inners, PACKAGERS } from './wraps.ts';
+
+export { PACKAGERS };
 
 export interface Ground {
   /** ワークスペースのいちばん上 */
@@ -94,7 +97,6 @@ const SCRIPT_RUNNERS: Record<string, ReadonlySet<string>> = {
   sh: set(''),
   pwsh: set('-noprofile -noninteractive -nologo -file'),
 };
-export const PACKAGERS = set('npm pnpm yarn bun');
 const PACKAGE_FLAGS = set('--silent -s --if-present --workspaces');
 /** 名前の付いたスクリプトがない時に、同じ名前のプログラムを探して動かすもの */
 const FALLS_BACK = set('yarn bun');
@@ -139,14 +141,17 @@ const isKnown = (name: string): boolean =>
   [TALKS, READS, MAKES, TOOLS, DELETERS, FETCHERS, PACKAGERS].some((s) => s.has(name)) ||
   TABLES.some((t) => Object.hasOwn(t, name));
 const isOption = (w: Word): boolean => w.text.startsWith('-');
-/** 初めの言葉が、Gitがもともと持つ操作か */
-function isPlainGit(args: readonly Word[]): boolean {
-  const at = args.findIndex((w, i) => !isOption(w) && args[i - 1]?.text !== '-C');
-  const sub = args[at]?.text ?? '';
+/** 初めの言葉が、Gitがもともと持つ操作か。argsは「git」の後ろ */
+function isPlainGit(args: readonly string[]): boolean {
+  const { rests, before, odd } = gitParts(args);
+  const [sub = ''] = rests[0] ?? [];
   const known = [GIT_READS, GIT_LOSES, GIT_NETWORK, GIT_OTHERS].some((s) => s.has(sub));
-  // 「-c 名前=値」は、別名も、動かすプログラムも決められる
-  const sets = args.slice(0, at).some((w) => /^(-c|--config-env|--exec-path)/.test(w.text));
-  return (known || args.length === 0) && !sets;
+  // 「-c 名前=値」は、別名も、動かすプログラムも決められる。「-C」のほかの、値を取るオプションも通さない
+  const sets = before.some(
+    (w, i) =>
+      /^(-c|--config-env|--exec-path)/.test(w) || (!w.startsWith('-') && before[i - 1] !== '-C'),
+  );
+  return (known || args.length === 0) && !sets && !odd;
 }
 
 /** .gitと.kiroの中。Windowsは終わりの点と空白を無視する */
@@ -325,7 +330,8 @@ export class Judge {
     const known = (w: Word): boolean => flags.has(name === 'pwsh' ? w.text.toLowerCase() : w.text);
     if (!before.every(known) || args.length === 0) return INLINE;
     const script = args[first];
-    if (script === undefined) return null;
+    // スクリプトのないPowerShellは、受け取った文か、入力された文を動かす
+    if (script === undefined) return name === 'pwsh' ? INLINE : null;
     return this.#script(script.text) ?? this.args(args.slice(first + 1));
   }
 
@@ -387,7 +393,7 @@ export class Judge {
 
   /** 許可のルールに合っていても、確認が残る理由。ルールでは、パスの先が安全かまでは決められない */
   protects(c: Command, next: Command | undefined): Reason {
-    const [program, ...args] = c.words;
+    const [program] = c.words;
     if (program === undefined || program.quoted) return UNKNOWN;
     if (this.#g.reading) return this.command(c, next);
     for (const { text } of [...c.words, ...c.writes]) {
@@ -397,9 +403,23 @@ export class Judge {
     for (const w of c.writes) {
       const why = /[*?]/.test(w.text) ? UNKNOWN : this.#place(w.text);
       if (why !== null) return why;
+      if (this.#g.lossy === true) return LOSSY;
     }
-    if (baseName(program.text) === 'git' && !isPlainGit(args)) return ALIAS;
-    const name = baseName(program.text);
+    const plain = c.words.map((w) => w.text);
+    // 「cmd /c」や「pnpm exec」のルールでは、中に書いたコマンドの守りまでは外せない
+    for (const words of [plain, ...inners(plain)]) {
+      const why = this.#shields(words);
+      if (why !== null) return why;
+    }
+    return null;
+  }
+
+  /** 1つのコマンドに残す守り。別名かもしれないGitと、広すぎる削除 */
+  #shields(words: readonly string[]): Reason {
+    const [program = '', ...texts] = words;
+    const args = texts.map((text): Word => ({ text, quoted: false }));
+    const name = baseName(program);
+    if (name === 'git' && !isPlainGit(texts)) return ALIAS;
     // 「find . -delete」や「xargs rm」は、削除するものが実行するまで決まらない
     if (HANDS.has(name) && args.some((w) => w.text === '-delete' || DELETERS.has(baseName(w.text))))
       return UNSEEN;
@@ -408,7 +428,7 @@ export class Judge {
     if (!args.some((w) => !isOption(w))) return UNSEEN;
     if (this.args(args, { slash: true }) !== null) return TOO_WIDE;
     const whole = ({ text }: Word): boolean =>
-      /^[*.\\/]+$/.test(text) ||
+      /^[*?.\\/]+$/.test(text) ||
       this.#at.some((dir) => inside(this.#g.root, path.resolve(dir, text)) === null);
     return args.some((w) => !isOption(w) && !/^\/[a-z]{1,2}$/i.test(w.text) && whole(w))
       ? TOO_WIDE

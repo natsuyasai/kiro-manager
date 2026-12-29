@@ -9,6 +9,7 @@ import type { Verdict } from './policy.ts';
 import { plainForm } from './rules.ts';
 import { parseCommand } from './shell.ts';
 import { isMove, PACKAGERS } from './auto.ts';
+import { wrapsAnything } from '../../shared/commands.ts';
 
 /** 同じ確認を、ルールを足して判断し直す。commandがnullなら、カードのコマンドのまま */
 export type Again = (command: string | null, extra: readonly RuleBody[]) => Verdict;
@@ -29,13 +30,17 @@ const TWO_WORDS =
 export function widerForm(exact: string): string | null {
   const words = exact.split(' ');
   const [program = '', sub = ''] = words;
-  const plain = /^[a-z][\w:.-]*$/i.test(sub);
   const name = program.split(/[\\/]/).at(-1) ?? '';
-  if (/[*?"]/.test(program)) return null;
-  const kept = TWO_WORDS.test(name) && plain && words.length > 2 ? `${program} ${sub} *` : null;
-  if (kept !== null) return kept;
-  if (TWO_WORDS.test(name)) return plain ? `${exact} *` : null;
-  return words.length > 1 ? `${program} *` : null;
+  const two = TWO_WORDS.test(name);
+  if (/[*?"]/.test(program) || (two && !/^[a-z][\w:.-]*$/i.test(sub))) return null;
+  const form = (keep: number): string => `${words.slice(0, keep).join(' ')} *`;
+  let keep = two ? 2 : 1;
+  // 「cmd /c *」や「pnpm exec *」は、中で何でも動かせる。中のプログラムの名前までを残す
+  const from = keep;
+  while (keep <= words.length && wrapsAnything(form(keep))) keep++;
+  if (keep > words.length || words.slice(0, keep).some((w) => /[*?"']/.test(w))) return null;
+  if (keep < words.length) return form(keep);
+  return two || keep > from ? form(keep) : null;
 }
 
 /** カードに出す案。ルールでは確認がなくならない時は、その理由だけを返す */

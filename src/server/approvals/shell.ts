@@ -18,7 +18,8 @@ export interface Command {
 
 export type Parsed = { ok: true; commands: Command[] } | { ok: false; why: string };
 
-const MAX_LENGTH = 4000;
+/** これより長いコマンドは、読まない */
+export const MAX_LENGTH = 4000;
 const no = (why: string): Parsed => ({ ok: false, why });
 
 /** 文字化けを防ぐための決まった前置き。このアプリがKiroに付けるよう頼んでいる */

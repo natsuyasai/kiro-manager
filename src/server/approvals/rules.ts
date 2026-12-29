@@ -7,6 +7,7 @@ import { foldPath, WIN } from '../common/proc.ts';
 import { homeDir, realAhead } from '../projects/place.ts';
 import { matchPath, matchText } from './patterns.ts';
 import { parseCommand } from './shell.ts';
+import { bare, readings, rough } from './wraps.ts';
 import type { Command, Word } from './shell.ts';
 
 /** どこで決めたルールか */
@@ -68,55 +69,9 @@ function decide(
 }
 
 // ── コマンド ──
-export const bare = (program: string): string =>
-  (program.split(/[\\/]/).at(-1) ?? '').replace(/\.(exe|cmd|bat|ps1|com)$/i, '');
 const quote = ({ text, quoted }: Word): string =>
   quoted && /\s|^$/.test(text) ? `"${text}"` : text;
 const join = (words: readonly string[]): string => words.join(' ').replaceAll(/\s+/g, ' ').trim();
-
-/** 後ろに書いた別のコマンドを動かすもの */
-const CARRIERS = /^(sudo|doas|env|nohup|time|xargs|start|start-process|call|nice|timeout)$/i;
-const SHELLS = /^(cmd|bash|sh|zsh|dash|pwsh|powershell)$/i;
-const INNER = /^(\/[ck]|-l?c|-command|--command)$/i;
-
-/** 「git -C dir reset」の「reset」から後ろ */
-export function afterOptions(args: readonly string[]): string[] {
-  let i = 0;
-  while (args[i]?.startsWith('-') === true)
-    i += /^(-C|-c|--git-dir|--work-tree)$/.test(args[i] ?? '') ? 2 : 1;
-  return args.slice(i);
-}
-
-/** 1つのコマンドの、いろいろな読み方。中に別のコマンドが書いてあれば、それも含む */
-export function readings(words: readonly string[], depth = 0): string[] {
-  const from = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w));
-  const [program, ...rest] = from === -1 ? [] : words.slice(from);
-  if (program === undefined) return [];
-  const name = bare(program);
-  const own = [join(words), join([program, ...rest]), join([name, ...rest])];
-  if (depth > 3) return own;
-  if (/^git$/i.test(name)) return [...own, join(['git', ...afterOptions(rest)])];
-  if (CARRIERS.test(name)) {
-    // オプションの値と、動かすコマンドの名前は、見分けられない。どちらからも読む
-    const starts = rest.flatMap((w, i) => (/^[-/]|=/.test(w) ? [] : [i])).slice(0, 3);
-    return [...own, ...starts.flatMap((i) => readings(rest.slice(i), depth + 1))];
-  }
-  const at = SHELLS.test(name) ? rest.findIndex((w) => INNER.test(w)) : -1;
-  return at === -1 ? own : [...own, ...rough(rest.slice(at + 1).join(' '), depth + 1)];
-}
-
-/** 読み切れない文を、区切りになりうる文字のすべてで切り、それぞれをコマンドとして読む */
-export function rough(text: string, depth = 0): string[] {
-  return text
-    .split(/[;&|\n\r(){}`]/)
-    .map((part) =>
-      part
-        .replaceAll(/["'^]|\\(?=\w+$)/g, '')
-        .split(/\s+/)
-        .filter((w) => w !== '' && w !== '$'),
-    )
-    .flatMap((words) => readings(words, depth));
-}
 
 const formsOf = (c: Command): Forms => {
   const plain = c.words.map((w) => w.text);
@@ -145,6 +100,28 @@ export function commandRule(
     ? parsed.commands.map(formsOf)
     : [{ sure: [], wide: [command.trim(), ...rough(command)] }];
   return decide(rules, effect, 'shell', forms, textMatcher);
+}
+
+/** 当てはめる時に消えることがある文字を除いて、小文字にそろえる */
+const folded = (text: string): string => text.replaceAll(/["'^\\`]/g, '').toLowerCase();
+
+/**
+ * 長すぎて読めないコマンドに、当たるかもしれない拒否のルール。
+ * パターンの言葉がすべて入っていれば、当たるとみなす。当たるものを、見落とさない側に倒している
+ */
+export function mayDeny(rules: readonly Placed[], command: string): Decision | null {
+  const text = folded(command);
+  const hits = (pattern: string): boolean =>
+    folded(pattern)
+      .split(/[\s*]+/)
+      .every((word) => text.includes(word));
+  for (const rule of rules) {
+    if (rule.effect !== 'deny' || !covers(rule, 'shell')) continue;
+    if (rule.match.length === 0) return { rule, note: ruleNote(rule) };
+    const hit = rule.match.find(hits);
+    if (hit !== undefined) return { rule, note: ruleNote(rule, hit) };
+  }
+  return null;
 }
 
 /** つないだうちの1つを許可するルール */
@@ -247,3 +224,5 @@ export function otherRule(rules: readonly Placed[], effect: 'deny' | 'ask'): Dec
   );
   return rule === undefined ? null : { rule, note: ruleNote(rule) };
 }
+
+export { afterOptions, bare, readings, rough } from './wraps.ts';

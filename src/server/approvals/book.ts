@@ -34,7 +34,7 @@ const MAX_WORKSPACES = 300;
 type Home = string | null;
 
 /** 広すぎる許可で、確認なしに動くようになるものの例 */
-const EXAMPLES: readonly [RuleTarget, string][] = [
+export const WIDE_EXAMPLES: readonly [RuleTarget, string][] = [
   ['shell', 'rm -r src'],
   ['shell', 'Remove-Item src -Recurse'],
   ['shell', 'git reset --hard'],
@@ -46,6 +46,14 @@ const EXAMPLES: readonly [RuleTarget, string][] = [
   ['shell', 'pwsh -File up.ps1'],
   ['shell', 'node -e 1'],
   ['shell', 'python -c 1'],
+  ['shell', 'cmd /c rd /s /q src'],
+  ['shell', 'sh -c "rm -rf src"'],
+  ['shell', 'pwsh -Command "Remove-Item src -Recurse"'],
+  ['shell', 'pnpm exec rimraf src'],
+  ['shell', 'npx rimraf src'],
+  ['shell', 'env A=1 rm -r src'],
+  ['shell', 'xargs node -e 1'],
+  ['shell', 'docker run -v .:/w alpine rm -rf /w'],
   ['fs_write', '.bashrc'],
   ['fs_read', '.ssh/config'],
 ];
@@ -131,7 +139,7 @@ export class RuleBook {
       const what = target === 'shell' ? text : path.join(homeDir(), text);
       return judge(toolOf(target, what), { root, rules }).auto === 'allow';
     };
-    return EXAMPLES.filter(
+    return WIDE_EXAMPLES.filter(
       ([target, text]) => passes(after, target, text) && !passes(before, target, text),
     ).map(([target, text]) =>
       target === 'shell' ? text : `${target === 'fs_write' ? '書き込み' : '読み取り'} ~/${text}`,

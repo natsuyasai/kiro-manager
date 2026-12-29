@@ -1,5 +1,6 @@
 // 自動承認の範囲を相談するKiroに渡す文と、返ってきた案の読み取り。
 // 案は、ただの値として読む。1つでも読めない所があれば、全体を使わない。
+import { wrapsAnything } from '../../shared/commands.ts';
 import { KIND_LIST, KINDS, rangeProblem, readRange } from '../../shared/range.ts';
 import { EFFECT_LABEL, isEffect, ruleName, ruleProblem } from '../../shared/rules.ts';
 import type { AdviceTalk, AutoRange, RuleBody } from '../../shared/types.ts';
@@ -23,9 +24,10 @@ export interface ReadAdvice {
   plan: Proposal | null;
 }
 
-/** 名前がどのプログラムにも合う許可は、範囲を決める意味をなくす */
+/** 名前がどのプログラムにも合う許可と、包むコマンドの後ろが何にでも合う許可は、範囲を決める意味をなくす */
 const tooWide = ({ effect, match }: RuleBody): boolean =>
-  effect === 'allow' && match.some((p) => (p.trim().split(/\s+/)[0] ?? '').includes('*'));
+  effect === 'allow' &&
+  match.some((p) => (p.trim().split(/\s+/)[0] ?? '').includes('*') || wrapsAnything(p));
 
 const hasOnly = (o: Json, keys: readonly string[]): boolean =>
   Object.keys(o).every((k) => keys.includes(k));
@@ -68,7 +70,7 @@ ${FENCE}advice
 { "v": 1, "key": "${key}", "range": { ${KIND_LIST.map((k) => `"${k}": "ask"`).join(', ')} }, "rules": [ { "effect": "deny", "commands": ["git tag *"] } ] }
 ${FENCE}
 - rangeには、上の${KIND_LIST.length}種類のすべてを書きます。値は "allow"（確認せずに許可）、"ask"（確認）、"deny"（拒否）です。
-- rulesは、種類では分けられないコマンドがある時だけ書きます。なければ [] にします。"*" は何文字にでも合います。どのコマンドにも合う "*" の許可は書けません。
+- rulesは、種類では分けられないコマンドがある時だけ書きます。なければ [] にします。"*" は何文字にでも合います。どのコマンドにも合う "*" の許可と、"cmd /c *" や "pnpm exec *" のように、ほかのコマンドを動かすコマンドの後ろを "*" にした許可は書けません。
 - 大事なことが分からず案を作れない時だけ、質問を1つ書き、rangeを null にします。
 keyは上の値のまま書いてください。`,
 };

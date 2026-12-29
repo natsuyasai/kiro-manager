@@ -51,6 +51,7 @@
       | pytest --basetemp=src                    | 確認していないオプション |
       | eslint --format ./a.js src               | 確認していないオプション |
       | node_modules/.bin/rimraf src             | 削除                 |
+      | pwsh -NoProfile -NonInteractive          | 中に書かれたプログラム |
 
   @アプリ
   シナリオ: 元に戻せないフォルダでは、ファイルを上書きできるコマンドを、オンでも確認する

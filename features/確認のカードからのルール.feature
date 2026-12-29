@@ -35,6 +35,13 @@
     ならば 許可「git status && frobnicate --all && npm run lint」が表示される
     かつ 書き方の案は「frobnicate --all」と「frobnicate *」になっている
 
+  シナリオ: ほかのコマンドを動かすコマンドの案は、中のプログラムの名前までを残す
+    前提 Kiroが、コマンド「pnpm exec frobnicate --all」を実行しようとする
+    かつ 自動承認をオンにする
+    かつ フォルダ「backend」に、セッション「配送日を返す」を直接追加する
+    ならば 許可「pnpm exec frobnicate --all」が表示される
+    かつ 書き方の案は「pnpm exec frobnicate --all」と「pnpm exec frobnicate *」になっている
+
   シナリオアウトライン: 直した書き方が、出ているコマンドに合わなければ保存できない（<書き方>）
     前提 Kiroが、コマンド「frobnicate --all」を実行しようとする
     かつ フォルダ「backend」に、セッション「配送日を返す」を直接追加する
@@ -67,3 +74,4 @@
       | コマンド         | 理由                     |
       | node test.mjs    | ルール: 確認「node *」   |
       | cat .kiro/a.json | 設定                     |
+      | git config core.hooksPath hooks | KiroかGitの設定 |
