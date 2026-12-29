@@ -21,6 +21,7 @@ import { StateIcon } from '../common/icons.tsx';
 import { Alert, Button, Care, clock, duration, Field, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
+import { OlderNote, useOlder } from './older.tsx';
 
 /** いちばん下を見ているとみなす幅 */
 const NEAR = 40;
@@ -271,9 +272,18 @@ export function TalkLog({
   const box = useRef<HTMLDivElement>(null);
   /** 前の会話を読んでいる間は、続きが増えても動かさない */
   const stick = useRef(true);
+  /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
+  const held = useRef<number | null>(null);
   const live = isLive(task.state);
-  const entries = entriesOf(view.msgs, task, step?.id);
+  const older = useOlder(view, task.project, 'task', task.id);
+  const entries = entriesOf(older.msgs, task, step?.id);
   const last = view.msgs.findLast((m) => m.who === task.id);
+  const first = entries[0]?.id;
+  useLayoutEffect(() => {
+    if (box.current === null || held.current === null) return;
+    box.current.scrollTop = box.current.scrollHeight - held.current;
+    held.current = null;
+  }, [first]);
   // 記録は上限までしか届かないので、数だけでは、増えたことが分からない
   const size = `${entries.at(-1)?.id ?? ''}:${(step ?? task.talk)?.text.length ?? 0}:${entries.length}`;
   useLayoutEffect(() => {
@@ -296,7 +306,15 @@ export function TalkLog({
         stick.current = scrollHeight - scrollTop - clientHeight < NEAR;
       }}
     >
-      {entries.length === 0 ? <p className="mut">まだありません。</p> : null}
+      <OlderNote
+        older={older}
+        onLoad={() => {
+          stick.current = false;
+          const at = box.current;
+          held.current = at === null ? null : at.scrollHeight - at.scrollTop;
+        }}
+      />
+      {entries.length === 0 && !older.missing ? <p className="mut">まだありません。</p> : null}
       <ol className="plain">
         <ReadingContext value={measure}>
           {entries.map((e) => (

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isGoing, stepsOver } from '../shared/plan.ts';
 import { tailOf } from '../shared/replies.ts';
+import { inPart, inTalk } from '../shared/talk.ts';
 import { askedNow, finishesOf, outcomes, requestState } from '../shared/requests.ts';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
 import type {
@@ -10,6 +11,7 @@ import type {
   Disk,
   FlowSign,
   Message,
+  Part,
   Plan,
   Project,
   RequestItem,
@@ -40,14 +42,38 @@ const MAX_RESULT = 200;
 const clip = (text: string): string =>
   text.length > MAX_RESULT ? `${text.slice(0, MAX_RESULT)}…` : text;
 
-const inTalk = (m: Message): boolean => m.who === 'main' || m.to === 'main';
+/** 段の発言は、その作業のものとして数える */
+const whoOf = (m: Message): string => m.who.split(':')[0] ?? m.who;
 
 /** 画面に渡す分。会話と、作業ごとのやり取りを別々に数えるので、作業が多く話しても会話は減らない */
-export function recent(all: readonly Message[], max = MAX_TALK): Pick<View, 'msgs' | 'older'> {
+export function recent(
+  all: readonly Message[],
+  max = MAX_TALK,
+): Pick<View, 'msgs' | 'older' | 'cut'> {
   const talk = all.filter(inTalk);
   const work = all.filter((m) => !inTalk(m));
   const kept = new Set([...talk.slice(-max), ...work.slice(-max)]);
-  return { msgs: all.filter((m) => kept.has(m)), older: Math.max(0, talk.length - max) };
+  // 渡さなかった分が、どの作業と依頼のものか。詳細は、これを見て「まだ読み込んでいない」と伝える
+  const left = all.filter((m) => !kept.has(m));
+  const cut = {
+    tasks: [...new Set(left.filter((m) => !inTalk(m)).flatMap((m) => [whoOf(m), m.to]))],
+    jobs: [...new Set(left.flatMap((m) => (inTalk(m) && m.job !== undefined ? [m.job] : [])))],
+    files: left.some((m) => inPart(m, { files: true })),
+  };
+  return { msgs: all.filter((m) => kept.has(m)), older: Math.max(0, talk.length - max), cut };
+}
+
+/** 1つの作業、依頼、渡したファイルの発言のうち、beforeより古い分。beforeが空なら、新しいほうから */
+export function pastOf(
+  all: readonly Message[],
+  part: Part,
+  before: string,
+  max = MAX_TALK,
+): Pick<View, 'msgs' | 'older'> {
+  const mine = all.filter((m) => inPart(m, part));
+  const at = before === '' ? mine.length : mine.findIndex((m) => m.id === before);
+  const old = at === -1 ? [] : mine.slice(0, at);
+  return { msgs: old.slice(-max), older: Math.max(0, old.length - max) };
 }
 
 /** 前に渡した分より古い会話。新しいほうから、一度に渡す分だけ。fromがあれば、その発言の少し前まで */
@@ -310,13 +336,9 @@ export class Overview {
     return { text, cut };
   }
 
-  past(project: string, before: string, from = ''): Pick<View, 'msgs' | 'older'> {
-    return past(
-      this.#core.store.all('msg', (m) => m.project === project),
-      before,
-      MAX_TALK,
-      from,
-    );
+  past(project: string, before: string, from = '', part?: Part): Pick<View, 'msgs' | 'older'> {
+    const all = this.#core.store.all('msg', (m) => m.project === project);
+    return part === undefined ? past(all, before, MAX_TALK, from) : pastOf(all, part, before);
   }
 
   view(project: string, temporary: boolean): View {

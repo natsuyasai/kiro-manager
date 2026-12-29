@@ -12,8 +12,12 @@ import { Reply } from '../common/Reply.tsx';
 import { isOwn, MAIN, requestSpot, stepsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import type { Work } from '../common/works.ts';
+import { OlderNote, useOlder } from './older.tsx';
 import { TalkFoot, TalkLog } from './Talk.tsx';
 import { Inside, RequestActs, RequestFacts } from './Works.tsx';
+
+/** いちばん下を見ているとみなす幅 */
+const NEAR = 40;
 
 /** 会話の相手。作業のセッションと、その中の段。どちらもなければ、メインセッション */
 interface Partner {
@@ -65,15 +69,26 @@ function partnersOf(view: View, tasks: readonly TaskView[], chosen: string | nul
 }
 
 /** この依頼についての、メインセッションとのやり取り。全体は、中央の会話にある */
-function MainLog({ view, job }: { view: View; job: string }): ReactNode {
+function MainLog({ view, project, job }: { view: View; project: string; job: string }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
-  const all = view.msgs.filter(
+  /** 前の会話を読んでいる間は、続きが増えても動かさない */
+  const stick = useRef(true);
+  /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
+  const held = useRef<number | null>(null);
+  const older = useOlder(view, project, 'job', job);
+  const all = older.msgs.filter(
     (m) => m.job === job && ((m.who === 'user' && m.to === 'main') || m.who === 'main'),
   );
   const { length } = all;
+  const [first, last] = [all[0]?.id, all.at(-1)?.id];
   useLayoutEffect(() => {
-    if (box.current !== null) box.current.scrollTop = box.current.scrollHeight;
-  }, [length]);
+    if (box.current !== null && stick.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [last]);
+  useLayoutEffect(() => {
+    if (box.current === null || held.current === null) return;
+    box.current.scrollTop = box.current.scrollHeight - held.current;
+    held.current = null;
+  }, [first]);
   return (
     <div
       className="messages"
@@ -82,8 +97,20 @@ function MainLog({ view, job }: { view: View; job: string }): ReactNode {
       tabIndex={0}
       role="log"
       aria-label="この依頼の会話"
+      onScroll={(e) => {
+        const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+        stick.current = scrollHeight - scrollTop - clientHeight < NEAR;
+      }}
     >
-      {length === 0 ? (
+      <OlderNote
+        older={older}
+        onLoad={() => {
+          stick.current = false;
+          const at = box.current;
+          held.current = at === null ? null : at.scrollHeight - at.scrollTop;
+        }}
+      />
+      {length === 0 && !older.missing ? (
         <p className="mut">
           この依頼だけの発言は、まだありません。全体のやり取りは、中央の会話にあります。
         </p>
@@ -213,7 +240,7 @@ export function RequestPane({
         )}
       </div>
       {task === undefined ? (
-        <MainLog view={view} job={work.id} />
+        <MainLog view={view} project={project.id} job={work.id} />
       ) : (
         <TalkLog key={partner.key} view={view} task={task} step={step} />
       )}

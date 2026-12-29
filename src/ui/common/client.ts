@@ -9,6 +9,7 @@ import type {
   OpError,
   OpResult,
   Ops,
+  Part,
   Thought,
   View,
 } from '../../shared/types.ts';
@@ -19,8 +20,11 @@ export interface Client {
   /** revがあれば、それより新しくなるまで待って返す */
   view(project: string, rev?: number, signal?: AbortSignal): Promise<View>;
   diff(task: string, file: string): Promise<string>;
-  /** 会話のうち、beforeの番号の発言より古い分。fromがあれば、その発言が入る所まで */
-  past(project: string, before: string, from?: string): Promise<Past>;
+  /**
+   * 会話のうち、beforeの番号の発言より古い分。fromがあれば、その発言が入る所まで。
+   * partがあれば、その作業、依頼、渡したファイルの発言だけ。beforeが空なら、新しいほうから
+   */
+  past(project: string, before: string, from?: string, part?: Part): Promise<Past>;
   /** すべてのプロジェクトから探す */
   find(query: string, signal?: AbortSignal): Promise<Found[]>;
   /** Kiroが考えた内容 */
@@ -78,8 +82,16 @@ export function httpClient(key: () => string): Client {
     async diff(id, file) {
       return (await call<{ text: string }>(`/api/diff?${new URLSearchParams({ id, file })}`)).text;
     },
-    async past(project, before, from = '') {
-      return await call<Past>(`/api/past?${new URLSearchParams({ project, before, from })}`);
+    async past(project, before, from = '', part) {
+      const of =
+        part === undefined
+          ? {}
+          : 'task' in part
+            ? { task: part.task }
+            : 'job' in part
+              ? { job: part.job }
+              : { files: '1' };
+      return await call<Past>(`/api/past?${new URLSearchParams({ project, before, from, ...of })}`);
     },
     async find(q, signal) {
       const init = signal === undefined ? {} : { signal };

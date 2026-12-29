@@ -220,6 +220,7 @@ export const view = (o: Partial<View> = {}): View => ({
   treePlaces: o.places ?? [place(), plainPlace()],
   rev: 1,
   of: 'j1',
+  cut: { tasks: [], jobs: [], files: false },
   closing: false,
   temporary: false,
   practice: false,

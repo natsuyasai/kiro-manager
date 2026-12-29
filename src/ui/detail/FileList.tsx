@@ -8,6 +8,7 @@ import { ClientContext, messageOf } from '../common/client.ts';
 import { Alert, Button, day, Modal, PathText } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { isOwn, placeName } from '../common/select.ts';
+import { OlderNote, useOlder } from './older.tsx';
 
 /** 一度に並べる数 */
 const MANY = 30;
@@ -196,13 +197,14 @@ export function FileList({
   const [reading, setReading] = useState<Reading | null>(null);
   const [many, setMany] = useState(MANY);
   const made = madeIn(view, project.id);
-  const handed = view.msgs
+  const older = useOlder(view, project.id, 'files');
+  const handed = older.msgs
     .flatMap((m) => (m.files ?? []).map((file): Handed => ({ project: m.project, file, at: m.at })))
     .toReversed();
   const rest = made.length - many;
   return (
     <section className="stack" aria-label="ファイル">
-      {made.length + handed.length === 0 ? (
+      {made.length + handed.length === 0 && !older.missing ? (
         <p className="mut">
           まだありません。依頼で作成、変更したファイルと、渡したファイルが、ここに並びます。
         </p>
@@ -237,6 +239,11 @@ export function FileList({
         </section>
       )}
       <HandedList files={handed} onRead={(given) => setReading({ given })} />
+      <OlderNote
+        older={older}
+        text="これより古い会話で渡したファイルは、まだ読み込んでいません。"
+        action="前に渡したファイルを表示"
+      />
       {reading === null ? null : (
         <Reader
           read={reading}

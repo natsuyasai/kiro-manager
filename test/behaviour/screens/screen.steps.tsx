@@ -2432,6 +2432,10 @@ export const screenSteps: Steps<ScreenWorld> = {
     }),
   '作業「{}」も、返事「{}」と進んでいる': (w, title, text) =>
     addTask(w.client, { id: 't2', title, talk: talkOf(text) }),
+  '作業「{}」の古い返事「{}」が、画面に届いていない': (w, _title, text) => {
+    w.client.before = [said({ id: 'w0', who: 't1', to: 'manager', text, at: ago(5000) })];
+    w.client.change((v) => ({ ...v, cut: { ...v.cut, tasks: ['t1'] } }));
+  },
   '作業「{}」に、まだ読まれていない指示「{}」がある': (w, _title, text) => {
     ordered(w, text, 'sent');
   },

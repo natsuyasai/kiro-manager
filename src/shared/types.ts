@@ -1012,6 +1012,19 @@ export type ProjectView = Omit<Project, 'inbox'> & {
   advice: Advice | null;
 };
 
+/** 画面に渡していない古い発言のある所 */
+export interface Cut {
+  /** 作業の番号 */
+  tasks: string[];
+  /** 依頼の番号 */
+  jobs: string[];
+  /** 渡したファイルの付いた発言がある */
+  files: boolean;
+}
+
+/** 古い発言を読む時の絞り方。1つの作業とのやり取り、1つの依頼の会話、渡したファイルの付いた発言 */
+export type Part = { task: string } | { job: string } | { files: true };
+
 export interface View {
   rev: number;
   /** この内容を頼んだプロジェクト。asks、places、tasks、msgsなどは、このプロジェクトの分 */
@@ -1051,6 +1064,8 @@ export interface View {
   msgs: Message[];
   /** 長いため渡していない、古い会話の数 */
   older: number;
+  /** 長いため渡していない古い発言が、どの作業と依頼にあるか */
+  cut: Cut;
   perms: Permission[];
   areas: Area[];
   /** 動いているKiroの数 */
