@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FIRST_PROJECT } from '../shared/names.ts';
 import { flowActive, isLive } from '../shared/states.ts';
-import type { AttachedFile, Found, Thought, View } from '../shared/types.ts';
+import type { AttachedFile, FileContent, Found, Thought, View } from '../shared/types.ts';
 import { RuleBook } from './approvals/book.ts';
 import { Advisor } from './approvals/advisor.ts';
 import { Permits } from './approvals/permits.ts';
@@ -30,6 +30,7 @@ import { Places } from './projects/places.ts';
 import { Projects } from './projects/projects.ts';
 import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
+import { LaterList } from './projects/later.ts';
 import { Memory } from './projects/memory.ts';
 import { Finder } from './find.ts';
 import { HandedFiles } from './sessions/handed.ts';
@@ -61,6 +62,7 @@ function build(o: ManagerOptions): Parts {
     moves: new Moves(parts),
     removal: new Removal(parts),
     memory: new Memory(parts),
+    later: new LaterList(parts),
     places: new Places(parts),
     settings: new SettingsKeeper(parts),
     guides: new Guides(parts),
@@ -100,6 +102,9 @@ const doerOf = (p: Parts): Doer => ({
   resumePlan: (a) => p.plans.resumePlan(a),
   stopAll: async (a) => await p.plans.stopAll(a),
   resumeAll: (a) => p.plans.resumeAll(a),
+  addLater: (a) => p.later.addLater(a),
+  dropLater: (a) => p.later.dropLater(a),
+  startLater: (a) => p.later.startLater(a),
   dropFile: (a) => p.attached.dropFile(a.project, a.id),
   setSeen: (a) => p.projects.setSeen(a),
   stopRequest: async (a) => await p.plans.stopRequest(a),
@@ -215,6 +220,14 @@ export class Manager {
   }
   async wait(rev: number, ms: number): Promise<void> {
     await this.#core.wait(rev, ms);
+  }
+  /** 作業が作成か変更したファイルの、今の中身 */
+  content(id: string, file: string): FileContent {
+    return this.#parts.areas.content(id, file);
+  }
+  /** 渡したファイルの中身 */
+  given(project: string, id: string): FileContent {
+    return this.#parts.attached.content(project, id);
   }
   async diff(id: string, file: string): Promise<string> {
     return await this.#parts.areas.diff(id, file);

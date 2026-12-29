@@ -569,6 +569,8 @@ export interface Project {
   used?: KiroUse;
   /** メインセッションの、いちばん新しいKiroのセッション。2.27までの記録にはない */
   chat?: KiroChat;
+  /** 後でやること。古い順。2.38までの記録にはない */
+  later?: Later[];
   /** 利用者が見た、いちばん新しい会話の番号。2.35までの記録にはなく、全部見たものとして扱う */
   seen?: string;
   /** プロジェクトのフォルダを、このアプリが新しく作った。2.9までの記録にはない */
@@ -673,6 +675,23 @@ export interface Thought {
   text: string;
   /** 長いので、初めの部分を省いた */
   cut: boolean;
+}
+
+/** 後でやること。依頼にする前の書き留め */
+export interface Later {
+  id: string;
+  text: string;
+  at: string;
+}
+
+/** ファイルの今の中身。文字でも画像でもなければ、パスだけ */
+export interface FileContent {
+  path: string;
+  text?: string;
+  /** 画像。data:で始まる */
+  picture?: string;
+  /** 長いので、初めの部分だけ */
+  cut?: boolean;
 }
 
 /** 検索で見つかったもの */
@@ -1183,7 +1202,11 @@ export interface Ops {
   stopAll: ByProject;
   /** 利用者が停止した計画を、すべて続きから再開する */
   resumeAll: ByProject;
-  /** 添付をやめた */
+  addLater: { project: string; text: string };
+  dropLater: { project: string; id: string };
+  /** 後でやることを、新しい依頼として始める */
+  startLater: { project: string; id: string };
+  /** 添付を外した */
   dropFile: { project: string; id: string };
   /** 会話を、この番号の発言まで見た */
   setSeen: { project: string; id: string };

@@ -1042,6 +1042,45 @@ legend {
   flex: 1;
   border-top: 1px solid currentcolor;
 }
+/* 右のファイルの一覧 */
+.file-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  text-align: start;
+}
+button.file-line {
+  cursor: pointer;
+}
+button.file-line:hover {
+  background: var(--soft);
+}
+.file-line .mut {
+  grid-column: 2;
+  font: var(--small);
+}
+.file-name {
+  overflow-wrap: anywhere;
+}
+.file-text {
+  max-height: 60vh;
+  overflow: auto;
+}
+dialog:has(.file-text) {
+  width: min(960px, calc(100vw - 32px));
+}
+.later li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px;
+  align-items: start;
+}
 /* 渡したファイル。画像は小さく見せ、押すと大きくする */
 .attached {
   display: flex;
@@ -1605,6 +1644,7 @@ dialog:has(.large-picture) {
   gap: 8px;
 }
 .work-group > h3,
+.later-group > summary,
 .work-group > summary {
   font: 600 var(--small);
   color: var(--mut);

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useState } from 'react';
 import { VERSION } from '../../shared/version.ts';
 import type {
   AttachedFile,
+  FileContent,
   Found,
   Op,
   OpError,
@@ -26,6 +27,10 @@ export interface Client {
   thought(id: string): Promise<Omit<Thought, 'id'>>;
   /** ファイルを渡す。アプリがコピーして残す */
   attach(project: string, file: File): Promise<AttachedFile>;
+  /** 作業が作成か変更したファイルの、今の中身 */
+  content(task: string, file: string): Promise<FileContent>;
+  /** 渡したファイルを、窓で読む形にした中身 */
+  given(project: string, id: string): Promise<FileContent>;
   /** 渡したファイルの中身 */
   file(project: string, id: string): Promise<Blob>;
   do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>>;
@@ -92,6 +97,12 @@ export function httpClient(key: () => string): Client {
         body: file,
       });
     },
+    async content(id, file) {
+      return await call(`/api/content?${new URLSearchParams({ id, file })}`);
+    },
+    async given(project, id) {
+      return await call(`/api/content?${new URLSearchParams({ project, id })}`);
+    },
     async file(project, id) {
       return await (await ask(`/api/file?${new URLSearchParams({ project, id })}`)).blob();
     },
@@ -117,6 +128,8 @@ export const ClientContext = createContext<Client>({
   thought: missing,
   attach: missing,
   file: missing,
+  content: missing,
+  given: missing,
   do: missing,
 });
 

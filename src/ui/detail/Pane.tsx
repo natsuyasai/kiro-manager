@@ -31,7 +31,9 @@ import { DropTask } from '../common/DropTask.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
 import { ChatList, TaskChat } from './Chats.tsx';
+import { FileList } from './FileList.tsx';
 import { FlowMap } from './FlowMap.tsx';
+import { LaterSection } from './Later.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { RequestPane } from './RequestPane.tsx';
 import { TalkFoot, TalkLog } from './Talk.tsx';
@@ -402,11 +404,12 @@ function OwnPane({ view, task }: { view: View; task: TaskView }): ReactNode {
   );
 }
 
-/** 何も選んでいない時に見せるもの。works: 依頼と作業の一覧 / info: IDと使用量、構成、モデル */
-export type Side = 'works' | 'info';
+/** 何も選んでいない時に見せるもの。works: 依頼と作業の一覧 / files: ファイルの一覧 / info: IDと使用量、構成、モデル */
+export type Side = 'works' | 'files' | 'info';
 
 export const SIDE_LABEL: Record<Side, string> = {
   works: '依頼と作業',
+  files: 'ファイル',
   info: 'プロジェクトの情報',
 };
 
@@ -446,7 +449,7 @@ function Overview({
   return (
     <>
       <div className="row tabs side-tabs">
-        {(['works', 'info'] as const).map((id) => (
+        {(['works', 'files', 'info'] as const).map((id) => (
           <button
             key={id}
             type="button"
@@ -475,7 +478,10 @@ function Overview({
             many={many}
             onMany={onMany}
           />
+          {find === '' ? <LaterSection project={project} /> : null}
         </section>
+      ) : side === 'files' ? (
+        <FileList view={view} project={project} onOpen={onOpen} />
       ) : (
         <ProjectInfo
           view={view}

@@ -185,6 +185,14 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       json(res, 200, { items: m.find(param('q')) });
     } else if (req.method === 'GET' && at === '/api/thought') {
       json(res, 200, m.thought(param('id')));
+    } else if (req.method === 'GET' && at === '/api/content') {
+      json(
+        res,
+        200,
+        param('project') === ''
+          ? m.content(param('id'), param('file'))
+          : m.given(param('project'), param('id')),
+      );
     } else if (req.method === 'GET' && at === '/api/diff') {
       json(res, 200, { text: await m.diff(param('id'), param('file')) });
     } else if (req.method === 'GET' && at === '/api/file') {

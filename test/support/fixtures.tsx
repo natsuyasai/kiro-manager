@@ -8,6 +8,7 @@ import type {
   Area,
   Ask,
   AttachedFile,
+  FileContent,
   Found,
   Message,
   Check,
@@ -519,20 +520,28 @@ export class FakeClient implements Client {
   }
 
   /** 渡されたファイル。番号は、渡された順 */
-  readonly given: File[] = [];
+  readonly handed: File[] = [];
   async attach(_project: string, file: File): Promise<AttachedFile> {
-    this.given.push(file);
+    this.handed.push(file);
     const image = file.type.startsWith('image/');
     const { name, size } = file;
     return await Promise.resolve({
-      id: `f${this.given.length}`,
+      id: `f${this.handed.length}`,
       name,
       size,
       ...(image ? { image } : {}),
     });
   }
+  /** ファイルの中身。決めていなければ、短い文 */
+  async content(_task: string, file: string): Promise<FileContent> {
+    const text = file.endsWith('.md') ? '# 今週のまとめ\n\n- 配送日を足した\n' : 'const a = 1;\n';
+    return await Promise.resolve({ path: `C:\\work\\api\\${file}`, text });
+  }
+  async given(_project: string, id: string): Promise<FileContent> {
+    return await Promise.resolve({ path: `C:\\data\\attached\\${id}` });
+  }
   async file(_project: string, id: string): Promise<Blob> {
-    const file = this.given[Number(id.slice(1)) - 1];
+    const file = this.handed[Number(id.slice(1)) - 1];
     if (file === undefined) throw new Refused('ありません', 404);
     return await Promise.resolve(file);
   }

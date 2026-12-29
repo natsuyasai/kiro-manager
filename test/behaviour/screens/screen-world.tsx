@@ -208,6 +208,24 @@ class Acting extends FakeClient {
     else if (op === 'setRange') this.#project(args.project, { range: args.range });
     else if (op === 'setAutoKeep') this.#project(args.project, { autoKeep: args.on });
     else if (op === 'setProjectGuide') this.#project(args.project, { guide: args.text });
+    else if (op === 'addLater') {
+      const { project: of, text } = args;
+      const made = { id: `w${Math.random()}`, text, at: now() };
+      this.change((v) => ({
+        ...v,
+        projects: v.projects.map((p) =>
+          p.id === of ? { ...p, later: [...(p.later ?? []), made] } : p,
+        ),
+      }));
+    } else if (op === 'dropLater' || op === 'startLater')
+      this.change((v) => ({
+        ...v,
+        projects: v.projects.map((p) =>
+          p.id === args.project
+            ? { ...p, later: (p.later ?? []).filter((x) => x.id !== args.id) }
+            : p,
+        ),
+      }));
     else if (op === 'setSeen') this.#project(args.project, { seen: args.id });
     else if (op === 'approvePlan')
       this.change((v) => ({
@@ -263,7 +281,7 @@ class Acting extends FakeClient {
 
   #filesOf(ids: string[] = []): Pick<Message, 'files'> {
     const files = ids.map((id) => {
-      const file = this.given[Number(id.slice(1)) - 1];
+      const file = this.handed[Number(id.slice(1)) - 1];
       const image = file?.type.startsWith('image/') === true;
       const of = { id, name: file?.name ?? '', size: file?.size ?? 0 };
       return image ? { ...of, image } : of;

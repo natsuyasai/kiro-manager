@@ -581,6 +581,16 @@ const quotesIn = async (w: AppWorld): Promise<string[]> => {
   return await heard();
 };
 
+/** 成果物のファイルの中身か、断られた理由 */
+const contentOf = async (w: AppWorld, file: string): Promise<unknown> => {
+  const x = await w.tool();
+  const own = await x.until(
+    (v) => v.tasks.find((t) => t.own === true && t.check !== null),
+    '成果物',
+  );
+  const r = await x.fetch(`/api/content?${new URLSearchParams({ id: own.id, file })}`);
+  return await r.json();
+};
 const KINDS_FOUND: Record<Found['kind'], string> = {
   project: 'プロジェクト',
   request: '依頼',
@@ -3368,6 +3378,39 @@ export const appSteps: Steps<AppWorld> = {
   },
   'ブラウザーで開くと、いつもの画面が出る': async (w) =>
     expect(await w.visitor.open()).toBe('index.html'),
+
+  // ファイルの一覧と、後でやること
+  '成果物「{}」の中身は、自分で書き換えた内容になっている': async (w, file) => {
+    const x = await w.tool();
+    const { dir = '' } = (await x.view()).projects[0] ?? {};
+    const { text } = (await contentOf(w, file)) as { text?: string };
+    expect(text).toBe(fs.readFileSync(path.join(dir, file), 'utf8'));
+  },
+  '成果物として「{}」の中身を読もうとしても、断られる': async (w, file) =>
+    expect(await contentOf(w, file)).toEqual({
+      error: 'この作業が作成か変更したファイルではありません。',
+    }),
+  '後でやることに「{}」を書き留める': async (w, text) => {
+    const x = await w.tool();
+    await x.do('addLater', { project: x.project, text });
+  },
+  '後でやること「{}」を始める': async (w, text) => {
+    const x = await w.tool();
+    const all = (await x.view()).projects[0]?.later ?? [];
+    await x.do('startLater', {
+      project: x.project,
+      id: all.find((l) => l.text === text)?.id ?? '',
+    });
+  },
+  'アプリに残っている後でやることは「{}」になる': async (w, text) =>
+    expect((await w.view()).projects[0]?.later?.map((l) => l.text)).toEqual([text]),
+  'アプリに残っている後でやることは、1つもない': async (w) =>
+    expect((await w.view()).projects[0]?.later).toEqual([]),
+  '会話には、まだ何もない': async (w) => expect((await w.view()).msgs).toEqual([]),
+  'メインセッションに「{}」と送信されている': async (w, text) =>
+    expect((await w.view()).msgs.filter((m) => m.who === 'user').map((m) => m.text)).toEqual([
+      text,
+    ]),
 
   // 検索
   '「{}」を検索すると、記憶「{}」と、会話「{}」が見つかる': async (w, query, note, talk) => {

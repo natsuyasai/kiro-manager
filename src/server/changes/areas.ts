@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isOpen } from '../../shared/states.ts';
-import type { Area, CleanupPreview, Ops, Project, Task } from '../../shared/types.ts';
+import { contentOf } from './preview.ts';
+import type { Area, CleanupPreview, FileContent, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, missingFolder, must } from '../common/errors.ts';
 import { random } from '../common/values.ts';
@@ -147,6 +148,18 @@ export class Areas {
     this.#core.store.put('area', Object.assign(w, { gone: true, bytes: 0 }));
     this.#core.touch();
     return { preview: null };
+  }
+
+  /** 作業が変えたファイルの、今の中身。作業用コピーを消した後は、元のフォルダから読む */
+  content(id: string, file: string): FileContent {
+    const t = this.#core.taskOf(id);
+    must(
+      t.check?.files.some((f) => f.file === file) === true,
+      'この作業が作成か変更したファイルではありません。',
+    );
+    const w = this.#core.areaOf(t);
+    const top = this.#core.findPlace(w.place)?.git?.top;
+    return contentOf(w.gone && w.mode === 'worktree' && top !== undefined ? top : w.dir, file);
   }
 
   async diff(id: string, file: string): Promise<string> {

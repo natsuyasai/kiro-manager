@@ -62,7 +62,7 @@ function Goes({ preview: p }: { preview: DeletePreview }): ReactNode {
   const lines = [
     p.msgs + p.jobs + p.tasks + p.perms === 0
       ? ''
-      : `会話${p.msgs}件、依頼${p.jobs}件、計画${p.plans}件、作業${p.tasks}件、許可の履歴${p.perms}件`,
+      : `会話${p.msgs}件（渡したファイルのコピーを含む）、依頼${p.jobs}件、計画${p.plans}件、作業${p.tasks}件、許可の履歴${p.perms}件`,
     p.places.length === 0 ? '' : `ワークスペースの登録${p.places.length}件`,
     p.copies.length === 0 ? '' : `作業用コピー${p.copies.length}件`,
     p.backups.length === 0

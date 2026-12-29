@@ -155,6 +155,8 @@ const from = (id: string): Pick<Message, 'who' | 'to' | 'task'> => ({
   to: 'manager',
   task: id,
 });
+const laters = (): string[] =>
+  [...pane().querySelectorAll('.later .lines')].map((e) => e.textContent);
 const finder = (): HTMLElement =>
   screen.getByRole('combobox', { name: 'プロジェクトをまたいで検索' });
 const found = (): HTMLElement[] =>
@@ -3201,6 +3203,48 @@ export const screenSteps: Steps<ScreenWorld> = {
       await isShown(log, `${n}つ目の長い返事です。`);
     }
   },
+  // ファイルの一覧
+  '作業「{}」が「{}」を、後から作業「{}」が「{}」を変えて終わっている': (w, ...all) => {
+    const [first = '', one1 = '', second = '', two = ''] = all;
+    for (const [id, title, file, min] of [
+      ['t21', first, one1, 60],
+      ['t22', second, two, 5],
+    ] as const) {
+      const files = [{ file, add: 1, del: 0, origin: 'kiro' as const, undone: false }];
+      addTask(w.client, { id, title, state: 'done', check: check({ files, at: ago(min) }) });
+    }
+  },
+  'ファイル「{}」を渡している': (w, name) =>
+    add(w, said({ who: 'user', to: 'main', text: '見て', files: [{ id: 'f1', name, size: 900 }] })),
+  '詳細の「{}」に、上から「{}」が並ぶ': async (_w, name, names) =>
+    await waitFor(() => {
+      const list = within(pane()).getByRole('region', { name });
+      const shown = [...list.querySelectorAll('.file-name')].map((e) => e.textContent);
+      void expect(shown).toEqual(names.split('、'));
+    }, SLOW),
+  '詳細の一覧で、ファイル「{}」を選ぶ': async (_w, name) =>
+    await userEvent.click(
+      await within(pane()).findByRole('button', { name: new RegExp(name) }, SLOW),
+    ),
+  '「{}」の窓に、見出し「{}」が整って出る': async (_w, name, title) => {
+    const dialog = within(await screen.findByRole('dialog', { name }, SLOW));
+    await expect(await dialog.findByRole('heading', { name: title }, SLOW)).toBeVisible();
+  },
+  // 後でやること
+  '後でやることに「{}」と「{}」がある': (w, ...texts) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1'
+          ? { ...p, later: texts.map((text, i) => ({ id: `w${i}`, text, at: now() })) }
+          : p,
+      ),
+    })),
+  '後でやることは「{}」になる': async (_w, text) =>
+    await waitFor(() => expect(laters()).toEqual([text]), SLOW),
+  '後でやることは、1つもない': async () => await waitFor(() => expect(laters()).toEqual([]), SLOW),
+  '「{}」を始めたことが、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('startLater')).toHaveLength(1), SLOW),
   // 検索
   '会話が長く、初めのほうに「{}」という返事がある': async (w, text) => {
     w.client.change((v) => ({
@@ -3279,7 +3323,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '入力欄に、添付「{}」の画像が見える': async (w, name) => {
     const image = await within(one('.composer')).findByRole('img', { name }, SLOW);
     await waitFor(() => expect(image).toBeVisible());
-    await expect(w.client.given).toHaveLength(1);
+    await expect(w.client.handed).toHaveLength(1);
   },
   '入力欄に、添付はない': async () =>
     await waitFor(() => expect(document.querySelector('.composer .attached')).toBeNull(), SLOW),
