@@ -4,7 +4,7 @@ import { END_FLOW, flowEnded } from '../../shared/states.ts';
 import type { FlowRun, Task } from '../../shared/types.ts';
 import { Fail, found } from '../common/errors.ts';
 import { random } from '../common/values.ts';
-import { enter } from '../kiro/actors.ts';
+import { enter, noteUse } from '../kiro/actors.ts';
 import type { Actor } from '../kiro/actors.ts';
 import type { Session } from '../kiro/acp.ts';
 import { again, readReport, reportRule } from '../kiro/blocks.ts';
@@ -118,8 +118,12 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
   let retried = false;
   actor.busy = true;
   actor.fresh = false;
-  enter(actor, 'reply');
   try {
+    // ワークフローを使わない作業と同じに、選んだモデルとエフォートに合わせてから、文を渡す
+    enter(actor, 'model');
+    await actor.tune();
+    noteUse(actor);
+    enter(actor, 'reply');
     const { run } = flows;
     if (run !== null && run.state === 'paused') {
       ask = await reply(actor, run, order);
@@ -173,5 +177,6 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
     enter(actor, null);
     actor.used = Date.now();
     actor.live = '';
+    noteUse(actor);
   }
 }

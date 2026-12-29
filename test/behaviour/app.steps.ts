@@ -803,6 +803,9 @@ export const appSteps: Steps<AppWorld> = {
     await w.session({ place: await placeId(w, a), goal: one });
     await w.session({ place: await placeId(w, b), goal: two });
   },
+  'ワークスペース「{}」に、ワークフローを使うセッション「{}」を追加する': async (w, name, goal) => {
+    await w.session({ place: await placeId(w, name), goal, flow: true });
+  },
   'メインセッションが使ったモデルは「{}」、エフォートは「{}」と分かる': async (w, name, effort) => {
     const want = { name, effort: effortOf(effort) };
     await (

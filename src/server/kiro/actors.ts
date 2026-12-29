@@ -135,6 +135,12 @@ export function enter(actor: Actor, stage: KiroStage | null): void {
   actor.staged = Date.now();
 }
 
+/** 今使っているモデルとエフォートを、記録に残す */
+export function noteUse(actor: Actor): void {
+  const use = nowUsing(actor.session?.offer ?? null);
+  if (use !== null) actor.onUse(use);
+}
+
 /** 小数の細かい揺れで、何度も書かない */
 const rounded = (filled: number | null): number | null =>
   filled === null ? null : Math.floor(filled * 10) / 10;
@@ -375,10 +381,7 @@ export class Actors {
     actor.busy = true;
     actor.fresh = false;
     actor.live = '';
-    const used = (): void => {
-      const use = nowUsing(session.offer);
-      if (use !== null) actor.onUse(use);
-    };
+    const used = (): void => noteUse(actor);
     /** 途中の指示を読んだ後の報告だけを、報告として扱う */
     const once = async (question: string): Promise<Turn<T>> => {
       const going = session.prompt(question);
