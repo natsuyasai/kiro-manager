@@ -9,7 +9,7 @@ import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
 import { flowRows } from '../../src/shared/flow-view.ts';
-import { FLOW_LABEL, STATE_LABEL } from '../../src/shared/states.ts';
+import { FLOW_LABEL, isLive, STATE_LABEL } from '../../src/shared/states.ts';
 import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { filledText } from '../../src/shared/usage.ts';
@@ -2016,6 +2016,33 @@ export const appSteps: Steps<AppWorld> = {
     const id = await requestId(w, title);
     expect(plan.job).toBe(id);
     expect((await w.view()).plans.find((p) => p.id === plan.adds)?.job).toBe(id);
+  },
+  '起動に時間のかかるKiroで、サンプルのフォルダを開いている': async (w) => {
+    w.options = { bad: 'split,slowstart' };
+    await w.tool();
+  },
+  同時に動かせる作業を8つにする: async (w) => {
+    const x = await w.tool();
+    await x.do('setSettings', { ...(await x.view()).settings, max: 8 });
+  },
+  'フォルダ「{}」に、調査のセッションを7つ、続けて追加する': async (w, name) => {
+    await w.session({ folder: await w.folder(name), kind: 'research', goal: '調査1' });
+    const place = await placeId(w, name);
+    for (const n of [2, 3, 4, 5, 6, 7]) {
+      await sleep(100);
+      await w.session({ place, kind: 'research', goal: `調査${n}` });
+    }
+  },
+  '7つの調査は、1つも止まらずに終わる': async (w) => {
+    const x = await w.tool();
+    const v = await x.until(
+      (n) => n.tasks.length === 7 && n.tasks.every((t) => !isLive(t.state)) && n,
+      '調査の終わり',
+      40_000,
+    );
+    expect(v.tasks.map((t) => [t.title, t.state])).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map((n) => [`調査${n}`, 'done']),
+    );
   },
   同時に動かせる作業を3つにする: async (w) => {
     const x = await w.tool();

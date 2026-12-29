@@ -32,6 +32,8 @@ const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
 
 /** 手が空いていても起動したままにするKiroの数。メインセッションと作業のそれぞれ */
 const WARM = 3;
+/** 起動してから初めの文を渡すまでは、手が空いているとは数えない。渡さないまま残った時のための、待つ長さ */
+const FRESH_MS = 10 * 60_000;
 
 /** 返答の最後に付ける枠の書き方 */
 export interface Rule {
@@ -62,6 +64,8 @@ export interface Actor {
   noted: Map<string, string>;
   onChat: (chat: ChatNow, step: string) => void;
   busy: boolean;
+  /** 起動してから、まだ一度も文を渡していない */
+  fresh: boolean;
   /** 今、Kiroの何を待っているか。待っていなければnull */
   stage: KiroStage | null;
   /** その段階を始めた時刻 */
@@ -121,6 +125,10 @@ export interface ActorOptions {
   /** 足して渡す環境変数 */
   env?: Record<string, string>;
 }
+
+/** 起動の途中か、これから初めの文を渡すところ。止めると、始めたばかりの作業が停止になる */
+const starting = (a: Actor): boolean =>
+  a.stage === 'boot' || (a.fresh && Date.now() - a.staged < FRESH_MS);
 
 export function enter(actor: Actor, stage: KiroStage | null): void {
   actor.stage = stage;
@@ -259,6 +267,7 @@ export class Actors {
       noted: new Map(),
       onChat,
       busy: false,
+      fresh: true,
       stage: 'boot',
       staged: Date.now(),
       key: '',
@@ -344,6 +353,7 @@ export class Actors {
       .filter(
         (a) =>
           !a.busy &&
+          !starting(a) &&
           !a.flows.active &&
           a.id !== next &&
           !isAside(a.id) &&
@@ -363,6 +373,7 @@ export class Actors {
   ): Promise<Turn<T>> {
     const session = found(actor.session, 'Kiroとの会話が始まっていません。');
     actor.busy = true;
+    actor.fresh = false;
     actor.live = '';
     const used = (): void => {
       const use = nowUsing(session.offer);

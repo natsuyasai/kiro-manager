@@ -117,6 +117,7 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
   let tries = 0;
   let retried = false;
   actor.busy = true;
+  actor.fresh = false;
   enter(actor, 'reply');
   try {
     const { run } = flows;

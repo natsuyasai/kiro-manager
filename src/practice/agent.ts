@@ -1354,6 +1354,8 @@ async function receive(m: Json): Promise<void> {
   const params = asJson(m['params']);
   switch (method) {
     case 'initialize':
+      // 起動に時間のかかるPCのまね
+      if (bad('slowstart')) await sleep(1500);
       if (bad('orphan')) {
         here(spawn(process.execPath, ['-e', 'setInterval(()=>{},1e3)'], { stdio: 'ignore' }).pid);
       }
