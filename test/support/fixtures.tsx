@@ -219,6 +219,7 @@ export const view = (o: Partial<View> = {}): View => ({
   tree: treeOf(o),
   treePlaces: o.places ?? [place(), plainPlace()],
   rev: 1,
+  of: 'j1',
   closing: false,
   temporary: false,
   practice: false,
@@ -472,7 +473,7 @@ export class FakeClient implements Client {
     for (const wake of this.#waiting.splice(0)) wake();
   }
 
-  async view(_project: string, rev?: number, signal?: AbortSignal): Promise<View> {
+  async view(project: string, rev?: number, signal?: AbortSignal): Promise<View> {
     if (rev === this.#view.rev) {
       await new Promise<void>((resolve) => {
         this.#waiting.push(resolve);
@@ -481,7 +482,8 @@ export class FakeClient implements Client {
     }
     if (this.lost) throw new TypeError('Failed to fetch');
     if (this.refusal !== null) throw new Refused('断りました', this.refusal);
-    return this.#view;
+    // 本物と同じように、頼まれたプロジェクトの内容として渡す
+    return { ...this.#view, of: project };
   }
 
   async diff(): Promise<string> {

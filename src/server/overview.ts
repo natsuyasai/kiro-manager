@@ -336,6 +336,7 @@ export class Overview {
       }));
     return {
       rev: this.#core.rev,
+      of: project,
       closing: this.#core.closing,
       temporary,
       practice: this.#core.options.practice,

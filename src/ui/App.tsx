@@ -437,10 +437,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   };
   if (over) return <Over />;
   // 別のプロジェクトを開いた直後は、前のプロジェクトの内容を見せない
-  const ready =
-    view !== null &&
-    !coming &&
-    (view.projects.length === 0 || view.tasks.every((t) => t.project === project?.id));
+  const ready = view !== null && !coming && (view.projects.length === 0 || view.of === project?.id);
   const waiting = pressing(view?.turns ?? []).length;
   const now = view === null ? MAIN : openNow(view, picked);
   // 手順が終わるまでは、図を中央に出す。同じ図を、横にもう1つ並べない

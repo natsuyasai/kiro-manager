@@ -1014,6 +1014,8 @@ export type ProjectView = Omit<Project, 'inbox'> & {
 
 export interface View {
   rev: number;
+  /** この内容を頼んだプロジェクト。asks、places、tasks、msgsなどは、このプロジェクトの分 */
+  of: string;
   /** アプリを終了している途中 */
   closing: boolean;
   /** いつものアドレスが使えず、今回だけ別のアドレスで開いている */
