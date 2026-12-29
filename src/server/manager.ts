@@ -246,6 +246,7 @@ export class Manager {
     }
     this.#stopAll(INTERRUPTED);
     this.#parts.jobs.migrate();
+    this.#parts.projects.markSeen();
     this.#parts.own.recover();
     this.#parts.attached.recover();
     this.#parts.permits.recover();

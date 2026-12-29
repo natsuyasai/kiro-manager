@@ -65,6 +65,17 @@ export class Projects {
   }
 
   /**
+   * 2.41までに作ったプロジェクトには、見た所の記録がないことがある。今ある会話は見たものとして、
+   * この後に届く返事から、新しい返事として数える
+   */
+  markSeen(): void {
+    for (const p of this.#core.store.all('project', (x) => x.seen === undefined)) {
+      const [last] = this.#core.messages((m) => m.project === p.id, 1);
+      this.#core.setProject(p, { seen: last?.id ?? '' });
+    }
+  }
+
+  /**
    * 利用者が、既定のフォルダごと動かしたプロジェクトを、今の既定のフォルダから見つけて記録を直す。フォルダには触らない。
    * 同じ名前なだけの別のフォルダを使わないよう、元の既定のフォルダが残っている時、ドライブがつながっていない時、
    * 利用者が指定したフォルダの時は、探さない
@@ -217,6 +228,8 @@ export class Projects {
       finish: null,
       started: false,
       hidden: false,
+      // まだ何も見ていない。これから届く返事は、すべて新しい返事になる
+      seen: '',
       ...(free ? { free } : {}),
       ...(isNew ? { made: true } : {}),
       at: now(),

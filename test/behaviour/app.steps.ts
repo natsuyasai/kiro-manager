@@ -3320,6 +3320,12 @@ export const appSteps: Steps<AppWorld> = {
     const id = (await x.view()).msgs[0]?.id ?? '';
     await x.do('setSeen', { project: x.project, id });
   },
+  '見た所の記録がない前の版の記録にして、起動し直す': async (w) => {
+    await ledger(w, (db) => {
+      db.exec("UPDATE doc SET json=json_remove(json,'$.seen') WHERE kind='project'");
+    });
+    await w.restart();
+  },
   'メインセッションに「{}」と送り、返事を待つ': async (w, text) => {
     const x = await w.tool();
     const before = replies(await x.view());

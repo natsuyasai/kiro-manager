@@ -3463,6 +3463,19 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
     await sawAll(w);
   },
+  'プロジェクト「{}」は、作ってから、まだ会話を見ていない': (w, name) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.name === name ? { ...p, seen: '' } : p)),
+    })),
+  '会話の「ここから新しい返事」の線は、「{}」の上にある': async (_w, below) =>
+    await waitFor(() => {
+      const [line, after] = [
+        within(log()).getByText('ここから新しい返事'),
+        within(log()).getByText(below),
+      ].map((e) => e.getBoundingClientRect().top);
+      void expect(line).toBeLessThan(after ?? 0);
+    }, SLOW),
   別のアプリのウィンドウに移る: (w) => w.shell.look(false),
   アプリの画面に戻る: (w) => w.shell.look(true),
   'メインセッションの返事「{}」が届く': async (w, text) => {
