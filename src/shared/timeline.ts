@@ -31,6 +31,18 @@ export function timeline(messages: readonly Message[], turns: readonly Turn[]): 
   );
 }
 
+/** そのカードより上にあるカード */
+const above = (all: readonly string[], id: string): string =>
+  all.slice(0, all.indexOf(id)).join('\n');
+
+/**
+ * 残ったカードの位置が、動いたか。カードの番号を、上から順に渡す。
+ * 上にあったカードが消えるか、上にカードが入るか、順番が変わると、残ったカードが押す直前に動く
+ */
+export function shifted(old: readonly string[], now: readonly string[]): boolean {
+  return now.some((id) => old.includes(id) && above(old, id) !== above(now, id));
+}
+
 const PERMITTED = /の(?:コマンド|操作)を許可しました(?:（[^）]*）)?: /;
 
 /** 読み返さなくてよい記録か。拒否したものと、計画や結果への答えは、1行ずつ残す */

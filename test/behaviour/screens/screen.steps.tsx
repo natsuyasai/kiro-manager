@@ -2276,6 +2276,37 @@ export const screenSteps: Steps<ScreenWorld> = {
     addAsk(w.client, ask({ command, title: command, at: ago(12) }));
     await waitFor(() => cardOf(command));
   },
+  'コマンド「{}」の許可も待っている': async (w, command) => {
+    addAsk(w.client, ask({ id: 'a2', command, title: command, at: ago(6) }));
+    await waitFor(() => cardOf(command));
+  },
+  'コマンド「{}」の許可に、ほかの画面で答えた直後に、残った「{}」を押す': async (
+    w,
+    command,
+    name,
+  ) => {
+    // どちらのカードも、出てから時間がたち、押せるようになっている
+    await waitFor(() => {
+      const all = w.canvas.getAllByRole('button', { name });
+      void expect(all).toHaveLength(2);
+      for (const b of all) void expect(b).toBeEnabled();
+    }, SLOW);
+    w.client.change((v) => {
+      const gone = v.asks.find((a) => a.command === command)?.id;
+      return {
+        ...v,
+        asks: v.asks.filter((a) => a.id !== gone),
+        turns: v.turns.filter((t) => t.id !== gone),
+      };
+    });
+    const left = await waitFor(() => {
+      const all = w.canvas.getAllByRole('button', { name });
+      if (all.length !== 1) throw new Error('上のカードが、まだ消えていません');
+      return all[0];
+    }, SLOW);
+    await expect(left).toBeDisabled();
+    if (left !== undefined) await userEvent.click(left, { pointerEventsCheck: 0 });
+  },
   'コマンド「{}」の許可が届く': async (w, command) => {
     newAsk(w, command);
     await waitFor(() => cardOf(command));

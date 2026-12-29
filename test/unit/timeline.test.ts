@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { PANE, paneWidth } from '../../src/shared/states.ts';
-import { nameIn, timeline } from '../../src/shared/timeline.ts';
+import { nameIn, shifted, timeline } from '../../src/shared/timeline.ts';
 import type { Item } from '../../src/shared/timeline.ts';
 import type { Message, Turn } from '../../src/shared/types.ts';
 
@@ -158,4 +158,27 @@ test('詳細の幅は、いつも決めた範囲の整数になる', () => {
       expect(Number.isInteger(width) && width >= PANE.min && width <= PANE.max).toBe(true);
     }),
   );
+});
+
+describe('カードが動いたか', () => {
+  test('上のカードが消えるか、上に入るか、順番が変わると、動いている', () => {
+    expect(shifted(['a', 'b'], ['b'])).toBe(true);
+    expect(shifted(['a', 'b', 'c'], ['a', 'c'])).toBe(true);
+    expect(shifted(['b'], ['a', 'b'])).toBe(true);
+    expect(shifted(['a', 'b'], ['b', 'a'])).toBe(true);
+  });
+  test('下のカードが消えても、下に増えても、何もなくなっても、動いていない', () => {
+    expect(shifted(['a', 'b'], ['a'])).toBe(false);
+    expect(shifted(['a'], ['a', 'b'])).toBe(false);
+    expect(shifted(['a', 'b'], [])).toBe(false);
+    expect(shifted([], ['a'])).toBe(false);
+  });
+  test('同じ並びなら動いていない。初めのカードを消すと、残りがあれば必ず動いている', () => {
+    void fc.assert(
+      fc.property(fc.uniqueArray(fc.string({ minLength: 1 }), { maxLength: 8 }), (ids) => {
+        expect(shifted(ids, ids)).toBe(false);
+        expect(shifted(ids, ids.slice(1))).toBe(ids.length > 1);
+      }),
+    );
+  });
 });

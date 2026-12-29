@@ -24,7 +24,7 @@ import type { Target } from '../../shared/reply-to.ts';
 import { askedNow, finishesOf, pressing, requestsIn } from '../../shared/requests.ts';
 import type { Job, Plan, ProjectView, ReplyTo, TaskView, Turn, View } from '../../shared/types.ts';
 import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
-import { timeline } from '../../shared/timeline.ts';
+import { shifted, timeline } from '../../shared/timeline.ts';
 import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
@@ -539,18 +539,30 @@ export function Chat({
     box.scrollTop = box.scrollHeight;
     box.focus({ preventScroll: true });
   };
-  const answered = useCallback((): void => {
-    // 縮んだ分だけ下のカードが上がる。続けて押した時に、読んでいないカードを押さないようにする
+  /** カードが動いた直後は、少しの間、どのカードも押せなくする */
+  const hold = useCallback((): void => {
     setSettling(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setSettling(false), HOLD_MS);
+  }, []);
+  // 詳細やほかの画面で答えた時、Kiroが取り下げた時、提案を破棄した時にも、下のカードは上がる
+  const cardIds = items.flatMap((i) => (i.kind === 'card' ? [i.id] : [])).join('\n');
+  const stood = useRef(cardIds);
+  useLayoutEffect(() => {
+    const old = stood.current;
+    stood.current = cardIds;
+    if (old !== cardIds && shifted(old.split('\n'), cardIds.split('\n'))) hold();
+  }, [cardIds, hold]);
+  const answered = useCallback((): void => {
+    // 縮んだ分だけ下のカードが上がる。続けて押した時に、読んでいないカードを押さないようにする
+    hold();
     // 入力欄に書いている時は、そのままにする
     const now = document.activeElement;
     if (now === document.body || (now !== null && log.current?.contains(now) === true)) {
       log.current?.focus({ preventScroll: true });
     }
     onAnswered();
-  }, [onAnswered]);
+  }, [onAnswered, hold]);
   const send = async (): Promise<void> => {
     if (action.busy || attaching.sending > 0 || text.trim() === '') return;
     stick.current = true;
