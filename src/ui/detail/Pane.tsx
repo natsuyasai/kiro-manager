@@ -673,9 +673,13 @@ export function Pane({
     const was = left.current;
     left.current = null;
     if (was === null || box.current === null) return;
-    const go = was.hop === undefined ? null : `[data-hop="${was.hop}"]:enabled`;
-    const button = go === null ? null : box.current.querySelector<HTMLElement>(go);
-    if (button !== null) button.focus();
+    // 端まで来て押せなくなった時は、隣の逆向きのボタンに置く
+    const hops = [...box.current.querySelectorAll<HTMLElement>('[data-hop]:enabled')];
+    const button =
+      was.hop === undefined
+        ? undefined
+        : (hops.find((b) => b.dataset['hop'] === was.hop) ?? hops[0]);
+    if (button !== undefined) button.focus();
     else if (!backTo(box.current, was.from))
       box.current.querySelector<HTMLElement>('.back, .tab')?.focus();
   }, [now]);

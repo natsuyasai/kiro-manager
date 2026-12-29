@@ -1939,7 +1939,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '詳細の依頼「{}」に、2つの作業が並ぶ': async (_w, title) =>
     await waitFor(() => {
       const group = within(within(pane()).getByRole('region', { name: title }));
-      const rows = group.getAllByRole('button').filter((b) => b.dataset['work'] !== undefined);
+      const rows = group.getAllByRole('button').filter((b) => b.matches('.item.work'));
       void expect(rows.map((b) => b.textContent)).toEqual([
         expect.stringContaining('打ち合わせメモ'),
         expect.stringContaining('backend'),
@@ -2831,8 +2831,11 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(sent('cut')).toEqual([{ id: 't1' }])),
   '段「{}」に「{}」が送信される': async (_w, _name, text) =>
     await waitFor(() => expect(sent('tell')).toEqual([{ id: 't1', text, step: 's2' }])),
-  '作業「{}」に「{}」が送信される': async (_w, _title, text) =>
-    await waitFor(() => expect(sent('tell')).toEqual([{ id: 't1', text }])),
+  '作業「{}」に「{}」が送信される': async (w, title, text) => {
+    const { tasks } = await w.client.view('');
+    const id = tasks.find((t) => t.title === title)?.id;
+    await waitFor(() => expect(sent('tell')).toEqual([{ id, text }]));
+  },
   '作業「{}」の停止が、アプリに伝わる': async (_w, title) =>
     await waitFor(() => expect(sent('stop')).toEqual([{ id: idOf(title) }])),
   '作業「{}」の中止が、アプリに伝わる': async () =>

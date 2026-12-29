@@ -190,7 +190,8 @@ function Halt({ project, work }: { project: ProjectView; work: Work }): ReactNod
     if (paused) await action.run('resumePlan', { id: plan.id });
     else await action.run('stopRequest', { project: project.id, job: id });
   };
-  const name = paused ? '再開' : '停止';
+  // 作業の「停止」と並ぶため、何を止めるかまで書く
+  const name = paused ? '依頼を再開' : '依頼を停止';
   return (
     <>
       <Button small label={`${name}: ${title}`} disabled={action.busy} onClick={() => void run()}>

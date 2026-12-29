@@ -8,7 +8,6 @@ import {
   CircleSlash,
   LoaderCircle,
   Minus,
-  Square,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
@@ -23,9 +22,8 @@ import type { Silence, StepLook } from '../../shared/flow-view.ts';
 import { usageText } from '../../shared/models.ts';
 import { FLOW_LABEL, flowEnded } from '../../shared/states.ts';
 import type { FlowRun, FlowSign, FlowState, FlowStep, TaskView } from '../../shared/types.ts';
-import { useAction } from '../common/client.ts';
 import { doneText } from '../common/Flow.tsx';
-import { Alert, Button, Care, duration, Prose, StatusChip, useNow } from '../common/parts.tsx';
+import { Care, duration, Prose, StatusChip, useNow } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
 
 const ICON: Record<StepLook, typeof Check> = {
@@ -155,13 +153,9 @@ function Sign({
 export function FlowMap(props: Props): ReactNode {
   const { task, flow } = props;
   const { run, waits } = flow;
-  const action = useAction();
   const now = useNow();
   const over = flowEnded(run.state);
   const took = over ? between(run.at, run.ended) : between(run.at, now);
-  const stop = async (): Promise<void> => {
-    await action.run('stop', { id: task.id });
-  };
   const sign = task.talk?.flow;
   const silence = silenceOf(run, sign, task.talk?.steps ?? [], now);
   const silent = silence !== null;
@@ -176,15 +170,7 @@ export function FlowMap(props: Props): ReactNode {
         </StatusChip>
         <span>{doneText(run)}</span>
         {took === '' ? null : <span className="mut">{over ? `かかった時間 ${took}` : took}</span>}
-        <span className="far" />
-        {over ? null : (
-          <Button small disabled={action.busy} onClick={() => void stop()}>
-            <Square size={12} aria-hidden="true" />
-            停止
-          </Button>
-        )}
       </div>
-      <Alert>{action.error}</Alert>
       {waits ? (
         <p className="mut">
           計画は承認済みです。Kiroから始まりの知らせが届くと、ここが動き始めます。
