@@ -1526,6 +1526,9 @@ export const appSteps: Steps<AppWorld> = {
   'プロジェクトのフォルダに、自分で書いた「{}」がある': async (w, file) => {
     fs.writeFileSync(await w.inProject(file), MINE);
   },
+  'プロジェクトのフォルダの「{}」の中に、自分で書いた「{}」がある': async (w, name, file) => {
+    fs.writeFileSync(path.join(await w.inProject(name), file), MINE);
+  },
   'プロジェクトのフォルダの「{}」は、自分で書いた内容になる': async (w, file) => {
     expect(fs.readFileSync(await w.inProject(file), 'utf8')).toBe(MINE);
   },

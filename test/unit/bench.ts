@@ -36,7 +36,11 @@ export interface Bench {
   keep: Keep;
   reopen: () => Keep;
 }
-export function bench(tree: Record<string, Buffer | string>, limits: Limits = LIMITS): Bench {
+export function bench(
+  tree: Record<string, Buffer | string>,
+  limits: Limits = LIMITS,
+  skip: readonly string[] = [],
+): Bench {
   const home = path.join(TMP, randomBytes(5).toString('hex'));
   const root = path.join(home, 'root');
   fs.mkdirSync(root, { recursive: true });
@@ -45,7 +49,7 @@ export function bench(tree: Record<string, Buffer | string>, limits: Limits = LI
   return {
     root,
     store,
-    keep: Keep.take(root, store, limits),
+    keep: Keep.take(root, store, limits, skip),
     reopen: () => Keep.open(root, store, limits),
   };
 }

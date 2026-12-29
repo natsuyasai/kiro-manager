@@ -206,4 +206,33 @@ describe('読めないファイルと、別に記録するフォルダ', () => {
     expect(names).toEqual(['資料/d.txt', '資料2/c.txt']);
     expect(survey(b.root, REAL, ['資料']).files.toSorted()).toEqual(['a.txt', '資料2/c.txt']);
   });
+
+  test('保管した時に外したフォルダは、後で外す指定がなくなっても、変更にも戻す対象にもしない', () => {
+    const b = bench({ 'a.txt': '1', '資料/b.txt': '人のファイル' }, undefined, ['資料']);
+    write(b.root, 'a.txt', '2');
+    // 開き直しても、記録から続けられる
+    const keep = b.reopen();
+    expect(keep.peek()).toEqual(['a.txt']);
+    expect(keep.scan().map((f) => f.file)).toEqual(['a.txt']);
+    expect(keep.undo(['a.txt', '資料/b.txt'], true)).toMatchObject({
+      done: ['a.txt'],
+      changed: [],
+    });
+    expect(fs.readFileSync(path.join(b.root, '資料/b.txt'), 'utf8')).toBe('人のファイル');
+  });
+
+  test('見るだけの調べ方は、記録を変えない。その後も、人が変えたファイルは聞くまで上書きしない', () => {
+    const b = bench({ 'a.txt': '1', 'b.txt': '1' });
+    edit(b, 'a.txt', 'Kiro');
+    expect(b.keep.scan().map((f) => f.file)).toEqual(['a.txt']);
+    write(b.root, 'a.txt', '人が直した');
+    write(b.root, 'b.txt', '人が直した');
+    const record = fs.readFileSync(path.join(b.store, 'keep.json'), 'utf8');
+    const kept = fs.readdirSync(path.join(b.store, 'files')).toSorted();
+    expect(b.keep.peek()).toEqual(['a.txt', 'b.txt']);
+    expect(fs.readFileSync(path.join(b.store, 'keep.json'), 'utf8')).toBe(record);
+    expect(fs.readdirSync(path.join(b.store, 'files')).toSorted()).toEqual(kept);
+    expect(b.keep.undo(['a.txt'], false)).toEqual({ done: [], changed: ['a.txt'], failed: [] });
+    expect(fs.readFileSync(path.join(b.root, 'a.txt'), 'utf8')).toBe('人が直した');
+  });
 });

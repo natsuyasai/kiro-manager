@@ -228,8 +228,9 @@ export class Removal {
     const same = { dir: a.dir, place: this.#nameOf(a), bytes: a.bytes };
     if (!fs.existsSync(a.dir)) return { ...same, files: [] };
     try {
-      const files = this.#parts.areas.keepOf(a)?.scan(this.#parts.own.skipped(a)) ?? [];
-      return { ...same, files: files.filter((f) => !f.undone).map((f) => f.file) };
+      // 見せるだけなので、記録は変えない。変えると、利用者が後から変えたファイルを、聞かずに戻してしまう
+      const files = this.#parts.areas.keepOf(a)?.peek(this.#parts.own.skipped(a)) ?? [];
+      return { ...same, files };
     } catch {
       return { ...same, files: [] };
     }

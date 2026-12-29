@@ -90,6 +90,8 @@ interface Book {
   /** 保管できないまま変わったファイル */
   lost: string[];
   bytes: number;
+  /** 保管した時に、別に記録するので見なかったフォルダ。古い記録にはない */
+  skip?: string[];
 }
 
 const own = <T>(o: Record<string, T>, k: string): T | undefined =>
@@ -127,6 +129,7 @@ export class Keep {
       big: {},
       lost: [],
       bytes: 0,
+      ...(skip.length === 0 ? {} : { skip: [...skip] }),
     };
     fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
     const keep = new Keep(root, dir, limits.one, book);
@@ -294,9 +297,13 @@ export class Keep {
     return [...new Set(all.filter(([, hash]) => hash !== null).map(([rel]) => rel))];
   }
 
-  /** 始める前と今を比べる。結果の中身も保管し、後で差分を出せるようにする */
-  scan(skip: readonly string[] = []): ChangedFile[] {
-    this.#mustExist();
+  /** 保管した時に見なかったフォルダは、後でワークスペースから外れても、ずっと見ない */
+  #skips(skip: readonly string[]): string[] {
+    return [...new Set([...(this.#book.skip ?? []), ...skip])];
+  }
+
+  /** 比べるファイルの名前 */
+  #names(skip: readonly string[]): string[] {
     const b = this.#book;
     const names = new Set([...Object.keys(b.before), ...Object.keys(b.edits)]);
     if (b.mode === 'full') {
@@ -306,13 +313,22 @@ export class Keep {
         names.add(rel);
       }
     }
+    // ほかの作業の変更は混ぜない。許可を得てKiroが直接書いた分は含める
+    return [...names]
+      .filter((rel) => !under(rel, skip) || own(b.edits, rel) !== undefined)
+      .toSorted();
+  }
+
+  /** 始める前と今を比べる。結果の中身も保管し、後で差分を出せるようにする */
+  scan(extra: readonly string[] = []): ChangedFile[] {
+    this.#mustExist();
+    const b = this.#book;
+    const names = this.#names(this.#skips(extra));
     for (const [rel, stamp] of Object.entries(b.big))
       if (this.#stamp(rel) !== stamp) this.#lose(rel);
     b.after = {};
-    for (const rel of [...names].toSorted()) {
+    for (const rel of names) {
       if (b.lost.includes(rel) || own(b.big, rel) !== undefined) continue;
-      // ほかの作業の変更は混ぜない。許可を得てKiroが直接書いた分は含める
-      if (under(rel, skip) && own(b.edits, rel) === undefined) continue;
       try {
         const now = this.#now(rel);
         if (now !== (own(b.before, rel) ?? null))
@@ -325,6 +341,20 @@ export class Keep {
       if (own(b.after, rel) !== undefined) delete b.undone[rel];
     this.#save();
     return this.list();
+  }
+
+  /** 始める前と今で違うファイルの名前。見るだけで、記録は変えない */
+  peek(extra: readonly string[] = []): string[] {
+    this.#mustExist();
+    const b = this.#book;
+    return this.#names(this.#skips(extra)).filter((rel) => {
+      if (b.lost.includes(rel) || own(b.big, rel) !== undefined) return false;
+      try {
+        return this.#now(rel) !== (own(b.before, rel) ?? null);
+      } catch {
+        return false;
+      }
+    });
   }
 
   /** 最後に調べた時の一覧 */
