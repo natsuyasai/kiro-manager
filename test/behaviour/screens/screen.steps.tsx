@@ -3310,6 +3310,9 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.client.change((v) => ({ ...v, msgs: talk(60), older: 11 }));
     await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
   },
+  '検索には出るが、会話の記録にはもうない発言「{}」がある': (w, text) => {
+    w.client.before = [said({ id: 'gone', text, at: ago(5000) })];
+  },
   'Ctrl＋Kを押す': async () => {
     await userEvent.keyboard('{Control>}k{/Control}');
     await screen.findByRole('dialog', { name: '検索' }, SLOW);

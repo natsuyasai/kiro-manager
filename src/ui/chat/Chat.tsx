@@ -632,7 +632,18 @@ export function Chat({
     const at = spotOf(to, view.msgs, turns);
     if (at !== null) reveal('turn' in at ? `turn-${at.turn}` : placeOf(at.message));
   };
-  useSeek(seek, past, reveal, onSought);
+  /** 検索で選んだ発言が、会話に見つからなかった */
+  const [missed, setMissed] = useState(false);
+  useSeek(
+    seek,
+    past,
+    (id) => {
+      setMissed(false);
+      reveal(id);
+    },
+    onSought,
+    () => setMissed(true),
+  );
   const menuOf = ({ job }: Target, task: string | undefined): readonly SayItem[] =>
     itemsFor(details, job, task);
   const calls = useCalls({
@@ -820,6 +831,14 @@ export function Chat({
               </span>
               <Button small disabled={action.busy} onClick={() => void stop()}>
                 応答を停止
+              </Button>
+            </p>
+          ) : null}
+          {missed ? (
+            <p className="with-button">
+              <output>この発言は見つかりませんでした。消したか、古い記録にありません。</output>
+              <Button small onClick={() => setMissed(false)}>
+                閉じる
               </Button>
             </p>
           ) : null}
