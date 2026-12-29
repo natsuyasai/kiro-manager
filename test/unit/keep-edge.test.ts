@@ -180,12 +180,10 @@ test('保管の途中で書けなくなったら、作りかけの保管を残�
   const store = path.join(path.dirname(b.store), '途中');
   const write = fs.writeFileSync;
   let n = 0;
-  const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation(((
-    ...a: Parameters<typeof write>
-  ) => {
+  const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation((...a: Parameters<typeof write>) => {
     if (String(a[0]).startsWith(store) && ++n === 2) throw new Error('ENOSPC');
     write(...a);
-  }) as typeof fs.writeFileSync);
+  });
   try {
     expect(() => Keep.take(b.root, store, LIMITS)).toThrow('ENOSPC');
   } finally {
