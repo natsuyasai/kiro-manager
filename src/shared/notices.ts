@@ -18,6 +18,24 @@ export interface Notice {
   waits: boolean;
 }
 
+/** 通知から新しく開く画面のアドレス。開くものを、?open= に書いて渡す */
+export const openPath = (target: unknown): string =>
+  target === null || target === undefined
+    ? '/'
+    : `/?open=${encodeURIComponent(JSON.stringify(target))}`;
+
+/** アドレスの ?open= に書いてあるもの。なければnull。読めなければ、ホームを開くものとして扱う */
+export function openIn(search: string): { open: unknown } | null {
+  const text = new URLSearchParams(search).get('open');
+  if (text === null) return null;
+  try {
+    const open: unknown = JSON.parse(text);
+    return { open };
+  } catch {
+    return { open: null };
+  }
+}
+
 /** 前に見た時の様子。これとの違いを知らせる */
 export interface Seen {
   turns: ReadonlySet<string>;

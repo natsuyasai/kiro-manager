@@ -416,9 +416,19 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
       setPaned(true);
   };
   const at = page === 'work' ? (project?.id ?? null) : page === 'home' ? EVERY : null;
-  useNotices(view, over ? null : at, (target: Target | null) => {
+  const show = (target: Target | null): void => {
     if (target === null) setPage('home');
     else open(target.project, target.task ?? MAIN, true, target.turn);
+  };
+  /** 内容が届く前に押された通知。届いてから開くと、そのカードまで移れる */
+  const [pressed, setPressed] = useState<{ target: Target | null } | null>(null);
+  if (view !== null && pressed !== null) {
+    setPressed(null);
+    show(pressed.target);
+  }
+  useNotices(view, over ? null : at, (target: Target | null) => {
+    if (view === null) setPressed({ target });
+    else show(target);
   });
   const request = (): void => {
     setPage('work');
