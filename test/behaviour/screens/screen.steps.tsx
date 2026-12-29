@@ -504,6 +504,10 @@ const requestItem = (o: Partial<RequestItem>): RequestItem => ({
 });
 /** 「A」「B」のように並べて書いた文 */
 const each = (texts: string): string[] => texts.split('」「');
+/** 会話のカードの中の、回答の選択肢 */
+const choices = (): HTMLInputElement[] => [
+  ...document.querySelectorAll<HTMLInputElement>('.turn input[type="radio"]'),
+];
 const stopped = (w: ScreenWorld, id: string, title: string, why: string): void => {
   addTask(w.client, { id, title, state: 'stopped', why, since: now() });
   const card = turn({
@@ -2878,6 +2882,16 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「{}」に「{}」と入っている': async (w, label, text) =>
     await expect(await w.canvas.findByLabelText(label)).toHaveValue(text),
+  '回答の選択肢は、上から「{}」の順に並ぶ': async (_w, names) =>
+    await waitFor(() => {
+      const shown = choices().map((r) =>
+        (r.closest('label')?.textContent ?? '').replace('（メインセッションの提案）', ''),
+      );
+      void expect(shown).toEqual(each(names));
+    }, SLOW),
+  '回答の選択肢は、どれも選ばれていない': async () => {
+    await expect(choices().map((r) => r.checked)).toEqual(choices().map(() => false));
+  },
   '「{}」を選んだまま、「{}」という回答が残っている': async (w, choice, text) => {
     await expect(await w.canvas.findByRole('radio', { name: choice })).toBeChecked();
     await expect(await w.canvas.findByLabelText('入力する内容')).toHaveValue(text);
