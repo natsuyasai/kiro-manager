@@ -2212,6 +2212,15 @@ dialog:has(.large-picture) {
   z-index: 1;
   background: var(--bg);
 }
+/* 狭い時は、作業の名前に1行を使う。ボタンと並べると、名前が1文字ずつに折り返される */
+@container talk (width < 600px) {
+  .messages .turn > .meta {
+    flex-wrap: wrap;
+  }
+  .messages .turn > .meta > b {
+    flex: 1 0 100%;
+  }
+}
 @container talk (width >= 600px) {
   /* 発言の横に、ボタンと時刻の場所を空けておく。出ても文は動かず、重ならない */
   .messages ol.plain > .said {

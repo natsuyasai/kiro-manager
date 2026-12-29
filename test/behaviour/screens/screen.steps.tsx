@@ -3192,6 +3192,15 @@ export const screenSteps: Steps<ScreenWorld> = {
     await expect(page.scrollHeight).toBe(page.clientHeight);
     await expect(one('.app').getBoundingClientRect().height).toBe(window.innerHeight);
   },
+  'カードの上の作業の名前「{}」は、2行までに収まっている': async (_w, title) =>
+    await waitFor(() => {
+      const name = [...document.querySelectorAll<HTMLElement>('.turn > .meta > b')].find(
+        (b) => b.textContent === title,
+      );
+      if (name === undefined) throw new Error(`「${title}」の名前が見つかりません`);
+      const line = Number.parseFloat(getComputedStyle(name).lineHeight);
+      void expect(name.getBoundingClientRect().height).toBeLessThanOrEqual(line * 2 + 2);
+    }, SLOW),
   画面は横にはみ出していない: async () => {
     const page = document.documentElement;
     await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
