@@ -161,15 +161,17 @@ test('詳細の幅は、いつも決めた範囲の整数になる', () => {
 });
 
 describe('カードが動いたか', () => {
-  test('上のカードが消えるか、上に入るか、順番が変わると、動いている', () => {
+  test('上のカードが消えるか、順番が変わると、動いている', () => {
     expect(shifted(['a', 'b'], ['b'])).toBe(true);
     expect(shifted(['a', 'b', 'c'], ['a', 'c'])).toBe(true);
-    expect(shifted(['b'], ['a', 'b'])).toBe(true);
     expect(shifted(['a', 'b'], ['b', 'a'])).toBe(true);
+    expect(shifted(['a', 'b', 'c'], ['c', 'x'])).toBe(true);
   });
-  test('下のカードが消えても、下に増えても、何もなくなっても、動いていない', () => {
+  test('下のカードが消えても、カードが増えても、何もなくなっても、動いていない', () => {
     expect(shifted(['a', 'b'], ['a'])).toBe(false);
     expect(shifted(['a'], ['a', 'b'])).toBe(false);
+    expect(shifted(['b'], ['a', 'b'])).toBe(false);
+    expect(shifted(['a'], ['b'])).toBe(false);
     expect(shifted(['a', 'b'], [])).toBe(false);
     expect(shifted([], ['a'])).toBe(false);
   });

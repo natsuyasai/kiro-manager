@@ -31,16 +31,19 @@ export function timeline(messages: readonly Message[], turns: readonly Turn[]): 
   );
 }
 
-/** そのカードより上にあるカード */
-const above = (all: readonly string[], id: string): string =>
-  all.slice(0, all.indexOf(id)).join('\n');
+/** 両方にあるカードを、allの順に並べたもの */
+const kept = (all: readonly string[], other: readonly string[]): string =>
+  all.filter((id) => other.includes(id)).join('\n');
 
 /**
- * 残ったカードの位置が、動いたか。カードの番号を、上から順に渡す。
- * 上にあったカードが消えるか、上にカードが入るか、順番が変わると、残ったカードが押す直前に動く
+ * 残ったカードが、押す直前に上へ動いたか。カードの番号を、上から順に渡す。
+ * 残ったカードより上のカードが消えた時と、残ったカードの順番が変わった時に、動いたとみなす。
+ * 新しいカードが増えただけの時は、数えない。許可のカードは、出たばかりの間、自分で押せない時間を持つ
  */
 export function shifted(old: readonly string[], now: readonly string[]): boolean {
-  return now.some((id) => old.includes(id) && above(old, id) !== above(now, id));
+  if (kept(old, now) !== kept(now, old)) return true;
+  const last = old.findLastIndex((id) => now.includes(id));
+  return old.some((id, i) => i < last && !now.includes(id));
 }
 
 const PERMITTED = /の(?:コマンド|操作)を許可しました(?:（[^）]*）)?: /;
