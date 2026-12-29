@@ -30,16 +30,17 @@ export function Menu<T extends string>({
     if (at.bottom + 2 + height > window.innerHeight - 8) setTop(Math.max(8, at.top - height - 2));
   }, [at]);
   useEffect(() => {
+    // 開いたボタン。押した時も、キーで開いた時も、そのボタンにキーボードの位置がある
+    const opener = document.activeElement;
     ref.current?.querySelector('button')?.focus();
     const outside = (e: PointerEvent): void => {
       if (e.target instanceof Node && ref.current?.contains(e.target) !== true) onClose();
     };
-    // 開いたボタンのある欄が動くか、窓の大きさが変わると、ボタンから離れてしまう。その時は閉じる
-    const moved = (e: Event): void => {
-      const box = e.target instanceof Element ? e.target.getBoundingClientRect() : null;
-      const [x, y] = [at.left + at.width / 2, at.top + at.height / 2];
-      if (box === null || (box.left <= x && x <= box.right && box.top <= y && y <= box.bottom))
-        onClose();
+    // 欄が動いて、開いたボタンが元の場所から離れた時は閉じる。ボタンが動いていなければ、開いたままにする
+    const moved = (): void => {
+      if (!(opener instanceof Element) || !opener.isConnected) return;
+      const now = opener.getBoundingClientRect();
+      if (Math.abs(now.top - at.top) > 2 || Math.abs(now.left - at.left) > 2) onClose();
     };
     document.addEventListener('pointerdown', outside);
     addEventListener('scroll', moved, true);

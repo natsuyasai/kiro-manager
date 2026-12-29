@@ -2880,8 +2880,11 @@ export const screenSteps: Steps<ScreenWorld> = {
   '「{}」という見出しのページが開く': async (w, name) => {
     await expect(await w.canvas.findByRole('heading', { level: 1, name })).toBeVisible();
   },
-  '「{}」に「{}」と入っている': async (w, label, text) =>
-    await expect(await w.canvas.findByLabelText(label)).toHaveValue(text),
+  '「{}」に「{}」と入っている': async (w, label, text) => {
+    const field = await w.canvas.findByLabelText(label);
+    // 送信が届いた後に決まる文もあるので、少し待つ
+    await waitFor(() => expect(field).toHaveValue(text), SLOW);
+  },
   '回答の選択肢は、上から「{}」の順に並ぶ': async (_w, names) =>
     await waitFor(() => {
       const shown = choices().map((r) =>
