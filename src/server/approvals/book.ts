@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NO_RULES, ruleName, ruleProblem, RULES_MAX } from '../../shared/rules.ts';
+import { rangeOf } from '../../shared/range.ts';
 import type {
   OpResults,
   Ops,
@@ -157,6 +158,24 @@ export class RuleBook {
     return { saved: true, wide };
   }
 
+  /** 足すと、確認なしで動くようになるものの例 */
+  widensBy(project: Home, rules: readonly RuleBody[]): string[] {
+    return this.#wide(project, rules, () => false);
+  }
+  /** まだないルールだけを足し、足した数を返す */
+  add(project: Home, rules: readonly RuleBody[]): number {
+    const set = this.setOf(project);
+    const fresh = rules
+      .map((r) => ({ ...r, match: trim(r.match), exclude: trim(r.exclude) }))
+      .filter((r) => !set.rules.some((x) => ruleName(x) === ruleName(r)));
+    if (fresh.length > 0)
+      this.#save(project, {
+        ...set,
+        rules: [...set.rules, ...fresh.map((r) => ({ id: this.#newId(), ...r }))],
+      });
+    return fresh.length;
+  }
+
   #newId(): string {
     return `r${this.#core.store.next('rule')}`;
   }
@@ -264,6 +283,8 @@ export class RuleBook {
       rules: this.rulesFor(project),
       own: this.#core.options.data,
       auto: this.#parts.permits.autoOn.has(project),
+      range: rangeOf(p),
+      copy: true,
     });
     if (v.auto === 'reject') return { effect: 'deny', why: [v.note] };
     if (v.auto === 'allow') {

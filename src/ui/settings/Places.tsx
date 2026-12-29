@@ -30,7 +30,7 @@ import { MissingPlace, MoveButton } from '../common/MoveDialog.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
 import { Groups } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
-import { AutoKeep, TrustChoice } from './Ease.tsx';
+import { AutoSection, TrustChoice } from './Ease.tsx';
 import { ProjectMemory } from './Memory.tsx';
 import { isOwn, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
@@ -360,7 +360,7 @@ export function ProjectSettings({
   const [adding, setAdding] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const [onlyAuto, setOnlyAuto] = useState(false);
-  const perms = view.perms.filter((p) => !onlyAuto || p.by === '自動承認');
+  const perms = view.perms.filter((p) => !onlyAuto || p.by.startsWith('自動承認'));
   const open = new Set(
     view.tasks.filter((t) => !['proposed', 'done', 'dropped'].includes(t.state)).map((t) => t.area),
   );
@@ -384,13 +384,13 @@ export function ProjectSettings({
             '任せ方と許可',
             <>
               <TrustChoice project={project} />
-              <AutoKeep project={project} />
+              <AutoSection project={project} plain={view.places.some((p) => p.git === null)} />
               <RuleSection view={view} project={project.id} tryIn={project.id} />
               <section className="stack" aria-label="許可の履歴">
                 <h2>許可の履歴</h2>
-                {view.perms.some((p) => p.by === '自動承認') ? (
+                {view.perms.some((p) => p.by.startsWith('自動承認')) ? (
                   <Checkbox checked={onlyAuto} onChange={setOnlyAuto}>
-                    自動承認で許可したものだけを表示
+                    自動承認で決めたものだけを表示
                   </Checkbox>
                 ) : null}
                 {view.perms.length === 0 ? (

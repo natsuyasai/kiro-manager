@@ -20,6 +20,8 @@ type Act<T extends Action['type']> = Extract<Action, { type: T }>;
 const MAX_REFUSALS = 2;
 /** 計画のない間に、利用者の文なしで続けて応答できる回数 */
 const MAX_SOLO = 12;
+/** 自動承認の範囲で、利用者の指示1回につき、メインセッションが足せる計画と作業の数。依頼ごとに数える */
+const MAX_EXTRA = 5;
 
 /** 上限に届いた時の質問の答え */
 const GO_ON = '続ける';
@@ -42,6 +44,8 @@ export class Lead {
   readonly #core: Core;
   readonly #parts: Parts;
   readonly #refusals = new Map<string, number>();
+  /** 承認を待たずに足した、計画と作業の数。依頼で引く */
+  readonly #extras = new Map<string, number>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -62,6 +66,8 @@ export class Lead {
   heard(p: Project, job?: string): void {
     this.#refusals.delete(p.id);
     this.#core.setProject(p, { solo: 0 });
+    for (const j of requestsIn(p))
+      if (job === undefined || j.id === job) this.#extras.delete(`${p.id} ${j.id}`);
     for (const j of requestsIn(p))
       if (j.nudged === true && (job === undefined || j.id === job))
         this.#parts.jobs.set(p.id, j.id, { nudged: undefined });
@@ -273,6 +279,21 @@ export class Lead {
     return talk.asked || this.#parts.jobs.find(p, job.id)?.free === true;
   }
 
+  /**
+   * 自動承認の範囲で、計画にない作業を足してよいか。初めの計画は、任せ方で決める。
+   * 足し続けて終わらなくならないよう、利用者の指示1回につき数を限る
+   */
+  #mayAdd(p: Project, job: Job | undefined): boolean {
+    if (job === undefined || p.pace === 'each') return false;
+    if (!this.#parts.permits.eases(p.id, 'extra')) return false;
+    if (this.#parts.plans.goingOf(p.id, job.id)?.state !== 'active') return false;
+    return (this.#extras.get(`${p.id} ${job.id}`) ?? 0) < MAX_EXTRA;
+  }
+  #added(p: Project, job: Job): void {
+    const key = `${p.id} ${job.id}`;
+    this.#extras.set(key, (this.#extras.get(key) ?? 0) + 1);
+  }
+
   async #plan(p: Project, a: Act<'plan'>, job: Job | undefined, talk: Talk): Promise<boolean> {
     const steps = await this.#parts.plans.stepsOf(p, a.steps);
     if (typeof steps === 'string') {
@@ -285,7 +306,11 @@ export class Lead {
     if (job !== undefined && !this.#parts.plans.all(p.id).some((x) => x.job === job.id))
       this.#parts.jobs.set(p.id, job.id, { title: a.goal });
     const plan = this.#parts.plans.propose(p, a.goal, steps, job);
-    if (job === undefined || !this.#maySkip(p, job, talk)) return true;
+    if (job === undefined) return true;
+    if (!this.#maySkip(p, job, talk)) {
+      if (this.#mayAdd(p, job) && this.#parts.plans.skipApproval(plan, true)) this.#added(p, job);
+      return true;
+    }
     if (!this.#parts.plans.skipApproval(plan)) return true;
     talk.skipped.add(job.id);
     this.#parts.jobs.set(p.id, job.id, { free: undefined });
@@ -370,7 +395,8 @@ export class Lead {
     const alone = p.pace !== 'each' && a.kind !== 'agree' && !a.flow;
     const at = alone ? await this.#parts.places.whereIs(p, a.place) : '';
     const known = typeof at === 'string' ? null : at.place;
-    const place = a.kind === 'research' || isHome(known) ? known : null;
+    const extra = known !== null && a.kind === 'work' && !isHome(known) && this.#mayAdd(p, job);
+    const place = a.kind === 'research' || isHome(known) || extra ? known : null;
     const scouts = this.#core
       .tasksOf(p.id)
       .filter((t) => t.kind === 'research' && t.led === true && t.job === job?.id);
@@ -383,6 +409,11 @@ export class Lead {
       return false;
     }
     if (!this.#spend(p, job?.id)) return false;
+    if (extra && job !== undefined) {
+      this.#added(p, job);
+      const what = `計画にない作業「${a.title}」を、自動承認の範囲で、承認を待たずに開始します。`;
+      this.#core.log(p.id, 'manager', 'main', what, { job: job.id });
+    }
     const { kind, title, goal, done } = a;
     const plan = this.#active(p, job?.id);
     const t = this.#parts.starts.newTask(p, {

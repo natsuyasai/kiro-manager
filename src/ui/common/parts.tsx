@@ -27,6 +27,8 @@ interface ButtonProps {
   /** 窓を開いた時に、これを選んでおく */
   first?: boolean;
   label?: string;
+  /** 選ぶボタンで、今これが選ばれているか */
+  pressed?: boolean;
 }
 
 export function Button({
@@ -38,6 +40,7 @@ export function Button({
   onClick,
   first = false,
   label,
+  pressed,
 }: ButtonProps): ReactNode {
   return (
     <button
@@ -48,6 +51,7 @@ export function Button({
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
+      aria-pressed={pressed}
     >
       {children}
     </button>

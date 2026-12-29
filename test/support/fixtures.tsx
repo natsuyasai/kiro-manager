@@ -3,12 +3,14 @@ import type { Decorator } from '@storybook/react-vite';
 import type { ReactElement } from 'react';
 import { fn } from 'storybook/test';
 import type {
+  Advice,
   DeletePreview,
   Area,
   Ask,
   Check,
   GuideKind,
   GuideView,
+  LearnLook,
   Look,
   ModelItem,
   Op,
@@ -21,6 +23,7 @@ import type {
   Turn,
   View,
 } from '../../src/shared/types.ts';
+import { loosened, rangeOf } from '../../src/shared/range.ts';
 import { GUIDE_MAX } from '../../src/shared/guides.ts';
 import { dig } from '../../src/server/common/json.ts';
 import { ClientContext, Refused } from '../../src/ui/common/client.ts';
@@ -147,7 +150,9 @@ export const ask = (o: Partial<Ask> = {}): Ask => ({
   cwd: 'C:\\Users\\me\\kw\\f1-a3f2c1',
   files: [],
   care: [],
-  canRemember: true,
+  ...(o.command === null
+    ? {}
+    : { learn: { parts: [{ exact: 'git add -A', wider: 'git add *' }], whole: false, bar: '' } }),
   detail: '{}',
   at: ago(12),
   ...o,
@@ -177,6 +182,7 @@ export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   waiting: 0,
   live: 0,
   auto: false,
+  advice: null,
   disk: { found: true, kiro: false },
   ...o,
 });
@@ -359,6 +365,38 @@ export class FakeGuides {
   };
 }
 
+/** Kiroの案の例 */
+export const ADVICE: NonNullable<Advice['plan']> = {
+  range: rangeOf({ range: { delete: 'allow' } }),
+  rules: [{ capability: 'shell', effect: 'deny', match: ['git tag *'], exclude: [] }],
+};
+export const adviceOf = (text: string, plan: Advice['plan']): Advice => ({
+  id: 'x1',
+  state: plan === null ? 'failed' : 'ready',
+  talk: [
+    { who: 'me', text },
+    ...(plan === null
+      ? []
+      : [{ who: 'kiro' as const, text: '整理は任せ、外への通信は確認のままにしました。' }]),
+  ],
+  why: plan === null ? '案を読み取れませんでした（枠がない）。何も変えていません。' : '',
+  plan,
+});
+
+/** 書き直したルールの調べ方の真似。「*」だけを使えるようにする */
+function lookFake(commands: readonly string[], patterns: readonly string[]): LearnLook {
+  const fits = (c: string): boolean =>
+    patterns.some((p) => (p.endsWith('*') ? c.startsWith(p.slice(0, -1)) : c === p));
+  const missed = commands.filter((c) => !fits(c));
+  return {
+    missed,
+    works: missed.length === 0,
+    why: '',
+    samples: ['npm run build', 'npm run dev'].filter((c) => fits(c) && !commands.includes(c)),
+    wide: patterns.includes('*') ? ['rm -r src', 'npm publish'] : [],
+  };
+}
+
 /** 頼まれたことを覚え、決めたとおりに答える。viewを変えると、待っている画面に届く */
 export class FakeClient implements Client {
   #view: View;
@@ -368,6 +406,8 @@ export class FakeClient implements Client {
   lost = false;
   /** 鍵（401）か版（426）が違うと断る真似 */
   refusal: number | null = null;
+  /** 相談で、読み取れない案が返る真似 */
+  badAdvice = false;
 
   constructor(o: FakeOptions = {}) {
     this.#o = {
@@ -376,6 +416,46 @@ export class FakeClient implements Client {
         ...new FakeGuides().answers,
         findRules: () => ({ files: [] }),
         mergedAll: () => ({ missing: [] }),
+        permit: () => ({ done: true, wide: [] }),
+        lookLearn: ({ id, patterns }) => {
+          const parts =
+            this.#view.asks.find((a) => a.id === id)?.learn?.parts ?? ask().learn?.parts;
+          return lookFake(
+            (parts ?? []).map((p) => p.exact),
+            patterns,
+          );
+        },
+        askAdvice: ({ project: of, text }) => {
+          const plan = this.badAdvice ? null : ADVICE;
+          this.change((v) => ({
+            ...v,
+            projects: v.projects.map((p) =>
+              p.id === of ? { ...p, advice: adviceOf(text, plan) } : p,
+            ),
+          }));
+          return {};
+        },
+        closeAdvice: ({ project: of }) => {
+          this.change((v) => ({
+            ...v,
+            projects: v.projects.map((p) => (p.id === of ? { ...p, advice: null } : p)),
+          }));
+          return {};
+        },
+        lookRange: ({ range, rules }) => ({
+          loose: loosened(rangeOf({}), range),
+          wide: [],
+          samples: [
+            { command: 'rm -r build', before: 'ask', after: range.delete },
+            { command: 'curl https://example.com', before: 'ask', after: range.network },
+            ...rules.map((r) => ({
+              command: r.match.join('、').replaceAll('*', 'x'),
+              before: 'ask' as const,
+              after: r.effect,
+            })),
+          ],
+        }),
+        setRange: () => ({ saved: true, loose: [], wide: [] }),
         ...o.answers,
       },
     };

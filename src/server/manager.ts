@@ -5,6 +5,7 @@ import { FIRST_PROJECT } from '../shared/names.ts';
 import { flowActive, isLive } from '../shared/states.ts';
 import type { Thought, View } from '../shared/types.ts';
 import { RuleBook } from './approvals/book.ts';
+import { Advisor } from './approvals/advisor.ts';
 import { Permits } from './approvals/permits.ts';
 import { Agreements } from './changes/agreements.ts';
 import { Areas } from './changes/areas.ts';
@@ -53,6 +54,7 @@ function build(o: ManagerOptions): Parts {
     actors: new Actors(parts),
     permits: new Permits(parts),
     book: new RuleBook(parts),
+    advisor: new Advisor(parts),
     projects: new Projects(parts),
     moves: new Moves(parts),
     removal: new Removal(parts),
@@ -84,6 +86,7 @@ function build(o: ManagerOptions): Parts {
 /** 画面から頼める操作を、受け持つ部分へ渡す */
 const doerOf = (p: Parts): Doer => ({
   permit: (a) => p.permits.permit(a),
+  lookLearn: (a) => p.permits.lookLearn(a),
   setAuto: (a) => p.permits.setAuto(a),
   say: (a) => p.main.say(a),
   resumeMain: (a) => p.main.resumeMain(a),
@@ -95,6 +98,10 @@ const doerOf = (p: Parts): Doer => ({
   stopAll: async (a) => await p.plans.stopAll(a),
   stopRequest: async (a) => await p.plans.stopRequest(a),
   setTrust: (a) => p.plans.setTrust(a),
+  setRange: (a) => p.permits.setRange(a),
+  lookRange: (a) => p.advisor.lookRange(a),
+  askAdvice: (a) => p.advisor.askAdvice(a),
+  closeAdvice: async (a) => await p.advisor.closeAdvice(a),
   setAutoKeep: (a) => p.permits.setAutoKeep(a),
   saveRule: (a) => p.book.saveRule(a),
   dropRule: (a) => p.book.dropRule(a),

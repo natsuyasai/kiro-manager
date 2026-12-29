@@ -23,7 +23,18 @@ import {
   requestsIn,
   requestState,
 } from '../../src/shared/requests.ts';
+import {
+  KIND_LIST,
+  KINDS,
+  RANGE_NAMES,
+  rangeOf,
+  RANGES,
+  rangeTitle,
+} from '../../src/shared/range.ts';
 import type {
+  Advice,
+  Rule,
+  AutoRange,
   DeletePreview,
   GuideKind,
   GuideView,
@@ -31,6 +42,7 @@ import type {
   Message,
   KiroStage,
   Note,
+  OpKind,
   OrderWay,
   FlowSign,
   Permission,
@@ -38,6 +50,7 @@ import type {
   Project,
   Question,
   RuleBody,
+  RuleEffect,
   RuleFile,
   RulePreview,
   ShelfProject,
@@ -83,6 +96,45 @@ async function addRule(w: AppWorld, where: 'app' | 'project', text: string): Pro
   const { saved } = await x.do('saveRule', { project, id: null, rule: ruleOf(text), sure: true });
   expect(saved).toBe(true);
 }
+/** 相談の返事が届くまで待つ */
+async function advised(w: AppWorld): Promise<Advice> {
+  const x = await w.tool();
+  const read = (v: View): Advice | undefined => {
+    const a = v.projects.find((p) => p.id === x.project)?.advice ?? undefined;
+    return a?.state === 'thinking' ? undefined : a;
+  };
+  return await x.until((v) => read(v) ?? null, '相談の返事');
+}
+const BAD_ADVICE: Record<string, string> = {
+  知らない種類の入った: 'advicekind',
+  設定と記録を許可にした: 'adviceguard',
+  すべてのコマンドを許可するルールの入った: 'advicewide',
+};
+async function ownRules(w: AppWorld): Promise<Rule[]> {
+  const { project } = await w.tool();
+  return (await w.view()).projects.find((p) => p.id === project)?.ruleSet?.rules ?? [];
+}
+const rangeNamed = (name: string): AutoRange => {
+  const hit = RANGE_NAMES.find((n) => RANGES[n].name === name);
+  if (hit === undefined) throw new Error(`知らない範囲です: ${name}`);
+  return RANGES[hit].range;
+};
+const kindNamed = (name: string): OpKind => {
+  const hit = KIND_LIST.find((k) => KINDS[k].name === name);
+  if (hit === undefined) throw new Error(`知らない種類です: ${name}`);
+  return hit;
+};
+const effectNamed = (name: string): RuleEffect => ruleOf(`${name} コマンド x`).effect;
+async function setRange(w: AppWorld, range: AutoRange): Promise<void> {
+  const x = await w.tool();
+  const { saved } = await x.do('setRange', { project: x.project, range, rules: [], sure: true });
+  expect(saved).toBe(true);
+}
+async function rangeNow(w: AppWorld): Promise<string> {
+  const x = await w.tool();
+  const p = (await x.view()).projects.find((n) => n.id === x.project);
+  return rangeTitle(rangeOf(p ?? {}));
+}
 const quoted = (text: string): string[] =>
   [...text.matchAll(/「([^」]+)」/g)].map((m) => m[1] ?? '');
 /** Kiroの設定のフォルダを、このシナリオだけのものにして、permissions.yamlを置く */
@@ -120,6 +172,7 @@ const ACTS: Record<string, string> = {
   最初の一度だけ報告を書かない: 'noreport1',
   応答が終わった後に報告を送る: 'late',
   プッシュしようとする: 'push',
+  'プッシュするスクリプトを動かそうとし、拒否されたら別の方法で進める': 'pushscript,detour',
   ワークスペースの外にファイルを書こうとする: 'outside',
   Kiroの設定を変えようとする: 'kirodir',
   調査だけの作業でファイルを書こうとする: 'researchwrite',
@@ -243,7 +296,7 @@ async function agreed(w: AppWorld): Promise<void> {
     );
     if (settled(v, id)) break;
     for (const a of v.asks.filter((q) => q.actor === id))
-      await x.do('permit', { id: a.id, yes: true, remember: false }).catch(() => undefined);
+      await x.do('permit', { id: a.id, yes: true }).catch(() => undefined);
   }
   await x.do('approveAgreement', { id });
 }
@@ -827,7 +880,12 @@ export const appSteps: Steps<AppWorld> = {
     },
   'Kiroが、{}': (w, act) => {
     const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
-    if (run !== undefined) w.options = { env: { ...w.options.env, KM_RUN: run } };
+    const detour = /^コマンド「(.+)」を実行しようとし、拒否されたら別の方法で進める$/.exec(
+      act,
+    )?.[1];
+    if (detour !== undefined)
+      w.options = { bad: 'detour', env: { ...w.options.env, KM_RUN: detour } };
+    else if (run !== undefined) w.options = { env: { ...w.options.env, KM_RUN: run } };
     else if (act === 'ゆっくり動く') w.options = { env: { KM_SLOW: '400' } };
     else if (act === '受け取った文を、ゆっくり読んで書き残す')
       w.options = { bad: 'record', env: { KM_SLOW: '600' } };
@@ -1668,7 +1726,7 @@ export const appSteps: Steps<AppWorld> = {
       for (const a of v.asks.filter((q) =>
         v.tasks.some((t) => t.id === q.actor && t.title === AGREE),
       ))
-        await x.do('permit', { id: a.id, yes: true, remember: false }).catch(() => undefined);
+        await x.do('permit', { id: a.id, yes: true }).catch(() => undefined);
     }
     await x.until((v) => v.asks.length > 0, '次の作業の許可');
   },
@@ -2108,12 +2166,12 @@ export const appSteps: Steps<AppWorld> = {
     expect(a.cwd).toBe(path.dirname(area.dir));
   },
   '「次から確認しない」は選べない': async (w) => {
-    expect((await w.asked()).canRemember).toBe(false);
+    // コマンドでなければ、案そのものがない
+    expect((await w.asked()).learn?.bar).not.toBe('');
   },
   '表示された許可に「{}」と答える': async (w, answer) => {
     const { id } = await w.asked();
-    const remember = answer.includes('次から確認しない');
-    await (await w.tool()).do('permit', { id, yes: answer.startsWith('許可'), remember });
+    await (await w.tool()).do('permit', { id, yes: answer.startsWith('許可') });
   },
   拒否したファイルは作られていない: async (w) => {
     const v = await w.view();
@@ -2122,11 +2180,6 @@ export const appSteps: Steps<AppWorld> = {
     expect(cwd).not.toBe('');
     expect(file).not.toBe('');
     expect(fs.existsSync(path.resolve(cwd, file))).toBe(false);
-  },
-  '作業「{}」だけが、「{}」を次から確認しない': async (w, title, command) => {
-    const v = await w.view();
-    const left = v.tasks.filter((t) => t.remember.length > 0);
-    expect(left.map((t) => [t.title, t.remember])).toEqual([[title, [command]]]);
   },
   'Kiroに「常に許可」は渡っていない': async (w) => {
     expect(fs.existsSync(path.join((await w.tool()).data, 'practice-ALWAYS'))).toBe(false);
@@ -2179,6 +2232,62 @@ export const appSteps: Steps<AppWorld> = {
     expect((await w.view()).projects.map((p) => p.auto)).toEqual([false]);
   },
 
+  // 自動承認の範囲
+  'プッシュ先のあるワークスペースで、見つけられない書き方のプッシュを、Kiroが実行しようとする':
+    async (w) => {
+      const way =
+        "require('child_process').spawnSync('git',['pu'+'sh','origin','HEAD:refs/heads/kari'])";
+      w.options = { env: { KM_RUN: `node -e "${way}"` } };
+      const x = await w.tool();
+      w.own = fs.mkdtempSync(path.join(TMP, 'hub-'));
+      git(w.own, 'init', '--bare');
+      const backend = path.join(x.data, 'places', 'backend');
+      git(backend, 'remote', 'add', 'origin', w.own);
+      // 止めていなければ届くことを、先に確かめる
+      git(backend, 'push', 'origin', 'HEAD:refs/heads/before');
+      expect(git(w.own, 'branch', '--list')).toContain('before');
+    },
+  'プッシュ先に、ブランチは届いていない': (w) => {
+    expect(git(w.own, 'branch', '--list')).not.toContain('kari');
+  },
+  '自動承認の範囲を「{}」にする': async (w, name) => await setRange(w, rangeNamed(name)),
+  '「{}」だけを「{}」に変えて、範囲「{}」を使う': async (w, kind, effect, name) =>
+    await setRange(w, { ...rangeNamed(name), [kindNamed(kind)]: effectNamed(effect) }),
+  '確かめずに、自動承認の範囲を「{}」にしようとする': async (w, name) => {
+    const x = await w.tool();
+    const args = { project: x.project, range: rangeNamed(name), rules: [], sure: false };
+    const { saved, loose } = await x.do('setRange', args);
+    w.wide = { saved, wide: loose.map((k) => KINDS[k].name) };
+  },
+  '範囲は「{}」のままで、「{}」が確認なしになると伝わる': async (w, name, kind) => {
+    expect(w.wide.saved).toBe(false);
+    expect(w.wide.wide).toContain(kind);
+    expect(await rangeNow(w)).toBe(name);
+  },
+  '「{}」を許可にした範囲を保存しようとする': async (w, kind) => {
+    const range = { ...RANGES.known.range, [kindNamed(kind)]: 'allow' as const };
+    const tried = setRange(w, range);
+    w.refused.error = await tried.then(
+      () => '',
+      (e: unknown) => String(e),
+    );
+  },
+  '自動承認の範囲は「{}」になっている': async (w, name) => {
+    expect(await rangeNow(w)).toBe(name);
+  },
+  '許可の履歴のどこかに、「{}」が「{}」と残る': async (w, what, answer) =>
+    await permitted(w, (p) => p.what === what && p.yes === (answer === '許可')),
+  'Kiroに、拒否した理由「{}」が伝わっている': async (w, why) => {
+    const read = (v: View): Message | undefined =>
+      v.msgs.find((m) => /途中の指示「[^」]*/.test(m.text) && m.text.includes(why));
+    await (await w.tool()).until(read, `理由「${why}」`);
+  },
+  '会話に「{}」を拒否した記録が残る': async (w, kind) => {
+    const { msgs } = await w.view();
+    const line = msgs.find((m) => m.who === 'manager' && m.text.includes('の操作を拒否しました'));
+    expect(line?.text).toContain(kind);
+  },
+
   // 許可のルール
   'アプリ全体に、ルール「{}」を足す': async (w, rule) => await addRule(w, 'app', rule),
   '開いているプロジェクトに、ルール「{}」を足す': async (w, rule) =>
@@ -2211,9 +2320,7 @@ export const appSteps: Steps<AppWorld> = {
     expect(rules.map(ruleName)).toEqual(quoted(`「${names}」`));
   },
   '開いているプロジェクトのルールは「{}」になっている': async (w, names) => {
-    const { projects } = await w.view();
-    const { project } = await w.tool();
-    const rules = projects.find((p) => p.id === project)?.ruleSet?.rules ?? [];
+    const rules = await ownRules(w);
     expect(rules.map(ruleName)).toEqual(quoted(`「${names}」`));
   },
   'アプリ全体のルールは、まだない': async (w) => {
@@ -2227,6 +2334,111 @@ export const appSteps: Steps<AppWorld> = {
   },
   'Kiroの設定で許可されたコマンド「{}」を、Kiroが確認を求めずに実行する': (w, command) => {
     w.options = { env: { KM_FREE: command } };
+  },
+
+  // 自動承認の相談
+  '自動承認について「{}」とKiroに相談する': async (w, text) => {
+    const x = await w.tool();
+    await x.do('askAdvice', { project: x.project, text });
+  },
+  '相談の案が届き、「{}」は「{}」、「{}」は「{}」になっている': async (w, a, x, b, y) => {
+    const { plan } = await advised(w);
+    expect(plan?.range).toMatchObject({
+      [kindNamed(a)]: effectNamed(x),
+      [kindNamed(b)]: effectNamed(y),
+    });
+  },
+  '相談のKiroは、どのファイルも変えていない': async (w) => {
+    const x = await w.tool();
+    await x.until((v) => v.running === 0, '相談のKiroの終わり');
+    const { dir = '' } = (await x.view()).projects.find((p) => p.id === x.project) ?? {};
+    const left = [path.join(x.data, 'advice'), dir].flatMap((d) =>
+      fs.readdirSync(d, { recursive: true }).filter((f) => String(f).endsWith('note.txt')),
+    );
+    expect(left).toEqual([]);
+  },
+  '相談の案が届いたら、その案を使う': async (w) => {
+    const { plan } = await advised(w);
+    const x = await w.tool();
+    if (plan === null) throw new Error('案がありません');
+    const { saved } = await x.do('setRange', { project: x.project, ...plan, sure: true });
+    expect(saved).toBe(true);
+  },
+  '「{}」は「{}」で、「{}」は「{}」の範囲になっている': async (w, a, x, b, y) => {
+    const { project } = await w.tool();
+    const p = (await w.view()).projects.find((n) => n.id === project);
+    expect(rangeOf(p ?? {})).toMatchObject({
+      [kindNamed(a)]: effectNamed(x),
+      [kindNamed(b)]: effectNamed(y),
+    });
+  },
+  '相談の案が届いたら、続けて「{}」と話す': async (w, text) => {
+    await advised(w);
+    const x = await w.tool();
+    await x.do('askAdvice', { project: x.project, text });
+  },
+  '相談のKiroが、{}案を返す': (w, act) => {
+    const bad = BAD_ADVICE[act];
+    if (bad === undefined) throw new Error(`知らない案です: ${act}`);
+    w.options = { ...w.options, bad };
+  },
+  '相談は「{}」で終わり、使える案はない': async (w, why) => {
+    const { state, plan, why: got } = await advised(w);
+    expect({ state, plan }).toEqual({ state: 'failed', plan: null });
+    expect(got).toContain(why);
+  },
+  '相談の案が届いたら、相談を終える': async (w) => {
+    await advised(w);
+    const x = await w.tool();
+    await x.do('closeAdvice', { project: x.project });
+  },
+  '相談は残っておらず、相談のKiroも動いていない': async (w) => {
+    const v = await w.view();
+    expect(v.projects.map((p) => p.advice)).toEqual([null]);
+    expect(v.running).toBe(0);
+  },
+
+  // 確認のカードからのルール
+  '書き方の案は「{}」と「{}」になっている': async (w, exact, wider) => {
+    expect((await w.asked()).learn).toEqual({ parts: [{ exact, wider }], whole: false, bar: '' });
+  },
+  '書き方を「{}」にして、{}で次から確認しないことにする': async (w, pattern, where) => {
+    const { id } = await w.asked();
+    const learn = { patterns: [pattern], app: where === 'アプリ全体', sure: false };
+    const x = await w.tool();
+    w.refused.error = await x.do('permit', { id, yes: true, learn }).then(
+      ({ done, wide }) => {
+        w.wide = { saved: done, wide };
+        return '';
+      },
+      (e: unknown) => String(e),
+    );
+  },
+  '許可は、もう表示されていない': async (w) => {
+    expect((await w.view()).asks).toEqual([]);
+  },
+  'このプロジェクトに、ルール「{}」がある': async (w, rule) => {
+    expect((await ownRules(w)).map(ruleName)).toEqual([ruleName(ruleOf(rule))]);
+  },
+  'アプリ全体に、ルール「{}」がある': async (w, rule) => {
+    expect((await w.view()).ruleSet.rules.map(ruleName)).toEqual([ruleName(ruleOf(rule))]);
+    expect(await ownRules(w)).toEqual([]);
+  },
+  'このプロジェクトに、許可のルールは1つもない': async (w) => {
+    expect(await ownRules(w)).toEqual([]);
+  },
+  '理由「{}」を付けて断られる': (w, why) => {
+    expect(w.refused.error).toContain(why);
+  },
+  '危険なコマンドの例が示され、許可はまだ待っている': async (w) => {
+    expect(w.wide.saved).toBe(false);
+    expect(w.wide.wide.length).toBeGreaterThan(0);
+    await w.sameAsk();
+  },
+  '「次から確認しない」は選べず、理由に「{}」とある': async (w, why) => {
+    const { learn } = await w.asked();
+    expect(learn?.parts).toEqual([]);
+    expect(learn?.bar).toContain(why);
   },
 
   // permissions.yamlの取り込み
@@ -2611,9 +2823,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     const { project, ask, task } = w.other;
     await expect(x.do('say', { project, text: 'こんにちは。' })).rejects.toThrow('見つかりません');
-    await expect(x.do('permit', { id: ask, yes: true, remember: false })).rejects.toThrow(
-      '終わって',
-    );
+    await expect(x.do('permit', { id: ask, yes: true })).rejects.toThrow('終わって');
     await expect(x.do('resume', { id: task })).rejects.toThrow('見つかりません');
   },
 

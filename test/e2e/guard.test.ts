@@ -49,7 +49,7 @@ describe('入口の守り', () => {
       expect((await x.raw('close', {})).status).toBe(400);
       expect((await x.raw('constructor', {})).status).toBe(400);
       expect((await x.raw('setRoot', { root: '/tmp' })).status).toBe(400);
-      const r = await x.raw('permit', { id: 'a', yes: 'はい', remember: false });
+      const r = await x.raw('permit', { id: 'a', yes: 'はい' });
       expect(r.status).toBe(409);
       expect(await r.json()).toMatchObject({ error: expect.stringContaining('yes') });
       const plain = await x.fetch('/api/do', { method: 'POST', body: '{"op":"quit"}' });

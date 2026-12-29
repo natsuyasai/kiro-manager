@@ -289,7 +289,8 @@ export class Removal {
   /** 動いているものをすべて止め、途中の処理が書き終わるまで待つ */
   async #stopAll(p: Project): Promise<void> {
     const { actors, checks } = this.#parts;
-    this.#parts.permits.autoOn.delete(p.id);
+    this.#parts.permits.forget(p.id);
+    await this.#parts.advisor.closeAdvice({ project: p.id });
     this.#core.setProject(p, { autoLast: false });
     // 削除をやめた時に、1枚のカードから続きを再開できるようにする
     for (const t of this.#core.tasksOf(p.id))

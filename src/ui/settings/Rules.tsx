@@ -84,7 +84,7 @@ function TargetSelect({
 }
 
 /** 広すぎる許可で、何が起きるか */
-function Wide({ examples }: { examples: readonly string[] }): ReactNode {
+export function Wide({ examples }: { examples: readonly string[] }): ReactNode {
   return (
     <div className="stack">
       <Care>
@@ -501,7 +501,7 @@ export function RuleSection({
         合うものがいくつもある時は、拒否、確認、許可の順に強く効きます。
       </p>
       <p className="mut">
-        プッシュの拒否と、GitとKiroの設定フォルダを使う時の確認は、ルールでは外れません。Kiroが自分で許可した操作は、このアプリに届かないので、ここのルールは効きません。
+        プッシュの拒否は、ルールではなく、プロジェクト設定の「自動承認」で変えます。GitとKiroの設定フォルダを使う時の確認は、ルールでは外れません。Kiroが自分で許可した操作は、このアプリに届かないので、ここのルールは効きません。
       </p>
       {rules.length === 0 ? (
         <p>まだありません。</p>

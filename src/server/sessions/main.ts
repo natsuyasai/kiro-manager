@@ -15,6 +15,7 @@ import { managerBrief, managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
 import { fromUser, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
 import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
+import { rangeNote } from '../kiro/range-prompts.ts';
 import type { Parts } from '../parts.ts';
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */
@@ -420,9 +421,16 @@ export class MainSession {
     if (!fs.existsSync(p.dir)) throw new Fail(NO_FOLDER, p.dir);
     const id = mainId(p.id);
     const old = this.#parts.actors.running.get(id);
-    const own = this.#parts.guides.fill('main', [...projectParts(p, true), ...OWN_PARTS]);
+    const range = this.#parts.permits.range(p.id);
+    const limits = range === null ? '' : rangeNote(range);
+    const own = [
+      this.#parts.guides.fill('main', [...projectParts(p, true), ...OWN_PARTS]),
+      ...(limits === '' ? [] : [limits]),
+    ]
+      .filter((x) => x !== '')
+      .join('\n\n');
     // メインセッションが自分で残した記憶は、もう知っている。利用者が変えた時だけ渡し直す
-    const mark = `${this.#parts.guides.fill('main', OWN_PARTS)}\n${this.#parts.memory.edits(p.id)}`;
+    const mark = `${this.#parts.guides.fill('main', OWN_PARTS)}\n${this.#parts.memory.edits(p.id)}\n${limits}`;
     const long = (old?.session?.filled ?? 0) >= FULL;
     if (long)
       this.#core.log(
@@ -442,6 +450,7 @@ export class MainSession {
     await this.#parts.actors.stopActor(id);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
     const actor = await this.#parts.actors.startActor(id, p.dir, {
+      env: this.#parts.permits.gitEnv(p.id),
       pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),
       onUse: (used) => this.#core.setProject(p, { used }),
       onChat: (chat) => this.#core.setProject(p, { chat: follow(p.chat, chat) }),
@@ -462,7 +471,9 @@ export class MainSession {
           noBackup: !safe || busy || fences.length > 0,
           reads: this.readable(p),
         } as const;
-        return await this.#parts.permits.decide(who, scope, p.dir, tool, keep);
+        return await this.#parts.permits.decide(who, scope, p.dir, tool, keep, (why) => {
+          void actor.session?.steer(why, () => undefined);
+        });
       },
       onPassed: (tool) => this.#parts.permits.passed(who, p.dir, p.dir, tool),
       onDone: (tool) => this.#parts.own.wrote(p, tool),
@@ -472,7 +483,7 @@ export class MainSession {
       : this.#intro(p);
     this.#told.set(actor, mark);
     this.#core.setProject(p, { started: true });
-    return { actor, text: `${head}\n\n${text}` };
+    return { actor, text: [head, limits, text].filter((x) => x !== '').join('\n\n') };
   }
 
   /** メインセッションが、聞かずに読んでよいフォルダ。利用者が使用を許可した所と、その作業用コピー */

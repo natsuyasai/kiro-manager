@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { TRUST, trustOf } from '../../shared/trust.ts';
 import type { ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { rangeLabel, RangeColumns } from '../settings/Range.tsx';
+import { rangeName, rangeOf } from '../../shared/range.ts';
 import { Alert, Button, Care, ConfirmDialog } from '../common/parts.tsx';
 
 /** どのページでも、いちばん上に出す。1回押せばオフになる */
@@ -19,13 +21,16 @@ export function AutoBand({ projects }: { projects: readonly ProjectView[] }): Re
     <section className="band" aria-label="自動承認がオン">
       <ShieldOff size={16} aria-hidden="true" />
       <p>
-        <b>自動承認がオンです。</b> コマンドを、確認を表示せずに許可しています。
+        <b>自動承認がオンです。</b> Kiroの操作を、確認を表示せずに進めています。
         {on.some((p) => p.autoKeep === true) ? '起動し直しても、オンのまま残ります。' : ''}
       </p>
       {on.map((p) => (
-        <Button key={p.id} small disabled={action.busy} onClick={() => void stop(p.id)}>
-          「{p.name}」をオフにする
-        </Button>
+        <span key={p.id} className="row">
+          <span>範囲: {rangeLabel(p)}</span>
+          <Button small disabled={action.busy} onClick={() => void stop(p.id)}>
+            「{p.name}」をオフにする
+          </Button>
+        </span>
       ))}
       <Alert>{action.error}</Alert>
     </section>
@@ -38,6 +43,7 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
   const [asking, setAsking] = useState(false);
   const plain = view.places.some((p) => p.git === null);
   const told = project.autoTold === 'plain' || (project.autoTold === 'git' && !plain);
+  const known = rangeName(rangeOf(project)) === 'known';
   const turn = async (on: boolean): Promise<void> => {
     if ((await action.run('setAuto', { project: project.id, on })) !== null) setAsking(false);
   };
@@ -68,16 +74,23 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
           onClose={() => setAsking(false)}
           onYes={() => void turn(true)}
         >
+          <p>Kiroが操作の許可を求めた時に、確認を表示せず、自動で「今回だけ許可」を返します。</p>
           <p>
-            Kiroがコマンドの許可を求めた時に、確認を表示せず、自動で「今回だけ許可」を返します。
+            今の範囲は「{rangeLabel(project)}
+            」です。「プロジェクト設定」の「任せ方と許可」で変えられます。
           </p>
+          {known ? null : <RangeColumns range={rangeOf(project)} />}
           <dl>
-            <dt>オンでも確認</dt>
-            <dd>
-              ワークスペースの外を使う、削除する、外部と通信する、Gitの履歴を変えるコマンドと、内容を判断できないコマンド。作業の開始、質問、結果の承認。
-            </dd>
-            <dt>常に拒否</dt>
-            <dd>プッシュ。</dd>
+            {known ? (
+              <>
+                <dt>オンでも確認</dt>
+                <dd>
+                  ワークスペースの外を使う、削除する、外部と通信する、Gitの履歴を変えるコマンドと、内容を判断できないコマンド。作業の開始、質問、結果の承認。
+                </dd>
+                <dt>常に拒否</dt>
+                <dd>プッシュ。</dd>
+              </>
+            ) : null}
             <dt>オフに戻る時</dt>
             <dd>
               {project.autoKeep === true

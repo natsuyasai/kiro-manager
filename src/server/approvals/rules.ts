@@ -68,7 +68,7 @@ function decide(
 }
 
 // ── コマンド ──
-const bare = (program: string): string =>
+export const bare = (program: string): string =>
   (program.split(/[\\/]/).at(-1) ?? '').replace(/\.(exe|cmd|bat|ps1|com)$/i, '');
 const quote = ({ text, quoted }: Word): string =>
   quoted && /\s|^$/.test(text) ? `"${text}"` : text;
@@ -80,7 +80,7 @@ const SHELLS = /^(cmd|bash|sh|zsh|dash|pwsh|powershell)$/i;
 const INNER = /^(\/[ck]|-l?c|-command|--command)$/i;
 
 /** 「git -C dir reset」の「reset」から後ろ */
-function afterOptions(args: readonly string[]): string[] {
+export function afterOptions(args: readonly string[]): string[] {
   let i = 0;
   while (args[i]?.startsWith('-') === true)
     i += /^(-C|-c|--git-dir|--work-tree)$/.test(args[i] ?? '') ? 2 : 1;
@@ -88,7 +88,7 @@ function afterOptions(args: readonly string[]): string[] {
 }
 
 /** 1つのコマンドの、いろいろな読み方。中に別のコマンドが書いてあれば、それも含む */
-function readings(words: readonly string[], depth = 0): string[] {
+export function readings(words: readonly string[], depth = 0): string[] {
   const from = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w));
   const [program, ...rest] = from === -1 ? [] : words.slice(from);
   if (program === undefined) return [];
@@ -106,7 +106,7 @@ function readings(words: readonly string[], depth = 0): string[] {
 }
 
 /** 読み切れない文を、区切りになりうる文字のすべてで切り、それぞれをコマンドとして読む */
-function rough(text: string, depth = 0): string[] {
+export function rough(text: string, depth = 0): string[] {
   return text
     .split(/[;&|\n\r(){}`]/)
     .map((part) =>
@@ -130,6 +130,9 @@ const formsOf = (c: Command): Forms => {
       : [join([short, ...quoted.slice(1)])];
   return { sure, wide: readings(plain) };
 };
+
+/** 許可のルールに書く、そのコマンドだけに合う文。言い切れない書き方ならnull */
+export const plainForm = (c: Command): string | null => formsOf(c).sure[0] ?? null;
 
 /** 拒否か確認のルールのうち、このコマンドに合うもの。つないだコマンドは、どれか1つでも合えば当たる */
 export function commandRule(

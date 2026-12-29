@@ -4,6 +4,7 @@ import type { Actors } from './kiro/actors.ts';
 import type { Guides } from './kiro/guides.ts';
 import type { Models } from './kiro/models.ts';
 import type { RuleBook } from './approvals/book.ts';
+import type { Advisor } from './approvals/advisor.ts';
 import type { Permits } from './approvals/permits.ts';
 import type { Memory } from './projects/memory.ts';
 import type { Moves } from './projects/moves.ts';
@@ -33,6 +34,7 @@ export interface Parts {
   actors: Actors;
   permits: Permits;
   book: RuleBook;
+  advisor: Advisor;
   projects: Projects;
   moves: Moves;
   removal: Removal;

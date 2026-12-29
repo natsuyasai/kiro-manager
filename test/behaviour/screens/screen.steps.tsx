@@ -4,6 +4,7 @@ import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook
 import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
+import { KIND_LIST, KINDS, RANGE_NAMES, RANGES } from '../../../src/shared/range.ts';
 import { trustNamed } from '../../support/trust.ts';
 import type {
   ActorView,
@@ -28,6 +29,7 @@ import type {
 } from '../../../src/shared/types.ts';
 import { HOLD_MS } from '../../../src/ui/chat/PermitCard.tsx';
 import {
+  ADVICE,
   ago,
   area,
   ask,
@@ -700,6 +702,21 @@ const noteRow = (text: string): HTMLElement => {
   if (row === undefined) throw new Error(`記憶「${text}」がありません`);
   return row;
 };
+/** 案の中の、操作の種類の行 */
+const adviceRow = (kind: string): HTMLElement => {
+  const box = screen.getByRole('region', { name: 'Kiroの案' });
+  const row = within(box).getByLabelText(kind).closest('li');
+  if (row === null) throw new Error(`「${kind}」の行がありません`);
+  return row;
+};
+async function consult(w: ScreenWorld): Promise<void> {
+  await press(w, 'Kiroに相談して決める');
+  await userEvent.type(
+    await w.canvas.findByLabelText('どう進めたいか、何が心配か'),
+    '整理は任せたい',
+  );
+  await press(w, '相談する');
+}
 const openProject = async (w: ScreenWorld, name: string, part = '任せ方と許可'): Promise<void> => {
   await open(w, name);
   await press(w, 'プロジェクト設定');
@@ -1496,6 +1513,47 @@ export const screenSteps: Steps<ScreenWorld> = {
       ),
     })),
 
+  // 自動承認の範囲
+  '範囲「{}」を選ぶ': async (w, name) =>
+    await userEvent.click(await w.canvas.findByRole('radio', { name }, SLOW)),
+  '範囲「{}」が選ばれている': async (w, name) =>
+    await waitFor(() => expect(w.canvas.getByRole('radio', { name })).toBeChecked(), SLOW),
+  '範囲は、まだアプリに伝わっていない': async () => await expect(sent('setRange')).toEqual([]),
+  '「{}」に「{}」がある': async (_w, term, text) => {
+    const dialog = await screen.findByRole('dialog');
+    const row = within(dialog).getByText(term).closest('div');
+    await expect(row).toHaveTextContent(text);
+  },
+  '範囲「{}」が、確かめた印と一緒に、アプリに伝わる': async (_w, name) => {
+    const hit = RANGE_NAMES.find((n) => RANGES[n].name === name) ?? 'known';
+    const want = { project: 'j1', range: RANGES[hit].range, rules: [], sure: true };
+    await waitFor(() => expect(sent('setRange')).toEqual([want]));
+  },
+  '「{}」だけを「拒否」にした範囲が、アプリに伝わる': async (_w, name) => {
+    const kind = KIND_LIST.find((k) => KINDS[k].name === name) ?? 'delete';
+    const range = { ...RANGES.known.range, [kind]: 'deny' as const };
+    await waitFor(() =>
+      expect(sent('setRange')).toEqual([{ project: 'j1', range, rules: [], sure: false }]),
+    );
+  },
+  '「{}」では、「{}」だけを選べる': async (w, label, names) => {
+    const box = await w.canvas.findByLabelText(label);
+    const all = within(box)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    await expect(all).toEqual(names.split('、'));
+  },
+  '範囲を「{}」にして、自動承認をオンにしている': async (w, name) => {
+    const hit = RANGE_NAMES.find((n) => RANGES[n].name === name) ?? 'known';
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, auto: true, range: RANGES[hit].range } : p,
+      ),
+    }));
+    await open(w, 'ECサイト');
+  },
+
   // 許可のルール
   'アプリ全体に、ルール「許可 コマンド {}」がある': async (w, pattern) => {
     const rule = { ...RESET, id: 'r1', effect: 'allow' as const, match: [pattern] };
@@ -2014,6 +2072,75 @@ export const screenSteps: Steps<ScreenWorld> = {
     const list = within(await w.canvas.findByRole('region', { name: 'プロジェクト' }));
     const row = list.getByRole('button', { name: new RegExp(`^${name}`) });
     await expect(row).toHaveTextContent(text);
+  },
+
+  // 自動承認の相談
+  'プロジェクト「{}」の設定で、Kiroの案を見ている': async (w, name) => {
+    await openProject(w, name);
+    await consult(w);
+  },
+  'プロジェクト「{}」の設定で、Kiroの案が読み取れなかった': async (w, name) => {
+    w.client.badAdvice = true;
+    await openProject(w, name);
+    await consult(w);
+  },
+  '案の「{}」は「{}」と表示される': async (_w, kind, shift) =>
+    await waitFor(() => expect(adviceRow(kind)).toHaveTextContent(shift), SLOW),
+  '例の「{}」は「{}」と表示される': async (w, command, effect) => {
+    const all = await w.canvas.findByRole('list', { name: 'どう動くかの例' }, SLOW);
+    await expect(within(all).getByText(command).closest('li')).toHaveTextContent(effect);
+  },
+  '「この案を使う」を押すまで、範囲は伝わらない': async () =>
+    await expect(sent('setRange')).toEqual([]),
+  '案の範囲とルールが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('setRange')).toEqual([{ project: 'j1', ...ADVICE, sure: true }]),
+    ),
+  '案の「{}」を「{}」に変える': async (_w, kind, effect) =>
+    await userEvent.selectOptions(within(adviceRow(kind)).getByRole('combobox'), effect),
+  '案のルール「{}」を外す': async (w, rule) => await press(w, `外す: ${rule}`),
+  '「{}」を「拒否」に直し、ルールのない案が、アプリに伝わる': async (_w, name) => {
+    const kind = KIND_LIST.find((k) => KINDS[k].name === name) ?? 'push';
+    const range = { ...ADVICE.range, [kind]: 'deny' as const };
+    await waitFor(() =>
+      expect(sent('setRange')).toEqual([{ project: 'j1', range, rules: [], sure: true }]),
+    );
+  },
+
+  // 確認のカードからのルール
+  'コマンド「{}」の確認が、会話に出ている': async (w, command) => {
+    addTask(w.client, { asking: true });
+    const wider = `${command.split(' ').slice(0, 2).join(' ')} *`;
+    const learn = { parts: [{ exact: command, wider }], whole: false, bar: '' };
+    addAsk(w.client, ask({ command, title: command, at: ago(12), learn }));
+    await waitFor(() => cardOf(command));
+  },
+  '「{}」に印を付ける': async (w, name) =>
+    await userEvent.click(await w.canvas.findByRole('checkbox', { name })),
+  '「{}」の欄に「{}」と入っている': async (w, label, text) =>
+    await expect(await w.canvas.findByLabelText(label)).toHaveValue(text),
+  '「{}」の欄を「{}」に書き直す': async (w, label, text) => {
+    const box = await w.canvas.findByLabelText(label);
+    await userEvent.clear(box);
+    await userEvent.type(box, text);
+  },
+  '「{}」も確認しなくなると表示される': async (_w, command) => {
+    await isShown(() => document.body, 'ほかに、確認しなくなるコマンドの例');
+    await isShown(() => document.body, command);
+  },
+  '書き方「{}」を、このプロジェクトのルールにして許可したことが、アプリに伝わる': async (
+    _w,
+    pattern,
+  ) => {
+    const learn = { patterns: [pattern], app: false, sure: false };
+    await waitFor(() => expect(sent('permit')).toEqual([{ id: 'a1', yes: true, learn }]), SLOW);
+  },
+  '書き方「{}」を、確かめた印と一緒に、ルールにして許可したことが、アプリに伝わる': async (
+    _w,
+    pattern,
+  ) => {
+    const learn = { patterns: [pattern], app: false, sure: true };
+    await waitFor(() => expect(sent('permit')).toEqual([{ id: 'a1', yes: true, learn }]), SLOW);
   },
 
   // 前提になる作業と確認
@@ -2759,12 +2886,12 @@ export const screenSteps: Steps<ScreenWorld> = {
   まだ送信していない: async () => await expect(sent('say')).toEqual([]),
   'メインセッションには、何も送信していない': async () => await expect(sent('say')).toEqual([]),
   '「{}」を許可したことが、アプリに伝わる': async () =>
-    await expect(sent('permit')).toEqual([{ id: 'a1', yes: true, remember: false }]),
+    await expect(sent('permit')).toEqual([{ id: 'a1', yes: true }]),
   'コマンド「{}」は、まだ許可していない': async () => {
     await new Promise((next) => {
       setTimeout(next, HOLD_MS / 4);
     });
-    await expect(sent('permit')).toEqual([{ id: 'a1', yes: true, remember: false }]);
+    await expect(sent('permit')).toEqual([{ id: 'a1', yes: true }]);
   },
   'ワークフローを使って開始することが、アプリに伝わる': async () =>
     await waitFor(() =>

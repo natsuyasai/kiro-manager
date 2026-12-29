@@ -756,7 +756,6 @@ describe('許可の判断との組み合わせ', () => {
         expect.stringContaining('削除'),
         expect.stringContaining('外部との通信'),
       ],
-      canRemember: false,
     });
   });
   const pieces = fc.constantFrom(...FINE, ...ASK, 'foo', 'pnpm install');
@@ -773,8 +772,7 @@ describe('許可の判断との組み合わせ', () => {
       return;
     }
     expect(auto.auto === 'allow').toBe(off.care.length === 0);
-    // 注意を出すものは、覚えられず、前に覚えていても通さない
-    expect(off.canRemember).toBe(off.care.length === 0);
+    // 注意を出すものは、前に覚えていても通さない
     const again = judge(run({ command }), { ...scope, remember: [command] });
     expect(again.auto === 'allow').toBe(off.care.length === 0);
   });

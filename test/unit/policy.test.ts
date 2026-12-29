@@ -189,7 +189,6 @@ describe('許可の判断', () => {
     expect(judge({ kind: 'execute' }, { root, remember: [''] })).toEqual({
       auto: null,
       care: ['コマンドの全文を受け取れませんでした'],
-      canRemember: false,
     });
   });
   test.each([
@@ -209,7 +208,7 @@ describe('許可の判断', () => {
     ['npm  publish', '外部との通信'],
   ])('%s は注意つきで聞き、覚えない', (c, care) => {
     const v = judge(command(c), { root, remember: [] });
-    expect(v).toMatchObject({ auto: null, canRemember: false });
+    expect(v).toMatchObject({ auto: null });
     expect(v.auto === null && v.care.join('')).toContain(care);
   });
   test.each([
@@ -248,13 +247,12 @@ describe('許可の判断', () => {
     const scope = { root, remember: ['npm test'] };
     expect(judge(at(root), scope).auto).toBe('allow');
     expect(judge(at('.'), scope).auto).toBe('allow');
-    expect(judge(at('src'), scope)).toMatchObject({ auto: null, canRemember: false });
+    expect(judge(at('src'), scope)).toMatchObject({ auto: null });
     expect(judge(at(out), scope)).toEqual({
       auto: null,
       care: ['ワークスペースの外で始まるコマンドです'],
-      canRemember: false,
     });
-    expect(judge(at(7), scope)).toMatchObject({ auto: null, canRemember: false });
+    expect(judge(at(7), scope)).toMatchObject({ auto: null });
     expect(judge(at(root, { env: { A: '1' } }), scope)).toMatchObject({
       auto: null,
       care: ['環境変数を変えるコマンドです'],
@@ -263,18 +261,16 @@ describe('許可の判断', () => {
   test('カードに出すのは、実際に始まる場所', () => {
     expect(settingOf(at('src'), root, root).at).toBe(path.join(root, 'src'));
     expect(settingOf(at(out), root, root).at).toBe(out);
-    expect(settingOf(at(undefined), root, root)).toEqual({ at: root, odd: null });
+    expect(settingOf(at(undefined), root, root)).toEqual({ at: root, odd: null, kind: 'unknown' });
   });
   test('ふつうのコマンドは注意なしで聞き、覚えられる', () => {
     expect(judge(command('npm test'), { root })).toEqual({
       auto: null,
       care: [],
-      canRemember: true,
     });
     expect(judge(command(''), { root, remember: [''] })).toEqual({
       auto: null,
       care: ['コマンドの全文を受け取れませんでした'],
-      canRemember: false,
     });
     expect(judge(command('npm test; del x'), { root, remember: ['npm test'] }).auto).toBeNull();
   });
@@ -290,7 +286,6 @@ describe('許可の判断', () => {
     const v = judge(tool, { root });
     expect(v).toMatchObject({
       auto: null,
-      canRemember: false,
       care: [expect.stringContaining(care)],
     });
   });
@@ -301,7 +296,7 @@ describe('許可の判断', () => {
       { kind: 'edit' },
       file('fetch', 'a'),
     ]) {
-      expect(judge(tool, { root })).toEqual({ auto: null, care: [], canRemember: false });
+      expect(judge(tool, { root })).toEqual({ auto: null, care: [] });
     }
   });
   test('.kiroは、読むだけなら聞かない', () => {
@@ -344,11 +339,10 @@ describe('調べるだけの作業と、メインセッション', () => {
   });
   test('何かを変えうるコマンドは注意を付けて聞く。読むだけなら注意しない', () => {
     const scope = { root, edits: 'read' as const };
-    expect(judge(command('dir'), scope)).toEqual({ auto: null, canRemember: true, care: [] });
+    expect(judge(command('dir'), scope)).toEqual({ auto: null, care: [] });
     const only = [expect.stringContaining('調査だけ')];
     expect(judge(command('npm test'), scope)).toEqual({
       auto: null,
-      canRemember: false,
       care: only,
     });
     expect(judge(command('foo'), scope)).toMatchObject({
@@ -362,7 +356,6 @@ describe('調べるだけの作業と、メインセッション', () => {
     expect(judge(file('edit', 'a'), { root, edits: 'ask' })).toEqual({
       auto: null,
       care: [],
-      canRemember: false,
     });
     expect(judge(file('read', 'a'), { root, edits: 'ask' }).auto).toBe('allow');
   });

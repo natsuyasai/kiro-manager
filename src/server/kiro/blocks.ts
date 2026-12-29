@@ -74,7 +74,7 @@ const MAX_TITLE = 120;
 const MAX_LEAD = 12;
 const MAX_FILES = 10;
 
-const unread = (why: string, miss: string[] = []): Unread => ({ ok: false, why, miss });
+export const unread = (why: string, miss: string[] = []): Unread => ({ ok: false, why, miss });
 
 /** 名前の合う枠。サンプルを写した後に書き直すことがあるので、最後のものを使う */
 const named = (text: string, name: string): RegExpExecArray | undefined =>
@@ -91,7 +91,7 @@ const misnamed = (text: string, key: string): RegExpExecArray | undefined =>
     return isJson(json) && json['key'] === key;
   });
 
-function pick(
+export function pick(
   text: string,
   name: string,
   key: string,

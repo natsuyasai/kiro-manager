@@ -45,6 +45,11 @@ export interface Rule {
 /** 長い会話で初めの文が薄れても守れるよう、この回数ごとに全文を渡し直す */
 const TEACH_EVERY = 12;
 
+/** 自動承認の範囲を相談するKiroの名前の初め */
+export const ADVISER = 'advice-';
+/** 作業でもメインセッションでもない、短く使うKiro */
+const isAside = (id: string): boolean => id === LISTER || id.startsWith(ADVISER);
+
 export interface Actor {
   id: string;
   agent: Agent;
@@ -113,6 +118,8 @@ export interface ActorOptions {
   onCutShort?: (why: CutShort) => void;
   /** falseなら、アプリ設定にかかわらずhooksを使わない */
   hooks?: boolean;
+  /** 足して渡す環境変数 */
+  env?: Record<string, string>;
 }
 
 export function enter(actor: Actor, stage: KiroStage | null): void {
@@ -190,9 +197,10 @@ export class Actors {
       onChat = () => undefined,
       onCutShort = () => undefined,
       hooks = true,
+      env = {},
     }: ActorOptions,
   ): Promise<Actor> {
-    if (id !== LISTER) await this.#coolDown(id);
+    if (!isAside(id)) await this.#coolDown(id);
     const bad = this.#mcpFiles(cwd);
     if (bad.length > 0) {
       const where = `次のファイルの登録を無効にしてから、再開してください: ${bad.join('、')}`;
@@ -202,7 +210,14 @@ export class Actors {
     const before = fingerprint(agents);
     // oxlint-disable-next-line prefer-const -- 下のonFlowが、作り終わる前の自分を見る
     let actor: Actor;
-    const kind = id === LISTER ? 'モデルの一覧' : isMain(id) ? 'メインセッション' : '作業';
+    const kind =
+      id === LISTER
+        ? 'モデルの一覧'
+        : isAside(id)
+          ? '自動承認の相談'
+          : isMain(id)
+            ? 'メインセッション'
+            : '作業';
     const trace = this.trace.open(kind);
     trace.note(`起動 Kiro ${plainVersion(this.#core.options.kiro.version)} アプリ ${VERSION}`);
     const agent = new Agent({
@@ -213,6 +228,7 @@ export class Actors {
       hooks: hooks && this.#core.settings().hooks,
       env: {
         ...process.env,
+        ...env,
         KIRO_AGENT_CONFIG_DIR: path.join(this.#core.options.data, 'agents'),
         ...(this.#core.options.practice
           ? { KM_PRACTICE: path.join(this.#core.options.data, 'practice-') }
@@ -329,7 +345,7 @@ export class Actors {
           !a.busy &&
           !a.flows.active &&
           a.id !== next &&
-          a.id !== LISTER &&
+          !isAside(a.id) &&
           isMain(a.id) === isMain(next),
       )
       .toSorted((a, b) => a.used - b.used);

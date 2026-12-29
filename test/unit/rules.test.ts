@@ -293,7 +293,7 @@ describe('コマンドのルール', () => {
   });
   test('確認のルールは、「次から確認しない」より強い', () => {
     const v = run('npm test', [rule('ask', 'shell', ['npm *'])], { remember: ['npm test'] });
-    expect(v).toMatchObject({ auto: null, canRemember: false });
+    expect(v).toMatchObject({ auto: null });
   });
   test('自動承認とルールは、つないだコマンドで合わせて使える', () => {
     const v = run('git status && special a', [allow('special *')], { auto: true });

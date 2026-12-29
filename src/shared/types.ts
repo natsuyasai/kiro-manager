@@ -458,6 +458,24 @@ export interface RuleSource {
   stamp: string;
   at: string;
 }
+/** 自動承認の範囲で分ける、操作の種類 */
+export type OpKind =
+  | 'delete'
+  | 'history'
+  | 'install'
+  | 'network'
+  | 'unknown'
+  | 'outside'
+  | 'loss'
+  | 'push'
+  | 'publish'
+  | 'system'
+  | 'guard'
+  | 'flow'
+  | 'extra';
+/** 種類ごとの、自動承認がオンの間の答え */
+export type AutoRange = Record<OpKind, RuleEffect>;
+
 export interface RuleSet {
   rules: Rule[];
   sources: RuleSource[];
@@ -539,6 +557,8 @@ export interface Project {
   autoKeep?: boolean;
   /** 残す設定の時だけ書く、今の自動承認の様子 */
   autoLast?: boolean;
+  /** 自動承認の範囲。2.31までの記録と、選んでいない時はなく、知っているコマンドだけを任せる */
+  range?: AutoRange;
   /** 計画も任せる。初めはオフ。1つずつ確認する時は使わない */
   skipPlan?: boolean;
   /** このプロジェクトだけの、許可のルール。2.18までの記録と、決めていない時はない */
@@ -741,6 +761,49 @@ export interface GuideView {
   samples: { name: string; parts: GuidePart[] }[];
 }
 
+/** 確認のカードから足す、許可のルールの案。つないだコマンドは、1つずつに分ける */
+export interface Learn {
+  /** exactは、そのコマンドだけに合う文。widerは、似たコマンドにも合う文 */
+  parts: { exact: string; wider: string | null }[];
+  /** 内容を読み切れない書き方。全文が同じ時だけ許可できる */
+  whole: boolean;
+  /** ルールを足しても確認がなくならない理由。空なら足せる */
+  bar: string;
+}
+export interface AdviceTalk {
+  who: 'me' | 'kiro';
+  text: string;
+}
+/** 自動承認の範囲の相談。planは、まだ使っていない案 */
+export interface Advice {
+  id: string;
+  state: 'thinking' | 'ready' | 'failed';
+  talk: AdviceTalk[];
+  /** 続けられなかった理由 */
+  why: string;
+  plan: { range: AutoRange; rules: RuleBody[] } | null;
+}
+export interface RangeLook {
+  /** 今より緩くなる種類 */
+  loose: OpKind[];
+  /** ルールで動くようになる、危険なコマンドの例 */
+  wide: string[];
+  samples: { command: string; before: RuleEffect; after: RuleEffect }[];
+}
+/** 書き直した文を調べた結果 */
+export interface LearnLook {
+  /** カードのコマンドの確認が、次からなくなる */
+  works: boolean;
+  /** 書き直した文に合わない部分 */
+  missed: string[];
+  /** 合っていても確認が残る理由 */
+  why: string;
+  /** ほかに、確認なしで動くようになるコマンド */
+  samples: string[];
+  /** 広すぎる時の、危険なコマンドの例 */
+  wide: string[];
+}
+
 export interface Ask {
   id: string;
   actor: string;
@@ -752,7 +815,8 @@ export interface Ask {
   cwd: string;
   files: string[];
   care: string[];
-  canRemember: boolean;
+  /** 次から確認しないための、許可のルールの案。コマンドの確認だけにある */
+  learn?: Learn;
   detail: string;
   at: string;
 }
@@ -898,6 +962,8 @@ export type ProjectView = Omit<Project, 'inbox'> & {
   disk: Disk;
   /** 自動承認がオン。記録には残さず、起動するたびにオフから始める */
   auto: boolean;
+  /** 自動承認の範囲の相談。していなければnull */
+  advice: Advice | null;
 };
 
 export interface View {
@@ -1051,7 +1117,20 @@ interface WithModel extends ByProject {
 
 /** 画面から頼める操作と、その引数 */
 export interface Ops {
-  permit: { id: string; yes: boolean; remember: boolean };
+  /** learnがあれば、同じ時に許可のルールも足す。広すぎる時は、sureでなければ何もしない */
+  permit: {
+    id: string;
+    yes: boolean;
+    learn?: { patterns: string[]; app: boolean; sure: boolean };
+  };
+  /** 自動承認の範囲をKiroに相談する。続けて話すこともできる */
+  askAdvice: { project: string; text: string };
+  /** 相談を終え、案を捨てる */
+  closeAdvice: { project: string };
+  /** この範囲とルールにした時に、何が変わるかを調べる。何も保存しない */
+  lookRange: { project: string; range: AutoRange; rules: RuleBody[] };
+  /** 足す前に、書き直した文を調べる */
+  lookLearn: { id: string; patterns: string[]; app: boolean };
   /** freshなら、進行中の依頼があっても、新しい依頼として始める */
   /** planは、書き始めた時に画面に出ていた計画。短い承諾の返事を、この計画への答えとして扱う */
   /** jobは、送り先に選んだ依頼。省くと、続きか新しい依頼かをメインセッションが決める */
@@ -1077,6 +1156,11 @@ export interface Ops {
   stopRequest: { project: string; job: string };
   setTrust: { project: string; trust: Trust };
   setAutoKeep: { project: string; on: boolean };
+  /**
+   * 自動承認の範囲を変える。rulesがあれば、許可のルールも一緒に足す（Kiroの案を使う時）。
+   * 今より緩くなる種類か、広すぎる許可があれば、sureでなければ保存しない
+   */
+  setRange: { project: string; range: AutoRange; rules: RuleBody[]; sure: boolean };
   /** projectがnullなら、アプリ全体。idがなければ、新しく足す。広すぎる許可は、sureでなければ保存しない */
   saveRule: { project: string | null; id: string | null; rule: RuleBody; sure: boolean };
   dropRule: { project: string | null; id: string };
@@ -1188,6 +1272,10 @@ export interface UndoResult {
 
 /** 結果を返す操作だけを書く。ほかは空の結果 */
 export interface OpResults {
+  /** 答えなかった時は、確認なしで動くようになる危険なコマンドの例を返す */
+  permit: { done: boolean; wide: string[] };
+  lookLearn: LearnLook;
+  lookRange: RangeLook;
   newProject: { id: string };
   /** 削除した後はnull。changedなら、見せた後に変わったため、まだ何も消していない */
   deleteProject: { preview: DeletePreview | null; changed: boolean; left: Leftover[] };
@@ -1195,6 +1283,8 @@ export interface OpResults {
   lookMove: MoveLook;
   /** 保存しなかった時は、確認なしで動くようになるコマンドの例を返す */
   saveRule: { saved: boolean; wide: string[] };
+  /** 保存しなかった時は、緩くなる種類と、確認なしで動くようになるコマンドの例を返す */
+  setRange: { saved: boolean; loose: OpKind[]; wide: string[] };
   findRules: { files: RuleFile[] };
   readRules: RulePreview;
   importRules: { changed: boolean };

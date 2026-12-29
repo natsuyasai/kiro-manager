@@ -317,6 +317,7 @@ export class Overview {
         live: this.#core.tasksOf(p.id).filter((t) => isLive(t.state)).length,
         disk: this.#disk(p.dir),
         auto: this.#parts.permits.autoOn.has(p.id),
+        advice: this.#parts.advisor.of(p.id) ?? null,
       }));
     return {
       rev: this.#core.rev,

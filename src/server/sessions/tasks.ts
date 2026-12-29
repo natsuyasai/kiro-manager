@@ -15,6 +15,7 @@ import type { Actor, ActorOptions } from '../kiro/actors.ts';
 import { readReport, reportRule } from '../kiro/blocks.ts';
 import type { ReadReport, Unread } from '../kiro/blocks.ts';
 import { flowHandover, flowIntro, NO_FLOW, planApproved } from '../kiro/flow-prompts.ts';
+import { rangeNote } from '../kiro/range-prompts.ts';
 import { taskHandover, taskParts } from '../kiro/prompts.ts';
 import { joined, spoken } from '../kiro/spoken.ts';
 import { STOPPED } from '../common/values.ts';
@@ -53,7 +54,10 @@ export class Tasks {
     });
     const flows = t.flow === undefined ? [] : [{ text: flowIntro().trim() }];
     const past = t.flow === undefined ? '' : flowHandover(t.flow);
-    const intro = `${this.#parts.guides.fill('task', [...parts, ...flows])}\n${past}`;
+    const range = this.#parts.permits.range(t.project);
+    const note = range === null ? '' : rangeNote(range);
+    const own = note === '' ? [] : [{ text: note }];
+    const intro = `${this.#parts.guides.fill('task', [...parts, ...flows, ...own])}\n${past}`;
     if (!t.begun) return intro;
     const mine = (m: Message): boolean =>
       m.project === t.project && (m.who === t.id || m.to === t.id);
@@ -106,6 +110,7 @@ export class Tasks {
       this.#parts.handed.dirOf(t.id),
     ];
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
+      env: this.#parts.permits.gitEnv(t.project),
       pick: () => this.#parts.models.choice(this.#core.placeOf(t.place).pick),
       onUse: (used) => this.#core.setTask(t, { used }),
       onChat: (chat, step) =>
@@ -135,10 +140,19 @@ export class Tasks {
         const step = actor.flows.nameOf(session);
         const yes = await this.#parts.permits.decide(
           step === '' ? who : { ...who, label: `${who.label}、段「${step}」` },
-          { root: w.dir, remember, edits, reads, fences, noBackup: fences.length > 0 },
+          {
+            root: w.dir,
+            remember,
+            edits,
+            reads,
+            fences,
+            noBackup: fences.length > 0,
+            copy: w.mode === 'worktree',
+          },
           w.cwd,
           tool,
           keep,
+          (why) => void actor.agent.sessionOf(session)?.steer(why, () => undefined),
         );
         if (yes && starts && flow !== undefined) {
           this.#core.setTask(t, { flow: { ...flow, approved: true } });
@@ -305,6 +319,22 @@ export class Tasks {
       return;
     }
     this.#core.setTask(t, { report, why, state });
+    if (
+      state === 'plan' &&
+      report.plan !== undefined &&
+      this.#parts.permits.eases(t.project, 'flow')
+    ) {
+      this.#core.log(
+        t.project,
+        'manager',
+        'main',
+        `作業「${t.title}」のワークフローを、自動承認の範囲で、承認を待たずに開始します: ${report.summary}`,
+        { task: t.id },
+      );
+      const flow = { approved: true, run: null };
+      this.#parts.queue.add(t, planApproved(report.plan), { flow });
+      return;
+    }
     if (state === 'plan') {
       const text = `作業 ${t.id} が、ワークフローの計画を出しました: ${report.summary} 承認は利用者が行います。`;
       const shown = `作業「${t.title}」が、ワークフローの計画を出しました: ${report.summary}`;

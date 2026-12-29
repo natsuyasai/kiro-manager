@@ -137,7 +137,7 @@ export class Plans {
   }
 
   /** 承認を省く設定で始める。初めて使うフォルダがあれば始めず、承認を待つ */
-  skipApproval(plan: Plan): boolean {
+  skipApproval(plan: Plan, auto = false): boolean {
     if (this.#needsFolder(plan) || plan.steps.some((s) => s.look !== null)) return false;
     const steps = plan.steps.map(
       (s) => `- ${this.#core.placeOf(s.place).name}「${s.title}」: ${s.what}`,
@@ -146,7 +146,7 @@ export class Plans {
     this.#approve(
       plan,
       plan.steps,
-      '承認を省く設定',
+      auto ? '自動承認の範囲' : '承認を省く設定',
       `計画「${plan.goal}」を、承認を待たずに開始しました。${how}\n${steps.join('\n')}`,
     );
     return true;

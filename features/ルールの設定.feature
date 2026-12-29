@@ -97,7 +97,7 @@
       | コマンド               | 判定 | 理由                       |
       | git commit -m "直した" | 許可 | 許可「git *」              |
       | git reset --hard       | 確認 | 確認「git reset *」        |
-      | git push               | 拒否 | このアプリでは常に拒否     |
+      | git push               | 拒否 | 今の設定では常に拒否       |
       | node a.js              | 確認 | 合うルールがありません     |
 
   @アプリ

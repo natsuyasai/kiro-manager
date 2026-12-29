@@ -21,24 +21,24 @@ export const コマンド: Story = {
     await expect(canvas.getByText(/次のコミットに入れる準備/)).toBeVisible();
     await waitFor(() => expect(yes).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(yes);
-    await expect(calls).toHaveBeenCalledExactlyOnceWith('permit', {
-      id: 'a1',
-      yes: true,
-      remember: false,
-    });
+    await expect(calls).toHaveBeenCalledExactlyOnceWith('permit', { id: 'a1', yes: true });
     await waitFor(() => expect(args.onDone).toHaveBeenCalledOnce());
   },
 };
 
 export const 広い許可は初めは選ばれていない: Story = {
   play: async ({ canvas }) => {
-    const remember = canvas.getByRole('checkbox', { name: /同じコマンドを次から確認しない/ });
+    const remember = canvas.getByRole('checkbox', { name: '次から、同等のコマンドを確認しない' });
     await expect(remember).not.toBeChecked();
     await userEvent.click(remember);
     const yes = canvas.getByRole('button', { name: '許可して、次から確認しない' });
     await waitFor(() => expect(yes).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(yes);
-    await expect(calls).toHaveBeenCalledWith('permit', { id: 'a1', yes: true, remember: true });
+    await expect(calls).toHaveBeenCalledWith('permit', {
+      id: 'a1',
+      yes: true,
+      learn: { patterns: ['git add -A'], app: false, sure: false },
+    });
   },
 };
 
@@ -48,8 +48,8 @@ export const 拒否する: Story = {
     const no = canvas.getByRole('button', { name: '拒否' });
     await waitFor(() => expect(no).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(no);
-    // 断る時は、覚える印を付けていても覚えない
-    await expect(calls).toHaveBeenCalledWith('permit', { id: 'a1', yes: false, remember: false });
+    // 断る時は、印を付けていてもルールにしない
+    await expect(calls).toHaveBeenCalledWith('permit', { id: 'a1', yes: false });
   },
 };
 
@@ -58,12 +58,14 @@ export const 注意が要るコマンド: Story = {
     ask: ask({
       command: 'git reset --hard; Remove-Item src -Recurse',
       care: ['Gitの履歴や変更を変えることがあります', 'ファイルやフォルダを削除するコマンドです'],
-      canRemember: false,
+      learn: { parts: [], whole: false, bar: 'ルール: 確認「git *」（アプリ全体）' },
     }),
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('ファイルやフォルダを削除するコマンドです')).toBeVisible();
     await expect(canvas.queryByRole('checkbox')).toBeNull();
+    // 選べない時は、その理由が分かる
+    await expect(canvas.getByText(/許可のルールではなくせません/)).toBeVisible();
     // つなげたコマンドは、一部だけの説明を出さない
     await expect(canvas.queryByText(/何も変えません/)).toBeNull();
   },
@@ -76,7 +78,6 @@ export const 別の方法で変えられたファイル: Story = {
       title: '編集 10月の打ち合わせ.txt',
       files: ['D:\\資料\\打ち合わせメモ\\10月の打ち合わせ.txt'],
       care: ['始めた後に、別の方法で変えられたファイルです'],
-      canRemember: false,
       detail: '10月の打ち合わせ\n- 配送日を出す\n',
     }),
   },

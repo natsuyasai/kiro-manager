@@ -299,7 +299,7 @@ export const 許可の履歴: Story = {
         id: 'p2',
         what: 'git push',
         yes: false,
-        by: 'プッシュは、このアプリでは常に拒否します',
+        by: 'プッシュは、今の設定では常に拒否します',
       },
     ];
     return (
@@ -318,7 +318,7 @@ export const 許可の履歴: Story = {
     // 新しいものが上
     await expect(rows[0]).toHaveTextContent('拒否');
     await expect(rows[2]).toHaveTextContent('npm test');
-    await userEvent.click(canvas.getByRole('checkbox', { name: /自動承認で許可したものだけ/ }));
+    await userEvent.click(canvas.getByRole('checkbox', { name: /自動承認で決めたものだけ/ }));
     const auto = within(canvas.getByRole('region', { name: '許可の履歴' })).getAllByRole(
       'listitem',
     );

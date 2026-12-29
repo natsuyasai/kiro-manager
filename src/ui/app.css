@@ -1706,6 +1706,7 @@ legend {
 .pane-talk .talk-foot {
   padding: 8px 20px 16px;
 }
+.button[aria-pressed='true'],
 .tabs .tab[aria-pressed='true'] {
   background: var(--pick);
   font-weight: 700;
@@ -2637,4 +2638,50 @@ dialog ul {
   .count {
     border: 1px solid;
   }
+}
+
+/* 自動承認の範囲 */
+.range-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.plain.tight {
+  gap: 2px;
+}
+.range-row {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--soft);
+}
+.range-row label {
+  font-weight: 600;
+}
+.range-row > select {
+  flex: none;
+  width: auto;
+}
+.shift {
+  font-weight: 700;
+}
+.samples > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.samples code {
+  overflow-wrap: anywhere;
+}
+select.effect.ok {
+  color: var(--ok);
+}
+select.effect.you {
+  color: var(--you);
+}
+select.effect.ng {
+  color: var(--ng);
 }

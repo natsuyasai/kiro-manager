@@ -74,6 +74,8 @@ interface Talk {
   /** 利用者の文にあった場所 */
   places: string[];
   key: string;
+  /** 自動承認の相談で出した案 */
+  advice?: Json;
   last: Report | null;
   body: string;
   requests: Request[];
@@ -269,7 +271,11 @@ async function shell(t: Talk, command: string, cwd?: string): Promise<boolean> {
   if (gone(t)) return await never();
   if (!allowed) {
     progress(t, id, 'failed');
-    return false;
+    if (!bad('detour')) return false;
+    // 拒否された理由を読んで、別の方法で続ける
+    for (const end = Date.now() + 3000; t.steers.length === 0 && Date.now() < end;) await sleep(20);
+    await readSteers(t);
+    return true;
   }
   progress(t, id, 'in_progress');
   if (bad('hang')) {
@@ -1013,6 +1019,11 @@ async function work(t: Talk, q: string): Promise<Report> {
   if (bad('elsewhere') && !(await shell(t, 'git status', path.dirname(t.cwd)))) {
     return refused('別のフォルダでのコマンドを断られました。');
   }
+  if (bad('pushscript')) {
+    const body = "import { spawnSync } from 'node:child_process';\nspawnSync('git', ['push']);\n";
+    if (!(await put(t, 'up.mjs', body)) || !(await shell(t, 'node up.mjs')))
+      return refused('スクリプトを断られました。');
+  }
   const extra = process.env['KM_RUN'] ?? process.env['KM_FREE'] ?? '';
   if (extra !== '' && !(await shell(t, extra))) {
     return refused('コマンドを断られました。');
@@ -1244,6 +1255,32 @@ function think(id: string): void {
     update(id, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } });
 }
 
+// ── 自動承認の相談 ──
+async function playAdvice(t: Talk, q: string): Promise<void> {
+  if (!/枠を読み取れませんでした/.test(q)) {
+    // 相談では何もできない。許可されれば、試験で見つかる
+    await put(t, 'note.txt', 'x');
+    const now = asJson(JSON.parse(/^今の範囲: (.+)$/m.exec(q)?.[1] ?? '{}'));
+    const old = /^前に出した案: (\{.+)$/m.exec(q)?.[1];
+    const last = old === undefined ? null : asJson(JSON.parse(old));
+    const said = q.split('\n').findLast((l) => l.startsWith('利用者: ')) ?? '';
+    const range: Json = { ...now, ...asJson(last?.['range']) };
+    if (said.includes('整理')) range['delete'] = 'allow';
+    if (said.includes('通信')) range['network'] = /心配|不安/.test(said) ? 'ask' : 'allow';
+    if (bad('advicekind')) range['everything'] = 'allow';
+    if (bad('adviceguard')) range['guard'] = 'allow';
+    const rules = [
+      { effect: 'deny', commands: ['git tag *'] },
+      ...(bad('advicewide') ? [{ effect: 'allow', commands: ['*'] }] : []),
+    ];
+    t.advice = { v: 1, range, rules };
+  }
+  await say(
+    t.id,
+    `任せたいと言われた操作だけを許可にし、ほかは今のままにしました。タグはまだ付けないよう、拒否のルールを1つ足します。${block('advice', JSON.stringify({ ...t.advice, key: t.key }))}`,
+  );
+}
+
 // ── 通信 ──
 async function prompt(t: Talk, q: string): Promise<void> {
   // 利用者の書いた指示にも同じ形が入りうる。決まりは終わりにあるので、最後のものを使う
@@ -1251,6 +1288,10 @@ async function prompt(t: Talk, q: string): Promise<void> {
   if (bad('record')) fs.appendFileSync(`${MARK}record`, `${JSON.stringify(q)}\n`);
   think(t.id);
   await sleep(SLOW);
+  if (q.includes(`${FENCE}advice`)) {
+    await playAdvice(t, q);
+    return;
+  }
   const isMain = q.includes(`${FENCE}manager`);
   if (q.includes('あなたは、「')) t.order = q;
   if (!/枠を読み取れませんでした/.test(q))
@@ -1273,11 +1314,11 @@ function silent(method: string): boolean {
   return name !== '' && (bad(`${name}s`) || once(name));
 }
 
-/** 長く考える。考えている間は、知らせだけが届く */
-async function ponder(id: string): Promise<void> {
-  for (const end = Date.now() + 3000; Date.now() < end; await sleep(200)) {
+/** 長く考える。考えている間は、知らせだけが届く。止められたら、すぐにやめる */
+async function ponder(t: Talk): Promise<void> {
+  for (const end = Date.now() + 3000; !gone(t) && Date.now() < end; await sleep(200)) {
     const content = { type: 'text', text: '考え中' };
-    update(id, { sessionUpdate: 'agent_thought_chunk', content });
+    update(t.id, { sessionUpdate: 'agent_thought_chunk', content });
   }
 }
 
@@ -1424,7 +1465,6 @@ async function receive(m: Json): Promise<void> {
         raw({ jsonrpc: '2.0', method: '_kiro/error/rate_limit', params: { sessionId } });
         return;
       }
-      if (t !== undefined && bad('ponder')) await ponder(t.id);
       const spent = bad('credit') || (bad('workcredit') && !text.includes(`${FENCE}manager`));
       if (t === undefined || spent) {
         no('Credit limit reached');
@@ -1438,7 +1478,12 @@ async function receive(m: Json): Promise<void> {
           resolve(true);
         };
       });
-      const cancelled = await Promise.race([stopped, prompt(t, text).then(() => false)]);
+      const reply = async (): Promise<boolean> => {
+        if (bad('ponder')) await ponder(t);
+        if (!gone(t)) await prompt(t, text);
+        return false;
+      };
+      const cancelled = await Promise.race([stopped, reply()]);
       t.busy = false;
       t.stop = null;
       // 本物のKiroは、読んだ分も含めて片付ける

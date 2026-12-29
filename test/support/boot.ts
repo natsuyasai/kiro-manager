@@ -250,8 +250,7 @@ export class Tool {
           for (const a of (await this.view()).asks) {
             const answer = yes(a);
             if (!seen.some((s) => s.id === a.id)) seen.push(a);
-            if (answer !== undefined)
-              await this.do('permit', { id: a.id, yes: answer, remember: false });
+            if (answer !== undefined) await this.do('permit', { id: a.id, yes: answer });
           }
         } catch {
           // 先に終わった求めや、終わりかけの道具。次の回で見直す

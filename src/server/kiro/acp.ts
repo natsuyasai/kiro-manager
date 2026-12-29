@@ -256,6 +256,11 @@ export class Agent {
     killTree(this.#child.pid);
   }
 
+  /** 作業の会話か、段の会話 */
+  sessionOf(id: string): Session | undefined {
+    return this.#sessions.get(id) ?? this.#steps.get(id);
+  }
+
   #sessionOf(id: string): Session | undefined {
     const known = this.#sessions.get(id) ?? this.#steps.get(id);
     const onStep = this.#onStep;

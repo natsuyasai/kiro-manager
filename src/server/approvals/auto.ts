@@ -27,21 +27,21 @@ export interface Ground {
 /** 確認が必要な理由。自動で通してよければnull */
 type Reason = string | null;
 
-const OUTSIDE = 'ワークスペースの外を使うか、外かどうか分からないコマンドです';
+export const OUTSIDE = 'ワークスペースの外を使うか、外かどうか分からないコマンドです';
 export const HIDDEN = 'KiroかGitの設定フォルダを使うコマンドです';
 const UNKNOWN = 'このアプリが内容を判断できないコマンドです';
 export const DELETES = 'ファイルやフォルダを削除するコマンドです';
 export const NETWORK = '外部との通信か、パッケージの追加をするコマンドです';
-const LOSSY = 'このフォルダでは、コマンドで上書きしたファイルを元に戻せません';
+export const LOSSY = 'このフォルダでは、コマンドで上書きしたファイルを元に戻せません';
 export const HISTORY = 'Gitの履歴か、コミットしていない変更が失われることがあるコマンドです';
 const OPTION = '確認していないオプションが付いていて、別のプログラムが動くことがあります';
 const INLINE = 'コマンドの中に書かれたプログラムを実行します';
 export const CHANGES = '調査だけの作業ですが、ファイルを変更することがあるコマンドです';
-const TOO_WIDE = 'ワークスペースの全体か、その外を削除するコマンドです';
-const UNSEEN = '何を削除するかが、書き方から分からないコマンドです';
+export const TOO_WIDE = 'ワークスペースの全体か、その外を削除するコマンドです';
+export const UNSEEN = '何を削除するかが、書き方から分からないコマンドです';
 const ALIAS = 'Gitの別名か設定で、別のことをするかもしれないコマンドです';
-const RECORDS = 'このアプリの記録を使うコマンドです';
-const RISKY = '公開、削除、導入などをしそうな名前のスクリプトです';
+export const RECORDS = 'このアプリの記録を使うコマンドです';
+export const RISKY = '公開、削除、導入などをしそうな名前のスクリプトです';
 const stranger = (name: string): string =>
   `「${name.slice(0, 40)}」は、このアプリが知らないコマンドです。何をするかを確かめてから許可してください`;
 
@@ -61,7 +61,9 @@ const TOOLS = set(
 );
 /** 見つけたものや受け取ったものを、ほかのコマンドに渡す */
 const HANDS = set('find xargs foreach-object foreach %');
-const DELETERS = set('rm del erase rmdir rd remove-item ri unlink shred rimraf clear-content clc');
+export const DELETERS = set(
+  'rm del erase rmdir rd remove-item ri unlink shred rimraf clear-content clc',
+);
 const FETCHERS =
   set(`curl wget iwr irm invoke-webrequest invoke-restmethod npx bunx uvx pip pip3 winget choco scoop
   ssh scp sftp ftp gh az aws gcloud kubectl docker terraform nslookup ping apt brew`);
@@ -92,7 +94,7 @@ const SCRIPT_RUNNERS: Record<string, ReadonlySet<string>> = {
   sh: set(''),
   pwsh: set('-noprofile -noninteractive -nologo -file'),
 };
-const PACKAGERS = set('npm pnpm yarn bun');
+export const PACKAGERS = set('npm pnpm yarn bun');
 const PACKAGE_FLAGS = set('--silent -s --if-present --workspaces');
 /** 名前の付いたスクリプトがない時に、同じ名前のプログラムを探して動かすもの */
 const FALLS_BACK = set('yarn bun');
@@ -148,13 +150,13 @@ function isPlainGit(args: readonly Word[]): boolean {
 }
 
 /** .gitと.kiroの中。Windowsは終わりの点と空白を無視する */
-const isHidden = (rel: string): boolean =>
+export const isHidden = (rel: string): boolean =>
   rel.split('/').some((part) => /^\.(git|kiro)$/i.test(part.replace(/[. ]+$/, '')));
 
-const isMove = (c: Command): boolean =>
+export const isMove = (c: Command): boolean =>
   /^(cd|set-location)$/.test(plainName(c.words[0]?.text ?? ''));
 
-class Judge {
+export class Judge {
   readonly #g: Ground;
   /** コマンドが動いているかもしれない場所。cdが失敗しても次へ進むつなぎ方では、2つ以上になる */
   #at: string[];

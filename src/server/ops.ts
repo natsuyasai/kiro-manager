@@ -1,5 +1,6 @@
 // 画面から届いた操作の引数を、型どおりかどうか確かめてからこのアプリに渡す。
 import type {
+  AutoRange,
   GuideKind,
   NewSession,
   Op,
@@ -11,6 +12,7 @@ import type {
   SendKey,
   Theme,
 } from '../shared/types.ts';
+import { readRange } from '../shared/range.ts';
 import { isEffect, isTarget } from '../shared/rules.ts';
 import { Bad } from './common/errors.ts';
 import { asJson } from './common/json.ts';
@@ -85,6 +87,17 @@ function rule(a: Json): RuleBody {
   if (!isEffect(effect)) throw wrong('effect');
   return { capability, effect, match: texts(a, 'match'), exclude: texts(a, 'exclude') };
 }
+/** 1つでも足りないか、知らない種類があれば、受け取らない */
+function range(a: Json): AutoRange {
+  const read = readRange(a);
+  if (read === null) throw wrong('range');
+  return read;
+}
+const learn = (a: Json): NonNullable<Ops['permit']['learn']> => ({
+  patterns: texts(a, 'patterns'),
+  app: yes(a, 'app'),
+  sure: yes(a, 'sure'),
+});
 function target(a: Json): RuleBody['capability'] {
   const v = text(a, 'target');
   if (!isTarget(v)) throw wrong('target');
@@ -115,7 +128,12 @@ const files = (a: Json): { id: string; files: string[] } => ({
 export type Doable = Exclude<Op, 'quit'>;
 
 const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
-  permit: (a) => ({ ...byId(a), yes: yes(a, 'yes'), remember: yes(a, 'remember') }),
+  permit: (a) => ({
+    ...byId(a),
+    yes: yes(a, 'yes'),
+    ...(a['learn'] === undefined ? {} : { learn: learn(asJson(a['learn'])) }),
+  }),
+  lookLearn: (a) => ({ ...byId(a), patterns: texts(a, 'patterns'), app: yes(a, 'app') }),
   say: (a) => ({
     ...byProject(a),
     text: text(a, 'text'),
@@ -191,6 +209,19 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   setPane: (a) => ({ width: whole(a, 'width') }),
   setAuto: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
   setAutoKeep: (a) => ({ ...byProject(a), on: yes(a, 'on') }),
+  lookRange: (a) => ({
+    ...byProject(a),
+    range: range(asJson(a['range'])),
+    rules: list(a, 'rules').map(rule),
+  }),
+  askAdvice: (a) => ({ ...byProject(a), text: text(a, 'text') }),
+  closeAdvice: byProject,
+  setRange: (a) => ({
+    ...byProject(a),
+    range: range(asJson(a['range'])),
+    rules: list(a, 'rules').map(rule),
+    sure: yes(a, 'sure'),
+  }),
   saveRule: (a) => ({
     ...ruleHome(a),
     id: a['id'] === null ? null : text(a, 'id'),

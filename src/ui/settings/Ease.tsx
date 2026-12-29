@@ -5,6 +5,8 @@ import { TRUST, trustOf } from '../../shared/trust.ts';
 import type { ProjectView, Trust } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Care, Checkbox, ConfirmDialog } from '../common/parts.tsx';
+import { AdvicePanel } from './Advice.tsx';
+import { RangeChoice } from './Range.tsx';
 
 const CHOICES: readonly [Trust, string][] = [
   ['each', '作業の開始、Kiroへの回答、結果の確認のたびに、カードで確認します。'],
@@ -46,7 +48,7 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
           </label>
         ))}
         <p className="hint">
-          どれを選んでも、初めて使うフォルダ、コマンド、元に戻せない変更、マージは確認し、プッシュは拒否します。自動承認は変わりません。
+          どれを選んでも、初めて使うフォルダ、元に戻せない変更、マージは確認します。コマンドなどの操作を確認するかどうかは、下の「自動承認」と「許可のルール」で決まります。
         </p>
       </fieldset>
       {asking ? (
@@ -80,7 +82,14 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
   );
 }
 
-export function AutoKeep({ project }: { project: ProjectView }): ReactNode {
+export function AutoSection({
+  project,
+  plain,
+}: {
+  project: ProjectView;
+  /** Gitのないワークスペースがある */
+  plain: boolean;
+}): ReactNode {
   const action = useAction();
   const [asking, setAsking] = useState(false);
   const set = async (on: boolean): Promise<void> => {
@@ -90,8 +99,11 @@ export function AutoKeep({ project }: { project: ProjectView }): ReactNode {
     <section className="stack" aria-label="自動承認">
       <h2>自動承認</h2>
       <p className="mut">
-        知っているコマンドを、確認せずに許可します。オンとオフは、会話の入力欄のそばのスイッチで切り替えます。
+        オンの間は、Kiroの操作を確認せずに進めます。オンとオフは、会話の入力欄のそばのスイッチで切り替えます。今は
+        {project.auto ? 'オン' : 'オフ'}です。
       </p>
+      <RangeChoice project={project} plain={plain} />
+      <AdvicePanel project={project} plain={plain} />
       <div>
         <Checkbox
           checked={project.autoKeep === true}
