@@ -459,6 +459,15 @@ select {
 .list-top .button {
   justify-content: flex-start;
 }
+.list-first {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.list-first .button {
+  flex: 1;
+  min-width: 0;
+}
 .list-top kbd {
   margin-inline-start: auto;
 }
@@ -528,10 +537,20 @@ kbd {
 .menu button:focus-visible {
   background: var(--hover);
 }
+/* 左の欄を閉じる、開くボタン。どの広さでも、上の帯の左の端にある */
 .menu-button {
-  display: none;
+  position: relative;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+}
+/* 閉じている間に、ほかのプロジェクトへ届いたものがある */
+.menu-button .news {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
 }
 .tab {
   min-height: 36px;
@@ -2410,6 +2429,21 @@ button.original:hover {
   .columns {
     grid-template-columns: 240px minmax(0, 1fr);
   }
+  /* 左の欄を閉じている間は、会話が左の端から始まる */
+  .columns.folded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .columns.folded > .list {
+    display: none;
+  }
+  /* 広い画面では、絵だけのボタンにする。名前は、読み上げと、重ねた時の説明で分かる */
+  .menu-button .word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 @media (max-width: 719px) {
   /* 段の数は、印で分かる */
@@ -2464,6 +2498,9 @@ button.original:hover {
 @media (min-width: 720px) and (max-width: 1099px) {
   .columns > .pane {
     inset-inline-start: 240px;
+  }
+  .columns.folded > .pane {
+    inset-inline-start: 0;
   }
 }
 @media (max-width: 719px) {
@@ -2585,6 +2622,12 @@ button.original:hover {
   .columns.paned {
     /* 広げても、会話を読めなくなるほどは狭くしない */
     grid-template-columns: 288px minmax(0, 1fr) min(var(--pane), calc(100vw - 288px - 400px));
+  }
+  .columns.folded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .columns.folded.paned {
+    grid-template-columns: minmax(0, 1fr) min(var(--pane), calc(100vw - 400px));
   }
 }
 

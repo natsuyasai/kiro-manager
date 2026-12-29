@@ -89,11 +89,13 @@ test('前の版の記録を引き継ぎ、起動し直すと自動承認はオ�
     // 自分で付けた名前は、次に起動しても変えない
     await x.do('renameProject', { id: v.projects[0]?.id ?? '', name: '既定' });
     await x.do('setTheme', { theme: 'dark' });
+    expect(v.settings.tree).toBe(true);
+    await x.do('setTree', { open: false });
     await x.do('setSettings', { ...v.settings, sendKey: 'ctrl-enter' });
   });
   await withTool({ home, args }, async (x) => {
     const v = await x.view();
     expect(v.projects[0]?.name).toBe('既定');
-    expect(v.settings).toMatchObject({ theme: 'dark', sendKey: 'ctrl-enter' });
+    expect(v.settings).toMatchObject({ theme: 'dark', sendKey: 'ctrl-enter', tree: false });
   });
 });

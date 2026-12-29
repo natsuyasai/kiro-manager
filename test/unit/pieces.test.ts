@@ -349,6 +349,7 @@ describe('台帳', () => {
       sendKey: 'enter',
       theme: 'system',
       pane: 420,
+      tree: true,
       pick: { model: 'auto', effort: 'medium' },
     } as const;
     s.put('kv', settings);

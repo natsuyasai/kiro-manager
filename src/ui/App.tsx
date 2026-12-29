@@ -1,8 +1,9 @@
-import { LogOut, Menu, Workflow } from 'lucide-react';
+import { LogOut, PanelLeft, Workflow } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { pressing } from '../shared/requests.ts';
 import { PANE } from '../shared/states.ts';
+import { newsOf, rowsOf } from '../shared/tree.ts';
 import type { Found, ProjectView, Theme, View } from '../shared/types.ts';
 import type { Target } from '../shared/notices.ts';
 import { EVERY, useNotices } from './browser/notifier.ts';
@@ -30,6 +31,7 @@ import { AddPlacesDialog } from './settings/AddPlaces.tsx';
 import { GroupsContext } from './settings/Groups.tsx';
 import { SettingsPage } from './settings/SettingsPage.tsx';
 import { Sidebar } from './tree/Sidebar.tsx';
+import { treeInput } from './tree/Tree.tsx';
 
 const RETRY_MS = 2000;
 
@@ -311,6 +313,21 @@ function useFindKey(onFind: () => void): void {
   }, [onFind]);
 }
 
+/** Ctrl+Bで、左の欄を閉じる、開く。ほかの窓を開いている間は動かさない */
+function useListKey(onFlip: () => void): void {
+  useEffect(() => {
+    const flip = (e: KeyboardEvent): void => {
+      if (e.key.toLowerCase() !== 'b' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey)
+        return;
+      // ブラウザーのブックマークの欄を開かないようにする
+      e.preventDefault();
+      if (document.querySelector('dialog[open]') === null) onFlip();
+    };
+    addEventListener('keydown', flip);
+    return () => removeEventListener('keydown', flip);
+  }, [onFlip]);
+}
+
 /** 新しく確認が必要になったら、題名と読み上げで伝える */
 function Announcer({ count }: { count: number }): ReactNode {
   useEffect(() => {
@@ -368,6 +385,9 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [starting, setStarting] = useState<{ project: string; place: string | null } | null>(null);
   /** 狭い画面で、左の欄を開いている */
   const [listed, setListed] = useState(false);
+  /** 広い画面で、左の欄を今変えた開き方。アプリの記録が届くまで、こちらを使う */
+  const [folding, setFolding] = useState<boolean | null>(null);
+  const listButton = useRef<HTMLButtonElement>(null);
   const [finding, setFinding] = useState(false);
   /** 検索で選んだ発言。会話に見せたら空に戻す */
   const [seek, setSeek] = useState('');
@@ -394,6 +414,21 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
       : wanted;
   useTheme(view?.settings.theme);
   useTurnKey();
+  /** 広い画面での開き方は、次に起動した時も同じ。狭い画面では、会話に重ねて開くので、毎回閉じた所から始める */
+  const kept = folding ?? view?.settings.tree ?? true;
+  const shown = roomy ? kept : listed;
+  const flipList = useCallback(() => {
+    // 隠れる欄の中に、キーボードの位置を残さない
+    if (shown && document.activeElement?.closest('.list') instanceof Element)
+      listButton.current?.focus();
+    if (!roomy) {
+      setListed(!shown);
+      return;
+    }
+    setFolding(!shown);
+    void client.do('setTree', { open: !shown }).catch(() => undefined);
+  }, [client, roomy, shown]);
+  useListKey(flipList);
   useFindKey(useCallback(() => setFinding(true), []));
   const width = drag ?? view?.settings.pane ?? PANE.first;
   const keepWidth = (next: number): void => {
@@ -477,6 +512,20 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const enter = (id: string): void => {
     if (id !== project?.id || page !== 'work') open(id, null, false);
   };
+  /** 閉じている間に届いたもの。開いていれば、ツリーの行で分かる */
+  const news =
+    view === null || shown
+      ? ''
+      : newsOf(
+          rowsOf(
+            treeInput(
+              view,
+              project?.id ?? '',
+              page === 'work' ? (side ? now : MAIN) : null,
+              toggled,
+            ),
+          ),
+        );
   const tab = (name: Page, text: ReactNode, title?: string): ReactNode => (
     <button
       type="button"
@@ -495,13 +544,24 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
           <div className="app">
             <header className="bar">
               <button
+                ref={listButton}
                 type="button"
                 className="tab menu-button"
-                aria-expanded={listed}
-                onClick={() => setListed(!listed)}
+                aria-expanded={shown}
+                aria-describedby={news === '' ? undefined : 'list-news'}
+                title={`プロジェクト一覧を${shown ? '閉じる' : '開く'}（Ctrl+B）`}
+                onClick={flipList}
               >
-                <Menu size={16} aria-hidden="true" />
-                プロジェクト一覧
+                <PanelLeft size={16} aria-hidden="true" />
+                <span className="word">プロジェクト一覧</span>
+                {news === '' ? null : (
+                  <>
+                    <span className="news" aria-hidden="true" />
+                    <span id="list-news" className="sr">
+                      {news}
+                    </span>
+                  </>
+                )}
               </button>
               <span className="brand">
                 <Workflow size={20} aria-hidden="true" />
@@ -548,7 +608,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
             ) : (
               <div
                 style={paneStyle(width)}
-                className={`columns${page === 'work' && ready && side ? ' paned' : ''}${listed ? ' listed' : ''}`}
+                className={`columns${page === 'work' && ready && side ? ' paned' : ''}${listed ? ' listed' : ''}${kept ? '' : ' folded'}`}
               >
                 <Sidebar
                   view={view}
@@ -578,6 +638,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                     setPicked(null);
                     setPage('home');
                   }}
+                  onClose={flipList}
                 />
                 {!ready ? (
                   <main className="talk">

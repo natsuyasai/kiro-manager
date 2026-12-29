@@ -239,6 +239,7 @@ class Acting extends FakeClient {
     else if (op === 'setTheme') this.#settings(args);
     else if (op === 'setStandard') this.#settings({ pick: args });
     else if (op === 'setPane') this.#settings({ pane: args.width });
+    else if (op === 'setTree') this.#settings({ tree: args.open });
     else if (op === 'setSettings') this.#settings(args);
     else if (op === 'newProject') {
       const { name, dir = `C:\\Users\\me\\kiro-projects\\${args.folder}` } = args;

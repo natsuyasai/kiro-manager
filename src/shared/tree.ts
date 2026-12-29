@@ -122,6 +122,15 @@ export function spoken(row: Row): string {
     : { you: '', run: '実行中', done: '新しい報告', new: '新しい返事', none: '' }[row.mark];
 }
 
+/** 左の欄を閉じている間に、開くボタンへ付ける知らせ。確認の数は上の「ホーム」に出るので、ここには出さない */
+export type News = '' | '新しい報告があります' | '新しい返事があります';
+
+export function newsOf(rows: readonly Pick<Row, 'kind' | 'mark'>[]): News {
+  const marks = rows.filter((r) => r.kind === 'project').map((r) => r.mark);
+  if (marks.includes('done')) return '新しい報告があります';
+  return marks.includes('new') ? '新しい返事があります' : '';
+}
+
 /** 今開いている行。作業なら、そのワークスペース。閉じた中にあれば、プロジェクトの行 */
 export function currentRow(rows: readonly Row[], o: TreeInput): string {
   const { project, picked } = o;

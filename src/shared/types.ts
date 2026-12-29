@@ -780,6 +780,8 @@ export interface Settings {
   theme: Theme;
   /** 右の詳細パネルの幅 */
   pane: number;
+  /** 左の欄（プロジェクト一覧）を開いている。狭い画面では使わない */
+  tree: boolean;
   /** 選んでいない所で使う、既定のモデルとエフォート */
   pick: KiroPick;
 }
@@ -1284,7 +1286,7 @@ export interface Ops {
   savePlace: PlaceInput & ById;
   removePlace: ById;
   /** 変える分だけ */
-  setSettings: Partial<Omit<Settings, 'id' | 'theme' | 'pane' | 'pick'>>;
+  setSettings: Partial<Omit<Settings, 'id' | 'theme' | 'pane' | 'tree' | 'pick'>>;
   /** Kiroへの指示を読む。全文の例には、そのプロジェクトの内容を使う */
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
@@ -1301,6 +1303,7 @@ export interface Ops {
   setStandard: KiroPick;
   setTheme: { theme: Theme };
   setPane: { width: number };
+  setTree: { open: boolean };
   setAuto: { project: string; on: boolean };
   newSession: NewSession;
   approveStart: {

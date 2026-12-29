@@ -147,6 +147,7 @@ const doerOf = (p: Parts): Doer => ({
   setStandard: (a) => p.models.setStandard(a),
   setTheme: (a) => p.settings.setTheme(a),
   setPane: (a) => p.settings.setPane(a),
+  setTree: (a) => p.settings.setTree(a),
   newSession: async (a) => await p.starts.newSession(a),
   approveStart: async (a) => await p.starts.approveStart(a),
   dropTask: (a) => p.starts.dropTask(a),

@@ -78,4 +78,10 @@ export class SettingsKeeper {
     this.#core.store.put('kv', { ...this.#core.settings(), pane: paneWidth(width) });
     this.#core.touch();
   }
+
+  /** 左の欄の開き方。次に起動した時も、同じ開き方で始める */
+  setTree({ open }: Ops['setTree']): void {
+    this.#core.store.put('kv', { ...this.#core.settings(), tree: open });
+    this.#core.touch();
+  }
 }

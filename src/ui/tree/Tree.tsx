@@ -3,7 +3,7 @@ import { ChevronRight, Ellipsis, Folder, FolderPlus, MessagesSquare, Plus } from
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { currentRow, moveBy, rowsOf, spoken } from '../../shared/tree.ts';
-import type { Row, RowKind } from '../../shared/tree.ts';
+import type { Row, RowKind, TreeInput } from '../../shared/tree.ts';
 import type { View } from '../../shared/types.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Menu } from '../common/Menu.tsx';
@@ -60,17 +60,14 @@ function Line({ row }: { row: Row }): ReactNode {
   );
 }
 
-export function Tree({ view, project, now, toggled, onToggle, onOpen, onAct }: Props): ReactNode {
-  const box = useRef<HTMLDivElement>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ row: Row; at: DOMRect } | null>(null);
-  const closeMenu = useCallback((back = true) => {
-    setMenu(null);
-    // 開いた行へ戻す
-    if (back) box.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
-  }, []);
-  const dismiss = useCallback(() => closeMenu(), [closeMenu]);
-  const input = {
+/** ツリーに並べるもの。左の欄を閉じている間の知らせも、同じものから決める */
+export function treeInput(
+  view: View,
+  project: string,
+  now: Selected | null,
+  toggled: ReadonlyMap<string, boolean>,
+): TreeInput {
+  return {
     // 開いているプロジェクトの返事は、今読んでいる
     projects:
       now === null
@@ -83,6 +80,19 @@ export function Tree({ view, project, now, toggled, onToggle, onOpen, onAct }: P
     picked: now === MAIN ? null : now,
     toggled,
   };
+}
+
+export function Tree({ view, project, now, toggled, onToggle, onOpen, onAct }: Props): ReactNode {
+  const box = useRef<HTMLDivElement>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ row: Row; at: DOMRect } | null>(null);
+  const closeMenu = useCallback((back = true) => {
+    setMenu(null);
+    // 開いた行へ戻す
+    if (back) box.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+  }, []);
+  const dismiss = useCallback(() => closeMenu(), [closeMenu]);
+  const input = treeInput(view, project, now, toggled);
   const rows = rowsOf(input);
   const current = currentRow(rows, input);
   // Tabで入る行は1つだけ。動かした行が消えていたら、開いている行に戻す

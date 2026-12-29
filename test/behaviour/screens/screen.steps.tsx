@@ -109,7 +109,7 @@ const sent = (op: string): unknown[] =>
 const writes = (): string[] =>
   calls.mock.calls
     .map(([op]) => op)
-    .filter((op) => op !== 'setPane' && op !== 'setTheme' && op !== 'setSeen');
+    .filter((op) => op !== 'setPane' && op !== 'setTree' && op !== 'setTheme' && op !== 'setSeen');
 const idOf = (title: string): string => {
   const id = cards().find((c) => c.textContent.includes(title))?.dataset['of'];
   return id ?? 't1';
@@ -3058,6 +3058,31 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(cards()).toHaveLength(1), SLOW);
   },
   ツリーは出ていない: async () => await expect(seen(one('[role="tree"]'))).toBe(false),
+  ツリーが出ている: async () =>
+    await waitFor(() => expect(seen(one('[role="tree"]'))).toBe(true), SLOW),
+  '会話が、画面の左の端から始まる': async (w) =>
+    await waitFor(() =>
+      expect(
+        w.canvas.getByRole('main', { name: 'メインセッション' }).getBoundingClientRect().left,
+      ).toBeLessThan(2),
+    ),
+  'Ctrl＋Bを押す': async () => await userEvent.keyboard('{Control>}b{/Control}'),
+  '前に、プロジェクト一覧を閉じてある': (w) =>
+    w.client.change((v) => ({ ...v, settings: { ...v.settings, tree: false } })),
+  'プロジェクト一覧を閉じたことが、アプリに記録される': async () =>
+    await waitFor(() => expect(sent('setTree')).toEqual([{ open: false }])),
+  'プロジェクト一覧を開いたことが、アプリに記録される': async () =>
+    await waitFor(() => expect(sent('setTree').slice(-1)).toEqual([{ open: true }])),
+  'プロジェクト一覧の開き方は、アプリに記録されていない': async () =>
+    await expect(sent('setTree')).toEqual([]),
+  '「{}」のボタンに、「{}」という印が付く': async (w, name, text) =>
+    await waitFor(() => {
+      const b = button(w, name);
+      void expect(b.querySelector('.news')).not.toBeNull();
+      void expect(b).toHaveAccessibleDescription(text);
+    }, SLOW),
+  '「{}」のボタンに、知らせの印はない': async (w, name) =>
+    await waitFor(() => expect(button(w, name).querySelector('.news')).toBeNull()),
 
   // アプリに伝わったこと
   まだ何も操作していない: async () => await expect(writes()).toEqual([]),

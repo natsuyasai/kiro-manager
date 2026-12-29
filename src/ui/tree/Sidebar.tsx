@@ -1,5 +1,5 @@
 // 左の欄。どのページでも同じ場所に、新しい依頼と、プロジェクトのツリーを置く。作業は、右の一覧に出す。
-import { FolderPlus, Search, SquarePen } from 'lucide-react';
+import { FolderPlus, PanelLeftClose, Search, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ProjectView, View } from '../../shared/types.ts';
@@ -27,6 +27,8 @@ interface Props {
   onNewSession: (project: string, place?: string) => void;
   /** 削除した後 */
   onGone: (project: string) => void;
+  /** 左の欄を閉じる */
+  onClose: () => void;
 }
 
 export function Sidebar({
@@ -43,6 +45,7 @@ export function Sidebar({
   onAddPlace,
   onNewSession,
   onGone,
+  onClose,
 }: Props): ReactNode {
   const [asked, setAsked] = useState<{ id: string; action: RowAction } | null>(null);
   const close = (): void => setAsked(null);
@@ -65,10 +68,15 @@ export function Sidebar({
   return (
     <div className="list">
       <div className="list-top">
-        <Button disabled={project === undefined} onClick={onNewRequest}>
-          <SquarePen size={16} aria-hidden="true" />
-          新しい依頼
-        </Button>
+        <div className="list-first">
+          <Button disabled={project === undefined} onClick={onNewRequest}>
+            <SquarePen size={16} aria-hidden="true" />
+            新しい依頼
+          </Button>
+          <IconButton label="プロジェクト一覧を閉じる" onClick={onClose}>
+            <PanelLeftClose size={16} aria-hidden="true" />
+          </IconButton>
+        </div>
         <Button tone="quiet" onClick={onFind}>
           <Search size={16} aria-hidden="true" />
           検索

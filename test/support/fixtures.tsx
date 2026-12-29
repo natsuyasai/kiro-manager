@@ -235,6 +235,7 @@ export const view = (o: Partial<View> = {}): View => ({
     root: 'C:\\Users\\me\\kiro-projects',
     sendKey: 'enter',
     pane: 420,
+    tree: true,
     pick: { model: 'auto', effort: 'medium' },
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },

@@ -1,6 +1,6 @@
 import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { currentRow, moveBy, rowsOf, spoken } from '../../src/shared/tree.ts';
+import { currentRow, moveBy, newsOf, rowsOf, spoken } from '../../src/shared/tree.ts';
 import type { Row, TreeInput } from '../../src/shared/tree.ts';
 import { needsUser, STATE_LABEL } from '../../src/shared/states.ts';
 import type { TaskState, TreePlace, TreeTask } from '../../src/shared/types.ts';
@@ -247,5 +247,26 @@ describe('ツリーの見え方', () => {
     ['ArrowDown', 'ない', null],
   ])('%s を %s で押す', (key, from, move) => {
     expect(moveBy(one({}), from, key)).toEqual(move);
+  });
+});
+
+const row = (mark: Row['mark'], kind: Row['kind'] = 'project'): Pick<Row, 'kind' | 'mark'> => ({
+  kind,
+  mark,
+});
+
+describe('左の欄を閉じている間の知らせ', () => {
+  test('新しい報告を、新しい返事より先に伝える。確認の数と実行中は、ここでは伝えない', () => {
+    expect(newsOf([])).toBe('');
+    expect(newsOf([row('you'), row('run'), row('none')])).toBe('');
+    expect(newsOf([row('none'), row('new')])).toBe('新しい返事があります');
+    expect(newsOf([row('new'), row('done')])).toBe('新しい報告があります');
+    expect(newsOf([row('done', 'main'), row('new', 'place')])).toBe('');
+  });
+
+  prop.prop([input])('ツリーのプロジェクトの行に出る知らせがある時だけ、知らせる', (o) => {
+    const rows = rowsOf(o);
+    const told = rows.some((r) => r.kind === 'project' && (r.mark === 'done' || r.mark === 'new'));
+    expect(newsOf(rows) !== '').toBe(told);
   });
 });

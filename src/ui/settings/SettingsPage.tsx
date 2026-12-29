@@ -46,6 +46,7 @@ const RULES: readonly [string, string][] = [
 
 const SHORTCUTS: readonly [string, string][] = [
   ['Ctrl+K', '検索を開く'],
+  ['Ctrl+B', '左のプロジェクト一覧を閉じる、開く'],
   ['F6', '確認が必要な、いちばん古いカードへ移る'],
   ['Shift+F6', '右の「依頼と作業」の一覧へ移る'],
   ['↑ ↓', '左のツリー、会話の発言、右の一覧で、前後へ移る'],

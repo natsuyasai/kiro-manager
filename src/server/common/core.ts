@@ -163,6 +163,7 @@ export class Core {
       sendKey: 'enter',
       theme: 'system',
       pane: PANE.first,
+      tree: true,
       pick: FIRST_PICK,
       ...this.store.get('kv', 'settings'),
     };
