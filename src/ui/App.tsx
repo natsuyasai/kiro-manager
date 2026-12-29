@@ -357,6 +357,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const composed = useCallback(() => setComposing(false), []);
   const [paned, setPaned] = useState(() => matchMedia(WIDE).matches);
   usePaneRoom(paned, setPaned);
+  const [wide, roomy] = [useMedia(WIDE), useMedia(ROOMY)];
   /** つまみで動かしている間の、詳細の幅 */
   const [drag, setDrag] = useState<number | null>(null);
   const [jump, setJump] = useState<Jump>({ to: null, focus: false, count: 0 });
@@ -463,7 +464,6 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const side =
     paned && (view === null || project === undefined || now !== MAIN || !settingUp(view, project));
   /** ほかのプロジェクトのワークスペースは、開いてから届く */
-  const [wide, roomy] = [useMedia(WIDE), useMedia(ROOMY)];
   const enter = (id: string): void => {
     if (id !== project?.id || page !== 'work') open(id, null, false);
   };
