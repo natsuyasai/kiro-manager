@@ -8,11 +8,19 @@ import { asJson, asList, asText, dig, isText } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
 import { KIND_LIST, KINDS, rangeName, rangeOf } from '../../shared/range.ts';
 import type { AutoRange, OpKind } from '../../shared/types.ts';
-import { kindsOf } from './kinds.ts';
+import { gitPushes, kindsOf } from './kinds.ts';
 import type { Found } from './kinds.ts';
-import { allowsOne, allowsWhole, commandRule, fileRule, otherRule, webRule } from './rules.ts';
+import {
+  allowsOne,
+  allowsWhole,
+  commandRule,
+  fileRule,
+  mayDeny,
+  otherRule,
+  webRule,
+} from './rules.ts';
 import type { Decision, Placed } from './rules.ts';
-import { parseCommand } from './shell.ts';
+import { MAX_LENGTH, parseCommand } from './shell.ts';
 
 export type Verdict =
   | { auto: 'allow'; note: string }
@@ -188,6 +196,9 @@ export function settingOf(tool: Json, root: string, base: string): Setting {
 
 const HIDDEN_NAME = /(^|[\s"'=:,;\\/(){}`$&|<>])\.(git|kiro)(?=$|[\s"'=:,;\\/(){}`$&|<>])/i;
 const NO_RULE = '許可のルールに合わないコマンドが含まれています';
+const TOO_LONG = 'コマンドが長すぎて、内容を確かめられません';
+/** 許可のルールがあっても、確認が残る種類 */
+const KEPT: ReadonlySet<OpKind> = new Set(['guard', 'loss']);
 
 const only = (why: string): Weighed => ({ doubts: [why], used: [], whole: false });
 
@@ -202,17 +213,26 @@ function weighTool(tool: Json, command: string, scope: Scope, { at, odd }: Setti
   const reading = scope.edits === 'read';
   const parsed = parseCommand(command);
   if (!parsed.ok && rules.some((r) => r.effect === 'allow')) {
-    const exact = reading || HIDDEN_NAME.test(command) ? null : allowsWhole(rules, command);
+    const field = { root, cwd: at, reading, copy: scope.copy === true };
+    // 設定と記録は、全文を書いたルールでも許可にならない
+    const guarded =
+      HIDDEN_NAME.test(command) || kindsOf(command, field).some((f) => f.kind === 'guard');
+    const exact = reading || guarded ? null : allowsWhole(rules, command);
     return exact === null
       ? only(`許可のルールで判断できません。${parsed.why}`)
       : { doubts: [], used: [exact.note], whole: true };
   }
-  const ground = { root, cwd: at, reading, lossy: scope.noBackup === true };
-  return weigh(
+  const lossy = scope.noBackup === true;
+  const ground = { root, cwd: at, reading, lossy, ...(own === undefined ? {} : { own }) };
+  const weighed = weigh(command, ground, (c) => allowsOne(rules, c)?.note ?? null);
+  if (weighed.used.length === 0) return weighed;
+  // 設定と記録、包んだコマンドの中の元に戻せない操作は、ルールでは許可にならない
+  const kept = kindsOf(
     command,
-    own === undefined ? ground : { ...ground, own },
-    (c) => allowsOne(rules, c)?.note ?? null,
-  );
+    { ...ground, copy: scope.copy === true },
+    (c) => allowsOne(rules, c) !== null,
+  ).filter((f) => KEPT.has(f.kind) && !f.ruled && !f.within);
+  return { ...weighed, doubts: [...new Set([...weighed.doubts, ...kept.map((f) => f.why)])] };
 }
 
 /** 確認のカードに出す注意 */
@@ -229,11 +249,38 @@ function caresFor(seen: string, scope: Scope, { doubts, used, whole }: Weighed):
   return [scope.auto === true ? `自動承認の対象外です。${lead}` : lead, ...rest];
 }
 
+/**
+ * 長すぎるコマンド。読むのに時間がかかり、その間、ほかの確認も止まるので、読まずに決める。
+ * 禁止に当たるかもしれない時は拒否し、ほかは確認する
+ */
+function judgeLong(command: string, scope: Scope): Verdict {
+  const range = rangeOf(scope);
+  const wide = widened(scope);
+  const tell = { tell: `${TOO_LONG}。短いコマンドに分けてください。` };
+  // 引用符などで切った書き方も、プッシュかもしれないものとして扱う
+  if (range.push === 'deny' && /push|send-pack/i.test(command.replaceAll(/["'^\\`]/g, '')))
+    return wide === null
+      ? { auto: 'reject', note: 'プッシュかもしれない、長すぎるコマンドは拒否します' }
+      : { ...refuse(['push'], [TOO_LONG]), ...tell };
+  const denied = mayDeny(scope.rules ?? [], command);
+  if (denied !== null)
+    return { auto: 'reject', note: `${TOO_LONG}。${denied.note}に当たるかもしれません`, ...tell };
+  // 拒否にした種類に当たるかを、確かめられない
+  if (wide !== null && KIND_LIST.some((k) => k !== 'push' && wide[k] === 'deny'))
+    return { auto: 'reject', note: `${RANGE}長すぎるコマンドは拒否`, ...tell };
+  return {
+    auto: null,
+    care: [scope.auto === true ? `自動承認の対象外です。${TOO_LONG}` : TOO_LONG],
+  };
+}
+
 function judgeCommand(tool: Json, scope: Scope): Verdict {
   const { rules = [] } = scope;
   const command = commandOf(tool) ?? '';
+  if (command.length > MAX_LENGTH) return judgeLong(command, scope);
   const seen = withoutMessages(command);
-  const never = pushes(seen) ? 'プッシュ' : NEVER.find(([re]) => re.test(seen))?.[1];
+  const never =
+    pushes(seen) || gitPushes(command) ? 'プッシュ' : NEVER.find(([re]) => re.test(seen))?.[1];
   const push = rangeOf(scope).push;
   const wide = widened(scope);
   if (never !== undefined && push === 'deny') {

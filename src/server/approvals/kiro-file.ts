@@ -46,10 +46,11 @@ function ruleOf(r: Json): { body: RuleBody | null; what: string; why: string } |
     return `知らない効果「${effect.slice(0, 80)}」があります`;
   const what = [`${capability} ${effect}`, ...match].join(' ').slice(0, 200);
   if (!isTarget(capability)) {
-    const why = KIRO_ONLY.has(capability)
-      ? 'このアプリでは使わない操作です'
-      : '知らない種類の操作です';
-    return { body: null, what, why };
+    if (KIRO_ONLY.has(capability))
+      return { body: null, what, why: 'このアプリでは使わない操作です' };
+    // 書き誤った拒否と確認を落とすと、許可だけが残る
+    if (effect !== 'allow') return `知らない種類「${capability.slice(0, 80)}」があります`;
+    return { body: null, what, why: '知らない種類の操作です' };
   }
   if (effect === 'evaluate')
     return {
