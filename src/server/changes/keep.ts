@@ -133,21 +133,27 @@ export class Keep {
     };
     fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
     const keep = new Keep(root, dir, limits.one, book);
-    if (!s.tooLarge) {
-      for (const rel of s.files) {
-        let body: Buffer;
-        try {
-          body = fs.readFileSync(keep.#full(rel));
-        } catch {
-          // ほかのプログラムが使っていて読めない。大きいファイルと同じに、変わった時だけ伝える
-          book.big[rel] = keep.#stamp(rel);
-          continue;
+    try {
+      if (!s.tooLarge) {
+        for (const rel of s.files) {
+          let body: Buffer;
+          try {
+            body = fs.readFileSync(keep.#full(rel));
+          } catch {
+            // ほかのプログラムが使っていて読めない。大きいファイルと同じに、変わった時だけ伝える
+            book.big[rel] = keep.#stamp(rel);
+            continue;
+          }
+          book.before[rel] = keep.#keepBody(body);
         }
-        book.before[rel] = keep.#keepBody(body);
+        for (const rel of s.big) book.big[rel] = keep.#stamp(rel);
       }
-      for (const rel of s.big) book.big[rel] = keep.#stamp(rel);
+      keep.#save();
+    } catch (e) {
+      // 途中で書けなくなった。使えない保管を、記録のフォルダに残さない
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw e;
     }
-    keep.#save();
     return keep;
   }
 

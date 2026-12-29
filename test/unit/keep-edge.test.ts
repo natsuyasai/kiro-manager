@@ -2,9 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
-import type { Keep } from '../../src/server/changes/keep.ts';
-import { LIMITS as REAL, survey } from '../../src/server/changes/keep.ts';
-import { bench, edit, write } from './bench.ts';
+import { Keep, LIMITS as REAL, survey } from '../../src/server/changes/keep.ts';
+import { bench, edit, LIMITS, write } from './bench.ts';
 
 describe('途中で道具が落ちても、記録だけで続けられる', () => {
   test('どの段階で開き直しても、同じ答えになる', () => {
@@ -174,6 +173,25 @@ test('決めた上限と、ちょうどの大きさ', () => {
     files: ['a.bin'],
     big: ['b.bin'],
   });
+});
+
+test('保管の途中で書けなくなったら、作りかけの保管を残さない', () => {
+  const b = bench({ 'a.txt': '1', 'b.txt': '2' });
+  const store = path.join(path.dirname(b.store), '途中');
+  const write = fs.writeFileSync;
+  let n = 0;
+  const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation(((
+    ...a: Parameters<typeof write>
+  ) => {
+    if (String(a[0]).startsWith(store) && ++n === 2) throw new Error('ENOSPC');
+    write(...a);
+  }) as typeof fs.writeFileSync);
+  try {
+    expect(() => Keep.take(b.root, store, LIMITS)).toThrow('ENOSPC');
+  } finally {
+    spy.mockRestore();
+  }
+  expect(fs.existsSync(store)).toBe(false);
 });
 
 describe('読めないファイルと、別に記録するフォルダ', () => {
