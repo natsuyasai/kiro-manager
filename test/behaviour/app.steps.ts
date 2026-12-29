@@ -238,6 +238,7 @@ const ACTS: Record<string, string> = {
   起動に時間をかける: 'slowstart',
   一度だけ終わらないコマンドを実行する: 'hang1',
   '一度だけ終わらないコマンドを実行し、止める求めにも答えない': 'hang1,cutstuck',
+  '一度だけ終わらないコマンドを実行し、止められる直前に途中の指示を読む': 'hang1,cutread',
   起動の求めに一度答えない: 'mutestart',
   会話の始まりに一度答えない: 'mutenew',
   モデルの指定に一度答えない: 'ownmodel,muteset',

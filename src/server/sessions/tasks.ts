@@ -23,7 +23,7 @@ import type { Spoken } from '../kiro/spoken.ts';
 import type { Parts } from '../parts.ts';
 import { talkWithFlow } from './flow-talk.ts';
 import type { Talked } from './flow-talk.ts';
-import { afterward, interrupted } from './orders.ts';
+import { afterward, interrupted, READ_BEFORE_CUT } from './orders.ts';
 
 const MAX_RESULT = 8000;
 const GO_ON = '続きから進めてください。';
@@ -232,14 +232,20 @@ export class Tasks {
       this.#core.setTask(t, { state: 'running', begun: true });
       talking = actor;
       let done = await this.#talk(actor, t, text);
+      /**
+       * 止めた応答の途中で、指示がもう読まれていた。渡す指示は残っていないが、報告もない。
+       * Kiroが、止める求めと読んだ知らせのどちらを先に送るかに、頼らないようにする
+       */
+      const cutShort = (): boolean => actor.cut && !done.read.ok;
       // 応答の間に読まれなかった指示があれば、報告として扱う前に渡す
-      while (this.#parts.orders.waiting(t)) {
+      while (this.#parts.orders.waiting(t) || cutShort()) {
         this.#said(t, done);
         actor.session?.clear();
         const { cut } = actor;
         actor.cut = false;
-        const orders = this.#parts.orders.take(t, cut ? 'cut' : 'after');
-        text = cut ? interrupted(orders) : afterward(orders);
+        const waiting = this.#parts.orders.waiting(t);
+        const orders = waiting ? this.#parts.orders.take(t, cut ? 'cut' : 'after') : [];
+        text = !waiting ? READ_BEFORE_CUT : cut ? interrupted(orders) : afterward(orders);
         this.#core.log(t.project, 'manager', t.id, text);
         done = await this.#talk(actor, t, text);
       }

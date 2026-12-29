@@ -1445,11 +1445,17 @@ async function receive(m: Json): Promise<void> {
       ok({ queued: true, messageId });
       return;
     }
-    case 'session/cancel':
+    case 'session/cancel': {
       if (bad('cutstuck')) return;
-      talks.get(asText(params['sessionId']))?.stop?.();
+      const t = talks.get(asText(params['sessionId']));
+      // 止める直前の区切りで、受け取っていた指示を読むことがある
+      if (bad('cutread') && t !== undefined)
+        for (const { id, text } of t.steers.splice(0))
+          info(t.id, { kind: 'steering_injected', messageId: id, content: text });
+      t?.stop?.();
       for (const answer of waiting.values()) answer({ outcome: { outcome: 'cancelled' } });
       return;
+    }
     case '_kiro/workflow/inspect':
     case '_kiro/workflow/cancel': {
       const f = flows.get(asText(params['workflowId']));

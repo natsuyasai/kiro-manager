@@ -28,6 +28,10 @@ export const afterward = (orders: readonly Order[]): string =>
 export const interrupted = (orders: readonly Order[]): string =>
   `次の指示をすぐに伝えるため、利用者が今の応答を途中で止めました。途中までの変更は、そのまま残っています。今の様子を確かめてから、これまでの内容に次の指示を加えて進め、報告してください。\n${listed(orders)}`;
 
+/** 止めた応答の中で、指示はもう読まれていた。渡す指示は残っていないが、報告もないので、続きを頼む */
+export const READ_BEFORE_CUT =
+  '次の指示をすぐに伝えるため、利用者が今の応答を途中で止めました。追加の指示は、止める前にもう届いています。途中までの変更は、そのまま残っています。今の様子を確かめてから、その指示を取り入れて続きを進め、報告してください。';
+
 export class Orders {
   readonly #core: Core;
   readonly #parts: Parts;
