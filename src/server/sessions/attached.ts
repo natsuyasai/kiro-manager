@@ -125,9 +125,14 @@ export class Attached {
   }
 
   /** 選んだだけで、送信しなかったファイルを消す */
-  dropFile(project: string, id: string): void {
+  dropFile(asked: string, id: string): void {
+    // 記録にあるプロジェクトの番号だけを使う。パスの形の値で、置き場所の外を消させない
+    const project = this.#core.projectOf(asked).id;
     if (!ID.test(id) || this.#sent(project).has(id)) return;
-    fs.rmSync(path.join(this.dirOf(project), id), { recursive: true, force: true });
+    const dir = path.join(this.dirOf(project), id);
+    const rel = path.relative(this.#root, dir);
+    must(!rel.startsWith('..') && !path.isAbsolute(rel), LOST);
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 
   #sent(project: string): Set<string> {

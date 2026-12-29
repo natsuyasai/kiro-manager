@@ -17,6 +17,19 @@ test('外へのリンクになっている名前は、プロジェクトにし�
   });
 });
 
+test('添付を外す時に、プロジェクトの番号の代わりにパスを渡しても、添付の置き場所の外は消さない', async () => {
+  await withTool({}, async (x) => {
+    const mine = path.join(x.home, '大事', 'f1');
+    fs.mkdirSync(mine, { recursive: true });
+    fs.writeFileSync(path.join(mine, 'メモ.txt'), '消さない');
+    const project = path.relative(path.join(x.data, 'attached'), path.dirname(mine));
+    await expect(x.do('dropFile', { project, id: 'f1' })).rejects.toThrow(
+      'プロジェクトが見つかりません',
+    );
+    expect(fs.readFileSync(path.join(mine, 'メモ.txt'), 'utf8')).toBe('消さない');
+  });
+});
+
 test('ブランチの名前に、gitのオプションを渡せない', async () => {
   await withTool({}, async (x) => {
     const project = (await x.view()).projects[0]?.id ?? '';
