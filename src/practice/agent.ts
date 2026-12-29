@@ -1289,6 +1289,7 @@ async function playAdvice(t: Talk, q: string): Promise<void> {
     const rules = [
       { effect: 'deny', commands: ['git tag *'] },
       ...(bad('advicewide') ? [{ effect: 'allow', commands: ['*'] }] : []),
+      ...(bad('advicewrap') ? [{ effect: 'allow', commands: ['cmd /c *'] }] : []),
     ];
     t.advice = { v: 1, range, rules };
   }

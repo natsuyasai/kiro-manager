@@ -75,6 +75,8 @@ const BROKEN: Record<string, string> = {
   効果の名前を書き誤った: 'rules:\n  - { capability: shell, effect: alow }\n',
   項目の名前を書き誤った: 'rules:\n  - { capability: shell, efect: deny }\n',
   ルールの一覧がない: '# まだ何もない\n',
+  拒否する種類の名前を書き誤った:
+    'rules:\n  - { capability: shel, effect: deny, match: ["git reset *"] }\n  - { capability: shell, effect: allow, match: ["node *"] }\n',
 };
 
 /** 「許可 コマンド node *」の形で書いたルール */
@@ -111,6 +113,7 @@ const BAD_ADVICE: Record<string, string> = {
   知らない種類の入った: 'advicekind',
   設定と記録を許可にした: 'adviceguard',
   すべてのコマンドを許可するルールの入った: 'advicewide',
+  '「cmd /c *」を許可するルールの入った': 'advicewrap',
 };
 async function ownRules(w: AppWorld): Promise<Rule[]> {
   const { project } = await w.tool();
