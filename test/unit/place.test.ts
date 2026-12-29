@@ -1,8 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as prop, fc } from '@fast-check/vitest';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
+  gitRefusal,
+  lookGit,
   plainPath,
   projectRefusal,
   realAhead,
@@ -165,5 +168,53 @@ describe('コマンドの案', () => {
     [{ 'go.mod': '' }, '', 'go test ./...'],
   ])('%j', (files, prepare, command) => {
     expect(suggest(files)).toEqual({ prepare, test: command });
+  });
+});
+
+describe('Gitが読むのを断ったリポジトリ', () => {
+  test('所有者が違うと断られた時は、理由と、Gitが言う許可のしかたを伝える', () => {
+    const err = [
+      "fatal: detected dubious ownership in repository at 'C:/work/app'",
+      'To add an exception for this directory, call:',
+      '',
+      '\tgit config --global --add safe.directory C:/work/app',
+    ].join('\n');
+    const why = gitRefusal(err);
+    expect(why).toContain('所有者が、今のユーザーと違います');
+    expect(why).toContain('「git config --global --add safe.directory C:/work/app」');
+    expect(gitRefusal('fatal: detected dubious ownership in repository')).toContain(
+      'safe.directory',
+    );
+  });
+
+  test('ほかの理由の時は、Gitの知らせを短くして添える', () => {
+    const why = gitRefusal(`fatal: bad config line 1\n in file .git/config\n${'x'.repeat(500)}`);
+    expect(why).toContain('Gitの知らせ: fatal: bad config line 1 in file .git/config');
+    expect(why.length).toBeLessThan(400);
+    expect(gitRefusal('')).not.toContain('Gitの知らせ');
+  });
+
+  test('所有者が違うとGitが断るリポジトリを、黙ってGitなしのフォルダにしない', async () => {
+    const dir = tempDir('kmg-');
+    const repo = path.join(dir, 'repo');
+    const sub = path.join(repo, 'src');
+    fs.mkdirSync(sub, { recursive: true });
+    execFileSync('git', ['init', '-q', repo]);
+    const empty = path.join(dir, 'gitconfig');
+    fs.writeFileSync(empty, '');
+    expect(await lookGit(path.join(dir))).toEqual({ git: null, why: '' });
+    vi.stubEnv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', empty);
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+    try {
+      for (const at of [repo, sub]) {
+        const seen = await lookGit(at);
+        expect(seen.git).toBeNull();
+        expect(seen.no).toContain('所有者が、今のユーザーと違います');
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(dir, { recursive: true });
+    }
   });
 });

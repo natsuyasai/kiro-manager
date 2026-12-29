@@ -3216,6 +3216,18 @@ export const appSteps: Steps<AppWorld> = {
         expect(look.notes[0]).toContain(why);
       }
     },
+  'Gitが読めないリポジトリは、理由を付けて断り、ワークスペースにしない': async (w) => {
+    const x = await w.tool();
+    const dir = path.join(x.home, '読めないリポジトリ');
+    fs.mkdirSync(dir);
+    git(dir, 'init', '-q');
+    fs.writeFileSync(path.join(dir, '.git', 'config'), '[壊れた設定\n');
+    const why = 'Gitがこのフォルダのリポジトリを読めません';
+    await expect(x.do('look', { project: x.project, dir })).rejects.toThrow(why);
+    const added = x.do('addPlace', { project: x.project, dir, ...PLAIN, name: '読めない' });
+    await expect(added).rejects.toThrow(why);
+    expect((await x.view()).places).toEqual([]);
+  },
 
   // Kiroへの指示
   '作業のセッションの基本の指示を「{}」に変える': async (w, base) =>

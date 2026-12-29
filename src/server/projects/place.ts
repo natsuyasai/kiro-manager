@@ -188,10 +188,43 @@ export function suggestCommands(dir: string): Commands {
   return { prepare: '', test: '' };
 }
 
-/** Gitの写しで作業できる場所なら、その情報。できなければ、その理由（Gitの外なら空） */
-export async function lookGit(dir: string): Promise<{ git: GitPlace | null; why: string }> {
+/** このフォルダか上のフォルダに、Gitの管理フォルダがあるか */
+function insideRepo(dir: string): boolean {
+  for (let at = dir; ; at = path.dirname(at)) {
+    if (fs.existsSync(path.join(at, '.git'))) return true;
+    if (path.dirname(at) === at) return false;
+  }
+}
+
+/** Gitがリポジトリを読むのを断った時の、利用者に見せる理由。err は、Gitの知らせ */
+export function gitRefusal(err: string): string {
+  const head = 'Gitがこのフォルダのリポジトリを読めません。';
+  const tail =
+    'Gitのないフォルダとして扱うと、リポジトリのファイルを直接変えることになるため、使えません。';
+  if (/dubious ownership/i.test(err)) {
+    const allow = /git config --global --add safe\.directory [^\r\n]+/.exec(err)?.[0].trim();
+    const how =
+      allow === undefined
+        ? 'Gitの設定 safe.directory で、このフォルダを許可してから、'
+        : `このフォルダをGitで使ってよい時は、コマンド「${allow}」で許可してから、`;
+    return `${head}フォルダの所有者が、今のユーザーと違います。${tail}${how}もう一度選んでください。`;
+  }
+  const said = err.trim().replaceAll(/\s+/g, ' ').slice(0, 200);
+  return `${head}${tail}${said === '' ? '' : `Gitの知らせ: ${said}`}`;
+}
+
+/** Gitの写しで作業できる場所なら、その情報。できなければ、その理由（Gitの外なら空）。noは、追加を断る理由 */
+export async function lookGit(
+  dir: string,
+): Promise<{ git: GitPlace | null; why: string; no?: string }> {
   const top = await tryGit(dir, ['rev-parse', '--show-toplevel']);
-  if (top.code !== 0) return { git: null, why: '' };
+  if (top.code !== 0) {
+    // リポジトリの中なのにGitが断った時は、黙ってGitなしにしない。元のファイルを直接変えることになる
+    const err = top.err.toString();
+    if (!/not a git repository/i.test(err) && insideRepo(dir))
+      return { git: null, why: '', no: gitRefusal(err) };
+    return { git: null, why: '' };
+  }
   const real = realDir(path.resolve(top.out.toString().trim()));
   if (real === null) return { git: null, why: '' };
   if ((await tryGit(dir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])).code !== 0) {
@@ -274,7 +307,8 @@ export async function look(asked: string, g: Grounds): Promise<Look | string> {
   if (dir === null) return 'フォルダが見つかりません。パスを確認してください。';
   const no = refusal(dir, g);
   if (no !== null) return no;
-  const { git, why } = await lookGit(dir);
+  const { git, why, no: unread } = await lookGit(dir);
+  if (unread !== undefined) return unread;
   const notes = await notesOf(plain, dir, git);
   if (why !== '') notes.unshift(why);
   const size = git === null ? survey(dir) : null;

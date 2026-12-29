@@ -224,7 +224,8 @@ export class Moves {
     }
     // Gitのないワークスペースとして許可したものは、後からリポジトリになっても、そのまま使う
     if (place.git === null) return { place, dir, git: null, copies: [] };
-    const { git } = await lookGit(dir);
+    const { git, no } = await lookGit(dir);
+    if (no !== undefined) return no;
     if (git === null) return copies.length > 0 ? NOT_SAME : { place, dir, git: null, copies: [] };
     for (const a of copies) {
       const head = await Git.headOf(a.dir);
