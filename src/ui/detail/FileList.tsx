@@ -137,7 +137,13 @@ function Reader({
         </p>
       )}
       <Alert>{error}</Alert>
-      {content === null ? null : <Content name={name} content={content} />}
+      {content === null ? (
+        error === null ? (
+          <p className="mut">読み込み中…</p>
+        ) : null
+      ) : (
+        <Content name={name} content={content} />
+      )}
       <div className="actions end">
         {made === undefined || made.title === null ? null : (
           <Button onClick={() => onOpen(made.task)}>変更した作業を開く</Button>

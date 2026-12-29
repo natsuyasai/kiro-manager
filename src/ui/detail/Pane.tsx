@@ -328,6 +328,7 @@ function TaskPane({
         view={view}
         task={task}
         step={tab === 'talk' ? step : undefined}
+        away={tab !== 'talk'}
         onRequest={onRequest}
       />
     </div>

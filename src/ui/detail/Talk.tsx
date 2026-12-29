@@ -182,13 +182,15 @@ function Cut({ task, count }: { task: TaskView; count: number }): ReactNode {
 }
 
 /** 送った指示が、いつKiroに読まれるか */
-function hintFor(task: TaskView, step: StepTalk | undefined): string {
+function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean): string {
   if (inLine(task)) return '今ある指示に足して、始まる時に、まとめて渡します。';
   if (task.checking) return '検査が終わると送信できます。';
   if (!isLive(task.state)) return '送信すると、このセッションが続きを始めます。';
   const flowing = (task.talk?.steps.length ?? 0) > 0;
   if (step === undefined && flowing)
-    return 'ワークフローが終わった後に渡します。すぐに伝える時は、「会話の相手」で段を選びます。';
+    return away
+      ? 'ワークフローが終わった後に渡します。すぐに伝える時は、「会話」に切り替えて、段を選びます。'
+      : 'ワークフローが終わった後に渡します。すぐに伝える時は、「会話の相手」で段を選びます。';
   if (step !== undefined && step.state !== 'running')
     return 'この段は動いていないため、ワークフローが終わった後に渡します。';
   if (task.talk?.steers === false)
@@ -201,10 +203,12 @@ function hintFor(task: TaskView, step: StepTalk | undefined): string {
 function Composer({
   task,
   step,
+  away,
   onRequest,
 }: {
   task: TaskView;
   step: StepTalk | undefined;
+  away: boolean;
   onRequest: (() => void) | undefined;
 }): ReactNode {
   const action = useAction();
@@ -245,7 +249,7 @@ function Composer({
         value={text}
         onChange={setText}
         onSend={() => void send()}
-        hint={hintFor(task, step)}
+        hint={hintFor(task, step, away)}
         error={action.error ?? undefined}
       />
       <div className="actions end">
@@ -338,11 +342,14 @@ export function TalkFoot({
   view,
   task,
   step,
+  away = false,
   onRequest,
 }: {
   view: View;
   task: TaskView;
   step: StepTalk | undefined;
+  /** 「会話」のほかの欄を見ていて、「会話の相手」が出ていない */
+  away?: boolean;
   /** 終わったセッションから、続きを送る依頼を開く */
   onRequest?: (() => void) | undefined;
 }): ReactNode {
@@ -353,7 +360,7 @@ export function TalkFoot({
     <div className="talk-foot">
       <Now task={task} step={step} />
       <Cut task={task} count={unread} />
-      <Composer key={step?.id ?? ''} task={task} step={step} onRequest={onRequest} />
+      <Composer key={step?.id ?? ''} task={task} step={step} away={away} onRequest={onRequest} />
     </div>
   );
 }
