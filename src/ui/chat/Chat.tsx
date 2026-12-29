@@ -368,6 +368,8 @@ export function Chat({
   onSought = nothing,
 }: Props): ReactNode {
   const action = useAction();
+  /** 応答の停止。断られても、入力欄の誤りにはしない */
+  const stopping = useAction();
   const past = usePast(latest, project.id);
   const { view } = past;
   const open = sendTargets(view, project);
@@ -583,12 +585,12 @@ export function Chat({
     };
     if ((await action.run('say', args)) === null) return;
     sent(text);
-    attaching.sent();
+    attaching.sent(args.files ?? []);
     answeredTo(packed);
     setMode('');
   };
   const stop = async (): Promise<void> => {
-    await action.run('stopMain', { project: project.id });
+    await stopping.run('stopMain', { project: project.id });
   };
   /** 書き始めた時に見ていた計画。途中で入れ替わっても、新しい計画への返事にしない */
   const write = (next: string): void => {
@@ -813,7 +815,8 @@ export function Chat({
           items={menuOf(menu.target, menu.task)}
           onClose={closeMenu}
           onPick={(item) => {
-            setMenu(null);
+            // 詳細を開いた後も、押した発言のボタンに、キーボードの位置を戻す。依頼の時は、詳細の側がその依頼へ移す
+            closeMenu();
             if (item === 'task') onOpen(menu.task ?? '');
             else onMore(menu.target.job);
           }}
@@ -829,11 +832,12 @@ export function Chat({
               <span>
                 <StateIcon mark="run" /> メインセッションが応答しています
               </span>
-              <Button small disabled={action.busy} onClick={() => void stop()}>
+              <Button small disabled={stopping.busy} onClick={() => void stop()}>
                 応答を停止
               </Button>
             </p>
           ) : null}
+          <Alert>{stopping.error}</Alert>
           {missed ? (
             <p className="with-button">
               <output>この発言は見つかりませんでした。消したか、古い記録にありません。</output>
@@ -901,6 +905,9 @@ export function Chat({
             error={action.errorOf('text') ?? action.general() ?? undefined}
           />
           <Attachments project={project.id} attaching={attaching} />
+          {attaching.files.length > 0 && text.trim() === '' ? (
+            <p className="mut">ファイルだけでは送れません。ひとこと書いてください。</p>
+          ) : null}
           <div className="actions">
             <AttachButton onAdd={attaching.add} />
             <AutoSwitch view={view} project={project} />
