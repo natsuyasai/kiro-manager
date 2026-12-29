@@ -3057,7 +3057,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await expect(await w.canvas.findByRole('main', { name: 'メインセッション' })).toBeVisible();
     await waitFor(() => expect(cards()).toHaveLength(1), SLOW);
   },
-  ツリーは出ていない: async () => await expect(seen(one('[role="tree"]'))).toBe(false),
+  ツリーは出ていない: async () =>
+    await waitFor(() => expect(seen(one('[role="tree"]'))).toBe(false)),
   ツリーが出ている: async () =>
     await waitFor(() => expect(seen(one('[role="tree"]'))).toBe(true), SLOW),
   '会話が、画面の左の端から始まる': async (w) =>

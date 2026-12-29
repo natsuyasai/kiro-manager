@@ -554,15 +554,14 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               >
                 <PanelLeft size={16} aria-hidden="true" />
                 <span className="word">プロジェクト一覧</span>
-                {news === '' ? null : (
-                  <>
-                    <span className="news" aria-hidden="true" />
-                    <span id="list-news" className="sr">
-                      {news}
-                    </span>
-                  </>
-                )}
+                {news === '' ? null : <span className="news" aria-hidden="true" />}
               </button>
+              {/* ボタンの名前に混ぜず、説明として読み上げる */}
+              {news === '' ? null : (
+                <span id="list-news" className="sr">
+                  {news}
+                </span>
+              )}
               <span className="brand">
                 <Workflow size={20} aria-hidden="true" />
                 <span className="name">Kiroセッション管理</span>
