@@ -236,6 +236,8 @@ describe('いつものコマンドは、今までどおり', () => {
     ['node --version', 'ask allow allow allow'],
     ['node src/a.mjs', 'ask allow allow allow'],
     ['pwsh -NoProfile -File tools/x.ps1', 'ask allow allow allow'],
+    ['cat src/a.txt | bash /tmp/x.sh', 'ask ask ask reject'],
+    ['cat src/a.txt | node tools/x.mjs', 'ask allow allow allow'],
     ['rm -rf dist', 'ask ask allow allow'],
     ['find src -name x', 'ask ask ask allow'],
     ['npm install left-pad', 'ask ask allow allow'],

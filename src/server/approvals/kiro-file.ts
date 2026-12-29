@@ -49,7 +49,8 @@ function ruleOf(r: Json): { body: RuleBody | null; what: string; why: string } |
     if (KIRO_ONLY.has(capability))
       return { body: null, what, why: 'このアプリでは使わない操作です' };
     // 書き誤った拒否と確認を落とすと、許可だけが残る
-    if (effect !== 'allow') return `知らない種類「${capability.slice(0, 80)}」があります`;
+    if (effect === 'deny' || effect === 'ask')
+      return `知らない種類「${capability.slice(0, 80)}」があります`;
     return { body: null, what, why: '知らない種類の操作です' };
   }
   if (effect === 'evaluate')

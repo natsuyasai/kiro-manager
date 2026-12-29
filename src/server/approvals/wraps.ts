@@ -195,7 +195,7 @@ export function readsInput(words: readonly string[]): boolean {
   const given = args.filter((w, i) => w !== '<' && args[i - 1] !== '<' && !w.startsWith('<'));
   if (given.some((w) => w === '-' || w === '-s' || w === '/dev/stdin')) return true;
   return (
-    given.every((w) => /^[-/]/.test(w)) &&
+    given.every((w) => /^(-|\/[a-z?]{1,2}$)/i.test(w)) &&
     !given.some((w) => /^--?(version|help|test)$|^-[vVh]$/.test(w))
   );
 }

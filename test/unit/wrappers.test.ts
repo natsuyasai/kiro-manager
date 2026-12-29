@@ -142,5 +142,6 @@ describe('permissions.yamlの書き誤り（A9）', () => {
   test('このアプリで使わない種類と、知らない種類の許可は、使えない項目として伝える', () => {
     expect(readKiroRules(file('mcp', 'deny'))).toMatchObject({ ok: true, unusable: [{}] });
     expect(readKiroRules(file('shel', 'allow'))).toMatchObject({ ok: true, unusable: [{}] });
+    expect(readKiroRules(file('shel', 'evaluate'))).toMatchObject({ ok: true, unusable: [{}] });
   });
 });
