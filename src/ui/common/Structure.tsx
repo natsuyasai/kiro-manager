@@ -38,7 +38,7 @@ function Work({ tasks }: { tasks: readonly TaskView[] }): ReactNode {
 const MAX_NOW = 3;
 
 /** テストと変更の結果を短く */
-export function resultText({ check }: Pick<TaskView, 'check'>): string {
+function resultText({ check }: Pick<TaskView, 'check'>): string {
   if (check === null) return '';
   const { test } = check;
   const files = `変更${check.files.length}ファイル`;

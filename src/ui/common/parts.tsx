@@ -181,6 +181,14 @@ export function duration(ms: number): string {
   return h < 24 ? `${h}時間${m % 60}分` : `${Math.floor(h / 24)}日`;
 }
 
+/** おおよその長さ。一覧で、数字が動き続けないようにする */
+export function roughly(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60_000));
+  if (m < 1) return '1分未満';
+  if (m < 60) return `${m}分`;
+  return m < 60 * 24 ? `${Math.floor(m / 60)}時間` : `${Math.floor(m / 60 / 24)}日`;
+}
+
 /** 今の時刻。1秒ごとに進む */
 export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());

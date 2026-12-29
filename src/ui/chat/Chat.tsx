@@ -33,15 +33,7 @@ import { QuietNotice } from './Quiet.tsx';
 import { Bubble, Quiet } from './Says.tsx';
 import type { Open } from './Says.tsx';
 import { ResultCard } from './ResultCard.tsx';
-import {
-  MAIN,
-  placeName,
-  detailed,
-  sendTargets,
-  settingUp,
-  spots,
-  turnsOf,
-} from '../common/select.ts';
+import { MAIN, placeName, sendTargets, settingUp, spots, turnsOf } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
 import { FlowLines } from './FlowLines.tsx';
@@ -50,6 +42,7 @@ import { MissingBand } from '../common/MoveDialog.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
 import { StartCard } from './StartCard.tsx';
+import { detailed } from '../common/works.ts';
 import { PausedCard, ProposedCard, RequestStrip } from './LeadCards.tsx';
 
 /** 会話の中で見せたいカード。countが増えるたびに、そこへ動く */
@@ -702,7 +695,7 @@ export function Chat({
       <div className="talk-foot" ref={foot}>
         <QuietNotice view={view} project={project} />
         <div className="foot-rows">
-          <RequestStrip view={view} project={project} onOpen={onOpen} onMore={() => onMore()} />
+          <RequestStrip view={view} project={project} onOpen={onOpen} onMore={onMore} />
           <FlowLines view={view} project={project} onOpen={onOpen} onMore={() => onMore()} />
           {project.main === 'running' ? (
             <p className="with-button thinking">

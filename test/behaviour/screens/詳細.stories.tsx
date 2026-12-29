@@ -2,14 +2,11 @@ import { meta, scenario } from './scenario.tsx';
 
 export default { ...meta, title: 'ふるまい/詳細' };
 
-export const 何も選んでいなければ_依頼と作業が出て_構成はたたんである = scenario(
+export const 何も選んでいなければ_依頼と作業が出る = scenario(
   '詳細',
-  '何も選んでいなければ、依頼と作業が出て、構成はたたんである',
+  '何も選んでいなければ、依頼と作業が出る。構成は、プロジェクトの情報に切り替えて見る',
 );
-export const 左のツリーから_セッションの詳細を開く = scenario(
-  '詳細',
-  '左のツリーから、セッションの詳細を開く',
-);
+export const 一覧から_作業の詳細を開く = scenario('詳細', '一覧から、作業の詳細を開く');
 export const カードから_差分ごと詳細を開く = scenario('詳細', 'カードから、差分ごと詳細を開く');
 export const 会話の中の作業名から_詳細を開く = scenario('詳細', '会話の中の作業名から、詳細を開く');
 export const Kiroとのやり取りと_許可の履歴を読む = scenario(

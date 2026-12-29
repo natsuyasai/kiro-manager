@@ -1,6 +1,6 @@
-// 画面の右。選んだ作業の様子、やり取り、変更。選んでいなければ、プロジェクトの全体。確認に答えるのは、中央の会話。
-import { GitBranch, X } from 'lucide-react';
-import { useState } from 'react';
+// 画面の右。何も選んでいなければ、依頼と作業の一覧。作業を選ぶと、その様子、やり取り、変更。確認に答えるのは、中央の会話。
+import { ArrowLeft, GitBranch, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { isLive, isOpen, KIND_LABEL, PANE, paneWidth } from '../../shared/states.ts';
 import type {
@@ -17,6 +17,7 @@ import {
   Button,
   Care,
   clock,
+  Field,
   Fold,
   IconButton,
   PathText,
@@ -32,25 +33,14 @@ import { Changes } from './Changes.tsx';
 import { ChatList, TaskChat } from './Chats.tsx';
 import { FlowMap } from './FlowMap.tsx';
 import { PlacePane } from './PlacePane.tsx';
-import { SessionList } from './SessionList.tsx';
 import { Talk } from './Talk.tsx';
 import { Structure } from '../common/Structure.tsx';
-import { PlanSteps, RequestChip } from '../chat/LeadCards.tsx';
-import { isRunning } from '../../shared/requests.ts';
-import { countText, stepsOver } from '../../shared/plan.ts';
+import { WorkList } from './Works.tsx';
+import { worksOf } from '../common/works.ts';
+import type { Work } from '../common/works.ts';
 import { flowGoing, flowShown } from '../../shared/flow-view.ts';
-import {
-  isOwn,
-  MAIN,
-  openRequests,
-  placeName,
-  requestRows,
-  requestSpot,
-  spots,
-  turnOf,
-  visible,
-} from '../common/select.ts';
-import type { Request, Selected } from '../common/select.ts';
+import { isOwn, MAIN, placeName, spots, turnOf, visible } from '../common/select.ts';
+import type { Selected } from '../common/select.ts';
 
 /** Kiroが知らせた、実際に使ったモデル */
 function Used({
@@ -411,149 +401,106 @@ function OwnPane({ view, task }: { view: View; task: TaskView }): ReactNode {
   );
 }
 
-/** メインセッションの成果物。依頼ごとに1行 */
-function OwnWork({
-  tasks,
-  onOpen,
-}: {
-  tasks: readonly TaskView[];
-  onOpen: (task: string) => void;
-}): ReactNode {
-  if (tasks.length === 0) return null;
-  return (
-    <section className="stack" aria-label="メインセッションの成果物">
-      <h3>メインセッションの成果物</h3>
-      <ul className="plain">
-        {tasks.toReversed().map((t) => {
-          const files = (t.check?.files ?? []).filter((f) => !f.undone).map((f) => f.file);
-          return (
-            <li key={t.id}>
-              <button
-                type="button"
-                className="item wide"
-                aria-label={t.title}
-                onClick={() => onOpen(t.id)}
-              >
-                <span className="one-line">{t.title}</span>
-                <span className="mut one-line">
-                  {files.length === 0 ? '元に戻しました' : files.join('、')}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
+/** 何も選んでいない時に見せるもの。works: 依頼と作業の一覧 / info: IDと使用量、構成、モデル */
+export type Side = 'works' | 'info';
 
-/** 1つの依頼。計画があれば手順、なければ作業を並べる */
-function RequestBox({
-  view,
-  request: { job, state, plan },
-  tasks,
-  onOpen,
-}: {
-  view: View;
-  request: Request;
-  tasks: readonly TaskView[];
-  onOpen: (task: string) => void;
-}): ReactNode {
-  // 計画にない作業も、見落とさないように並べる
-  const others = tasks.filter((t) => plan?.steps.every((s) => s.task !== t.id) !== false);
-  return (
-    <section
-      className="stack request"
-      id={requestSpot(job.id)}
-      tabIndex={-1}
-      aria-label={job.title}
-    >
-      <div className="row">
-        <h4>{job.title}</h4>
-        <RequestChip state={state} />
-      </div>
-      {plan === undefined ? null : (
-        <>
-          <p className="mut">{countText(stepsOver(plan, view.tasks))}</p>
-          <PlanSteps plan={plan} places={spots(view)} tasks={view.tasks} onOpen={onOpen} />
-        </>
-      )}
-      {others.length === 0 ? null : (
-        <SessionList tasks={others} placeOf={(t) => placeName(t, view.places)} onOpen={onOpen} />
-      )}
-    </section>
-  );
-}
+export const SIDE_LABEL: Record<Side, string> = {
+  works: '依頼と作業',
+  info: 'プロジェクトの情報',
+};
 
-/** 依頼と作業。終わった依頼は、たたんでおく */
-function Requests({
-  view,
-  project,
-  onOpen,
-}: {
-  view: View;
-  project: ProjectView;
-  onOpen: (task: string) => void;
-}): ReactNode {
-  const tasks = view.tasks.filter((t) => visible(t) && !isOwn(t));
-  const of = (id: string): TaskView[] => tasks.filter((t) => t.job === id);
-  const open = openRequests(view, project);
-  const over = requestRows(view, project)
-    .filter((r) => !isRunning(r.state) && of(r.job.id).length > 0)
-    .toReversed();
-  const jobs = project.jobs ?? [];
-  const direct = new Set(jobs.filter((j) => j.direct === true).map((j) => j.id));
-  const known = new Set(jobs.map((j) => j.id));
-  const rest = [
-    { title: '直接追加したセッション', tasks: tasks.filter((t) => direct.has(t.job ?? '')) },
-    { title: '以前の作業', tasks: tasks.filter((t) => !known.has(t.job ?? '')) },
-  ].filter((g) => g.tasks.length > 0);
-  const box = (r: Request): ReactNode => (
-    <RequestBox key={r.job.id} view={view} request={r} tasks={of(r.job.id)} onOpen={onOpen} />
-  );
-  return (
-    <section className="stack" aria-label="依頼と作業">
-      <h3>依頼と作業</h3>
-      {open.map(box)}
-      {over.length === 0 ? null : (
-        <Fold title={`終わった依頼 ${over.length}件`}>{over.map(box)}</Fold>
-      )}
-      {rest.map((g) => (
-        <section key={g.title} className="stack request" aria-label={g.title}>
-          <h4>{g.title}</h4>
-          <SessionList tasks={g.tasks} placeOf={(t) => placeName(t, view.places)} onOpen={onOpen} />
-        </section>
-      ))}
-      {open.length + over.length + rest.length === 0 ? (
-        <p className="mut">まだありません。依頼を送信すると、作業がここに並びます。</p>
-      ) : null}
-    </section>
-  );
-}
-
-/** 何も選んでいない時。依頼ごとの作業。構成の図は、依頼が始まったらたたむ */
+/** 何も選んでいない時。進み具合の一覧と、プロジェクトの情報を切り替える */
 function Overview({
   view,
   project,
+  works,
+  side,
+  onSide,
   mapped,
+  find,
+  onFind,
+  onOpen,
+  onShow,
+  onAddPlace,
+}: {
+  view: View;
+  project: ProjectView;
+  works: readonly Work[];
+  side: Side;
+  onSide: (side: Side) => void;
+  /** 構成の図を、頼まれて開いた回数 */
+  mapped: number;
+  find: string;
+  onFind: (find: string) => void;
+  onOpen: (picked: Selected) => void;
+  onShow: (now: Selected, turn?: string) => void;
+  onAddPlace: () => void;
+}): ReactNode {
+  return (
+    <>
+      <div className="row tabs side-tabs">
+        {(['works', 'info'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            className="tab"
+            aria-pressed={side === id}
+            onClick={() => onSide(id)}
+          >
+            {SIDE_LABEL[id]}
+          </button>
+        ))}
+      </div>
+      {side === 'works' ? (
+        <section className="stack" aria-label={SIDE_LABEL.works}>
+          {works.length === 0 && find === '' ? null : (
+            <Field label="依頼、作業、ワークスペースを検索" value={find} onChange={onFind} />
+          )}
+          <WorkList
+            view={view}
+            project={project}
+            works={works}
+            find={find}
+            onOpen={onOpen}
+            onShow={onShow}
+          />
+        </section>
+      ) : (
+        <ProjectInfo
+          view={view}
+          project={project}
+          mapped={mapped}
+          idle={works.length === 0}
+          onOpen={onOpen}
+          onAddPlace={onAddPlace}
+        />
+      )}
+    </>
+  );
+}
+
+/** プロジェクトの情報。IDと使用量、構成の図、モデル */
+function ProjectInfo({
+  view,
+  project,
+  mapped,
+  idle,
   onOpen,
   onAddPlace,
 }: {
   view: View;
   project: ProjectView;
-  /** 構成の図を、頼まれて開いた回数 */
   mapped: number;
+  /** まだ何も依頼していない。構成の図を開いておく */
+  idle: boolean;
   onOpen: (picked: Selected) => void;
   onAddPlace: () => void;
 }): ReactNode {
   const { agreement } = project;
   const places = view.places.filter((p) => p.project === project.id);
-  const idle = !view.tasks.some(visible) && openRequests(view, project).length === 0;
   const use = view.main?.use ?? project.used;
   return (
     <>
-      <Requests view={view} project={project} onOpen={onOpen} />
-      <OwnWork tasks={view.tasks.filter((t) => isOwn(t) && visible(t))} onOpen={onOpen} />
       <ChatList view={view} project={project} onOpen={onOpen} />
       <Fold
         key={mapped}
@@ -654,6 +601,12 @@ interface Props {
   /** 会話の中から開くたびに増える。作業の今の様子に合うほうを、改めて見せる */
   opened: number;
   mapped: number;
+  /** 見せる欄。選んでいなければ、依頼が始まるまではプロジェクトの情報にする */
+  side: Side | null;
+  onSide: (side: Side) => void;
+  /** 一覧を絞る言葉 */
+  find: string;
+  onFind: (find: string) => void;
   width: number;
   onWidth: (width: number) => void;
   onKeep: (width: number) => void;
@@ -667,12 +620,30 @@ interface Props {
   onSettings: () => void;
 }
 
+/** 一覧の行へ戻る。閉じた中にあれば、開いてから移る */
+const backTo = (root: HTMLElement, id: string): boolean => {
+  const row = [...root.querySelectorAll<HTMLElement>('[data-work]')].find(
+    (e) => e.dataset['work'] === id,
+  );
+  if (row === undefined) return false;
+  for (let fold = row.closest('details'); fold !== null;) {
+    fold.open = true;
+    fold = fold.parentElement?.closest('details') ?? null;
+  }
+  row.focus();
+  return true;
+};
+
 export function Pane({
   view,
   project,
   now,
   opened,
   mapped,
+  side: chosen,
+  onSide,
+  find,
+  onFind,
   width,
   onWidth,
   onKeep,
@@ -683,8 +654,28 @@ export function Pane({
   onSession,
   onSettings,
 }: Props): ReactNode {
+  const box = useRef<HTMLElement>(null);
+  /** この欄の中で移る前に見ていたもの。移った後に、キーボードの位置を決める */
+  const left = useRef<Selected | null>(null);
+  const walk = (to: Selected): void => {
+    if (to !== now) left.current = now;
+    onPick(to);
+  };
+  useEffect(() => {
+    const from = left.current;
+    left.current = null;
+    if (from === null || box.current === null) return;
+    if (!backTo(box.current, from)) box.current.querySelector<HTMLElement>('.back, .tab')?.focus();
+  }, [now]);
   const task = view.tasks.find((t) => t.id === now);
   const place = view.places.find((p) => p.id === now);
+  /** 作業を開く前に見ていたワークスペース */
+  const [space, setSpace] = useState<Selected>(MAIN);
+  if (task === undefined && space !== now) setSpace(now);
+  const works = worksOf(view, project);
+  // 絞っている間は、いつも一覧を見せる
+  const side = find === '' ? (chosen ?? (works.length === 0 ? 'info' : 'works')) : 'works';
+  const from = task?.place === space ? view.places.find((p) => p.id === space) : undefined;
   const title = task?.title ?? place?.name;
   const job = project.jobs?.find((j) => j.id === task?.job);
   const top = (
@@ -692,8 +683,9 @@ export function Pane({
       <div>
         {title === undefined ? null : (
           <p className="trail">
-            <button type="button" className="link" onClick={() => onPick(MAIN)}>
-              {project.name}
+            <button type="button" className="link back" onClick={() => walk(from?.id ?? MAIN)}>
+              <ArrowLeft size={16} aria-hidden="true" />
+              {from?.name ?? SIDE_LABEL[side]}へ戻る
             </button>
             {job === undefined || job.title === title ? null : (
               <span className="one-line">{job.title}</span>
@@ -708,7 +700,7 @@ export function Pane({
     </header>
   );
   return (
-    <aside className="pane" aria-label="詳細">
+    <aside className="pane" aria-label="詳細" ref={box}>
       <Resizer width={width} onWidth={onWidth} onKeep={onKeep} />
       {task !== undefined && !isOwn(task) ? (
         <TaskPane
@@ -725,12 +717,11 @@ export function Pane({
           {top}
           {place !== undefined ? (
             <PlacePane
+              view={view}
               project={project}
               place={place}
-              models={view.models}
-              standard={view.settings.pick}
               tasks={view.tasks.filter((t) => t.place === place.id && visible(t))}
-              onOpen={onPick}
+              onOpen={walk}
               onSession={() => onSession(place.id)}
               onSettings={onSettings}
             />
@@ -738,8 +729,17 @@ export function Pane({
             <Overview
               view={view}
               project={project}
+              works={works}
+              side={side}
+              onSide={(to) => {
+                onFind('');
+                onSide(to);
+              }}
               mapped={mapped}
-              onOpen={onPick}
+              find={find}
+              onFind={onFind}
+              onOpen={walk}
+              onShow={onShow}
               onAddPlace={onAddPlace}
             />
           ) : (

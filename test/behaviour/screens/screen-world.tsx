@@ -279,7 +279,13 @@ class Acting extends FakeClient {
 /** 作業を足す。waitsなら、利用者の答えを待つカードも出る */
 export function addTask(client: FakeClient, o: Partial<TaskView>, waits = false): void {
   const t = task({ job: 'k1', ...o });
-  const card = turn({ id: t.id, task: t.id, title: `backend: ${t.title}`, since: t.since });
+  const card = turn({
+    id: t.id,
+    task: t.id,
+    job: t.job ?? 'k1',
+    title: `backend: ${t.title}`,
+    since: t.since,
+  });
   client.change((v) => ({
     ...v,
     tasks: [...v.tasks.filter((x) => x.id !== t.id), t],
@@ -302,6 +308,7 @@ export function addAsk(client: FakeClient, a: Ask): void {
     id: a.id,
     kind: 'ask',
     task: a.actor,
+    job: 'k1',
     label: '許可待ち',
     title: a.title,
     since: a.at,

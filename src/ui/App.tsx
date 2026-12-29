@@ -20,8 +20,9 @@ import { Home } from './home/Home.tsx';
 import type { OpenProject } from './home/Home.tsx';
 import { Alert, Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
 import { Pane } from './detail/Pane.tsx';
+import type { Side } from './detail/Pane.tsx';
 import { ProjectSettings } from './settings/Places.tsx';
-import { MAIN, openNow, requestSpot, settingUp } from './common/select.ts';
+import { MAIN, openNow, requestSpot, settingUp, turnOf } from './common/select.ts';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
 import { GroupsContext } from './settings/Groups.tsx';
@@ -98,6 +99,8 @@ function ProjectPage({
   onKeep,
   paned,
   onPaned,
+  find,
+  onFind,
   jump,
   onJump,
   composing,
@@ -116,8 +119,11 @@ function ProjectPage({
   onKeep: (width: number) => void;
   paned: boolean;
   onPaned: (open: boolean) => void;
+  /** 右の一覧を絞る言葉 */
+  find: string;
+  onFind: (find: string) => void;
   jump: Jump;
-  onJump: (to: Selected | null, turn?: string) => void;
+  onJump: (to: Selected | null, turn?: string, focus?: boolean) => void;
   /** 「新しい依頼」を押した直後。入力欄へ移ったら、onComposedで戻す */
   composing: boolean;
   onComposed: () => void;
@@ -131,19 +137,39 @@ function ProjectPage({
   const [mapped, setMapped] = useState(0);
   /** 詳細で見たい依頼。countが増えるたびに、そこへ移る */
   const [wanted, setWanted] = useState({ job: '', count: 0 });
-  const overview = (job?: string): void => {
-    onPick(MAIN);
-    onPaned(true);
-    if (job !== undefined) setWanted(({ count }) => ({ job, count: count + 1 }));
-  };
+  const [side, setSide] = useState<Side | null>(null);
+  /** 右の一覧を開き、その依頼か、一覧の初めの行へ移る */
+  const overview = useCallback(
+    (job = ''): void => {
+      onPick(MAIN);
+      onPaned(true);
+      setSide('works');
+      onFind('');
+      setWanted(({ count }) => ({ job, count: count + 1 }));
+    },
+    [onPick, onPaned, onFind],
+  );
   useEffect(() => {
     if (wanted.count === 0) return;
-    const box = document.getElementById(requestSpot(wanted.job));
-    const fold = box?.closest('details');
-    if (fold instanceof HTMLDetailsElement) fold.open = true;
-    box?.scrollIntoView({ block: 'start' });
+    const box =
+      wanted.job === ''
+        ? (document.querySelector<HTMLElement>('.works :is(summary, [data-work])') ??
+          document.querySelector<HTMLElement>('.side-tabs .tab'))
+        : document.getElementById(requestSpot(wanted.job));
+    for (const e of [box?.querySelector('details'), box?.parentElement?.closest('details')])
+      if (e instanceof HTMLDetailsElement) e.open = true;
+    box?.scrollIntoView({ block: wanted.job === '' ? 'nearest' : 'start' });
     box?.focus({ preventScroll: true });
   }, [wanted]);
+  useEffect(() => {
+    const jumpToList = (e: KeyboardEvent): void => {
+      if (e.key !== 'F6' || !e.shiftKey) return;
+      e.preventDefault();
+      overview();
+    };
+    addEventListener('keydown', jumpToList);
+    return () => removeEventListener('keydown', jumpToList);
+  }, [overview]);
   const open = useCallback(
     (task: string) => {
       onPick(task);
@@ -167,8 +193,10 @@ function ProjectPage({
         onAddPlace={onAddPlace}
         onMore={overview}
         onStructure={() => {
+          onPick(MAIN);
+          onPaned(true);
+          setSide('info');
           setMapped((n) => n + 1);
-          overview();
         }}
       />
       {paned ? (
@@ -178,10 +206,19 @@ function ProjectPage({
           now={now}
           opened={opened}
           mapped={mapped}
+          side={side}
+          onSide={setSide}
+          find={find}
+          onFind={onFind}
           width={width}
           onWidth={onWidth}
           onKeep={onKeep}
-          onPick={onPick}
+          onPick={(to) => {
+            onPick(to);
+            // 確認を待っている作業なら、横に並べた会話にも、そのカードを見せる
+            if (to !== MAIN && matchMedia(WIDE).matches && turnOf(view, project.id, to))
+              onJump(to, undefined, false);
+          }}
           onShow={(to, turn) => {
             // 狭い画面では、詳細が会話を隠している
             if (!matchMedia(WIDE).matches) onPaned(false);
@@ -221,11 +258,11 @@ function usePaneRoom(paned: boolean, onPaned: (open: boolean) => void): void {
   }, [paned, onPaned]);
 }
 
-/** F6で、確認が必要なものの見出しへ移る */
+/** F6で、確認が必要なものの見出しへ移る。Shift+F6は、右の一覧へ移る時に使う */
 function useTurnKey(): void {
   useEffect(() => {
     const jump = (e: KeyboardEvent): void => {
-      if (e.key !== 'F6') return;
+      if (e.key !== 'F6' || e.shiftKey) return;
       e.preventDefault();
       const card = document.querySelector<HTMLElement>('.turn:not(.calm) [data-turn]');
       (card ?? document.querySelector<HTMLElement>('[data-turn]'))?.focus();
@@ -273,6 +310,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   /** 作ったばかりで、一覧に届くのを待っているプロジェクト */
   const [awaited, setAwaited] = useState('');
   const [picked, setPicked] = useState<Selected | null>(null);
+  /** 右の一覧を絞る言葉。左の検索から開いた時は、同じ言葉で絞る */
+  const [find, setFind] = useState('');
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [composing, setComposing] = useState(false);
   const [drafts] = useState(() => new Map<string, string>());
@@ -318,6 +357,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     setJump((j) => ({ to, turn, focus, count: j.count + 1 }));
   /** 確認が必要なものは、会話の中のカードを見せる。横に並べられる時は、詳細も開く */
   const open: OpenProject = (id, pick, focus = true, turn) => {
+    if (id !== project?.id) setFind('');
     setProject(id);
     setPicked(pick);
     setPage('work');
@@ -447,7 +487,13 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                   now={page === 'work' ? (side ? now : MAIN) : null}
                   toggled={toggled}
                   onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
-                  onOpen={(id, pick) => open(id, pick, false)}
+                  onOpen={(id, pick, sought) => {
+                    open(id, pick, false);
+                    if (sought === undefined) return;
+                    setFind(sought);
+                    setPicked(null);
+                    setPaned(true);
+                  }}
                   onSettings={(id) => {
                     setProject(id);
                     setListed(false);
@@ -485,6 +531,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                     onKeep={keepWidth}
                     paned={side}
                     onPaned={setPaned}
+                    find={find}
+                    onFind={setFind}
                     jump={jump}
                     onJump={jumpTo}
                     composing={composing}

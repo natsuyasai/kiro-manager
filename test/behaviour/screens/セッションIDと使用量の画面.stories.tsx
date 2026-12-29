@@ -2,9 +2,9 @@ import { meta, scenario } from './scenario.tsx';
 
 export default { ...meta, title: 'ふるまい/セッションIDと使用量の画面' };
 
-export const 何も選んでいなければ_メインセッションと作業の_IDと使用量が並ぶ = scenario(
+export const プロジェクトの情報に_メインセッションと作業の_IDと使用量が並ぶ = scenario(
   'セッションIDと使用量の画面',
-  '何も選んでいなければ、メインセッションと作業の、IDと使用量が並ぶ',
+  'プロジェクトの情報に、メインセッションと作業の、IDと使用量が並ぶ',
 );
 export const Kiroから使用量が届くまでは_0_と書かない = scenario(
   'セッションIDと使用量の画面',

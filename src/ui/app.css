@@ -903,20 +903,10 @@ legend {
 .node.level2 {
   --in: 8px;
 }
-.node.level3 {
-  --in: 28px;
-}
-.node.level4 {
-  --in: 44px;
-}
-.node.task .twist {
-  display: none;
-}
 .node .kind {
   color: var(--mut);
 }
-.node.add,
-.node.done {
+.node.add {
   color: var(--mut);
 }
 .node.project {
@@ -1155,8 +1145,7 @@ legend {
   flex: 1 1 auto;
 }
 .slim .strip-foot,
-.slim .running,
-.slim summary .row {
+.slim .running {
   flex-wrap: nowrap;
 }
 .slim .strip-foot > * {
@@ -1165,28 +1154,20 @@ legend {
 .slim .strip-foot > .far {
   flex: 1 0 0;
 }
-.slim .strip-foot > ul {
-  flex: 1 1 60%;
-  min-width: 0;
-}
 .slim .strip-foot > .running {
   flex: 0 1 auto;
   max-width: 45%;
   min-width: 0;
 }
 /* 題名が長い時は、題名だけを省く。状態と数は残す */
-.slim summary > span {
+.slim .strip-foot > .strip-open {
+  flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
 }
-.slim .strip-foot > ul > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.slim summary .row > * {
+.strip-open > * {
   flex: none;
 }
-.slim summary .row > b {
+.strip-open > b {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -1356,28 +1337,12 @@ legend {
 .strip-open {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 4px 8px;
   text-decoration: none;
   color: inherit;
 }
-.strip-open[aria-expanded='true'] .twist {
-  rotate: 90deg;
-}
-.strip .steps {
-  max-height: 30vh;
-  overflow-y: auto;
-}
-.strip > ul > li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 8px;
-  align-items: start;
-}
-.strip > ul > li > .head {
-  padding-block: 4px;
-}
-.strip > ul > li > .error {
-  grid-column: 1 / -1;
+.strip-open:hover {
+  text-decoration: underline;
 }
 .strip-foot {
   gap: 4px 16px;
@@ -1506,6 +1471,151 @@ legend {
 }
 .pane .place .tag {
   align-items: center;
+}
+/* 右の一覧。状態ごとのまとまりの中に、依頼を1件ずつ置き、その下に作業を並べる */
+.works {
+  display: grid;
+  gap: 20px;
+}
+.work-group {
+  display: grid;
+  gap: 8px;
+}
+.work-group > h3,
+.work-group > summary {
+  font: 600 var(--small);
+  color: var(--mut);
+}
+.work-group > .fold-body {
+  padding: 0;
+}
+.work-group > ul,
+.work-group > .fold-body > ul {
+  display: grid;
+  gap: 8px;
+}
+.work-box {
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+  background: var(--raise);
+}
+.work-box > details > summary {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  gap: 8px;
+  align-items: start;
+  padding: 10px 12px;
+  border-radius: var(--round);
+  cursor: pointer;
+  list-style: none;
+}
+.work-box > details > summary::-webkit-details-marker {
+  display: none;
+}
+.work-box > details > summary:hover {
+  background: var(--hover);
+}
+.work-box > details > summary > .mark {
+  margin: 2px;
+}
+.work-box > details > summary > .twist {
+  margin-top: 2px;
+  color: var(--mut);
+}
+.work-box > details[open] > summary > .twist {
+  transform: rotate(90deg);
+}
+.work-head {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.work-top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.work-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.when {
+  flex: none;
+  font: var(--small);
+}
+/* 開いていれば、下の作業の行で分かる */
+details[open] > summary .doing {
+  display: none;
+}
+.work-in {
+  display: grid;
+  gap: 8px;
+}
+.work-in > p {
+  padding: 0 12px 8px 40px;
+}
+.work-result {
+  max-height: 6lh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.work-steps {
+  display: grid;
+  margin-inline-start: 21px;
+  padding: 4px 4px 4px 0;
+  border-inline-start: 2px solid var(--soft);
+  margin-bottom: 8px;
+}
+.pane .item.work {
+  background: none;
+  padding: 8px 12px 8px 16px;
+}
+.pane .item.work:hover {
+  background: var(--hover);
+}
+.pane .work-group > ul > li > .item.work,
+.pane .work-group > .fold-body > ul > li > .item.work {
+  border-color: var(--soft);
+  background: var(--raise);
+}
+.work.idle {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px 8px 16px;
+  color: var(--mut);
+}
+.work-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: end;
+  padding: 0 12px 10px;
+}
+.work-acts:empty {
+  display: none;
+}
+.work-acts > p {
+  flex: 1 1 100%;
+}
+.ring {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+  rotate: -90deg;
+}
+.ring > .over {
+  stroke: var(--ok);
+}
+.back {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  text-decoration: none;
+}
+.back:hover {
+  text-decoration: underline;
 }
 /* 右の詳細 */
 .columns > .pane {
@@ -2461,7 +2571,8 @@ dialog ul {
   .button,
   .item,
   .node,
-  .tab {
+  .tab,
+  .work-box summary {
     transition: background-color 0.12s;
   }
   .twist,

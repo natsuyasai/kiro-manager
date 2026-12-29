@@ -1,4 +1,4 @@
-// 左のツリー。プロジェクト、メインセッションとワークスペース、作業を、1行ずつ並べる。
+// 左のツリー。プロジェクトと、その中のメインセッションとワークスペースを、1行ずつ並べる。
 import { ChevronRight, Ellipsis, Folder, FolderPlus, MessagesSquare, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -23,7 +23,8 @@ interface Props {
   /** 利用者が自分で開け閉めした行 */
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (id: string, open: boolean) => void;
-  onOpen: (project: string, picked: Selected | null) => void;
+  /** soughtは、検索に合う依頼や作業があるプロジェクトを開いた時の、検索の言葉 */
+  onOpen: (project: string, picked: Selected | null, sought?: string) => void;
   /** placeは、ワークスペースの行から始める時だけ */
   onAct: (project: string, action: RowAction, place?: string) => void;
 }
@@ -36,15 +37,16 @@ const MENU: readonly [RowAction, string][] = [
   ['delete', 'プロジェクトを削除'],
 ];
 
-/** 何の行かを示す絵。作業の行には、代わりに状態の印を出す */
+/** 何の行かを示す絵 */
 const KIND_ICON: Partial<Record<RowKind, typeof Folder>> = {
   main: MessagesSquare,
   place: Folder,
-  group: Folder,
   add: FolderPlus,
 };
 
 function Line({ row }: { row: Row }): ReactNode {
+  // 検索の数を出している間は、確認の数と取り違えないように、印を付けない
+  const mark = row.hits > 0 ? 'none' : row.mark;
   const Icon = KIND_ICON[row.kind];
   return (
     <>
@@ -52,10 +54,9 @@ function Line({ row }: { row: Row }): ReactNode {
         {row.open === null ? null : <ChevronRight size={16} />}
       </span>
       {Icon === undefined ? null : <Icon className="kind" size={16} aria-hidden="true" />}
-      {row.kind === 'task' ? <StateIcon mark={row.mark} /> : null}
       <span className="title">{row.title}</span>
-      {row.kind === 'task' ? null : row.mark === 'none' ? null : <StateIcon mark={row.mark} />}
-      <span className={`state ${row.mark}`} aria-hidden="true">
+      {mark === 'none' ? null : <StateIcon mark={mark} />}
+      <span className={`state ${mark}`} aria-hidden="true">
         {row.text}
       </span>
     </>
@@ -105,13 +106,12 @@ export function Tree({
     if (row.open !== null) onToggle(row.id, !row.open);
   };
   const pick = (row: Row): void => {
-    if (row.kind === 'group' || row.kind === 'done') toggle(row);
-    else if (row.kind === 'add') onAct(row.project, 'place');
+    if (row.kind === 'add') onAct(row.project, 'place');
     else if (row.kind === 'main') onOpen(row.project, MAIN);
     else if (row.kind === 'place') onOpen(row.project, row.id);
+    else if (row.hits > 0) onOpen(row.id, null, find);
     // ほかのプロジェクトは、最初の画面から開く時と同じに、いちばん待っているものから開く
-    else if (row.kind === 'project') onOpen(row.id, row.id === project ? MAIN : null);
-    else onOpen(row.project, row.task);
+    else onOpen(row.id, row.id === project ? MAIN : null);
   };
   const onKeyDown = (e: KeyboardEvent, row: Row): void => {
     // 行の中のボタンのキーは、行の動きにしない
@@ -144,7 +144,7 @@ export function Tree({
             : `「${find}」に一致するものはありません。`}
         </p>
       )}
-      <div className="tree" role="tree" aria-label="プロジェクトと作業" ref={box}>
+      <div className="tree" role="tree" aria-label="プロジェクトとワークスペース" ref={box}>
         {rows.map((row) => (
           <div
             key={row.id}

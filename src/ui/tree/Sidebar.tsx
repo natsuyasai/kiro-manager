@@ -1,4 +1,4 @@
-// 左の欄。どのページでも同じ場所に、新しい依頼と、プロジェクトのツリーを置く。
+// 左の欄。どのページでも同じ場所に、新しい依頼と、プロジェクトのツリーを置く。作業は、右の一覧に出す。
 import { FolderPlus, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -18,7 +18,8 @@ interface Props {
   now: Selected | null;
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (id: string, open: boolean) => void;
-  onOpen: (project: string, picked: Selected | null) => void;
+  /** soughtは、右の一覧も同じ言葉で絞る時だけ */
+  onOpen: (project: string, picked: Selected | null, sought?: string) => void;
   onSettings: (project: string) => void;
   onNewRequest: () => void;
   onNewProject: () => void;

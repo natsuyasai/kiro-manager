@@ -181,9 +181,15 @@ const longView = (w: ScreenWorld): void => {
   );
   const lines = Array.from({ length: 80 }, (_, i) => `${i % 2 === 0 ? '-' : '+'}行 ${i}`);
   w.client.text = `@@ -1,40 +1,40 @@\n${lines.join('\n')}\n`;
+  const more = Array.from({ length: 40 }, (_, i) => place({ id: `x${i}`, name: `場${i + 1}` }));
   w.client.change((v) => ({
-    ...view({ msgs: talk(40), tasks: work, projects: [project({ jobs }), ...v.projects.slice(1)] }),
-    turns: [turn({ id: 't1', since: ago(20) })],
+    ...view({
+      msgs: talk(40),
+      tasks: work,
+      projects: [project({ jobs }), ...v.projects.slice(1)],
+      places: [place(), ...more],
+    }),
+    turns: [turn({ id: 't1', job: 'k1', since: ago(20) })],
   }));
 };
 
@@ -436,7 +442,14 @@ const requestItem = (o: Partial<RequestItem>): RequestItem => ({
 const each = (texts: string): string[] => texts.split('」「');
 const stopped = (w: ScreenWorld, id: string, title: string, why: string): void => {
   addTask(w.client, { id, title, state: 'stopped', why, since: now() });
-  const card = turn({ id, task: id, label: '停止中', title: `backend: ${title}`, since: now() });
+  const card = turn({
+    id,
+    task: id,
+    job: 'k1',
+    label: '停止中',
+    title: `backend: ${title}`,
+    since: now(),
+  });
   w.client.change((v) => ({ ...v, turns: [...v.turns, card] }));
 };
 const last = (w: ScreenWorld): Shown => {
@@ -692,6 +705,30 @@ const openProject = async (w: ScreenWorld, name: string, part = '任せ方と許
   await press(w, 'プロジェクト設定');
   await choosePart(w, part);
 };
+/** 右の一覧の、作業の行 */
+const workRow = (title: string): HTMLElement => {
+  const all = [...document.querySelectorAll<HTMLElement>('.pane [data-work]')].filter((e) =>
+    (e.querySelector('.work-name')?.textContent ?? '').startsWith(title),
+  );
+  const row = all.find(seen) ?? all[0];
+  if (row === undefined) throw new Error(`一覧に「${title}」がありません`);
+  return row;
+};
+const pickWork = async (title: string): Promise<void> => {
+  await waitFor(() => pane(), SLOW);
+  // ほかの作業を開いていれば、一覧へ戻ってから選ぶ
+  const back = document.querySelector('.pane .back');
+  if (back !== null && document.querySelector('.pane [data-work]') === null)
+    await userEvent.click(back);
+  const row = await waitFor(() => workRow(title), SLOW);
+  await expect(seen(row)).toBe(true);
+  await userEvent.click(row);
+};
+const treeRow = (title: string): Element => {
+  const row = [...document.querySelectorAll('[role="treeitem"]')].find((r) => titleOf(r) === title);
+  if (row === undefined) throw new Error(`「${title}」の行がありません`);
+  return row;
+};
 const boxOf = (title: string): HTMLElement => within(pane()).getByRole('region', { name: title });
 
 /** 計画のない依頼が1つだけ */
@@ -907,21 +944,15 @@ export const screenSteps: Steps<ScreenWorld> = {
       ...v,
       projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, pace: 'each' as const } : p)),
     })),
-  '入力欄の上の依頼は「{}」になる': async (_w, rows) =>
+  '詳細の依頼は「{}」になる': async (_w, rows) =>
     await waitFor(() => {
-      const all = [...document.querySelectorAll('.strip > ul > li')].map(
+      const all = [...document.querySelectorAll('.pane .work-box')].map(
         (e) => `${e.querySelector('b')?.textContent}: ${e.querySelector('.chip')?.textContent}`,
       );
       void expect(all.join('、')).toBe(rows);
     }, SLOW),
   '入力欄の上に、「{}」と出ている': async (_w, text) =>
     await waitFor(() => expect(one('.strip')).toHaveTextContent(text), SLOW),
-  '入力欄の上の「{}」に、「{}」と出ている': async (_w, title, text) => {
-    const row = [...document.querySelectorAll('.strip > ul > li')].find((e) =>
-      e.textContent.includes(title),
-    );
-    await expect(row).toHaveTextContent(text);
-  },
   '依頼「{}」だけの停止が、アプリに伝わる': async (_w, title) => {
     const want = [{ project: 'j1', job: jobIdOf(title) }];
     await waitFor(() => expect(sent('stopRequest')).toEqual(want));
@@ -1259,11 +1290,14 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(one('.strip')).toHaveTextContent(goal);
       void expect(one('.strip')).toHaveTextContent(count);
     }, SLOW),
-  計画の手順を開く: async () =>
-    await userEvent.click(await waitFor(() => one('.strip summary'), SLOW)),
+  '「{}」の手順を、入力欄の上から開く': async (w, title) => {
+    const strip = within(await w.canvas.findByRole('region', { name: '進めている依頼' }, SLOW));
+    await userEvent.click(strip.getByRole('button', { name: new RegExp(`^${title}`) }));
+    await waitFor(() => expect(boxOf(title)).toHaveFocus(), SLOW);
+  },
   '計画の手順は「{}」': async (_w, states) =>
     await waitFor(() => {
-      const marks = [...document.querySelectorAll('.strip [data-step]')].map((e) => e.textContent);
+      const marks = [...document.querySelectorAll('.pane [data-step]')].map((e) => e.textContent);
       void expect(marks).toEqual(states.split('、'));
     }, SLOW),
   'メインセッションが、利用者に聞かずに「{}」「{}」「{}」と進めている': (w, ...texts) =>
@@ -1366,6 +1400,72 @@ export const screenSteps: Steps<ScreenWorld> = {
     const kept = area({ id: 'f7', place: '', mode: 'plain', dir: project().dir, branch: '' });
     w.client.change((v) => ({ ...v, tasks: [...v.tasks, made], areas: [...v.areas, kept] }));
   },
+
+  // 進み具合の一覧
+  '詳細の一覧で「{}」を選ぶ': async (_w, title) => await pickWork(title),
+  '詳細の一覧で、完了したものを開いて「{}」を選ぶ': async (_w, title) => {
+    const row = await waitFor(() => workRow(title), SLOW);
+    await expect(seen(row)).toBe(false);
+    await userEvent.click(within(pane()).getByText(/^完了 \d+件$/));
+    const inner = row.closest('details');
+    if (!seen(row) && inner !== null) await userEvent.click(inner.querySelector('summary') ?? row);
+    await pickWork(title);
+  },
+  '一覧のまとまりは、上から「{}」になっている': async (_w, names) =>
+    await waitFor(() => {
+      const heads = [...document.querySelectorAll('.work-group > :is(h3, summary)')];
+      void expect(heads.map((e) => e.textContent)).toEqual(each(names));
+    }, SLOW),
+  '一覧の「{}」に、「{}」と出ている': async (_w, title, text) =>
+    await isShown(() => workRow(title), text),
+  '一覧の「{}」に、キーボードの位置がある': async (_w, title) =>
+    await waitFor(() => {
+      void expect(workRow(title)).toHaveFocus();
+      void expect(seen(workRow(title))).toBe(true);
+    }, SLOW),
+  '一覧の初めの行に、キーボードの位置がある': async () =>
+    await waitFor(() => expect(one('.works :is(summary, [data-work])')).toHaveFocus(), SLOW),
+  'Shift＋F6を押す': async () => await userEvent.keyboard('{Shift>}{F6}{/Shift}'),
+  '下の矢印キーを2回押し、Enterを押す': async () =>
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}'),
+  '詳細の依頼「{}」をたたむ': async (_w, title) =>
+    await userEvent.click(
+      await waitFor(() => boxOf(title).querySelector('summary') ?? boxOf(title), SLOW),
+    ),
+  '詳細の依頼「{}」を開く': async (_w, title) =>
+    await userEvent.click(
+      await waitFor(() => boxOf(title).querySelector('summary') ?? boxOf(title), SLOW),
+    ),
+  '詳細の依頼「{}」に、「{}」は出ていない': async (_w, title, text) =>
+    await waitFor(() => expect(shows(boxOf(title), text)).toBe(false), SLOW),
+  '詳細の依頼「{}」の手順は、どれも「{}」と書いてある': async (_w, title, place) => {
+    const tags = [...boxOf(title).querySelectorAll('.tag')].map((e) => e.textContent);
+    await expect(tags).toEqual([place, place, place]);
+  },
+  '依頼の記録がない作業「{}」と「{}」が、完了している': (w, ...titles) => {
+    for (const [i, title] of titles.entries())
+      addTask(w.client, { id: `old${i}`, job: '昔', title, state: 'done' });
+  },
+  '停止した作業「{}」、続行できない作業「{}」、マージを待つ作業「{}」、完了した作業「{}」がある': (
+    w,
+    ...titles
+  ) => {
+    const states = ['stopped', 'blocked', 'ready', 'done'] as const;
+    for (const [i, title] of titles.entries())
+      addTask(w.client, { id: `s${i}`, job: '昔', title, state: states[i] ?? 'done' }, i < 2);
+  },
+  '終わった依頼「{}」に、「{}」という結果がある': (w, title, result) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, jobs: [{ id: 'k3', title, result, over: ago(90) }] } : p,
+      ),
+    })),
+  'ツリーの「{}」は、「{}」と読み上げられる': async (_w, title, text) =>
+    await waitFor(() => expect(treeRow(title)).toHaveAccessibleName(`${title} ${text}`), SLOW),
+  '左のツリーに、「{}」の行はない': async (w, title) => {
+    await expect(w.canvas.queryByRole('treeitem', { name: new RegExp(title) })).toBeNull();
+  },
   '詳細の「{}」を押す': async (_w, name) =>
     await userEvent.click(await within(pane()).findByRole('button', { name }, SLOW)),
   '任せ方「{}」が、アプリに伝わる': async (_w, name) =>
@@ -1458,7 +1558,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「{}」のエフォート「{}」で動いた作業「{}」がある': (w, name, effort, title) => {
     const model = MODELS.find((m) => m.name === name)?.id ?? '';
-    addTask(w.client, { title, state: 'question', used: { model, name, effort } });
+    addTask(w.client, { title, state: 'question', used: { model, name, effort } }, true);
   },
   'モデルの一覧があり、アプリ設定を開いている': async (w) => {
     w.client.change((v) => ({ ...v, models: MODELS }));
@@ -1618,7 +1718,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '「調べもの」の依頼が完了する': finishOther,
   '作業「{}」が、報告まで終わる': async (w, title) => {
     // 実行中の様子が、画面に届いてから終わる
-    await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }, SLOW);
+    await waitFor(() => expect(document.body.textContent).toContain(title), SLOW);
     w.client.change((v) => ({
       ...v,
       tasks: v.tasks.map((t) => (t.title === title ? { ...t, state: 'done' as const } : t)),
@@ -1782,7 +1882,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     longView(w);
     await open(w, name);
     if (window.innerWidth < 1100) return;
-    await userEvent.click(await w.canvas.findByRole('treeitem', { name: /^1つ目の作業/ }));
+    await pickWork('1つ目の作業');
     const right = within(pane());
     await right.findByRole('heading', { name: '1つ目の作業' });
     for (const d of pane().querySelectorAll('details')) d.open = true;
@@ -1825,7 +1925,8 @@ export const screenSteps: Steps<ScreenWorld> = {
   '詳細の依頼「{}」に、2つの作業が並ぶ': async (_w, title) =>
     await waitFor(() => {
       const group = within(within(pane()).getByRole('region', { name: title }));
-      void expect(group.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      const rows = group.getAllByRole('button').filter((b) => b.dataset['work'] !== undefined);
+      void expect(rows.map((b) => b.textContent)).toEqual([
         expect.stringContaining('打ち合わせメモ'),
         expect.stringContaining('backend'),
       ]);
@@ -2217,10 +2318,6 @@ export const screenSteps: Steps<ScreenWorld> = {
   '詳細の「{}」に切り替える': async (_w, name) => {
     await userEvent.click(await within(pane()).findByRole('button', { name }, SLOW));
   },
-  '詳細の「{}」を選ぶ': async (_w, name) =>
-    await userEvent.click(
-      (await within(pane()).findAllByRole('button', { name: new RegExp(name) }))[0] ?? pane(),
-    ),
   '会話の相手を「{}」に切り替える': async (w, name) =>
     await userEvent.selectOptions(await w.canvas.findByLabelText('会話の相手'), [
       await within(pane()).findByRole('option', { name: new RegExp(name) }),
@@ -2369,11 +2466,6 @@ export const screenSteps: Steps<ScreenWorld> = {
   '左のツリーで「{}」を選ぶ': async (w, title) => {
     await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
   },
-  '左のツリーで、完了した作業を開いて「{}」を選ぶ': async (w, title) => {
-    await expect(w.canvas.queryByRole('treeitem', { name: new RegExp(`^${title}`) })).toBeNull();
-    await userEvent.click(await w.canvas.findByRole('treeitem', { name: /^完了した作業/ }));
-    await userEvent.click(await w.canvas.findByRole('treeitem', { name: new RegExp(`^${title}`) }));
-  },
   '依頼の例「{}」を選ぶ': async (w, text) => await press(w, text),
   '上の「{}」に、件数は出ていない': async (w, name) => {
     const tab = w.canvas.getByRole('button', { name: new RegExp(`^${name}`) });
@@ -2386,7 +2478,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.click(list.getByRole('button', { name: new RegExp(name) }));
   },
   '詳細の「{}」を開く': async (_w, title) => {
-    await userEvent.click(within(pane()).getByText(title));
+    await userEvent.click(await within(pane()).findByText(title, {}, SLOW));
   },
   '入力欄に「{}」と入力する': async (w, text) => await userEvent.type(composer(w), text),
   '入力欄に「{}」と入力し、変換を確定するEnterを押す': async (w, text) =>
@@ -2563,8 +2655,6 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(b.bottom).toBeLessThanOrEqual(box.bottom);
     }, SLOW),
   '作業「{}」のカードが見えている': async (_w, title) => await onCard(() => cardOf(title), false),
-  'キーボードの位置は、ツリーのまま': async () =>
-    await expect(document.activeElement?.closest('[role="tree"]')).not.toBeNull(),
   '準備コマンド「{}」とテストコマンド「{}」が、開かなくても見える': async (_w, prepare, test) => {
     const card = cardOf('初めて使うフォルダ');
     await expect(shows(card, prepare)).toBe(true);

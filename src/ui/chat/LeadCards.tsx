@@ -1,10 +1,9 @@
 // メインセッションの計画を承認するカードと、一時停止した計画のカード、入力欄の上の依頼の一覧。
-import { ChevronRight, Play, Square } from 'lucide-react';
+import { ChevronRight, Square } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isLive } from '../../shared/states.ts';
-import { countText, STEP_LABEL, stepMark, stepsOver } from '../../shared/plan.ts';
-import type { StepMark } from '../../shared/plan.ts';
+import { countText, stepsOver } from '../../shared/plan.ts';
 import { REQUEST_LABEL } from '../../shared/requests.ts';
 import type {
   LeadStep,
@@ -33,7 +32,6 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
-import { FlowNote } from '../common/Flow.tsx';
 import { openRequests, spots } from '../common/select.ts';
 import type { Request } from '../common/select.ts';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
@@ -44,63 +42,26 @@ const KIND: Record<TaskKind, string> = {
   research: '調べるだけ',
 };
 
-const TONE: Record<StepMark, ChipTone> = {
-  wait: 'end',
-  run: 'run',
-  main: 'run',
-  you: 'you',
-  rest: 'ng',
-  merge: 'ok',
-  done: 'ok',
-  off: 'end',
-};
-
 const placeOf = (s: LeadStep, places: readonly Place[]): Place | undefined =>
   places.find((p) => p.id === s.place);
 
-/** 計画の手順。tasksを渡せば、それぞれが今どうなっているかも出す */
-export function PlanSteps({
-  plan,
-  places,
-  tasks,
-  onOpen,
-}: {
-  plan: Plan;
-  places: readonly Place[];
-  tasks?: readonly TaskView[];
-  onOpen?: (task: string) => void;
-}): ReactNode {
+/** 承認する前に読む、計画の手順。始まった後の様子は、右の一覧に出る */
+function PlanSteps({ plan, places }: { plan: Plan; places: readonly Place[] }): ReactNode {
   return (
     <ol className="plain steps" aria-label={`計画の手順: ${plan.goal}`}>
-      {plan.steps.map((s) => {
-        const mark = tasks === undefined ? null : stepMark(s, tasks);
-        const { task } = s;
-        return (
-          <li key={s.id}>
-            <span className="row">
-              {task === null || onOpen === undefined ? (
-                <b>{s.title}</b>
-              ) : (
-                <button type="button" className="link" onClick={() => onOpen(task)}>
-                  {s.title}
-                </button>
-              )}
-              {mark === null ? null : (
-                <span data-step>
-                  <StatusChip tone={TONE[mark]}>{STEP_LABEL[mark]}</StatusChip>
-                </span>
-              )}
-              <span className="row mut">
-                <PlaceTag>{placeOf(s, places)?.name ?? s.look?.name ?? ''}</PlaceTag>
-                <span>{KIND[s.kind]}</span>
-                {s.flow === true ? <span>ワークフローを使う</span> : null}
-              </span>
+      {plan.steps.map((s) => (
+        <li key={s.id}>
+          <span className="row">
+            <b>{s.title}</b>
+            <span className="row mut">
+              <PlaceTag>{placeOf(s, places)?.name ?? s.look?.name ?? ''}</PlaceTag>
+              <span>{KIND[s.kind]}</span>
+              {s.flow === true ? <span>ワークフローを使う</span> : null}
             </span>
-            {tasks === undefined ? <span className="lines">{s.what}</span> : null}
-            <FlowNote task={tasks?.find((t) => t.id === task)} />
-          </li>
-        );
-      })}
+          </span>
+          <span className="lines">{s.what}</span>
+        </li>
+      ))}
     </ol>
   );
 }
@@ -328,80 +289,7 @@ export const RequestChip = ({ state }: { state: RequestState }): ReactNode => (
   <StatusChip tone={REQUEST_TONE[state]}>{REQUEST_LABEL[state]}</StatusChip>
 );
 
-/** 一度に見せる依頼の数。残りは、詳細で見る */
-const MAX_ROWS = 3;
-
-/** 計画がなくても、止めるものがある状態 */
-const GOES: ReadonlySet<RequestState> = new Set(['run', 'wait']);
-
-/** 1つの依頼。開くと、計画の手順が出る */
-function RequestRow({
-  view,
-  project,
-  request: { job, state, plan },
-  alone,
-  onOpen,
-}: {
-  view: View;
-  project: string;
-  request: Request;
-  /** ほかに依頼がない。止めるボタンは「すべて停止」だけでよい */
-  alone: boolean;
-  onOpen: (task: string) => void;
-}): ReactNode {
-  const action = useAction();
-  const stop = async (): Promise<void> => {
-    await action.run('stopRequest', { project, job: job.id });
-  };
-  const resume = async (): Promise<void> => {
-    await action.run('resumePlan', { id: plan?.id ?? '' });
-  };
-  const head = (
-    <span className="row">
-      {/* 1つだけで動いている時は、手順の数で分かる */}
-      {alone && state !== 'paused' ? null : <RequestChip state={state} />}
-      <b>{job.title}</b>
-      {plan === undefined ? null : (
-        <span className="mut">{countText(stepsOver(plan, view.tasks))}</span>
-      )}
-    </span>
-  );
-  return (
-    <li>
-      {plan === undefined ? (
-        <div className="head">{head}</div>
-      ) : (
-        <Fold title={head}>
-          <PlanSteps plan={plan} places={spots(view)} tasks={view.tasks} onOpen={onOpen} />
-        </Fold>
-      )}
-      {alone ? null : plan?.state === 'paused' ? (
-        <Button
-          small
-          label={`再開: ${job.title}`}
-          disabled={action.busy}
-          onClick={() => void resume()}
-        >
-          <Play size={12} aria-hidden="true" />
-          再開
-        </Button>
-      ) : plan === undefined && !GOES.has(state) ? null : (
-        <Button
-          small
-          label={`停止: ${job.title}`}
-          disabled={action.busy}
-          onClick={() => void stop()}
-        >
-          <Square size={12} aria-hidden="true" />
-          停止
-        </Button>
-      )}
-      <Alert>{action.error}</Alert>
-    </li>
-  );
-}
-
-/** たたんだ時に出す、状態ごとの数。「要確認 1・進行中 2」 */
+/** 状態ごとの数。「要確認 1・進行中 2」 */
 function Counts({ all }: { all: readonly Request[] }): ReactNode {
   const states = [...new Set(all.map((r) => r.state))];
   return states.map((state) => (
@@ -411,7 +299,7 @@ function Counts({ all }: { all: readonly Request[] }): ReactNode {
   ));
 }
 
-/** 入力欄の上に、進めている依頼と、すべてを止めるボタンを出す。会話に高さを譲り、いつもは1行にする */
+/** 入力欄の上に、進めている依頼と、すべてを止めるボタンを1行で出す。依頼ごとの様子は、右の一覧で見る */
 export function RequestStrip({
   view,
   project,
@@ -421,11 +309,10 @@ export function RequestStrip({
   view: View;
   project: ProjectView;
   onOpen: (task: string) => void;
-  /** 詳細で、すべての依頼を見る */
-  onMore: () => void;
+  /** 右の一覧を開く。依頼を渡せば、そこへ移る */
+  onMore: (job?: string) => void;
 }): ReactNode {
   const action = useAction();
-  const [shown, setShown] = useState(false);
   const all = openRequests(view, project);
   const active = all.some((r) => r.plan?.state === 'active');
   const mine = view.tasks.filter((t) => t.project === project.id && t.own !== true);
@@ -437,80 +324,63 @@ export function RequestStrip({
   // 1つだけで、動いていなければ、会話のカードで足りる
   if (all.length < 2 && !stoppable) return null;
   const many = all.length > 1;
-  const open = many && shown;
   const [only] = all;
-  /** 動いている作業の名前だけ。短いので、確認の知らせと同じ行に並べられる */
-  const brief = !many && only?.plan === undefined;
+  const planned = many ? undefined : only?.plan;
   const stop = async (): Promise<void> => {
     await action.run('stopAll', { project: project.id });
   };
-  const row = (r: Request): ReactNode => (
-    <RequestRow
-      key={r.job.id}
-      view={view}
-      project={project.id}
-      request={r}
-      alone={!many}
-      onOpen={onOpen}
-    />
-  );
-  // 計画があれば、開いた手順から作業へ移れる。なければ、動いている作業の名前を出す
-  const works = groups.map((g) => (
-    <p key={g.name} className="row running">
-      {only?.plan !== undefined && !many && g.name === '作業中' ? null : (
-        <span className="mut">{g.name}:</span>
-      )}
-      {g.tasks.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          className="link one-line"
-          title="このセッションの会話を開く"
-          onClick={() => onOpen(t.id)}
-        >
-          {t.title}
-        </button>
-      ))}
-    </p>
-  ));
   return (
     <section
-      className={open ? 'strip' : `strip slim${brief ? ' brief' : ''}`}
+      className={`strip slim${!many && planned === undefined ? ' brief' : ''}`}
       aria-label="進めている依頼"
     >
-      {open ? <ul className="plain">{all.slice(0, MAX_ROWS).map(row)}</ul> : null}
       <div className="row strip-foot">
         {many ? (
           <button
             type="button"
             className="link strip-open"
-            aria-expanded={shown}
-            onClick={() => setShown(!shown)}
+            title="依頼ごとの様子を、右の詳細に出す"
+            onClick={() => onMore()}
           >
-            <ChevronRight className="twist" size={16} aria-hidden="true" />
             進めている依頼 {all.length}件
+            <ChevronRight size={16} aria-hidden="true" />
           </button>
         ) : null}
-        {many ? (
-          open ? (
-            works
-          ) : (
-            <Counts all={all} />
-          )
-        ) : only?.plan === undefined ? (
-          works
-        ) : (
-          <>
-            <ul className="plain">{row(only)}</ul>
-            {works}
-          </>
+        {many ? <Counts all={all} /> : null}
+        {planned === undefined ? null : (
+          <button
+            type="button"
+            className="link strip-open"
+            title="手順ごとの様子を、右の詳細に出す"
+            onClick={() => onMore(planned.job)}
+          >
+            {only?.state === 'paused' ? <RequestChip state="paused" /> : null}
+            <b>{only?.job.title}</b>
+            <span className="mut">{countText(stepsOver(planned, view.tasks))}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
         )}
+        {many
+          ? null
+          : groups.map((g) => (
+              <p key={g.name} className="row running">
+                {planned !== undefined && g.name === '作業中' ? null : (
+                  <span className="mut">{g.name}:</span>
+                )}
+                {g.tasks.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="link one-line"
+                    title="このセッションの会話を開く"
+                    onClick={() => onOpen(t.id)}
+                  >
+                    {t.title}
+                  </button>
+                ))}
+              </p>
+            ))}
         <span className="far" />
-        {open && all.length > MAX_ROWS ? (
-          <button type="button" className="link" onClick={onMore}>
-            ほかの依頼 {all.length - MAX_ROWS}件
-          </button>
-        ) : null}
         {stoppable ? (
           <Button small disabled={action.busy} onClick={() => void stop()}>
             <Square size={12} aria-hidden="true" />

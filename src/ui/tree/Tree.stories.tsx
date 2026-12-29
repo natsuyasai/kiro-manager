@@ -56,8 +56,9 @@ function Sample({ data, start = 't3' }: { data: View; start?: string }): ReactNo
         now={now.task}
         toggled={toggled}
         onToggle={(id, open) => setToggled((m) => new Map(m).set(id, open))}
-        onOpen={(id, picked) => {
-          onOpen(id, picked);
+        onOpen={(...args) => {
+          onOpen(...args);
+          const [id, picked] = args;
           setNow({ project: id, task: picked ?? 't9' });
         }}
       />
@@ -81,44 +82,41 @@ type Canvas = Parameters<NonNullable<Story['play']>>[0]['canvas'];
 const names = (canvas: Canvas): (string | null)[] =>
   canvas.getAllByRole('treeitem').map((n) => n.querySelector('.title')?.textContent ?? null);
 
-export const ワークスペースごとに並ぶ: Story = {
+export const プロジェクトとワークスペースだけが並ぶ: Story = {
   play: async ({ canvas }) => {
-    // 完了した作業と、開いていないプロジェクトは閉じている
     await expect(names(canvas)).toEqual([
       'ECサイト',
       'メインセッション',
       'backend',
-      '画面に配送日を出す',
-      'APIに項目を足す',
-      '完了した作業',
       '打ち合わせメモ',
       'ワークスペースを追加',
       '社内ツール',
       '調べもの',
     ]);
-    const row = canvas.getByRole('treeitem', { name: /画面に配送日/ });
-    await expect(row).toHaveAttribute('aria-level', '3');
+    // 作業を開いている時は、そのワークスペースの行を指す
+    const row = canvas.getByRole('treeitem', { name: 'backend' });
+    await expect(row).toHaveAttribute('aria-level', '2');
     await expect(row).toHaveAttribute('aria-selected', 'true');
-    await expect(row).toHaveAccessibleName(/許可待ち/);
     // 飾りを増やさず、どの行も同じ高さの1行にする
     const heights = canvas.getAllByRole('treeitem').map((n) => n.getBoundingClientRect().height);
     await expect(new Set(heights)).toEqual(new Set([32]));
   },
 };
 
-export const 閉じていても待ちが分かる: Story = {
+export const 開いていても閉じていても待ちが分かる: Story = {
   play: async ({ canvas }) => {
     const other = canvas.getByRole('treeitem', { name: /社内ツール/ });
     await expect(other).toHaveAttribute('aria-expanded', 'false');
     await expect(other).toHaveAccessibleName(/1件の確認が必要/);
     await expect(other.querySelector('.mark.you')).toBeVisible();
-    // 自分で閉じても、中の待ちが上の行に出る
+    await expect(canvas.getByRole('treeitem', { name: /調べもの/ })).toHaveAccessibleName(/実行中/);
     const top = canvas.getByRole('treeitem', { name: /ECサイト/ });
+    await expect(top).toHaveAccessibleName(/1件の確認が必要/);
     const twist = top.querySelector('.twist');
     if (twist === null) throw new Error('開け閉めの印がない');
     await userEvent.click(twist);
     await expect(top).toHaveAccessibleName(/1件の確認が必要/);
-    await expect(canvas.queryByRole('treeitem', { name: /画面に配送日/ })).toBeNull();
+    await expect(canvas.queryByRole('treeitem', { name: 'backend' })).toBeNull();
     // 開け閉めだけでは、中央の画面は変わらない
     await expect(onOpen).not.toHaveBeenCalled();
   },
@@ -129,16 +127,16 @@ export const キーボードで動ける: Story = {
     const at = (name: RegExp): HTMLElement => canvas.getByRole('treeitem', { name });
     await userEvent.tab();
     await userEvent.tab();
-    // 開いている作業から始まり、Tabで止まるのは1か所だけ
-    await expect(at(/画面に配送日/)).toHaveFocus();
-    await userEvent.keyboard('{ArrowDown}');
-    await expect(at(/APIに項目/)).toHaveFocus();
-    await userEvent.keyboard('{ArrowLeft}');
+    // 開いているものから始まり、Tabで止まるのは1か所だけ
     await expect(at(/^backend/)).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    await expect(at(/打ち合わせメモ/)).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}');
-    await expect(at(/^backend/)).toHaveAttribute('aria-expanded', 'false');
+    await expect(at(/ECサイト/)).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect(at(/ECサイト/)).toHaveAttribute('aria-expanded', 'false');
     await userEvent.keyboard('{ArrowRight}{ArrowRight}');
-    await expect(at(/画面に配送日/)).toHaveFocus();
+    await expect(at(/^メインセッション/)).toHaveFocus();
     await userEvent.keyboard('{End}');
     await expect(at(/調べもの/)).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}{Home}');
@@ -159,20 +157,15 @@ export const キーボードで動ける: Story = {
 
 export const 押すと開く: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('treeitem', { name: /APIに項目/ }));
-    await expect(onOpen).toHaveBeenLastCalledWith('j1', 't2');
     await userEvent.click(canvas.getByRole('treeitem', { name: /ECサイト/ }));
     await expect(onOpen).toHaveBeenLastCalledWith('j1', 'main');
     await userEvent.click(canvas.getByRole('treeitem', { name: /^メインセッション/ }));
     await expect(onOpen).toHaveBeenLastCalledWith('j1', 'main');
     await userEvent.click(canvas.getByRole('treeitem', { name: /^打ち合わせメモ/ }));
     await expect(onOpen).toHaveBeenLastCalledWith('j1', 'l2');
-    // 完了した作業は、押すと開くだけ
-    await userEvent.click(canvas.getByRole('treeitem', { name: /^完了した作業/ }));
-    await expect(canvas.getByRole('treeitem', { name: /警告の条件/ })).toBeVisible();
-    await expect(onOpen).toHaveBeenCalledTimes(4);
     await userEvent.click(canvas.getByRole('treeitem', { name: 'ワークスペースを追加' }));
     await expect(onAct).toHaveBeenLastCalledWith('j1', 'place');
+    await expect(onOpen).toHaveBeenCalledTimes(3);
   },
 };
 
@@ -180,17 +173,17 @@ export const 長い名前は1行に収める: Story = {
   args: {
     data: view({
       projects: [project({ name: 'とても長い名前の、横には入りきらないプロジェクト' })],
-      tasks: [task({ title: '横には入りきらない、とても長い題名の作業です', state: 'proposed' })],
-      turns: [turn({ label: '開始の確認待ち' })],
+      tasks: [task({ state: 'question' })],
+      turns: [turn()],
     }),
     start: 't1',
   },
   play: async ({ canvas }) => {
-    const row = canvas.getByRole('treeitem', { name: /長い題名/ });
+    const row = canvas.getByRole('treeitem', { name: /長い名前/ });
     await expect(row.getBoundingClientRect().height).toBe(32);
-    await expect(canvas.getByText('開始待ち', { selector: '.state' })).toBeVisible();
+    await expect(canvas.getByText('1', { selector: '.state' })).toBeVisible();
     // 切れた名前は、重ねると全部読める
-    await expect(row).toHaveAttribute('title', expect.stringContaining('長い題名の作業です'));
+    await expect(row).toHaveAttribute('title', expect.stringContaining('入りきらないプロジェクト'));
   },
 };
 
@@ -225,17 +218,16 @@ export const 前の依頼を検索する: Story = {
   play: async ({ canvas }) => {
     const box = canvas.getByLabelText('検索');
     await userEvent.type(box, '警告');
-    await expect(names(canvas)).toEqual([
-      'ECサイト',
-      'メインセッション',
-      'backend',
-      '完了した作業',
-      '警告の条件を直す',
-    ]);
+    await expect(names(canvas)).toEqual(['ECサイト', 'メインセッション']);
+    const row = canvas.getByRole('treeitem', { name: /ECサイト/ });
+    await expect(row).toHaveAccessibleName(/一致 1件/);
+    // 開くと、右の一覧も同じ言葉で絞る
+    await userEvent.click(row);
+    await expect(onOpen).toHaveBeenLastCalledWith('j1', null, '警告');
     await userEvent.clear(box);
     await userEvent.type(box, 'どこにもない');
     await expect(canvas.getByText(/一致するものはありません/)).toBeVisible();
     await userEvent.clear(box);
-    await expect(names(canvas)).toHaveLength(10);
+    await expect(names(canvas)).toHaveLength(7);
   },
 };

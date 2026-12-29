@@ -1,36 +1,34 @@
 // 横のツリーの中身と、キーボードでの動き。画面からは切り離して、決まりだけを書く。
-import { isLive, STATE_LABEL, withMain } from './states.ts';
+// 作業は並べない。右の一覧にまとめ、ここではプロジェクトごとに、待ちと動きだけを伝える。
+import { isLive, withMain } from './states.ts';
 import { foldName } from './names.ts';
-import { HOME_NAME, isHome } from './places.ts';
 import { pressing } from './requests.ts';
-import type { ProjectView, TaskState, TreePlace, TreeTask, Turn } from './types.ts';
+import type { ProjectView, TreePlace, TreeTask, Turn } from './types.ts';
 
-/** you: 利用者の番 / run: 動いている / done: 終わった / none: 何もしていない */
+/** you: 利用者の番 / run: 動いている / done: 新しい報告がある / none: 何もしていない */
 export type Mark = 'you' | 'run' | 'done' | 'none';
 
-/**
- * main: メインセッション / place: ワークスペース / group: 記録にないワークスペースの作業のまとまり
- * done: 完了した作業のまとまり / add: ワークスペースを追加する行
- */
-export type RowKind = 'project' | 'main' | 'place' | 'group' | 'done' | 'task' | 'add';
+/** main: メインセッション / place: ワークスペース / add: ワークスペースを追加する行 */
+export type RowKind = 'project' | 'main' | 'place' | 'add';
 
 export interface Row {
   id: string;
   kind: RowKind;
-  level: 1 | 2 | 3 | 4;
+  level: 1 | 2;
   /** 1つ上の行。いちばん上ならnull */
   parent: string | null;
   project: string;
-  /** 作業の行だけ */
-  task: string | null;
   title: string;
-  /** 作業はワークスペースの名前、ワークスペースはフォルダのパス */
+  /** ワークスペースのフォルダのパス */
   place: string;
+  /** プロジェクトの行だけに付ける */
   mark: Mark;
   /** 右に出す短い状態。なければ空 */
   text: string;
-  /** この行が受け持つ、利用者の番の数。閉じていれば中の分も足す */
+  /** プロジェクトの、利用者の番の数 */
   count: number;
+  /** 検索の言葉に合う、依頼と作業の数 */
+  hits: number;
   /** 中のない行はnull */
   open: boolean | null;
   position: number;
@@ -41,7 +39,7 @@ export interface TreeInput {
   projects: readonly Pick<ProjectView, 'id' | 'name' | 'main' | 'jobs'>[];
   places: readonly TreePlace[];
   tasks: readonly TreeTask[];
-  turns: readonly Pick<Turn, 'project' | 'task' | 'label' | 'calm'>[];
+  turns: readonly Pick<Turn, 'project' | 'job' | 'calm' | 'task'>[];
   /** 開いているプロジェクト */
   project: string;
   /** 開いている作業かワークスペース。メインセッションならnull */
@@ -52,47 +50,9 @@ export interface TreeInput {
   find?: string;
 }
 
-/** 1行に収まるように短くした状態 */
-const SHORT: Record<TaskState, string> = {
-  ...STATE_LABEL,
-  proposed: '開始待ち',
-  agree: '承認待ち',
-  plan: '承認待ち',
-  unread: '報告なし',
-  check: '確認待ち',
-  done: '',
-};
-
-const NEW_FOLDER = '新しいフォルダ';
-const GONE = '以前のワークスペース';
-const DONE = '完了した作業';
-
-const own = (text: string, count: number): string => (count > 1 ? `${text} ${count}` : text);
-
 const busy = (t: TreeTask): boolean => isLive(t.state) || t.checking || withMain(t);
 
-/** 1行に収まる長さの、今の状態 */
-function shortState(t: TreeTask): string {
-  if (t.checking) return '検査中';
-  if (t.next !== undefined) return SHORT.queued;
-  return withMain(t) ? '確認中' : SHORT[t.state];
-}
-
-function taskMark(t: TreeTask, waits: boolean): Mark {
-  if (waits) return 'you';
-  if (busy(t)) return 'run';
-  return t.state === 'done' ? 'done' : 'none';
-}
-
 type Bare = Omit<Row, 'position' | 'size'>;
-
-/** 親が受け持つ行。閉じていれば、中の待ちと動きを引き受ける */
-function closedOver(row: Bare, count: number, running: boolean): Bare {
-  if (row.open !== false) return row;
-  const total = row.count + count;
-  if (total > 0) return { ...row, count: total, mark: 'you', text: String(total) };
-  return running && row.mark !== 'run' ? { ...row, mark: 'run', text: '' } : row;
-}
 
 const numbered = (rows: readonly Bare[]): Row[] =>
   rows.map((r) => {
@@ -101,159 +61,91 @@ const numbered = (rows: readonly Bare[]): Row[] =>
   });
 
 const mainRow = (project: string): string => `${project}/main`;
-const doneRow = (space: string): string => `${space}/done`;
 
-/** 作業を入れる行の番号。まだ許可していないフォルダと、外したワークスペースは、別にまとめる */
-function spaceOf(t: TreeTask, places: readonly TreePlace[]): string {
-  if (t.placeId === null) return `${t.project}/new/${t.place}`;
-  return isHome(t.placeId) || places.some((p) => p.id === t.placeId)
-    ? t.placeId
-    : `${t.project}/gone`;
+/** 検索の言葉に合う、依頼の数。依頼のない作業は、1つずつ数える。会話だけのものは、右の一覧に出ないので数えない */
+function hitsOf(
+  p: TreeInput['projects'][number],
+  o: TreeInput,
+  hit: (name: string) => boolean,
+): number {
+  const tasks = o.tasks.filter((t) => t.project === p.id);
+  const jobs = p.jobs ?? [];
+  const known = new Set(jobs.map((j) => j.id));
+  const shown = jobs.filter(
+    (j) =>
+      j.over !== undefined ||
+      tasks.some((t) => t.job === j.id) ||
+      o.turns.some((t) => t.project === p.id && t.job === j.id),
+  );
+  const matched = shown.filter(
+    (j) => hit(j.title) || tasks.some((t) => t.job === j.id && (hit(t.title) || hit(t.place))),
+  );
+  const loose = tasks.filter(
+    (t) => (t.job === undefined || !known.has(t.job)) && (hit(t.title) || hit(t.place)),
+  );
+  return matched.length + loose.length;
 }
 
-interface Space {
-  id: string;
-  kind: 'place' | 'group';
-  title: string;
-  dir: string;
-  text: string;
-  tasks: TreeTask[];
-}
-
-/** プロジェクトの中のまとまり。許可前のフォルダ、ワークスペース、外したワークスペースの順 */
-function spacesOf(project: string, o: TreeInput): Space[] {
-  const mine = o.places.filter((p) => p.project === project);
-  const spaces: Space[] = mine.map(({ id, name, dir }) => ({
-    id,
-    kind: 'place',
-    title: name,
-    dir,
-    text: '',
-    tasks: [],
-  }));
-  // 新しい作業を上にする
-  for (const t of o.tasks.filter((x) => x.project === project).toReversed()) {
-    const id = spaceOf(t, mine);
-    const known = spaces.find((s) => s.id === id);
-    if (known !== undefined) {
-      known.tasks.push(t);
-      continue;
-    }
-    const fresh = t.placeId === null;
-    const space: Space = {
-      id,
-      kind: 'group',
-      title: fresh ? t.place || NEW_FOLDER : isHome(t.placeId) ? HOME_NAME : GONE,
-      dir: '',
-      text: fresh ? '許可前' : '',
-      tasks: [t],
-    };
-    if (fresh) spaces.unshift(space);
-    else spaces.push(space);
-  }
-  return spaces;
+/** プロジェクトの今。確認の数、動いているか、まだ見ていない報告の順に見る */
+function stateOf(p: TreeInput['projects'][number], o: TreeInput): Pick<Row, 'mark' | 'text'> {
+  const waits = pressing(o.turns).filter((t) => t.project === p.id).length;
+  if (waits > 0) return { mark: 'you', text: String(waits) };
+  if (p.main === 'running' || o.tasks.some((t) => t.project === p.id && busy(t)))
+    return { mark: 'run', text: '' };
+  // 作業のマージ待ちは、右の一覧で分かる
+  const told = o.turns.some((t) => t.calm === true && t.project === p.id && t.task === null);
+  return told ? { mark: 'done', text: '新しい報告' } : { mark: 'none', text: '' };
 }
 
 /** 見えている行を、上から順に並べる */
 export function rowsOf(o: TreeInput): Row[] {
-  const urgent = pressing(o.turns);
-  const waitsOf = (project: string, task: string | null): Pick<Turn, 'label'>[] =>
-    urgent.filter((t) => t.project === project && t.task === task);
-  const reports = (project: string): number =>
-    o.turns.filter((t) => t.calm === true && t.project === project && t.task === null).length;
-  const waits = (list: readonly TreeTask[]): number =>
-    list.reduce((n, t) => n + waitsOf(t.project, t.id).length, 0);
-  const taskRow = (t: TreeTask, level: 3 | 4, parent: string): Bare => {
-    const turns = waitsOf(t.project, t.id);
-    const permit = turns.some((w) => w.label === '許可待ち');
-    const state = permit ? '許可待ち' : shortState(t);
-    return {
-      id: t.id,
-      kind: 'task',
-      level,
-      parent,
-      project: t.project,
-      task: t.id,
-      title: t.title,
-      place: t.place,
-      mark: taskMark(t, turns.length > 0),
-      text: own(state, turns.length),
-      count: turns.length,
-      open: null,
-    };
-  };
   const out: Bare[] = [];
   const find = foldName((o.find ?? '').trim());
-  const forced = find === '' ? undefined : true;
-  const hit = (...names: (string | undefined)[]): boolean =>
-    names.some((n) => n !== undefined && foldName(n).includes(find));
+  const hit = (name: string): boolean => foldName(name).includes(find);
   for (const p of o.projects) {
-    const bare: Bare = {
+    const mine = o.places.filter((x) => x.project === p.id);
+    const named = find === '' || hit(p.name);
+    const places = named ? mine : mine.filter((x) => hit(x.name));
+    const hits = find === '' ? 0 : hitsOf(p, o, hit);
+    if (!named && places.length + hits === 0) continue;
+    const { mark, text } = stateOf(p, o);
+    const open = find === '' ? (o.toggled.get(p.id) ?? p.id === o.project) : true;
+    const top: Bare = {
       id: p.id,
       kind: 'project',
       level: 1,
       parent: null,
       project: p.id,
-      task: null,
       title: p.name,
       place: '',
+      mark,
+      text: hits > 0 ? `一致 ${hits}件` : text,
+      count: mark === 'you' ? Number(text) : 0,
+      hits,
+      open,
+    };
+    out.push(top);
+    if (!open) continue;
+    const inside: Bare = {
+      ...top,
+      level: 2,
+      parent: p.id,
       mark: 'none',
       text: '',
       count: 0,
+      hits: 0,
       open: null,
     };
-    const spaces = spacesOf(p.id, o)
-      .map((s) => ({
-        ...s,
-        tasks: s.tasks.filter((t) =>
-          hit(p.name, s.title, t.title, p.jobs?.find((j) => j.id === t.job)?.title),
-        ),
-      }))
-      .filter((s) => find === '' || s.tasks.length > 0 || hit(p.name, s.title));
-    if (find !== '' && spaces.length === 0 && !hit(p.name)) continue;
-    const tasks = spaces.flatMap((s) => s.tasks);
-    const mine = waitsOf(p.id, null).length;
-    const told = reports(p.id);
-    const thinking = p.main === 'running';
-    const open = forced ?? o.toggled.get(p.id) ?? p.id === o.project;
-    out.push(closedOver({ ...bare, open }, mine + waits(tasks), thinking || tasks.some(busy)));
-    if (!open) continue;
-    const inside: Bare = { ...bare, level: 2, parent: p.id };
-    out.push({
-      ...inside,
-      id: mainRow(p.id),
-      kind: 'main',
-      title: 'メインセッション',
-      mark: mine > 0 ? 'you' : thinking ? 'run' : told > 0 ? 'done' : 'none',
-      text: mine > 0 ? own('要確認', mine) : thinking ? '応答中' : told > 0 ? '新しい報告' : '',
-      count: mine,
-    });
-    for (const s of spaces) {
-      const { id, kind, title, text } = s;
-      const shown = s.tasks.length === 0 ? null : (forced ?? o.toggled.get(id) ?? true);
-      const row: Bare = { ...inside, id, kind, title, text, place: s.dir, open: shown };
-      out.push(closedOver(row, waits(s.tasks), s.tasks.some(busy)));
-      if (shown !== true) continue;
-      const over = s.tasks.filter((t) => t.state === 'done' && !busy(t) && waits([t]) === 0);
-      const left = s.tasks.filter((t) => !over.includes(t));
-      out.push(...left.map((t) => taskRow(t, 3, id)));
-      if (over.length === 0) continue;
-      const doneId = doneRow(id);
-      const holds = over.some((t) => t.id === o.picked);
-      const unfolded = forced ?? o.toggled.get(doneId) ?? holds;
-      out.push({
+    out.push(
+      { ...inside, id: mainRow(p.id), kind: 'main', title: 'メインセッション' },
+      ...places.map((x): Bare => ({
         ...inside,
-        id: doneId,
-        kind: 'done',
-        level: 3,
-        parent: id,
-        title: DONE,
-        mark: 'done',
-        text: String(over.length),
-        open: unfolded,
-      });
-      if (unfolded) out.push(...over.map((t) => taskRow(t, 4, doneId)));
-    }
+        id: x.id,
+        kind: 'place',
+        title: x.name,
+        place: x.dir,
+      })),
+    );
     if (find === '')
       out.push({ ...inside, id: `${p.id}/add`, kind: 'add', title: 'ワークスペースを追加' });
   }
@@ -262,22 +154,19 @@ export function rowsOf(o: TreeInput): Row[] {
 
 /** 読み上げに使う、行の状態 */
 export function spoken(row: Row): string {
-  if (row.kind === 'done') return `${row.text}件`;
-  if (row.open === false && row.count > 0) return `${row.count}件の確認が必要`;
-  if (row.text !== '') return row.text;
-  return { you: '確認が必要', run: '実行中', done: '完了', none: '' }[row.mark];
+  const state =
+    row.count > 0
+      ? `${row.count}件の確認が必要`
+      : { you: '', run: '実行中', done: '新しい報告', none: '' }[row.mark];
+  return [row.hits > 0 ? row.text : '', state].filter((x) => x !== '').join('、');
 }
 
-/** 今開いている行。閉じた中にあれば、見えているいちばん近い上の行 */
+/** 今開いている行。作業なら、そのワークスペース。閉じた中にあれば、プロジェクトの行 */
 export function currentRow(rows: readonly Row[], o: TreeInput): string {
   const { project, picked } = o;
-  const task = o.tasks.find((t) => t.id === picked && t.project === project);
-  const space = task === undefined ? '' : spaceOf(task, o.places);
-  const chain =
-    picked === null
-      ? [mainRow(project)]
-      : [picked, ...(space === '' ? [] : [doneRow(space), space])];
-  return chain.find((id) => rows.some((r) => r.id === id)) ?? project;
+  const space = o.tasks.find((t) => t.id === picked && t.project === project)?.placeId ?? picked;
+  const chain = [...(space === null ? [] : [space]), mainRow(project), project];
+  return chain.find((id) => rows.some((r) => r.id === id)) ?? rows[0]?.id ?? '';
 }
 
 /** キーを押した後の動き。移る先の行か、開け閉めする行 */
