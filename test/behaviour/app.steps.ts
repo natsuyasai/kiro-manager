@@ -171,6 +171,7 @@ const ACTS: Record<string, string> = {
   ほかの合言葉で報告する: 'wrongkey',
   最初の一度だけ報告を書かない: 'noreport1',
   応答が終わった後に報告を送る: 'late',
+  報告を書いている途中で応答が終わる: 'lateacross',
   プッシュしようとする: 'push',
   'プッシュするスクリプトを動かそうとし、拒否されたら別の方法で進める': 'pushscript,detour',
   ワークスペースの外にファイルを書こうとする: 'outside',

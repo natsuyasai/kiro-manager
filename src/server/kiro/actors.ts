@@ -412,8 +412,10 @@ export class Actors {
       const { session, onLate } = actor;
       if (actor.busy || onLate === null || session === null) return;
       const r = readReport(session.text.slice(actor.seen), actor.key);
+      // 報告の途中までなら、残りが届いた時に、初めから読み直す
+      if (!r.ok) return;
       actor.seen = session.text.length;
-      if (r.ok) onLate(r);
+      onLate(r);
     }, LATE_MS);
   }
 }

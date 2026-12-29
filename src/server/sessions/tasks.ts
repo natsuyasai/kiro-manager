@@ -247,7 +247,8 @@ export class Tasks {
       actor.cut = false;
       this.#spend(t);
       const { read, open } = done;
-      actor.seen = actor.session?.text.length ?? 0;
+      // 報告を書いている途中で応答が終わることがある。まだ読めていなければ、初めから読み直す
+      actor.seen = read.ok ? (actor.session?.text.length ?? 0) : 0;
       actor.onLate = (late) => {
         const waiting = t.state === 'check' || t.state === 'ready' || t.state === 'unread';
         if (!waiting || t.checking) return;

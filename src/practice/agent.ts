@@ -74,6 +74,8 @@ interface Talk {
   /** 利用者の文にあった場所 */
   places: string[];
   key: string;
+  /** 聞き直された応答の終わりをまたいで送る報告 */
+  ended?: Report;
   /** 自動承認の相談で出した案 */
   advice?: Json;
   last: Report | null;
@@ -1042,6 +1044,11 @@ async function work(t: Talk, q: string): Promise<Report> {
 
 async function playWork(t: Talk, q: string): Promise<void> {
   const report = await work(t, q);
+  if (bad('lateacross') && report.status === 'done') {
+    await say(t.id, 'テストが裏で動いています。\n');
+    t.ended = report;
+    return;
+  }
   if (bad('late') && report.status === 'done') {
     await say(t.id, 'テストが裏で動いています。\n');
     setTimeout(() => void finish(t, report), 900);
@@ -1241,6 +1248,16 @@ async function finish(t: Talk, r: Report): Promise<void> {
   if (bad('steerlate')) await readSteers(t);
 }
 
+/** 報告の枠の途中で応答が終わり、残りは後から届く */
+async function across(t: Talk, r: Report): Promise<void> {
+  const whole = block('report', JSON.stringify({ v: 1, key: t.key, ...r }));
+  const tell = (text: string): void =>
+    update(t.id, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+  tell(whole.slice(0, 40));
+  await sleep(SLOW);
+  setTimeout(() => tell(whole.slice(40)), 200);
+}
+
 /** 考えている途中の文。返事とは別に届く */
 function think(id: string): void {
   if (bad('nothink')) return;
@@ -1298,6 +1315,7 @@ async function prompt(t: Talk, q: string): Promise<void> {
     await (isMain ? playMain(t, q) : t.flows ? playFlow(t, q) : playWork(t, q));
   else if (isMain)
     await say(t.id, block('manager', JSON.stringify({ v: 1, key: t.key, actions: [] })));
+  else if (t.ended !== undefined) await across(t, t.ended);
   else if (t.last === null) await say(t.id, 'まだ動いています。\n');
   else await finish(t, t.last);
 }
