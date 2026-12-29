@@ -7,12 +7,14 @@ import path from 'node:path';
 import { FILE_MAX, tooBig } from '../shared/attached.ts';
 import type { OpError } from '../shared/types.ts';
 import { VERSION } from '../shared/version.ts';
+import { readHave } from '../shared/wire.ts';
 import { openAt } from './address.ts';
 import type { Address, AddressBook } from './address.ts';
 import { Bad, messageOf } from './common/errors.ts';
 import { asJson, asText, parseJson } from './common/json.ts';
 import type { Manager } from './manager.ts';
 import { isDoable } from './ops.ts';
+import { pack } from './pack.ts';
 
 const FILES: Readonly<Record<string, readonly [string, string]>> = {
   '/': ['index.html', 'text/html'],
@@ -176,7 +178,11 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
     const param = (name: string): string => url.searchParams.get(name) ?? '';
     if (req.method === 'GET' && at === '/api/state') {
       if (url.searchParams.has('rev')) await m.wait(Number(param('rev')), WAIT_MS);
-      json(res, 200, m.view(param('project'), !fixed));
+      const view = m.view(param('project'), !fixed);
+      // 画面は、持っている部分の印を付けて求める。同じ部分は送らない。印がなければ、全部を送る
+      const have = req.headers['x-have'];
+      if (typeof have === 'string') reply(res, 200, pack(view, readHave(have)), 'application/json');
+      else json(res, 200, view);
     } else if (req.method === 'GET' && at === '/api/hello') {
       json(res, 200, {});
     } else if (req.method === 'GET' && at === '/api/past') {

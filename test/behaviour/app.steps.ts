@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { expect } from 'vitest';
 import { compose } from '../../src/shared/guides.ts';
 import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
@@ -14,6 +15,8 @@ import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { filledText } from '../../src/shared/usage.ts';
 import { TRUST, trustOf } from '../../src/shared/trust.ts';
+import { haveText } from '../../src/shared/wire.ts';
+import type { Wire } from '../../src/shared/wire.ts';
 import { judge } from '../../src/server/approvals/policy.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
@@ -251,6 +254,15 @@ const ACTS: Record<string, string> = {
 };
 
 const list = (text: string): string[] => text.split('、');
+
+/** 画面に渡す状態の、部分の呼び方 */
+const PART: Record<string, string> = {
+  会話: 'msgs',
+  設定: 'settings',
+  モデル: 'models',
+  許可の履歴: 'perms',
+  作業: 'tasks',
+};
 
 const WAYS: Record<string, OrderWay> = {
   応答の途中で: 'steer',
@@ -3542,6 +3554,49 @@ export const appSteps: Steps<AppWorld> = {
     expect(copies((await w.tool()).data).map((f) => path.basename(f))).toEqual([name]),
   '渡したファイルのコピーは、1つも残っていない': async (w) =>
     expect(copies((await w.tool()).data)).toEqual([]),
+
+  // 画面への知らせ
+  '画面と同じ受け取り方で、今の状態を受け取る': async (w) => await w.receive(),
+  '届いた部分に、「{}」がある': (w, name) => {
+    expect(Object.keys(w.wire.parts)).toContain(PART[name]);
+  },
+  '届いた部分に、{}はない': (w, names) => {
+    const got = Object.keys(w.wire.parts);
+    for (const [, name = ''] of names.matchAll(/「(.+?)」/g)) {
+      expect(PART[name], name).toBeDefined();
+      expect(got, name).not.toContain(PART[name]);
+    }
+  },
+  '届いた部分は、1つもない': async (w) => {
+    // 返事の後に遅れて届く知らせで、変わることがある。落ち着いた後は、何も届かない
+    for (let i = 0; i < 40 && Object.keys(w.wire.parts).length > 0; i++) {
+      await sleep(50);
+      await w.receive();
+    }
+    expect(Object.keys(w.wire.parts)).toEqual([]);
+  },
+  '届いたものは、全部を受け取った時と同じ内容になる': async (w) => {
+    const x = await w.tool();
+    let whole = await x.view();
+    // 2つの受け取りの間に進んだ時は、受け取り直して比べる
+    for (let i = 0; i < 40 && !isDeepStrictEqual(w.taken, whole); i++) {
+      await sleep(50);
+      await w.receive();
+      whole = await x.view();
+    }
+    expect(w.taken).toEqual(whole);
+  },
+  '画面が持っていない部分を、持っていることにして、今の状態を受け取る': async (w) => {
+    const x = await w.tool();
+    const r = await x.fetch(`/api/state?project=${x.project}`, { headers: { 'x-have': '-' } });
+    const now = (await r.json()) as Wire;
+    await w.receive(haveText(now.sums));
+  },
+  '届いた分は、持っている分と合わせられない': (w) => {
+    expect(w.wire.parts).toEqual({});
+    expect(w.taken).toBeNull();
+  },
+  '何も持っていないことにして、今の状態を受け取る': async (w) => await w.receive(''),
 
   // 起動し直す時
   'アプリを終了して、もう一度起動する': async (w) => {

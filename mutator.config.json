@@ -14,6 +14,7 @@
     "src/shared/states.ts",
     "src/shared/timeline.ts",
     "src/shared/tree.ts",
+    "src/shared/wire.ts",
     "src/server/approvals/auto.ts",
     "src/server/kiro/blocks.ts",
     "src/server/common/errors.ts",

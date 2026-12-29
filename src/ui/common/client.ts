@@ -13,6 +13,8 @@ import type {
   Thought,
   View,
 } from '../../shared/types.ts';
+import { Receiver } from '../../shared/wire.ts';
+import type { Wire } from '../../shared/wire.ts';
 
 export type Past = Pick<View, 'msgs' | 'older'>;
 
@@ -73,11 +75,24 @@ export function httpClient(key: () => string): Client {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 同じ型を使ってこのアプリが書いたもの
     return (await r.json()) as T;
   };
+  /** 受け取った状態。次からは、変わった部分だけを受け取って、これと合わせる */
+  const receiver = new Receiver();
   return {
     async view(project, rev, signal) {
-      const q = new URLSearchParams({ project });
-      if (rev !== undefined) q.set('rev', String(rev));
-      return await call<View>(`/api/state?${q}`, signal === undefined ? {} : { signal });
+      const stop = signal === undefined ? {} : { signal };
+      const ask = async (have: string, wait: boolean): Promise<Wire> => {
+        const q = new URLSearchParams({ project });
+        if (wait && rev !== undefined) q.set('rev', String(rev));
+        // 何も持っていない時も、この受け取り方だと分かるように、印の欄は付ける
+        const headers = { 'x-have': have === '' ? '-' : have };
+        return await call<Wire>(`/api/state?${q}`, { ...stop, headers });
+      };
+      const view = receiver.take(await ask(receiver.have, true));
+      if (view !== null) return view;
+      // 別の求めの答えが先に届き、持っている部分が入れ替わっていた。待たずに、全部を受け取り直す
+      const whole = receiver.take(await ask('', false));
+      if (whole === null) throw new Error('アプリから受け取った内容が、そろっていません。');
+      return whole;
     },
     async diff(id, file) {
       return (await call<{ text: string }>(`/api/diff?${new URLSearchParams({ id, file })}`)).text;

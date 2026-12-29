@@ -72,6 +72,7 @@ lintは「誤り」と「怪しい書き方」の規則をすべてエラーに�
 | `src/ui/browser/` | 通知、インストール、鍵の受け渡し、アプリが止まっている時の画面 |
 | `src/ui/chat/`、`detail/`、`tree/`、`home/`、`settings/` | 中央の会話、右の詳細、左のツリー、ホーム、設定。部品の隣に、Storybookの例とテスト（`*.stories.tsx`）を置く |
 | `src/shared/` | 画面と管理アプリの両方で使う型と決まり |
+| `src/shared/wire.ts`、`src/server/pack.ts` | 画面へ渡す状態の渡し方。状態を項目ごとの部分に分け、画面が持っている分と中身が違う部分だけを渡す。作業のうち、Kiroが話している間だけ変わる分（`lives`）は、作業の記録と別の部分にしている |
 | `src/update/` | `update.cmd` と `back.cmd` の中身 |
 | `src/practice/` | 練習用の模擬の相手。Kiroではありません |
 | `checks/` | Kiro CLIの動きを1項目ずつ確かめるプログラム。1つのファイルで動くよう、JavaScriptのままです |

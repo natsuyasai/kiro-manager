@@ -19,6 +19,8 @@ import type {
   TaskView,
   View,
 } from '../../src/shared/types.ts';
+import { Receiver } from '../../src/shared/wire.ts';
+import type { Wire } from '../../src/shared/wire.ts';
 import { fakeKiro, git, launch, PLAIN, TMP } from '../support/boot.ts';
 import type { BootOptions, Tool } from '../support/boot.ts';
 import { systemPath } from '../support/places.ts';
@@ -77,6 +79,10 @@ export class AppWorld {
   /** 広すぎる許可を足そうとした結果 */
   wide = { saved: true, wide: [] as string[] };
   readonly visitor = new Visitor();
+  /** 画面と同じ受け取り方で受け取った分。合わせられなかった時は、takenがnull */
+  readonly receiver = new Receiver();
+  wire: Wire = { sums: {}, parts: {} };
+  taken: View | null = null;
   #squatter: net.Server | null = null;
   /** プロジェクトの番号。表示名で引く */
   readonly ids = new Map<string, string>();
@@ -176,6 +182,15 @@ export class AppWorld {
   /** 自分のフォルダで使っている時の場所。「/」で始まる時は、そのまま使う */
   at(name: string): string {
     return name.startsWith('/') ? systemPath(name) : path.join(this.options.home ?? '', name);
+  }
+
+  /** 画面と同じように、持っている部分の印を付けて受け取り、持っている分と合わせる */
+  async receive(have = this.receiver.have): Promise<void> {
+    const x = await this.tool();
+    const headers = { 'x-have': have === '' ? '-' : have };
+    const r = await x.fetch(`/api/state?project=${x.project}`, { headers });
+    this.wire = (await r.json()) as Wire;
+    this.taken = this.receiver.take(this.wire);
   }
 
   /** 開いているプロジェクトのフォルダの中 */
