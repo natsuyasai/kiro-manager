@@ -2613,6 +2613,9 @@ export const screenSteps: Steps<ScreenWorld> = {
   '「{}」に「{}」と入力し、Enterを押す': async (w, label, text) => {
     await userEvent.type(await w.canvas.findByLabelText(label), `${text}{Enter}`);
   },
+  '「{}」に「{}」と入力してEnterを押し、すぐに「{}」と書き足す': async (w, label, text, more) => {
+    await userEvent.type(await w.canvas.findByLabelText(label), `${text}{Enter}${more}`);
+  },
   '押せるようになってから「{}」を押す': async (w, name) => {
     await userEvent.click(await pressable(w, name));
   },

@@ -56,7 +56,7 @@ export const said = (o: Partial<Message>): Message => ({
 class Acting extends FakeClient {
   /** 作ったプロジェクトが一覧に届くまでの時間 */
   delay = 0;
-  /** 会話の送信が届くまでの時間 */
+  /** 会話や指示の送信が届くまでの時間 */
   slow = 0;
   /** 答えた後に、すぐに届く次の許可 */
   next: Ask | null = null;
@@ -94,7 +94,7 @@ class Acting extends FakeClient {
 
   override async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
     const result = await super.do(op, args);
-    if (op === 'say' && this.slow > 0)
+    if ((op === 'say' || op === 'tell') && this.slow > 0)
       await new Promise((next) => {
         setTimeout(next, this.slow);
       });

@@ -207,7 +207,7 @@ function Composer({
   onRequest: (() => void) | undefined;
 }): ReactNode {
   const action = useAction();
-  const [text, setText] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
+  const [text, setText, sent] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
   if (task.state === 'proposed') return null;
   if (!isOpen(task.state) && !inLine(task)) {
     return onRequest === undefined ? (
@@ -227,7 +227,8 @@ function Composer({
   const send = async (): Promise<void> => {
     if (off) return;
     const to = step === undefined || !isLive(task.state) ? {} : { step: step.id };
-    if ((await action.run('tell', { id: task.id, text, ...to })) !== null) setText('');
+    // 送っている間に書き足した分は残す
+    if ((await action.run('tell', { id: task.id, text, ...to })) !== null) sent(text);
   };
   return (
     <form
