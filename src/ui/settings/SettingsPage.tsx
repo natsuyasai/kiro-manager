@@ -44,6 +44,13 @@ const RULES: readonly [string, string][] = [
   ],
 ];
 
+const SHORTCUTS: readonly [string, string][] = [
+  ['Ctrl+K', '検索を開く'],
+  ['F6', '確認が必要な、いちばん古いカードへ移る'],
+  ['Shift+F6', '右の「依頼と作業」の一覧へ移る'],
+  ['↑ ↓', '左のツリー、会話の発言、右の一覧で、前後へ移る'],
+  ['Esc', '窓やメニューを閉じる。入力欄では、返信先を取り消す'],
+];
 const KEYS: readonly SendKey[] = ['enter', 'ctrl-enter'];
 const COUNTS = Array.from({ length: MAX_AT_ONCE }, (_, i) => i + 1);
 const THEMES: readonly [Theme, string][] = [
@@ -178,6 +185,19 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           onPick={(max) => set({ max })}
         />
         <Alert>{action.error}</Alert>
+      </section>
+      <section className="stack" aria-label="キーボードでの操作">
+        <h2>キーボードでの操作</h2>
+        <dl className="keys">
+          {SHORTCUTS.map(([key, does]) => (
+            <div key={key}>
+              <dt>
+                <kbd>{key}</kbd>
+              </dt>
+              <dd>{does}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
       <StandardSection pick={s.pick} models={view.models} />
       <section className="stack" aria-label="保存先">

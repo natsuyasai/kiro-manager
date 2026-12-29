@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { pressing } from '../shared/requests.ts';
 import { PANE } from '../shared/states.ts';
-import type { ProjectView, Theme, View } from '../shared/types.ts';
+import type { Found, ProjectView, Theme, View } from '../shared/types.ts';
 import type { Target } from '../shared/notices.ts';
 import { EVERY, useNotices } from './browser/notifier.ts';
 import { share } from './browser/share.ts';
@@ -17,12 +17,13 @@ import type { Client } from './common/client.ts';
 import { Chat } from './chat/Chat.tsx';
 import type { Jump } from './chat/Chat.tsx';
 import { NewProjectDialog, NewSessionDialog } from './tree/Dialogs.tsx';
+import { Finder } from './common/Finder.tsx';
 import { Home } from './home/Home.tsx';
 import type { OpenProject } from './home/Home.tsx';
 import { Alert, Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
 import { Pane } from './detail/Pane.tsx';
 import type { Side } from './detail/Pane.tsx';
-import { ProjectSettings } from './settings/Places.tsx';
+import { NOTES, ProjectSettings } from './settings/Places.tsx';
 import { MAIN, openNow, requestSpot, settingUp, turnOf } from './common/select.ts';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
@@ -110,6 +111,8 @@ function ProjectPage({
   onSession,
   onSettings,
   refresh,
+  seek,
+  onSought,
 }: {
   view: View;
   project: ProjectView;
@@ -132,6 +135,8 @@ function ProjectPage({
   onSession: (place: string) => void;
   onSettings: () => void;
   refresh: () => void;
+  seek: string;
+  onSought: () => void;
 }): ReactNode {
   const [opened, setOpened] = useState(0);
   /** 構成の図を、頼まれて開いた回数 */
@@ -190,6 +195,8 @@ function ProjectPage({
         onAnswered={refresh}
         onAddPlace={onAddPlace}
         onMore={overview}
+        seek={seek}
+        onSought={onSought}
         onStructure={() => {
           onPick(MAIN);
           onPaned(true);
@@ -270,6 +277,21 @@ function useTurnKey(): void {
   }, []);
 }
 
+/** Ctrl+Kで、検索を開く。ほかの窓を開いている間は開かない */
+function useFindKey(onFind: () => void): void {
+  useEffect(() => {
+    const look = (e: KeyboardEvent): void => {
+      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey)
+        return;
+      // ブラウザーの検索欄へ移らないようにする
+      e.preventDefault();
+      if (document.querySelector('dialog[open]') === null) onFind();
+    };
+    addEventListener('keydown', look);
+    return () => removeEventListener('keydown', look);
+  }, [onFind]);
+}
+
 /** 新しく確認が必要になったら、題名と読み上げで伝える */
 function Announcer({ count }: { count: number }): ReactNode {
   useEffect(() => {
@@ -326,6 +348,12 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [starting, setStarting] = useState<{ project: string; place: string | null } | null>(null);
   /** 狭い画面で、左の欄を開いている */
   const [listed, setListed] = useState(false);
+  const [finding, setFinding] = useState(false);
+  /** 検索で選んだ発言。会話に見せたら空に戻す */
+  const [seek, setSeek] = useState('');
+  const sought = useCallback(() => setSeek(''), []);
+  /** 検索から記憶を開いた回数。設定のページを、その項目から開き直す */
+  const [noted, setNoted] = useState(0);
   const [quitting, setQuitting] = useState(false);
   /** 終了を断られた理由 */
   const [refused, setRefused] = useState<string | null>(null);
@@ -346,6 +374,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
       : wanted;
   useTheme(view?.settings.theme);
   useTurnKey();
+  useFindKey(useCallback(() => setFinding(true), []));
   const width = drag ?? view?.settings.pane ?? PANE.first;
   const keepWidth = (next: number): void => {
     setDrag(next);
@@ -379,6 +408,21 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   };
   /** 設定のページごとの、前に見ていた項目 */
   const [groups] = useState(() => new Map<string, string>());
+  const openFound = ({ kind, id, project: of }: Found): void => {
+    setFinding(false);
+    if (kind === 'note') {
+      groups.set('project', NOTES);
+      setNoted((n) => n + 1);
+      setProject(of);
+      setPage('project-settings');
+      return;
+    }
+    setFind('');
+    open(of, kind === 'request' || kind === 'task' ? id : null);
+    if (kind !== 'message') return;
+    if (!matchMedia(WIDE).matches) setPaned(false);
+    setSeek(id);
+  };
   const quit = async (): Promise<void> => {
     try {
       await client.do('quit', {});
@@ -485,13 +529,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                   now={page === 'work' ? (side ? now : MAIN) : null}
                   toggled={toggled}
                   onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
-                  onOpen={(id, pick, sought) => {
-                    open(id, pick, false);
-                    if (sought === undefined) return;
-                    setFind(sought);
-                    setPicked(null);
-                    setPaned(true);
-                  }}
+                  onOpen={(id, pick) => open(id, pick, false)}
+                  onFind={() => setFinding(true)}
                   onSettings={(id) => {
                     setProject(id);
                     setListed(false);
@@ -539,6 +578,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                     onSession={(place) => setStarting({ project: project.id, place })}
                     onSettings={() => setPage('project-settings')}
                     refresh={refresh}
+                    seek={seek}
+                    onSought={sought}
                   />
                 ) : (
                   <main>
@@ -546,7 +587,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                       <SettingsPage view={view} project={project?.id ?? ''} />
                     ) : page === 'project-settings' && project !== undefined ? (
                       <ProjectSettings
-                        key={project.id}
+                        key={`${project.id}/${noted}`}
                         view={view}
                         project={project}
                         onGone={() => setPage('home')}
@@ -593,6 +634,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                 }}
               />
             ) : null}
+            {finding ? <Finder onOpen={openFound} onClose={() => setFinding(false)} /> : null}
             {quitting ? (
               <ConfirmDialog
                 title="アプリを終了しますか？"

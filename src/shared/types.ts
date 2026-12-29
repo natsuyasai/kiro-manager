@@ -675,6 +675,19 @@ export interface Thought {
   cut: boolean;
 }
 
+/** 検索で見つかったもの */
+export interface Found {
+  kind: 'project' | 'request' | 'task' | 'note' | 'message';
+  id: string;
+  project: string;
+  projectName: string;
+  /** 名前か、合った所の前後 */
+  text: string;
+  /** 結果の文か、ワークスペースの名前 */
+  more?: string;
+  at: string;
+}
+
 /** 利用者が渡したファイル。中身は、アプリの記録の中のコピー */
 export interface AttachedFile {
   id: string;

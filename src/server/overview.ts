@@ -27,6 +27,8 @@ import { mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
 const MAX_TALK = 300;
+/** 探した発言の前に、一緒に渡す数 */
+const MARGIN = 20;
 const MAX_DONE = 30;
 /** 画面が受け取るたびに渡す、書きかけの返事の長さ */
 const MAX_LIVE = 30_000;
@@ -48,16 +50,19 @@ export function recent(all: readonly Message[], max = MAX_TALK): Pick<View, 'msg
   return { msgs: all.filter((m) => kept.has(m)), older: Math.max(0, talk.length - max) };
 }
 
-/** 前に渡した分より古い会話。新しいほうから、一度に渡す分だけ */
+/** 前に渡した分より古い会話。新しいほうから、一度に渡す分だけ。fromがあれば、その発言の少し前まで */
 export function past(
   all: readonly Message[],
   before: string,
   max = MAX_TALK,
+  from = '',
 ): Pick<View, 'msgs' | 'older'> {
   const talk = all.filter(inTalk);
   const at = talk.findIndex((m) => m.id === before);
   const old = at === -1 ? [] : talk.slice(0, at);
-  return { msgs: old.slice(-max), older: Math.max(0, old.length - max) };
+  const start = old.findIndex((m) => m.id === from);
+  const count = start === -1 ? max : Math.max(max, old.length - start + MARGIN);
+  return { msgs: old.slice(-count), older: Math.max(0, old.length - count) };
 }
 
 /** 見た所より後の、メインセッションの返事の数。見た所の記録がなければ、全部見たものとする */
@@ -305,10 +310,12 @@ export class Overview {
     return { text, cut };
   }
 
-  past(project: string, before: string): Pick<View, 'msgs' | 'older'> {
+  past(project: string, before: string, from = ''): Pick<View, 'msgs' | 'older'> {
     return past(
       this.#core.store.all('msg', (m) => m.project === project),
       before,
+      MAX_TALK,
+      from,
     );
   }
 

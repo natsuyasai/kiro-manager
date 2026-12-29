@@ -49,7 +49,7 @@ import type { Selected } from '../common/select.ts';
 import { PlanCard } from './FlowCard.tsx';
 import { freshFrom, useNewLine, useSeen } from './seen.ts';
 import { FlowLines } from './FlowLines.tsx';
-import { usePast } from './past.ts';
+import { usePast, useSeek } from './past.ts';
 import { MissingBand } from '../common/MoveDialog.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { Setup } from '../home/Setup.tsx';
@@ -283,6 +283,9 @@ interface Props {
   onAddPlace?: () => void;
   /** 構成の図を、詳細に出す */
   onStructure?: () => void;
+  /** 検索で選んだ発言。見せたら、onSoughtで戻す */
+  seek?: string;
+  onSought?: () => void;
   /** 依頼を、詳細に出す。番号があれば、その依頼まで移る */
   onMore?: (job?: string) => void;
 }
@@ -358,6 +361,8 @@ export function Chat({
   onAddPlace = nothing,
   onStructure = nothing,
   onMore = nothing,
+  seek = '',
+  onSought = nothing,
 }: Props): ReactNode {
   const action = useAction();
   const past = usePast(latest, project.id);
@@ -593,13 +598,10 @@ export function Chat({
     setMenu(null);
     opener.current?.focus({ preventScroll: true });
   }, []);
-  const go = (to: ReplyTo): void => {
-    const at = spotOf(to, view.msgs, turns);
+  /** 発言かカードを、会話の中ほどに出して、キーボードの位置も移す */
+  const reveal = (id: string): void => {
     const box = log.current;
-    const el =
-      at === null
-        ? null
-        : document.getElementById('turn' in at ? `turn-${at.turn}` : placeOf(at.message));
+    const el = document.getElementById(id);
     if (box === null || el === null) return;
     for (let fold = el.closest('details'); fold !== null;) {
       fold.open = true;
@@ -611,6 +613,11 @@ export function Chat({
     box.scrollTop += body.top - frame.top - Math.max(GAP, (frame.height - body.height) / 2);
     (el.querySelector<HTMLElement>('[data-turn]') ?? el).focus({ preventScroll: true });
   };
+  const go = (to: ReplyTo): void => {
+    const at = spotOf(to, view.msgs, turns);
+    if (at !== null) reveal('turn' in at ? `turn-${at.turn}` : placeOf(at.message));
+  };
+  useSeek(seek, past, reveal, onSought);
   const menuOf = ({ job }: Target, task: string | undefined): readonly SayItem[] =>
     itemsFor(details, job, task);
   const calls = useCalls({

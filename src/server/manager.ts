@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FIRST_PROJECT } from '../shared/names.ts';
 import { flowActive, isLive } from '../shared/states.ts';
-import type { AttachedFile, Thought, View } from '../shared/types.ts';
+import type { AttachedFile, Found, Thought, View } from '../shared/types.ts';
 import { RuleBook } from './approvals/book.ts';
 import { Advisor } from './approvals/advisor.ts';
 import { Permits } from './approvals/permits.ts';
@@ -31,6 +31,7 @@ import { Projects } from './projects/projects.ts';
 import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
 import { Memory } from './projects/memory.ts';
+import { Finder } from './find.ts';
 import { HandedFiles } from './sessions/handed.ts';
 import { Attached } from './sessions/attached.ts';
 import { Jobs } from './sessions/jobs.ts';
@@ -195,8 +196,11 @@ export class Manager {
     return this.#parts.overview.view(project, temporary);
   }
   /** 画面に渡していない、古い会話 */
-  past(project: string, before: string): Pick<View, 'msgs' | 'older'> {
-    return this.#parts.overview.past(project, before);
+  past(project: string, before: string, from = ''): Pick<View, 'msgs' | 'older'> {
+    return this.#parts.overview.past(project, before, from);
+  }
+  find(query: string): Found[] {
+    return new Finder(this.#core).find(query);
   }
   /** 画面から届いたファイル */
   attach(project: string, name: string, data: Buffer): AttachedFile {

@@ -61,8 +61,6 @@ class Acting extends FakeClient {
   /** 答えた後に、すぐに届く次の許可 */
   next: Ask | null = null;
   text = DIFF;
-  /** 画面に渡していない、古い会話 */
-  old: Message[] = [];
   /** 削除する前に見せるもの */
   loss = deletion();
   /** 削除しようとした時に、変わっている内容 */
@@ -87,7 +85,7 @@ class Acting extends FakeClient {
   }
 
   override async past(): Promise<Past> {
-    return await Promise.resolve({ msgs: this.old, older: 0 });
+    return await Promise.resolve({ msgs: this.before, older: 0 });
   }
 
   override async diff(): Promise<string> {

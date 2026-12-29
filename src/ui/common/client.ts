@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useState } from 'react';
 import { VERSION } from '../../shared/version.ts';
 import type {
   AttachedFile,
+  Found,
   Op,
   OpError,
   OpResult,
@@ -17,8 +18,10 @@ export interface Client {
   /** revがあれば、それより新しくなるまで待って返す */
   view(project: string, rev?: number, signal?: AbortSignal): Promise<View>;
   diff(task: string, file: string): Promise<string>;
-  /** 会話のうち、beforeの番号の発言より古い分 */
-  past(project: string, before: string): Promise<Past>;
+  /** 会話のうち、beforeの番号の発言より古い分。fromがあれば、その発言が入る所まで */
+  past(project: string, before: string, from?: string): Promise<Past>;
+  /** すべてのプロジェクトから探す */
+  find(query: string, signal?: AbortSignal): Promise<Found[]>;
   /** Kiroが考えた内容 */
   thought(id: string): Promise<Omit<Thought, 'id'>>;
   /** ファイルを渡す。アプリがコピーして残す */
@@ -70,8 +73,13 @@ export function httpClient(key: () => string): Client {
     async diff(id, file) {
       return (await call<{ text: string }>(`/api/diff?${new URLSearchParams({ id, file })}`)).text;
     },
-    async past(project, before) {
-      return await call<Past>(`/api/past?${new URLSearchParams({ project, before })}`);
+    async past(project, before, from = '') {
+      return await call<Past>(`/api/past?${new URLSearchParams({ project, before, from })}`);
+    },
+    async find(q, signal) {
+      const init = signal === undefined ? {} : { signal };
+      return (await call<{ items: Found[] }>(`/api/find?${new URLSearchParams({ q })}`, init))
+        .items;
     },
     async thought(id) {
       return await call(`/api/thought?${new URLSearchParams({ id })}`);
@@ -105,6 +113,7 @@ export const ClientContext = createContext<Client>({
   view: missing,
   diff: missing,
   past: missing,
+  find: missing,
   thought: missing,
   attach: missing,
   file: missing,

@@ -459,10 +459,16 @@ select {
 .list-top .button {
   justify-content: flex-start;
 }
-.list-top .field {
-  margin-top: 8px;
+.list-top kbd {
+  margin-inline-start: auto;
 }
-.list-top label,
+kbd {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: var(--small);
+  color: var(--mut);
+}
 .tree-head h2 {
   font: var(--small);
   color: var(--mut);
@@ -2718,6 +2724,58 @@ dialog {
   margin: 0 -24px -24px;
   padding: 12px 24px 24px;
   background: var(--bg);
+}
+dialog:has(.finder) {
+  width: min(680px, calc(100vw - 32px));
+  margin-top: 10vh;
+}
+.finder {
+  display: grid;
+  gap: 8px;
+}
+.found {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.found h3 {
+  padding: 8px 8px 4px;
+  font: var(--small);
+  color: var(--mut);
+}
+.found-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: var(--round);
+  cursor: pointer;
+}
+.found-line > svg {
+  flex: none;
+}
+.found-line time {
+  flex: none;
+  font: var(--small);
+}
+.found-line:hover {
+  background: var(--soft);
+}
+.found-line[aria-selected='true'] {
+  background: var(--pick);
+}
+.found-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.found-text .mut {
+  font: var(--small);
+}
+.found-text .mut:empty {
+  display: none;
+}
+.keys > div {
+  display: contents;
 }
 dialog::backdrop {
   background: #0008;

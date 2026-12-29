@@ -180,7 +180,9 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
     } else if (req.method === 'GET' && at === '/api/hello') {
       json(res, 200, {});
     } else if (req.method === 'GET' && at === '/api/past') {
-      json(res, 200, m.past(param('project'), param('before')));
+      json(res, 200, m.past(param('project'), param('before'), param('from')));
+    } else if (req.method === 'GET' && at === '/api/find') {
+      json(res, 200, { items: m.find(param('q')) });
     } else if (req.method === 'GET' && at === '/api/thought') {
       json(res, 200, m.thought(param('id')));
     } else if (req.method === 'GET' && at === '/api/diff') {

@@ -155,6 +155,11 @@ const from = (id: string): Pick<Message, 'who' | 'to' | 'task'> => ({
   to: 'manager',
   task: id,
 });
+const finder = (): HTMLElement =>
+  screen.getByRole('combobox', { name: 'プロジェクトをまたいで検索' });
+const found = (): HTMLElement[] =>
+  within(screen.getByRole('listbox', { name: '検索の結果' })).queryAllByRole('option');
+const older = (m: Message, i: number): Message => ({ ...m, id: `older${i}` });
 /** ファイルを選ぶ窓で選んだのと同じことをする */
 const attachFile = async (w: ScreenWorld, name: string, size: number): Promise<void> => {
   await w.canvas.findByLabelText(COMPOSER);
@@ -2295,7 +2300,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '会話が長すぎて、古い{}件を省略している': (w, count) => {
     const n = Number(count);
-    w.client.old = talk(n, 9000).map((m, i) => ({
+    w.client.before = talk(n, 9000).map((m, i) => ({
       ...m,
       id: `old${i}`,
       text: `省略されていた${m.text}`,
@@ -3195,6 +3200,72 @@ export const screenSteps: Steps<ScreenWorld> = {
       }));
       await isShown(log, `${n}つ目の長い返事です。`);
     }
+  },
+  // 検索
+  '会話が長く、初めのほうに「{}」という返事がある': async (w, text) => {
+    w.client.change((v) => ({
+      ...v,
+      msgs: talk(60).map((m, i) => (i === 3 ? { ...m, id: 'wanted', text } : m)),
+    }));
+    await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
+  },
+  '会話が長く、画面に届いていない古い会話に「{}」という返事がある': async (w, text) => {
+    w.client.before = [said({ id: 'wanted', text, at: ago(5000) }), ...talk(10, 4000).map(older)];
+    w.client.change((v) => ({ ...v, msgs: talk(60), older: 11 }));
+    await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
+  },
+  'Ctrl＋Kを押す': async () => {
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await screen.findByRole('dialog', { name: '検索' }, SLOW);
+  },
+  '左の「検索」を押す': async (w) => await press(w, '検索'),
+  '検索に「{}」と入力する': async (_w, text) => {
+    await userEvent.type(finder(), text);
+    await waitFor(() => {
+      const some = found().length > 0;
+      if (!some && screen.queryByText(/に一致するものはありません/) === null)
+        throw new Error('結果が届いていません');
+    }, SLOW);
+  },
+  '検索の結果に、「{}」の「{}」がある': async (_w, kind, text) => {
+    const group = await screen.findByRole('group', { name: kind }, SLOW);
+    await expect(group).toHaveTextContent(text);
+  },
+  'Enterで、初めの結果を開く': async () => {
+    finder().focus();
+    await userEvent.keyboard('{Enter}');
+  },
+  '会話の「{}」が見えていて、そこにキーボードの位置がある': async (_w, text) =>
+    await waitFor(() => {
+      const box = log().getBoundingClientRect();
+      const line = one('#msg-wanted');
+      const at = line.getBoundingClientRect();
+      void expect(line).toHaveTextContent(text);
+      void expect(line).toHaveFocus();
+      void expect(at.top).toBeGreaterThanOrEqual(box.top);
+      void expect(at.top).toBeLessThan(box.bottom);
+    }, SLOW),
+  '検索の結果の「{}」を選ぶ': async (_w, text) =>
+    await userEvent.click(await screen.findByRole('option', { name: new RegExp(text) }, SLOW)),
+  '右の詳細に、作業「{}」が開く': async (_w, title) =>
+    await waitFor(
+      () => expect(within(pane()).getByRole('heading', { name: title })).toBeVisible(),
+      SLOW,
+    ),
+  下の矢印キーを押す: async () => await userEvent.keyboard('{ArrowDown}'),
+  '検索の結果の{}件目が選ばれている': async (_w, n) =>
+    await waitFor(() =>
+      expect(found().map((o) => o.getAttribute('aria-selected'))[Number(n) - 1]).toBe('true'),
+    ),
+  '検索の窓は閉じ、入力欄に「{}」が残っている': async (w, text) => {
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+    await expect(composer(w)).toHaveValue(text);
+    await expect(composer(w)).toHaveFocus();
+  },
+  '「{}」に、「{}」が「{}」と書いてある': async (w, name, key, does) => {
+    const part = within(await w.canvas.findByRole('region', { name }, SLOW));
+    const line = part.getByText(key.replace('＋', '+')).closest('div');
+    await expect(line).toHaveTextContent(does);
   },
   // ファイルを渡す
   'ファイル「{}」を選んで添付する': async (w, name) => await attachFile(w, name, 10),

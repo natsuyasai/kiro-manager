@@ -19,12 +19,10 @@ interface Props {
   project: string;
   /** プロジェクトのページを開いていなければnull */
   now: Selected | null;
-  find: string;
   /** 利用者が自分で開け閉めした行 */
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (id: string, open: boolean) => void;
-  /** soughtは、検索に合う依頼や作業があるプロジェクトを開いた時の、検索の言葉 */
-  onOpen: (project: string, picked: Selected | null, sought?: string) => void;
+  onOpen: (project: string, picked: Selected | null) => void;
   /** placeは、ワークスペースの行から始める時だけ */
   onAct: (project: string, action: RowAction, place?: string) => void;
 }
@@ -45,8 +43,7 @@ const KIND_ICON: Partial<Record<RowKind, typeof Folder>> = {
 };
 
 function Line({ row }: { row: Row }): ReactNode {
-  // 検索の数を出している間は、確認の数と取り違えないように、印を付けない
-  const mark = row.hits > 0 ? 'none' : row.mark;
+  const { mark } = row;
   const Icon = KIND_ICON[row.kind];
   return (
     <>
@@ -63,16 +60,7 @@ function Line({ row }: { row: Row }): ReactNode {
   );
 }
 
-export function Tree({
-  view,
-  project,
-  now,
-  find,
-  toggled,
-  onToggle,
-  onOpen,
-  onAct,
-}: Props): ReactNode {
+export function Tree({ view, project, now, toggled, onToggle, onOpen, onAct }: Props): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ row: Row; at: DOMRect } | null>(null);
@@ -94,7 +82,6 @@ export function Tree({
     project,
     picked: now === MAIN ? null : now,
     toggled,
-    find,
   };
   const rows = rowsOf(input);
   const current = currentRow(rows, input);
@@ -113,7 +100,6 @@ export function Tree({
     if (row.kind === 'add') onAct(row.project, 'place');
     else if (row.kind === 'main') onOpen(row.project, MAIN);
     else if (row.kind === 'place') onOpen(row.project, row.id);
-    else if (row.hits > 0) onOpen(row.id, null, find);
     // ほかのプロジェクトは、最初の画面から開く時と同じに、いちばん待っているものから開く
     else onOpen(row.id, row.id === project ? MAIN : null);
   };
@@ -142,11 +128,7 @@ export function Tree({
   return (
     <nav aria-label="プロジェクトの一覧">
       {rows.length > 0 ? null : (
-        <p className="mut pad">
-          {find.trim() === ''
-            ? 'プロジェクトはまだありません。上の＋から作成します。'
-            : `「${find}」に一致するものはありません。`}
-        </p>
+        <p className="mut pad">プロジェクトはまだありません。上の＋から作成します。</p>
       )}
       <div className="tree" role="tree" aria-label="プロジェクトとワークスペース" ref={box}>
         {rows.map((row) => (

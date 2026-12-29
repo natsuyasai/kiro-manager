@@ -169,7 +169,6 @@ const input1 = (more: Partial<TreeInput>): TreeInput => ({
 });
 const one = (more: Partial<TreeInput>): Row[] => rowsOf(input1(more));
 const brief = (r: Row): string => `${r.title}|${r.mark}|${r.text}|${String(r.open)}`;
-const titles = (rows: readonly Row[]): string[] => rows.map((r) => r.title);
 const top = (more: Partial<TreeInput>): Row => {
   const [row] = one(more);
   if (row === undefined) throw new Error('行がない');
@@ -210,28 +209,6 @@ describe('ツリーの見え方', () => {
     expect(top({ tasks: [task('a', 'check', { led: true })] }).mark).toBe('run');
     expect(top({ tasks: [task('a', 'queued')] }).mark).toBe('none');
   });
-  test('検索は、依頼と作業からも探し、あるプロジェクトに数を添える', () => {
-    const tasks = [
-      task('項目を足す', 'done'),
-      task('列を足す', 'done'),
-      task('見出し', 'running', { job: 'x', placeId: 'l2', place: 'api' }),
-    ];
-    const found = (find: string): string[] =>
-      one({ tasks, find }).map((r) => [r.title, r.text].filter(Boolean).join(' '));
-    // 1つの依頼の作業は、右の一覧と同じに、まとめて1件と数える
-    expect(found('足す')).toEqual(['店 一致 1件', 'メインセッション']);
-    expect(found('配送日')).toEqual(['店 一致 1件', 'メインセッション']);
-    expect(found('API')).toEqual(['店 一致 1件', 'メインセッション', 'api']);
-    expect(found('どこにもない')).toEqual([]);
-    expect(spoken(top({ tasks, find: '見出し' }))).toBe('一致 1件、実行中');
-    // まだ何も始まっていない、会話だけの依頼は、右の一覧にもない
-    expect(one({ find: '配送日' })).toEqual([]);
-    expect(
-      titles(one({ find: '配送日', turns: [{ project: 'j1', task: null, job: 'k1' }] })),
-    ).toEqual(['店', 'メインセッション']);
-    // プロジェクトの名前に合えば、中のワークスペースもすべて出す
-    expect(found('店')).toEqual(['店', 'メインセッション', 'web', 'api']);
-  });
   test('開いているものの行を指す。作業なら、そのワークスペースの行', () => {
     const tasks = [
       task('z', 'running', { placeId: 'l2' }),
@@ -246,8 +223,6 @@ describe('ツリーの見え方', () => {
     expect(at({ picked: 'z' })).toBe('l2');
     expect(at({ picked: 'n' })).toBe('j1/main');
     expect(at({ picked: 'z', toggled: new Map([['j1', false]]) })).toBe('j1');
-    // 検索で見えなくなっていても、Tabで入れる行を残す
-    expect(at({ picked: 'z', find: '別' })).toBe('j2');
   });
   test.each([
     ['ArrowRight', 'j1', { focus: 'j1/main' }],

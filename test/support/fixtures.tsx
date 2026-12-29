@@ -8,6 +8,8 @@ import type {
   Area,
   Ask,
   AttachedFile,
+  Found,
+  Message,
   Check,
   GuideKind,
   GuideView,
@@ -488,6 +490,25 @@ export class FakeClient implements Client {
   async past(): Promise<Past> {
     return await Promise.resolve(this.#o.past ?? { msgs: [], older: 0 });
   }
+
+  /** 名前と会話だけを探す真似 */
+  async find(query: string): Promise<Found[]> {
+    const words = query.split(/\s+/);
+    const hit = (text: string): boolean => words.every((w) => text.includes(w));
+    const of = { project: 'j1', projectName: 'ECサイト' };
+    const v = this.#view;
+    return await Promise.resolve([
+      ...v.tasks
+        .filter((t) => hit(t.title))
+        .map((t): Found => ({ kind: 'task', id: t.id, ...of, text: t.title, at: t.since })),
+      ...[...this.before, ...v.msgs]
+        .filter((m) => hit(m.text))
+        .map((m): Found => ({ kind: 'message', id: m.id, ...of, text: m.text, at: m.at }))
+        .slice(0, 20),
+    ]);
+  }
+  /** 画面に渡していない、古い会話 */
+  before: Message[] = [];
 
   /** 考えた内容と、それを読んだ番号 */
   readonly thoughts = new Map<string, string>();

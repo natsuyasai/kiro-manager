@@ -345,6 +345,9 @@ function Remove({ project, onGone }: { project: ProjectView; onGone: () => void 
   );
 }
 
+/** 指示と記憶の項目の名前。検索から、この項目を開く */
+export const NOTES = '指示と記憶';
+
 export function ProjectSettings({
   view,
   project,
@@ -418,7 +421,7 @@ export function ProjectSettings({
               </section>
             </>,
           ],
-          ['指示と記憶', <ProjectMemory key="memory" project={project} />],
+          [NOTES, <ProjectMemory key="memory" project={project} />],
           [
             'ワークスペースとモデル',
             <>

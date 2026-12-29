@@ -1,11 +1,11 @@
 // 左の欄。どのページでも同じ場所に、新しい依頼と、プロジェクトのツリーを置く。作業は、右の一覧に出す。
-import { FolderPlus, SquarePen } from 'lucide-react';
+import { FolderPlus, Search, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ProjectView, View } from '../../shared/types.ts';
 import { DeleteDialog } from './DeleteDialog.tsx';
 import { RenameDialog } from './Dialogs.tsx';
-import { Button, Field, IconButton } from '../common/parts.tsx';
+import { Button, IconButton } from '../common/parts.tsx';
 import type { Selected } from '../common/select.ts';
 import { Tree } from './Tree.tsx';
 import type { RowAction } from './Tree.tsx';
@@ -18,9 +18,9 @@ interface Props {
   now: Selected | null;
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (id: string, open: boolean) => void;
-  /** soughtは、右の一覧も同じ言葉で絞る時だけ */
-  onOpen: (project: string, picked: Selected | null, sought?: string) => void;
+  onOpen: (project: string, picked: Selected | null) => void;
   onSettings: (project: string) => void;
+  onFind: () => void;
   onNewRequest: () => void;
   onNewProject: () => void;
   onAddPlace: (project: string) => void;
@@ -37,13 +37,13 @@ export function Sidebar({
   onToggle,
   onOpen,
   onSettings,
+  onFind,
   onNewRequest,
   onNewProject,
   onAddPlace,
   onNewSession,
   onGone,
 }: Props): ReactNode {
-  const [find, setFind] = useState('');
   const [asked, setAsked] = useState<{ id: string; action: RowAction } | null>(null);
   const close = (): void => setAsked(null);
   const target = view.projects.find((p) => p.id === asked?.id);
@@ -69,7 +69,11 @@ export function Sidebar({
           <SquarePen size={16} aria-hidden="true" />
           新しい依頼
         </Button>
-        <Field label="プロジェクト、依頼、作業を検索" value={find} onChange={setFind} />
+        <Button tone="quiet" onClick={onFind}>
+          <Search size={16} aria-hidden="true" />
+          検索
+          <kbd aria-hidden="true">Ctrl+K</kbd>
+        </Button>
       </div>
       <div className="tree-head">
         <h2>プロジェクト</h2>
@@ -81,7 +85,6 @@ export function Sidebar({
         view={view}
         project={project?.id ?? ''}
         now={now}
-        find={find}
         toggled={toggled}
         onToggle={onToggle}
         onOpen={onOpen}

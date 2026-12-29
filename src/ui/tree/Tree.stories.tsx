@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { expect, fn, userEvent } from 'storybook/test';
 import type { View } from '../../shared/types.ts';
 import { Tree } from './Tree.tsx';
-import { Field } from '../common/parts.tsx';
 import { place, plainPlace, project, task, turn, view } from '../../../test/support/fixtures.tsx';
 
 const onOpen = fn();
@@ -43,14 +42,11 @@ const shape = view({
 
 function Sample({ data, start = 't3' }: { data: View; start?: string }): ReactNode {
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [find, setFind] = useState('');
   const [now, setNow] = useState({ project: 'j1', task: start });
   return (
     <div style={{ width: 288 }}>
-      <Field label="検索" value={find} onChange={setFind} />
       <Tree
         view={data}
-        find={find}
         onAct={onAct}
         project={now.project}
         now={now.task}
@@ -125,7 +121,6 @@ export const 開いていても閉じていても待ちが分かる: Story = {
 export const キーボードで動ける: Story = {
   play: async ({ canvas }) => {
     const at = (name: RegExp): HTMLElement => canvas.getByRole('treeitem', { name });
-    await userEvent.tab();
     await userEvent.tab();
     // 開いているものから始まり、Tabで止まるのは1か所だけ
     await expect(at(/^backend/)).toHaveFocus();
@@ -211,23 +206,5 @@ export const 行のボタンとメニュー: Story = {
     await expect(onAct).toHaveBeenLastCalledWith('j2', 'rename');
     // ボタンを押しても、行を開いたことにはしない
     await expect(onOpen).not.toHaveBeenCalled();
-  },
-};
-
-export const 前の依頼を検索する: Story = {
-  play: async ({ canvas }) => {
-    const box = canvas.getByLabelText('検索');
-    await userEvent.type(box, '警告');
-    await expect(names(canvas)).toEqual(['ECサイト', 'メインセッション']);
-    const row = canvas.getByRole('treeitem', { name: /ECサイト/ });
-    await expect(row).toHaveAccessibleName(/一致 1件/);
-    // 開くと、右の一覧も同じ言葉で絞る
-    await userEvent.click(row);
-    await expect(onOpen).toHaveBeenLastCalledWith('j1', null, '警告');
-    await userEvent.clear(box);
-    await userEvent.type(box, 'どこにもない');
-    await expect(canvas.getByText(/一致するものはありません/)).toBeVisible();
-    await userEvent.clear(box);
-    await expect(names(canvas)).toHaveLength(7);
   },
 };

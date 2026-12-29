@@ -39,6 +39,7 @@ import type {
   DeletePreview,
   GuideKind,
   GuideView,
+  Found,
   Job,
   Message,
   KiroStage,
@@ -580,6 +581,19 @@ const quotesIn = async (w: AppWorld): Promise<string[]> => {
   return await heard();
 };
 
+const KINDS_FOUND: Record<Found['kind'], string> = {
+  project: 'プロジェクト',
+  request: '依頼',
+  task: '作業',
+  note: '記憶',
+  message: '会話',
+};
+const search = async (w: AppWorld, query: string): Promise<string[]> => {
+  const x = await w.tool();
+  const r = await x.fetch(`/api/find?${new URLSearchParams({ q: query })}`);
+  const { items } = (await r.json()) as { items: Found[] };
+  return items.map((i) => `${KINDS_FOUND[i.kind]}: ${i.text}`);
+};
 /** 1x1の、いちばん小さいPNG */
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -3354,6 +3368,17 @@ export const appSteps: Steps<AppWorld> = {
   },
   'ブラウザーで開くと、いつもの画面が出る': async (w) =>
     expect(await w.visitor.open()).toBe('index.html'),
+
+  // 検索
+  '「{}」を検索すると、記憶「{}」と、会話「{}」が見つかる': async (w, query, note, talk) => {
+    const hits = await search(w, query);
+    expect(hits).toContain(`記憶: ${note}`);
+    expect(hits).toContain(`会話: ${talk}`);
+  },
+  '「{}」を検索すると、「{}」の「{}」が見つかる': async (w, query, kind, text) =>
+    expect(await search(w, query)).toEqual([`${kind}: ${text}`]),
+  '「{}」を検索すると、何も見つからない': async (w, query) =>
+    expect(await search(w, query)).toEqual([]),
 
   // 渡したファイル
   'ファイル「{}」を付けて、「{}」と送信する': sendWith,
