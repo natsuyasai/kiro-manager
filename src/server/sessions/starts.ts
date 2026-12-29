@@ -214,13 +214,13 @@ export class Starts {
     );
   }
 
-  /** Gitのない場所では、重なる場所の変更を1つずつにする */
-  #plainRival(t: Pick<Task, 'id' | 'place' | 'kind'>): Task | undefined {
-    const place = this.#core.placeOf(t.place);
-    if (t.kind === 'research' || place.git !== null) return undefined;
+  /** Gitのない場所では、重なる場所の変更を1つずつにする。先に終わるのを待つ相手 */
+  rivals(t: Pick<Task, 'id' | 'place' | 'kind'>): Task[] {
+    const place = this.#core.findPlace(t.place);
+    if (place === undefined || t.kind === 'research' || place.git !== null) return [];
     return this.#core.store
       .all('task', (x) => x.id !== t.id && x.kind !== 'research' && isOpen(x.state))
-      .find((x) => {
+      .filter((x) => {
         const other = this.#core.findPlace(x.place);
         if (other === undefined || other.git !== null) return false;
         return within(other.dir, place.dir) || within(place.dir, other.dir);
@@ -228,7 +228,8 @@ export class Starts {
   }
 
   mustBeAlone(t: Pick<Task, 'id' | 'place' | 'kind'>): void {
-    const rival = this.#plainRival(t);
+    this.#core.placeOf(t.place);
+    const [rival] = this.rivals(t);
     must(
       rival === undefined,
       `同じフォルダを変更する作業は、Gitがないと1つずつ進めます。先に「${rival?.title ?? ''}」を完了か中止にすると、自動で始まります。`,

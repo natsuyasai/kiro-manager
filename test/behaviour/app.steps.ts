@@ -203,6 +203,7 @@ const ACTS: Record<string, string> = {
   計画の前に調査を4つ始めようとする: 'scout4',
   終わった作業に何度も同じ指示を送る: 'mainloop',
   メインセッションで作業を始めた後は何も決めない: 'mainsilent',
+  '承認した計画にない作業も始め、その後は何も決めない': 'mainextra,mainsilent',
   '停止した依頼を、頼まれずに再開しようとする': 'mainresume',
   '依頼ごとに、先に質問をする': 'mainaskfirst',
   メモの作業に何度も同じ指示を送る: 'memoloop',

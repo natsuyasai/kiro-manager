@@ -510,7 +510,7 @@ export class Lead {
       const text = `まだ終わっていない作業があるため、完了にできません: ${left.map((t) => t.id).join('、')}`;
       const shown = `まだ終わっていない作業があるため、完了にしませんでした: ${names(left)}`;
       // 動いていれば、その報告で次に起きる
-      const moving = left.some((t) => isLive(t.state) || t.checking || t.next !== undefined);
+      const moving = left.some((t) => this.#moves(t));
       if (moving) this.#parts.main.inform(p.id, text, shown, true, about);
       else this.refuse(p, text, shown, about);
       return false;
@@ -546,6 +546,19 @@ export class Lead {
     return mine.some((t) => t.state !== 'ready' && needsUser(t));
   }
 
+  /**
+   * 動いているか、空けば自動で始まる作業。
+   * 順番待ちでも、同じ依頼の止まっている作業が終わるのを待っているだけなら、数えない。その作業を進められるのは、メインセッションだけ
+   */
+  #moves(t: Task): boolean {
+    if (isLive(t.state) || t.checking) return true;
+    if (t.next === undefined) return false;
+    const rivals = this.#parts.starts.rivals(t);
+    const still = (x: Task): boolean =>
+      x.project === t.project && x.job === t.job && !isLive(x.state) && !x.checking;
+    return rivals.length === 0 || !rivals.every(still);
+  }
+
   /** 何も動かず、誰も待っていない依頼が、黙って止まらないようにする。1度だけ促し、だめなら利用者のカードに戻す */
   #keepMoving(p: Project): void {
     if (this.#core.closing || this.#core.isHeld(p.id) || p.main !== 'idle') return;
@@ -572,7 +585,7 @@ export class Lead {
       (t) => t.state !== 'ready' && (isOpen(t.state) || t.state === 'queued'),
     );
     if (plan === undefined && open.length === 0) return;
-    if (open.some((t) => isLive(t.state) || t.checking || t.next !== undefined)) return;
+    if (open.some((t) => this.#moves(t))) return;
     if (this.#waits(p, job)) return;
     if (this.#parts.jobs.find(p, job)?.nudged === true) {
       this.#letGo(p, job);
