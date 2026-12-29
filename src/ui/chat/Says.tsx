@@ -8,6 +8,7 @@ import { StateIcon } from '../common/icons.tsx';
 import { Care, clock, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { Thought } from '../common/Thought.tsx';
+import { Files } from './Attach.tsx';
 import { Original, Sayable, SayBar } from './Replying.tsx';
 
 export type Open = (task: string) => void;
@@ -89,6 +90,7 @@ export const Bubble = memo(function Bubble({ m, jobs, onOpen }: SaidProps): Reac
         <p className="lines">
           <Prose>{m.text}</Prose>
         </p>
+        {m.files === undefined ? null : <Files project={m.project} files={m.files} />}
         <When m={m} jobs={jobs} />
       </Sayable>
     );

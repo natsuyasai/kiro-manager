@@ -14,6 +14,7 @@ import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { filledText } from '../../src/shared/usage.ts';
 import { TRUST, trustOf } from '../../src/shared/trust.ts';
+import { judge } from '../../src/server/approvals/policy.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
   askedNow,
@@ -209,6 +210,7 @@ const ACTS: Record<string, string> = {
   '調べてから計画を出し、後で、頼まれていない計画も追加しようとする': 'mainscout,mainadds',
   メインセッションでワークスペースのファイルを読む: 'mainread',
   受け取った文を書き残す: 'record',
+  '画像を受け取れず、受け取った文を書き残す': 'record,noimages',
   受け取った指定を書き残す: 'setlog',
   モデルの一覧を後から送る: 'latelist',
   モデルの一覧を送らない: 'nomodels',
@@ -576,6 +578,47 @@ const quotesIn = async (w: AppWorld): Promise<string[]> => {
   // 同じ引用が、続けて2回渡っていないことも見る
   await x.until((v) => v.projects.every((p) => p.main !== 'running'), '応答');
   return await heard();
+};
+
+/** 1x1の、いちばん小さいPNG */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+/** ファイルを付けて送信する */
+const sendWith = async (w: AppWorld, name: string, text: string, plan?: string): Promise<void> => {
+  const x = await w.tool();
+  const id = await x.attach(name, name.endsWith('.png') ? PNG : Buffer.from(`${name}の中身`));
+  await x.do('say', {
+    project: x.project,
+    text,
+    files: [id],
+    ...(plan === undefined ? {} : { plan }),
+  });
+};
+/** 模擬のKiroが受け取った、画像の数 */
+const pictures = async (w: AppWorld): Promise<number> => {
+  const { data } = await w.tool();
+  const file = path.join(data, 'practice-pictures');
+  return fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8').trim()) : 0;
+};
+/** アプリが残している、渡したファイルのコピー */
+const copies = (dir: string): string[] =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && f.parentPath.includes('attached'))
+    .map((f) => path.join(f.parentPath, f.name));
+/** メインセッションに伝わった、コピーの場所 */
+const toldPath = async (w: AppWorld, name: string): Promise<string> => {
+  const x = await w.tool();
+  const find = async (): Promise<string> =>
+    (await received(w).catch(() => []))
+      .flatMap((q) => q.split('\n'))
+      .find((l) => l.startsWith('- ') && l.endsWith(`/${name}`))
+      ?.slice(2) ?? '';
+  for (let i = 0; i < 100 && (await find()) === ''; i++) await sleep(100);
+  await x.until((v) => v.projects.every((p) => p.main !== 'running'), '応答');
+  return await find();
 };
 
 const long = (n: string, more = 0): string => '長'.repeat(Number(n) + more);
@@ -3311,6 +3354,55 @@ export const appSteps: Steps<AppWorld> = {
   },
   'ブラウザーで開くと、いつもの画面が出る': async (w) =>
     expect(await w.visitor.open()).toBe('index.html'),
+
+  // 渡したファイル
+  'ファイル「{}」を付けて、「{}」と送信する': sendWith,
+  '画像「{}」を付けて、「{}」と送信する': sendWith,
+  '計画が出ている会話で、ファイル「{}」を付けて「{}」と返事をする': async (w, name, text) => {
+    await sendWith(w, name, text, w.seenPlan);
+    const x = await w.tool();
+    await x.until((v) => v.projects[0]?.main === 'idle', '応答');
+  },
+  'メインセッションが受け取った文に、「{}」の場所があり、そこにコピーがある': async (w, name) => {
+    const file = await toldPath(w, name);
+    expect(path.basename(file)).toBe(name);
+    expect(fs.existsSync(file)).toBe(true);
+  },
+  'メインセッションは、そのコピーを確認なしに読める': async (w) => {
+    const x = await w.tool();
+    const [file = ''] = copies(x.data);
+    const own = x.data;
+    const scope = {
+      root: path.join(x.home, 'x'),
+      own,
+      reads: [path.join(own, 'attached', x.project)],
+    };
+    const tool = { kind: 'read', title: 'read', locations: [{ path: file }] };
+    expect(judge(tool, scope)).toMatchObject({ auto: 'allow' });
+  },
+  'メインセッションは、画像を{}枚受け取っている': async (w, n) => {
+    expect(await pictures(w)).toBe(Number(n));
+  },
+  'メインセッションは、画像を1枚も受け取っていない': async (w) => {
+    expect(await pictures(w)).toBe(0);
+  },
+  '10MBを超えるファイルを渡すと、「{}」と断られる': async (w, why) => {
+    const x = await w.tool();
+    await expect(x.attach('動画.mp4', Buffer.alloc(10 * 1024 * 1024 + 1))).rejects.toThrow(why);
+  },
+  'ファイルを{}件付けて送信すると、「{}」と断られる': async (w, n, why) => {
+    const x = await w.tool();
+    const files: string[] = [];
+    for (let i = 0; i < Number(n); i++) files.push(await x.attach(`${i}.txt`, Buffer.from('a')));
+    await expect(x.do('say', { project: x.project, text: '見て', files })).rejects.toThrow(why);
+  },
+  'ファイル「{}」を選んだまま、送信しない': async (w, name) => {
+    await (await w.tool()).attach(name, Buffer.from('a'));
+  },
+  '渡したファイルのコピーは「{}」だけになっている': async (w, name) =>
+    expect(copies((await w.tool()).data).map((f) => path.basename(f))).toEqual([name]),
+  '渡したファイルのコピーは、1つも残っていない': async (w) =>
+    expect(copies((await w.tool()).data)).toEqual([]),
 
   // 起動し直す時
   'アプリを終了して、もう一度起動する': async (w) => {

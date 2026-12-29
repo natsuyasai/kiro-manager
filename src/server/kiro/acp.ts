@@ -11,6 +11,7 @@ import { runningMcp } from './mcp.ts';
 import { descendants, killTree, procs, same } from '../common/proc.ts';
 import type { Proc } from '../common/proc.ts';
 import { LineReader } from '../common/text.ts';
+import type { Picture } from '../sessions/attached.ts';
 import { readOffer } from './offer.ts';
 import type { Line } from './trace.ts';
 import type { Offer, OptionId } from './offer.ts';
@@ -45,6 +46,8 @@ export interface AgentOptions {
   /** ワークフローの知らせ。段からの伝言は、kindがnotify */
   /** 選べるモデルの一覧が届いた時 */
   onOffer: (offer: Offer) => void;
+  /** 文に場所が書いてある画像。渡さなければ、文だけを送る */
+  picturesIn?: (text: string) => Picture[];
   onFlow: (kind: string, params: Json) => void;
   /** 道具の実行が終わった時 */
   onDone: (tool: Json) => void;
@@ -104,6 +107,8 @@ export class Agent {
   heard = 0;
   /** Kiroが、利用の制限を知らせた。応答が進んだら消す */
   limited = false;
+  /** Kiroが、画像を受け取れると答えた */
+  #pictures = false;
   #dead: Fail | null = null;
   #stopping: Promise<void> | null = null;
 
@@ -146,7 +151,7 @@ export class Agent {
 
   async boot(): Promise<void> {
     const hooks = { hooks: { enabled: true, v2: true } };
-    await this.call(
+    const r = await this.call(
       'initialize',
       {
         protocolVersion: 1,
@@ -160,6 +165,13 @@ export class Agent {
       },
       BOOT_MS,
     );
+    this.#pictures = dig(r, 'agentCapabilities', 'promptCapabilities', 'image') === true;
+  }
+
+  /** 文と、受け取れるKiroには画像も */
+  blocks(text: string): Json[] {
+    const pictures = this.#pictures ? (this.#o.picturesIn?.(text) ?? []) : [];
+    return [{ type: 'text', text }, ...pictures.map((p) => ({ type: 'image', ...p }))];
   }
 
   /** 会話を始める。ワークフローは、使うことを選んだ作業だけで有効にする */
@@ -628,7 +640,7 @@ export class Session {
     this.turns++;
     this.last = Date.now();
     try {
-      const params = { sessionId: this.id, prompt: [{ type: 'text', text }] };
+      const params = { sessionId: this.id, prompt: this.#agent.blocks(text) };
       const r = await this.#agent.call('session/prompt', params);
       const open = [...this.tools.values()].filter(
         (t) => t['status'] === 'in_progress' || t['status'] === 'pending',

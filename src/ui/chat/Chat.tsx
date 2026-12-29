@@ -29,6 +29,7 @@ import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './Ans
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
 import { useFront } from '../browser/shell.ts';
+import { AttachButton, Attachments, filesPasted, useAttaching, useDropping } from './Attach.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
@@ -392,6 +393,8 @@ export function Chat({
     form.current?.querySelector('textarea')?.focus();
     onComposed();
   }, [composing, onComposed]);
+  const attaching = useAttaching(project.id);
+  const dropping = useDropping(attaching.add);
   const foot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     // 返信先の分だけ高くなる。低い画面でも、送信のボタンまで見せる
@@ -544,7 +547,7 @@ export function Chat({
     onAnswered();
   }, [onAnswered]);
   const send = async (): Promise<void> => {
-    if (action.busy || text.trim() === '') return;
+    if (action.busy || attaching.sending > 0 || text.trim() === '') return;
     stick.current = true;
     line.clear();
     // 答え終わったカードは、その記録の1行を返信先にする
@@ -556,9 +559,11 @@ export function Chat({
       ...(to === FRESH || to === AUTO ? {} : { job: to }),
       ...(answers.current === '' || reply !== undefined ? {} : { plan: answers.current }),
       ...(reply === undefined ? {} : { reply }),
+      ...(attaching.files.length === 0 ? {} : { files: attaching.files.map((f) => f.id) }),
     };
     if ((await action.run('say', args)) === null) return;
     sent(text);
+    attaching.sent();
     answeredTo(packed);
     setMode('');
   };
@@ -644,7 +649,8 @@ export function Chat({
   const title = tied?.title ?? open.find((r) => r.job.id === to)?.job.title;
   const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
   return (
-    <main className="talk" aria-label="メインセッション">
+    <main className="talk" aria-label="メインセッション" {...dropping.on}>
+      {dropping.over ? <p className="drop-here">ここに放すと、添付します</p> : null}
       <header className="talk-top">
         <h1>メインセッション</h1>
         <span className="mut one-line">{project.name}</span>
@@ -811,6 +817,12 @@ export function Chat({
         <form
           className="composer"
           ref={form}
+          onPaste={(e) => {
+            const files = filesPasted(e);
+            if (files.length === 0) return;
+            e.preventDefault();
+            attaching.add(files);
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             void send();
@@ -847,7 +859,9 @@ export function Chat({
             onChange={write}
             error={action.errorOf('text') ?? action.general() ?? undefined}
           />
+          <Attachments project={project.id} attaching={attaching} />
           <div className="actions">
+            <AttachButton onAdd={attaching.add} />
             <AutoSwitch view={view} project={project} />
             <SkipSwitch project={project} />
             {tied !== undefined ? (
@@ -869,7 +883,10 @@ export function Chat({
               </label>
             )}
             <span className="far" />
-            <Button type="submit" disabled={action.busy || text.trim() === ''}>
+            <Button
+              type="submit"
+              disabled={action.busy || attaching.sending > 0 || text.trim() === ''}
+            >
               <SendHorizontal size={16} aria-hidden="true" />
               送信
             </Button>

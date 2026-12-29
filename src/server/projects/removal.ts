@@ -343,6 +343,7 @@ export class Removal {
     for (const g of new Set(agreements)) await drop(path.join(data, 'agreements', g));
     for (const t of this.#core.tasksOf(id))
       if (t.handed !== undefined) await drop(this.#parts.handed.dirOf(t.id));
+    await drop(this.#parts.attached.dirOf(id));
     const waiting = new Set<string>();
     for (const a of this.#areas(id, 'plain')) {
       this.#parts.areas.keeps.delete(a.id);

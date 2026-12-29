@@ -155,6 +155,43 @@ const from = (id: string): Pick<Message, 'who' | 'to' | 'task'> => ({
   to: 'manager',
   task: id,
 });
+/** ファイルを選ぶ窓で選んだのと同じことをする */
+const attachFile = async (w: ScreenWorld, name: string, size: number): Promise<void> => {
+  await w.canvas.findByLabelText(COMPOSER);
+  const input = one('.composer input[type="file"]');
+  await userEvent.upload(input, new File([new Uint8Array(size)], name));
+};
+const carrying = (files: readonly File[], text = ''): DataTransfer => {
+  const data = new DataTransfer();
+  for (const f of files) data.items.add(f);
+  if (text !== '') data.setData('text/plain', text);
+  return data;
+};
+const drag = async (type: string, file: File): Promise<void> => {
+  const dataTransfer = carrying([file]);
+  await fireEvent(log(), new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+};
+const picture = async (): Promise<File> => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 200 });
+  const pen = canvas.getContext('2d');
+  if (pen !== null) {
+    pen.fillStyle = '#2857c5';
+    pen.fillRect(0, 0, 320, 200);
+  }
+  const blob = await new Promise<Blob | null>((next) => {
+    canvas.toBlob(next);
+  });
+  return new File([blob ?? ''], 'image.png', { type: 'image/png' });
+};
+const paste = async (w: ScreenWorld, files: readonly File[], text = ''): Promise<void> => {
+  const box = await w.canvas.findByLabelText(COMPOSER);
+  box.focus();
+  const clipboardData = carrying(files, text);
+  await fireEvent(
+    box,
+    new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }),
+  );
+};
 /** いちばん新しい発言まで見たことが伝わるまで待つ */
 const sawAll = async (w: ScreenWorld): Promise<void> => {
   await waitFor(() => expect(sent('setSeen')).not.toEqual([]), SLOW);
@@ -3158,6 +3195,45 @@ export const screenSteps: Steps<ScreenWorld> = {
       }));
       await isShown(log, `${n}つ目の長い返事です。`);
     }
+  },
+  // ファイルを渡す
+  'ファイル「{}」を選んで添付する': async (w, name) => await attachFile(w, name, 10),
+  '{}MBのファイル「{}」を選んで添付する': async (w, mb, name) =>
+    await attachFile(w, name, Number(mb) * 1024 * 1024),
+  '入力欄に、画像だけを貼り付ける': async (w) => await paste(w, [await picture()]),
+  '入力欄に、文「{}」と画像の両方を持つ内容を貼り付ける': async (w, text) =>
+    await paste(w, [await picture()], text),
+  '入力欄に、添付「{}」がある': async (_w, name) =>
+    await waitFor(() => expect(one('.composer .attached')).toHaveTextContent(name), SLOW),
+  '入力欄に、添付「{}」の画像が見える': async (w, name) => {
+    const image = await within(one('.composer')).findByRole('img', { name }, SLOW);
+    await waitFor(() => expect(image).toBeVisible());
+    await expect(w.client.given).toHaveLength(1);
+  },
+  '入力欄に、添付はない': async () =>
+    await waitFor(() => expect(document.querySelector('.composer .attached')).toBeNull(), SLOW),
+  '「{}」が、添付1件と一緒に送信される': async (_w, text) =>
+    await waitFor(
+      () => expect(sent('say').at(-1)).toEqual({ project: 'j1', text, files: ['f1'] }),
+      SLOW,
+    ),
+  '会話の「{}」に、画像「{}」が見える': async (_w, text, name) =>
+    await waitFor(() => {
+      const mine = [...log().querySelectorAll('.me')].find((e) => e.textContent.includes(text));
+      if (!(mine instanceof HTMLElement)) throw new Error(`「${text}」がありません`);
+      void expect(within(mine).getByRole('img', { name })).toBeVisible();
+    }, SLOW),
+  '会話の画像「{}」を押す': async (_w, name) =>
+    await userEvent.click(within(log()).getByRole('button', { name: `画像を拡大: ${name}` })),
+  '「{}」の窓に、画像が大きく出る': async (_w, name) => {
+    const dialog = within(await screen.findByRole('dialog', { name }, SLOW));
+    await expect(await dialog.findByRole('img', { name }, SLOW)).toBeVisible();
+  },
+  'ファイル「{}」を、会話の上まで引いてくる': async (_w, name) => {
+    await drag('dragenter', new File(['中身'], name));
+  },
+  引いてきたファイルを放す: async () => {
+    await drag('drop', new File(['中身'], '仕様.pdf'));
   },
   // 見ていない返事
   'メインセッションの返事「{}」を見た': async (w, text) => {

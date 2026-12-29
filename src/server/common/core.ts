@@ -104,7 +104,10 @@ export class Core {
       thought,
       ...about
     }: { bad?: string; thought?: Thought | undefined } & Partial<
-      Pick<Message, 'task' | 'asked' | 'quiet' | 'way' | 'step' | 'marks' | 'job' | 'reply'>
+      Pick<
+        Message,
+        'task' | 'asked' | 'quiet' | 'way' | 'step' | 'marks' | 'job' | 'reply' | 'files'
+      >
     > = {},
   ): string {
     const id = `m${String(this.store.next('msg')).padStart(7, '0')}`;

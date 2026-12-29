@@ -238,6 +238,7 @@ export class Actors {
       onDone,
       onPassed,
       onCutShort,
+      picturesIn: (text) => (isMain(id) ? this.#parts.attached.picturesIn(text) : []),
       onOffer: (offer) => this.#parts.models.note(offer),
       onFlow: (kind, params) => {
         actor.flows.take(kind, params, actor.session?.id ?? '');

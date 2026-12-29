@@ -1,7 +1,15 @@
 // このアプリとの通信。画面の部品は、このClientだけを知っていればよい。
 import { createContext, useCallback, useContext, useState } from 'react';
 import { VERSION } from '../../shared/version.ts';
-import type { Op, OpError, OpResult, Ops, Thought, View } from '../../shared/types.ts';
+import type {
+  AttachedFile,
+  Op,
+  OpError,
+  OpResult,
+  Ops,
+  Thought,
+  View,
+} from '../../shared/types.ts';
 
 export type Past = Pick<View, 'msgs' | 'older'>;
 
@@ -13,6 +21,10 @@ export interface Client {
   past(project: string, before: string): Promise<Past>;
   /** Kiroが考えた内容 */
   thought(id: string): Promise<Omit<Thought, 'id'>>;
+  /** ファイルを渡す。アプリがコピーして残す */
+  attach(project: string, file: File): Promise<AttachedFile>;
+  /** 渡したファイルの中身 */
+  file(project: string, id: string): Promise<Blob>;
   do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>>;
 }
 
@@ -28,11 +40,11 @@ export class Refused extends Error {
   }
 }
 
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** keyは、呼ぶたびに今の鍵を返す。起動し直すと、鍵は変わる */
 export function httpClient(key: () => string): Client {
-  const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const ask = async (path: string, init: RequestInit = {}): Promise<Response> => {
     const headers = new Headers(init.headers);
     headers.set('x-key', key());
     headers.set('x-app', VERSION);
@@ -42,6 +54,10 @@ export function httpClient(key: () => string): Client {
       const { error, field } = (await r.json()) as OpError;
       throw new Refused(error, r.status, field);
     }
+    return r;
+  };
+  const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+    const r = await ask(path, init);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 同じ型を使ってこのアプリが書いたもの
     return (await r.json()) as T;
   };
@@ -59,6 +75,17 @@ export function httpClient(key: () => string): Client {
     },
     async thought(id) {
       return await call(`/api/thought?${new URLSearchParams({ id })}`);
+    },
+    async attach(project, file) {
+      const q = new URLSearchParams({ project, name: file.name });
+      return await call(`/api/attach?${q}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: file,
+      });
+    },
+    async file(project, id) {
+      return await (await ask(`/api/file?${new URLSearchParams({ project, id })}`)).blob();
     },
     async do(op, args) {
       return await call(`/api/do`, {
@@ -79,6 +106,8 @@ export const ClientContext = createContext<Client>({
   diff: missing,
   past: missing,
   thought: missing,
+  attach: missing,
+  file: missing,
   do: missing,
 });
 

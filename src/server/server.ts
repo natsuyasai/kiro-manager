@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { FILE_MAX, tooBig } from '../shared/attached.ts';
 import type { OpError } from '../shared/types.ts';
 import { VERSION } from '../shared/version.ts';
 import { openAt } from './address.ts';
@@ -74,7 +75,7 @@ const no = (res: ServerResponse, code: number, error: string): void =>
   json(res, code, { error } satisfies OpError);
 
 /** 本文を読む。長すぎたらnull。途中でやめると接続が切れ、理由が画面に届かないので、残りは読み捨てる */
-async function readBody(req: IncomingMessage): Promise<string | null> {
+async function readBytes(req: IncomingMessage, max: number): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -82,10 +83,12 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
     const data = Buffer.isBuffer(part) ? part : Buffer.from(String(part));
     size += data.length;
     if (size > DROP_BODY) return null;
-    if (size <= MAX_BODY) chunks.push(data);
+    if (size <= max) chunks.push(data);
   }
-  return size > MAX_BODY ? null : Buffer.concat(chunks).toString();
+  return size > max ? null : Buffer.concat(chunks);
 }
+const readBody = async (req: IncomingMessage): Promise<string | null> =>
+  (await readBytes(req, MAX_BODY))?.toString() ?? null;
 
 export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
   const key = randomBytes(24).toString('base64url');
@@ -121,6 +124,21 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       o.onQuit();
     } else if (isDoable(name)) json(res, 200, await m.do(name, args));
     else no(res, 400, '知らない操作です。');
+  };
+
+  /** 添付のファイル。名前はURLに、中身はそのまま本文に入っている */
+  const attach = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    param: (name: string) => string,
+  ): Promise<void> => {
+    if (req.headers['content-type'] !== 'application/octet-stream') {
+      no(res, 415, '形式が違います。');
+      return;
+    }
+    const data = await readBytes(req, FILE_MAX);
+    if (data === null) no(res, 413, tooBig(param('name')));
+    else json(res, 200, m.attach(param('project'), param('name'), data));
   };
 
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -167,7 +185,12 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       json(res, 200, m.thought(param('id')));
     } else if (req.method === 'GET' && at === '/api/diff') {
       json(res, 200, { text: await m.diff(param('id'), param('file')) });
-    } else if (req.method === 'POST' && at === '/api/do') await operate(req, res);
+    } else if (req.method === 'GET' && at === '/api/file') {
+      const file = m.file(param('project'), param('id'));
+      if (file === null) no(res, 404, 'このファイルは、もうありません。');
+      else reply(res, 200, file.data, file.type);
+    } else if (req.method === 'POST' && at === '/api/attach') await attach(req, res, param);
+    else if (req.method === 'POST' && at === '/api/do') await operate(req, res);
     else no(res, 404, 'ありません。');
   };
 

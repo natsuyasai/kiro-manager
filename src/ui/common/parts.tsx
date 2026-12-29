@@ -370,7 +370,7 @@ const show = (dialog: HTMLDialogElement): void => {
 };
 
 /** 前面に出す窓。閉じたら、開いたボタンへ戻る */
-function Modal({ title, children, onClose }: ModalProps): ReactNode {
+export function Modal({ title, children, onClose }: ModalProps): ReactNode {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {

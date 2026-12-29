@@ -675,6 +675,14 @@ export interface Thought {
   cut: boolean;
 }
 
+/** 利用者が渡したファイル。中身は、アプリの記録の中のコピー */
+export interface AttachedFile {
+  id: string;
+  name: string;
+  size: number;
+  image?: boolean;
+}
+
 export interface Message {
   id: string;
   project: string;
@@ -701,6 +709,8 @@ export interface Message {
   job?: string;
   /** 返信なら、返信先 */
   reply?: ReplyTo;
+  /** 一緒に渡したファイル。2.36までの記録にはない */
+  files?: AttachedFile[];
   /** 考えた内容の番号。2.30までの記録と、Kiroが知らせなかった時はない */
   thought?: string;
   at: string;
@@ -1148,6 +1158,8 @@ export interface Ops {
     job?: string;
     question?: string;
     reply?: string;
+    /** 先に受け取った、添付のファイルの番号 */
+    files?: string[];
   };
   /** 新しいフォルダがあれば、その設定も渡す */
   /** flowsは、ワークフローを使う手順。省くと、案のとおり */
@@ -1158,6 +1170,8 @@ export interface Ops {
   stopAll: ByProject;
   /** 利用者が停止した計画を、すべて続きから再開する */
   resumeAll: ByProject;
+  /** 添付をやめた */
+  dropFile: { project: string; id: string };
   /** 会話を、この番号の発言まで見た */
   setSeen: { project: string; id: string };
   /** 1つの依頼で動いているものだけを停止する */

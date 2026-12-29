@@ -1036,6 +1036,73 @@ legend {
   flex: 1;
   border-top: 1px solid currentcolor;
 }
+/* 渡したファイル。画像は小さく見せ、押すと大きくする */
+.attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.attached-file {
+  display: flex;
+  gap: 4px 8px;
+  align-items: center;
+  max-width: min(100%, 280px);
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--bg);
+  font: var(--small);
+}
+.attached-file > .one-line {
+  min-width: 0;
+}
+.picture > button:not(.icon) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  margin-inline-start: -8px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.picture img {
+  max-width: 96px;
+  max-height: 64px;
+  border-radius: 4px;
+}
+.composer .picture img {
+  max-width: 64px;
+  max-height: 40px;
+}
+dialog:has(.large-picture) {
+  width: fit-content;
+  max-width: min(1200px, 94vw);
+}
+.large-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  margin: 0 auto;
+}
+.drop-here {
+  position: absolute;
+  inset: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--act);
+  border-radius: var(--round);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  font: var(--head);
+  pointer-events: none;
+}
 /* 会話の上に重ねる。出たり消えたりしても、会話の高さを変えない */
 .to-end {
   position: sticky;
@@ -1084,6 +1151,7 @@ legend {
   overflow: hidden;
 }
 .talk {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }

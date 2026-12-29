@@ -196,7 +196,7 @@ class Acting extends FakeClient {
     else if (op === 'dropTask')
       this.#answered(args.id, 'dropped', (t) => `「${t}」を中止しました。`);
     else if (op === 'say') {
-      const m = said({ who: 'user', to: 'main', text: args.text });
+      const m = said({ who: 'user', to: 'main', text: args.text, ...this.#filesOf(args.files) });
       this.change((v) => ({
         ...v,
         msgs: [...v.msgs, m],
@@ -261,6 +261,16 @@ class Acting extends FakeClient {
     } else if (op === 'loadModels') {
       this.change((v) => ({ ...v, models: MODELS }));
     }
+  }
+
+  #filesOf(ids: string[] = []): Pick<Message, 'files'> {
+    const files = ids.map((id) => {
+      const file = this.given[Number(id.slice(1)) - 1];
+      const image = file?.type.startsWith('image/') === true;
+      const of = { id, name: file?.name ?? '', size: file?.size ?? 0 };
+      return image ? { ...of, image } : of;
+    });
+    return files.length === 0 ? {} : { files };
   }
 
   #permit({ id, yes }: Ops['permit']): void {

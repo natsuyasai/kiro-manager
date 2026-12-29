@@ -1357,7 +1357,10 @@ async function receive(m: Json): Promise<void> {
       if (bad('orphan')) {
         here(spawn(process.execPath, ['-e', 'setInterval(()=>{},1e3)'], { stdio: 'ignore' }).pid);
       }
-      ok({ protocolVersion: 1, agentCapabilities: { loadSession: true } });
+      ok({
+        protocolVersion: 1,
+        agentCapabilities: { loadSession: true, promptCapabilities: { image: !bad('noimages') } },
+      });
       return;
     case 'session/new': {
       if (bad('signedout')) {
@@ -1471,6 +1474,9 @@ async function receive(m: Json): Promise<void> {
       }
       const t = talks.get(asText(params['sessionId']));
       const text = asText(dig(asList(params['prompt'])[0], 'text'));
+      const pictures = asList(params['prompt']).filter((b) => dig(b, 'type') === 'image');
+      if (bad('record') && pictures.length > 0)
+        fs.appendFileSync(`${MARK}pictures`, `${pictures.length}\n`);
       // このモデルだけが、何も答えない
       if (bad('muteb') && t?.model === 'practice-b') return;
       if (once('nullid')) {

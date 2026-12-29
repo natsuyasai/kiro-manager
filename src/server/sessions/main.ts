@@ -128,10 +128,15 @@ export class MainSession {
       .filter((t) => t.state !== 'dropped' && t.own !== true)
       .slice(-30)
       .map((task) => ({ task, place: this.#core.placeName(task) }));
-    const talk = this.#core.messages(
-      (m) => m.project === p.id && (m.who === 'main' || (m.who === 'user' && m.to === 'main')),
-      20,
-    );
+    const talk = this.#core
+      .messages(
+        (m) => m.project === p.id && (m.who === 'main' || (m.who === 'user' && m.to === 'main')),
+        20,
+      )
+      .map((m) => {
+        const files = this.#parts.attached.note(p.id, m.files ?? []);
+        return files === '' ? m : { ...m, text: `${m.text}\n${files}` };
+      });
     const { plans, jobs } = this.#parts;
     const name = (id: string | null): string => this.#core.findPlace(id)?.name ?? '';
     const planned = plans.going(p.id).map((plan) => planNow(plan, plans.tasks(plan), name));
@@ -195,6 +200,7 @@ export class MainSession {
     const p = this.#core.projectOf(project);
     const { jobs, plans, lead, replies } = this.#parts;
     must(text.trim() !== '', '内容を入力してください。', 'text');
+    const files = this.#parts.attached.use(project, o.files ?? []);
     const target = reply === undefined ? null : replies.find(p, reply);
     must(
       reply === undefined || target !== null,
@@ -203,17 +209,15 @@ export class MainSession {
     );
     // 返信では、返信先だけが、何への答えかを決める。画面に出ていたほかの計画や質問への答えにはしない
     const plan = target === null ? o.plan : target.plan;
-    const said = this.#core.log(
-      project,
-      'user',
-      'main',
-      text.trim(),
-      target === null ? {} : { reply: target.to },
-    );
+    const said = this.#core.log(project, 'user', 'main', text.trim(), {
+      ...(target === null ? {} : { reply: target.to }),
+      ...(files.length === 0 ? {} : { files }),
+    });
     const answer = (why: string): void => {
       this.#core.log(project, 'manager', 'main', why);
     };
-    if (plan !== undefined) {
+    // ファイルを付けた「はい」は、中身を読んでほしいということなので、承認にしない
+    if (plan !== undefined && files.length === 0) {
       const did = plans.replied(p, plan, text, target !== null);
       const of = plans.of(plan).job;
       if (did !== null && of !== undefined) this.#core.tie(said, of);
@@ -225,13 +229,16 @@ export class MainSession {
     } else if (target !== null) {
       const missed = plans.unaimed(p, target.job, text);
       if (missed !== null) answer(missed);
-    } else if (o.job === undefined && o.fresh !== true) {
+    } else if (o.job === undefined && o.fresh !== true && files.length === 0) {
       const unclear = plans.unclear(p, text);
       if (unclear !== null) {
         answer(unclear);
         return;
       }
     }
+    const whole = [text.trim(), this.#parts.attached.note(project, files)]
+      .filter((x) => x !== '')
+      .join('\n\n');
     const quote = target === null ? '' : replies.quote(p, target, lead.leads(p));
     jobs.readOn(p);
     const job = o.job ?? target?.job;
@@ -247,7 +254,7 @@ export class MainSession {
     this.#core.setProject(p, {
       hidden: false,
       main: p.main === 'stopped' ? 'idle' : p.main,
-      inbox: [...p.inbox, fromUser(text.trim(), how.how, how.job, quote)],
+      inbox: [...p.inbox, fromUser(whole, how.how, how.job, quote)],
     });
     this.#wake(project);
   }
@@ -489,7 +496,10 @@ export class MainSession {
   /** メインセッションが、聞かずに読んでよいフォルダ。利用者が使用を許可した所と、その作業用コピー */
   readable(p: Project): string[] {
     const areas = this.#core.store.all('area', (a) => a.project === p.id && !a.gone);
-    return [...this.#core.placesOf(p.id), ...areas].map((x) => x.dir);
+    return [
+      ...[...this.#core.placesOf(p.id), ...areas].map((x) => x.dir),
+      this.#parts.attached.dirOf(p.id),
+    ];
   }
 
   /** メインセッションの頼みを、利用者が確かめる案にする。使えない場所なら、案にせず理由を返す */

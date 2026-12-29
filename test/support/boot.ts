@@ -131,6 +131,19 @@ export class Tool {
     });
   }
 
+  /** 画面と同じように、ファイルを渡す。返すのは、その番号 */
+  async attach(name: string, data: Buffer): Promise<string> {
+    const q = new URLSearchParams({ project: this.project, name });
+    const r = await this.fetch(`/api/attach?${q}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: new Uint8Array(data),
+    });
+    const { id = '', error } = (await r.json()) as { id?: string; error?: string };
+    if (error !== undefined) throw new Error(error);
+    return id;
+  }
+
   async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
     const r = await this.raw(op, args);
     const body = (await r.json()) as OpResult<K> & Partial<OpError>;

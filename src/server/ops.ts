@@ -142,6 +142,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     ...(a['job'] === undefined ? {} : { job: text(a, 'job') }),
     ...(a['question'] === undefined ? {} : { question: text(a, 'question') }),
     ...(a['reply'] === undefined ? {} : { reply: text(a, 'reply') }),
+    ...(a['files'] === undefined ? {} : { files: texts(a, 'files') }),
   }),
   approvePlan: (a) => ({
     ...byId(a),
@@ -152,6 +153,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   resumePlan: byId,
   stopAll: byProject,
   resumeAll: byProject,
+  dropFile: (a) => ({ ...byProject(a), ...byId(a) }),
   setSeen: (a) => ({ ...byProject(a), ...byId(a) }),
   stopRequest: byRequest,
   setTrust: (a) => ({ ...byProject(a), trust: trust(a) }),

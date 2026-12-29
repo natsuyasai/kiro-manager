@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FIRST_PROJECT } from '../shared/names.ts';
 import { flowActive, isLive } from '../shared/states.ts';
-import type { Thought, View } from '../shared/types.ts';
+import type { AttachedFile, Thought, View } from '../shared/types.ts';
 import { RuleBook } from './approvals/book.ts';
 import { Advisor } from './approvals/advisor.ts';
 import { Permits } from './approvals/permits.ts';
@@ -32,6 +32,7 @@ import { Removal } from './projects/removal.ts';
 import { SettingsKeeper } from './projects/settings.ts';
 import { Memory } from './projects/memory.ts';
 import { HandedFiles } from './sessions/handed.ts';
+import { Attached } from './sessions/attached.ts';
 import { Jobs } from './sessions/jobs.ts';
 import { Lead } from './sessions/lead.ts';
 import { MainSession } from './sessions/main.ts';
@@ -69,6 +70,7 @@ function build(o: ManagerOptions): Parts {
     plans: new Plans(parts),
     own: new Own(parts),
     handed: new HandedFiles(parts),
+    attached: new Attached(parts),
     queue: new Queue(parts),
     replies: new Replies(parts),
     orders: new Orders(parts),
@@ -97,6 +99,7 @@ const doerOf = (p: Parts): Doer => ({
   resumePlan: (a) => p.plans.resumePlan(a),
   stopAll: async (a) => await p.plans.stopAll(a),
   resumeAll: (a) => p.plans.resumeAll(a),
+  dropFile: (a) => p.attached.dropFile(a.project, a.id),
   setSeen: (a) => p.projects.setSeen(a),
   stopRequest: async (a) => await p.plans.stopRequest(a),
   setTrust: (a) => p.plans.setTrust(a),
@@ -195,6 +198,14 @@ export class Manager {
   past(project: string, before: string): Pick<View, 'msgs' | 'older'> {
     return this.#parts.overview.past(project, before);
   }
+  /** 画面から届いたファイル */
+  attach(project: string, name: string, data: Buffer): AttachedFile {
+    this.#parts.removal.mustStay({ project });
+    return this.#parts.attached.add(project, name, data);
+  }
+  file(project: string, id: string): { data: Buffer; type: string } | null {
+    return this.#parts.attached.read(project, id);
+  }
   thought(id: string): Omit<Thought, 'id'> {
     return this.#parts.overview.thought(id);
   }
@@ -218,6 +229,7 @@ export class Manager {
     this.#stopAll(INTERRUPTED);
     this.#parts.jobs.migrate();
     this.#parts.own.recover();
+    this.#parts.attached.recover();
     this.#parts.permits.recover();
     // 初めの既定のフォルダを記録する。次に別の場所から起動しても、同じ所を使う
     if (this.#core.store.get('kv', 'settings') === undefined)

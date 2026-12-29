@@ -7,6 +7,7 @@ import type {
   DeletePreview,
   Area,
   Ask,
+  AttachedFile,
   Check,
   GuideKind,
   GuideView,
@@ -494,6 +495,25 @@ export class FakeClient implements Client {
   async thought(id: string): Promise<{ text: string; cut: boolean }> {
     this.read.push(id);
     return await Promise.resolve({ text: this.thoughts.get(id) ?? '', cut: false });
+  }
+
+  /** 渡されたファイル。番号は、渡された順 */
+  readonly given: File[] = [];
+  async attach(_project: string, file: File): Promise<AttachedFile> {
+    this.given.push(file);
+    const image = file.type.startsWith('image/');
+    const { name, size } = file;
+    return await Promise.resolve({
+      id: `f${this.given.length}`,
+      name,
+      size,
+      ...(image ? { image } : {}),
+    });
+  }
+  async file(_project: string, id: string): Promise<Blob> {
+    const file = this.given[Number(id.slice(1)) - 1];
+    if (file === undefined) throw new Refused('ありません', 404);
+    return await Promise.resolve(file);
   }
 
   async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {

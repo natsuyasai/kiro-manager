@@ -12,6 +12,7 @@ import type { Projects } from './projects/projects.ts';
 import type { Removal } from './projects/removal.ts';
 import type { Places } from './projects/places.ts';
 import type { SettingsKeeper } from './projects/settings.ts';
+import type { Attached } from './sessions/attached.ts';
 import type { HandedFiles } from './sessions/handed.ts';
 import type { Jobs } from './sessions/jobs.ts';
 import type { Lead } from './sessions/lead.ts';
@@ -50,6 +51,7 @@ export interface Parts {
   own: Own;
   orders: Orders;
   handed: HandedFiles;
+  attached: Attached;
   queue: Queue;
   replies: Replies;
   starts: Starts;
