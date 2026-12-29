@@ -22,7 +22,16 @@ import type {
   View,
 } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Care, Field, FormDialog, PathText, StatusChip } from '../common/parts.tsx';
+import {
+  Alert,
+  Button,
+  Care,
+  ConfirmDialog,
+  Field,
+  FormDialog,
+  PathText,
+  StatusChip,
+} from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
 
 type Home = string | null;
@@ -201,7 +210,12 @@ function RuleRow({
   onEdit: () => void;
 }): ReactNode {
   const action = useAction();
+  const [dropping, setDropping] = useState(false);
   const { effect, capability, match, exclude, source } = rule;
+  const drop = async (): Promise<void> => {
+    setDropping(false);
+    await action.run('dropRule', { project, id: rule.id });
+  };
   return (
     <li className="box note-row">
       <div>
@@ -229,11 +243,30 @@ function RuleRow({
           small
           label={`消す: ${ruleName(rule)}`}
           disabled={action.busy}
-          onClick={() => void action.run('dropRule', { project, id: rule.id })}
+          onClick={() => setDropping(true)}
         >
           消す
         </Button>
       </div>
+      {dropping ? (
+        <ConfirmDialog
+          title="このルールを消しますか？"
+          action="消す"
+          danger={effect !== 'allow'}
+          onYes={() => void drop()}
+          onClose={() => setDropping(false)}
+        >
+          <p>
+            <code>{ruleName(rule)}</code>
+          </p>
+          {effect === 'allow' ? null : (
+            <Care>
+              消すと、今まで{EFFECT_LABEL[effect]}
+              していた操作が、ほかのルールや自動承認で、止まらずに進むことがあります。
+            </Care>
+          )}
+        </ConfirmDialog>
+      ) : null}
     </li>
   );
 }
@@ -291,7 +324,11 @@ function ImportDialog({
       </p>
       {moved ? <Care>内容が変わったため、読み直しました。もう一度確かめてください。</Care> : null}
       <Alert>{error}</Alert>
-      {seen === null ? null : seen.bad === '' ? (
+      {seen === null ? (
+        error === null ? (
+          <p className="mut">読み込み中…</p>
+        ) : null
+      ) : seen.bad === '' ? (
         <>
           <p className="mut">
             {project === null ? 'アプリ全体の' : 'このプロジェクトだけの'}
@@ -365,7 +402,8 @@ function FileRow({ file, onOpen }: { file: RuleFile; onOpen: () => void }): Reac
 /** Kiroの標準の設定。見つけたものと、パスを書いたもの */
 function KiroFiles({ project, mark }: { project: Home; mark: string }): ReactNode {
   const { run, error } = useAction();
-  const [files, setFiles] = useState<RuleFile[]>([]);
+  /** 探している間はnull。探せなかった時もnullのままにして、「見つかりませんでした」とは書かない */
+  const [files, setFiles] = useState<RuleFile[] | null>(null);
   const [typed, setTyped] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
@@ -386,7 +424,11 @@ function KiroFiles({ project, mark }: { project: Home; mark: string }): ReactNod
         Kiroの標準の設定です。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、このアプリのルールとして、作業用コピーでも使えます。
       </p>
       <Alert>{error}</Alert>
-      {files.length === 0 ? (
+      {files === null ? (
+        error === null ? (
+          <p className="mut">読み込み中…</p>
+        ) : null
+      ) : files.length === 0 ? (
         <p>見つかりませんでした。</p>
       ) : (
         <ul className="plain">
@@ -416,36 +458,42 @@ function KiroFiles({ project, mark }: { project: Home; mark: string }): ReactNod
 }
 
 /** 実行せずに、どう判定されるかを見る */
-function TryRule({ project }: { project: string }): ReactNode {
+function TryRule({
+  project,
+  name,
+  mark,
+}: {
+  project: string;
+  /** アプリ設定では、どのプロジェクトで試すかを書く */
+  name: string | null;
+  /** 判定に使うルールや範囲の今の内容。変わったら、前の判定は見せない */
+  mark: string;
+}): ReactNode {
   const action = useAction();
   const [target, setTarget] = useState<RuleTarget>('shell');
   const [text, setText] = useState('');
-  const [result, setResult] = useState<RuleTrial | null>(null);
+  const [got, setGot] = useState<{ of: string; trial: RuleTrial } | null>(null);
   const label = TRIABLE.find(([t]) => t === target)?.[1] ?? '';
+  /** 何について聞いたか。答えが届いた時に、欄やルールが変わっていたら、その答えは見せない */
+  const now = [mark, project, target, text].join('\n');
+  const result = got?.of === now ? got.trial : null;
   const look = async (): Promise<void> => {
-    if (text.trim() !== '') setResult(await action.run('tryRule', { project, target, text }));
+    if (text.trim() === '') return;
+    const trial = await action.run('tryRule', { project, target, text });
+    setGot(trial === null ? null : { of: now, trial });
   };
   return (
     <section className="stack" aria-label="ルールを試す">
       <h3>ルールを試す</h3>
       <p className="mut">
-        実行はしません。このプロジェクトのフォルダで求められた時に、どう判定するかを表示します。
+        実行はしません。{name === null ? 'このプロジェクト' : `プロジェクト「${name}」`}
+        のフォルダで求められた時に、どう判定するかを表示します。
       </p>
-      <TargetSelect
-        value={target}
-        targets={TRIABLE.map(([t]) => t)}
-        onChange={(t) => {
-          setTarget(t);
-          setResult(null);
-        }}
-      />
+      <TargetSelect value={target} targets={TRIABLE.map(([t]) => t)} onChange={setTarget} />
       <Field
         label={label}
         value={text}
-        onChange={(t) => {
-          setText(t);
-          setResult(null);
-        }}
+        onChange={setText}
         onEnter={() => void look()}
         error={action.errorOf('text')}
         beside={
@@ -458,6 +506,7 @@ function TryRule({ project }: { project: string }): ReactNode {
       <output className="stack">
         {result === null ? null : (
           <>
+            {name === null ? null : <p className="mut">プロジェクト「{name}」で試した結果</p>}
             <StatusChip tone={TONE[result.effect]}>{EFFECT_LABEL[result.effect]}</StatusChip>
             <ul className="notes">
               {result.why.map((w) => (
@@ -491,6 +540,8 @@ export function RuleSection({
       : (view.projects.find((p) => p.id === project)?.ruleSet ?? NO_RULES);
   const { rules } = set;
   const shown = whole ? rules : rules.slice(0, FIRST);
+  const tried = view.projects.find((p) => p.id === tryIn);
+  const mark = JSON.stringify([view.ruleSet, tried?.ruleSet, tried?.range, tried?.auto]);
   return (
     <section className="stack" aria-label="許可のルール">
       <h2>許可のルール</h2>
@@ -520,7 +571,9 @@ export function RuleSection({
           </Button>
         )}
       </div>
-      {tryIn === '' ? null : <TryRule project={tryIn} />}
+      {tried === undefined ? null : (
+        <TryRule project={tried.id} name={project === null ? tried.name : null} mark={mark} />
+      )}
       <KiroFiles project={project} mark={set.sources.map((s) => s.stamp).join()} />
       {editing === undefined ? null : (
         <RuleDialog project={project} rule={editing} onClose={() => setEditing(undefined)} />

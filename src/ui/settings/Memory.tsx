@@ -6,7 +6,7 @@ import { FROM_LABEL, guideProblem, NOTE_MAX, noteProblem, notesOf } from '../../
 import type { Note, ProjectView } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
-import { Alert, Button, day, Field, FormDialog } from '../common/parts.tsx';
+import { Alert, Button, ConfirmDialog, day, Field, FormDialog } from '../common/parts.tsx';
 
 const SAVED = '保存しました。次に送信するメッセージと、次に開始する作業から使います。';
 
@@ -103,6 +103,11 @@ function NoteRow({
   onEdit: () => void;
 }): ReactNode {
   const action = useAction();
+  const [dropping, setDropping] = useState(false);
+  const drop = async (): Promise<void> => {
+    setDropping(false);
+    await action.run('dropNote', { project, id: note.id });
+  };
   return (
     <li className="box note-row">
       <div>
@@ -120,11 +125,21 @@ function NoteRow({
           small
           label={`消す: ${note.text}`}
           disabled={action.busy}
-          onClick={() => void action.run('dropNote', { project, id: note.id })}
+          onClick={() => setDropping(true)}
         >
           消す
         </Button>
       </div>
+      {dropping ? (
+        <ConfirmDialog
+          title="この記憶を消しますか？"
+          action="消す"
+          onYes={() => void drop()}
+          onClose={() => setDropping(false)}
+        >
+          <p className="lines">{note.text}</p>
+        </ConfirmDialog>
+      ) : null}
     </li>
   );
 }
