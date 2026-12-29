@@ -503,11 +503,26 @@ const relink = async (
   await x.do('relink', { ...at, dir: w.at(folder), sure });
   x.project = at.project;
 };
+/** Windowsでは、終了した直後のフォルダを、少しの間動かせないことがある。空くまで待つ */
+const renameWhenFree = async (from: string, to: string): Promise<void> => {
+  for (let left = 40; ; left -= 1) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (e) {
+      const busy = e instanceof Error && /EBUSY|EPERM|EACCES/u.test(e.message);
+      if (!busy || left <= 0) throw e;
+      await new Promise((next) => {
+        setTimeout(next, 250);
+      });
+    }
+  }
+};
 /** アプリを終了してフォルダを動かし、同じ記録で起動する */
-const whileClosed = async (w: AppWorld, change: () => void): Promise<void> => {
+const whileClosed = async (w: AppWorld, change: () => void | Promise<void>): Promise<void> => {
   const { home } = await w.tool();
   await w.close();
-  change();
+  await change();
   await w.restart({ args: ['--kiro', fakeKiro(home)] });
 };
 const PLACES = { メモ: '別の場所/メモ', 店: '別の場所/支店' } as const;
@@ -3596,7 +3611,7 @@ export const appSteps: Steps<AppWorld> = {
 
   // フォルダの付け直し
   'アプリを終了し、「{}」を「{}」へ移動して起動する': async (w, from, to) =>
-    await whileClosed(w, () => fs.renameSync(w.at(from), w.at(to))),
+    await whileClosed(w, async () => await renameWhenFree(w.at(from), w.at(to))),
   'アプリを終了し、「{}」を「{}」へコピーし、コピーから「{}」を消して起動する': async (
     w,
     from,
@@ -3613,9 +3628,10 @@ export const appSteps: Steps<AppWorld> = {
   },
   'アプリを終了し、プロジェクト「メモ」と「店」のフォルダを、別々に移動して起動する': async (w) => {
     const dirs = await Promise.all(Object.keys(PLACES).map(async (n) => await projectDir(w, n)));
-    await whileClosed(w, () => {
+    await whileClosed(w, async () => {
       fs.mkdirSync(w.at('別の場所'));
-      for (const [i, to] of Object.values(PLACES).entries()) fs.renameSync(dirs[i] ?? '', w.at(to));
+      for (const [i, to] of Object.values(PLACES).entries())
+        await renameWhenFree(dirs[i] ?? '', w.at(to));
     });
     w.own = w.at('別の場所');
   },
