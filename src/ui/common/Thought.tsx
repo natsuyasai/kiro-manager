@@ -97,7 +97,13 @@ export function Thought({ id, size }: Pick<Thinking, 'id'> & Partial<Thinking>):
   const all = openedBy(useContext(ClientContext));
   const reading = useContext(ReadingContext);
   const [open, setOpen] = useState(() => all.has(id));
-  useLayoutEffect(() => reading(), [open, reading]);
+  /** 前に出した時の開き方。届いただけの時は、会話が新しい所を追いかけるのを止めない */
+  const was = useRef(open);
+  useLayoutEffect(() => {
+    if (was.current === open) return;
+    was.current = open;
+    reading();
+  }, [open, reading]);
   return (
     <details
       className="fold thought"

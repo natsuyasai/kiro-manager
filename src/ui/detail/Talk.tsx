@@ -273,7 +273,8 @@ export function TalkLog({
   const live = isLive(task.state);
   const entries = entriesOf(view.msgs, task, step?.id);
   const last = view.msgs.findLast((m) => m.who === task.id);
-  const size = `${view.msgs.length}:${(step ?? task.talk)?.text.length ?? 0}:${entries.length}`;
+  // 記録は上限までしか届かないので、数だけでは、増えたことが分からない
+  const size = `${entries.at(-1)?.id ?? ''}:${(step ?? task.talk)?.text.length ?? 0}:${entries.length}`;
   useLayoutEffect(() => {
     if (box.current !== null && stick.current) box.current.scrollTop = box.current.scrollHeight;
   }, [size]);

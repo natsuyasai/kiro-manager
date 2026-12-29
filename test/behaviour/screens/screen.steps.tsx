@@ -147,6 +147,15 @@ const talk = (count: number, from = 1000): ReturnType<typeof said>[] =>
     }),
   );
 
+/** 作業のセッションの発言 */
+const from = (id: string): Pick<Message, 'who' | 'to' | 'task'> => ({
+  who: id,
+  to: 'manager',
+  task: id,
+});
+/** 見えている所より下に残っている長さ */
+const leftBelow = (box: HTMLElement): number => box.scrollHeight - box.scrollTop - box.clientHeight;
+
 const composing = async (w: ScreenWorld, text: string, more: KeyboardEventInit): Promise<void> => {
   const box = composer(w);
   await userEvent.type(box, text);
@@ -3067,6 +3076,39 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.client.change((v) => ({ ...v, msgs: talk(60) }));
     musing(w, Array(80).fill('考えています。').join('\n'));
     await waitFor(() => expect(log().scrollHeight).toBeGreaterThan(log().clientHeight + 300));
+  },
+  '考えた内容の付いた長い返事が、2つ続けて届く': async (w) => {
+    await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
+    for (const n of [1, 2]) {
+      const text = `${n}つ目の長い返事です。\n\n${Array(12).fill('返事の続きです。').join('\n\n')}`;
+      w.client.thoughts.set(`th-${n}`, '先に一覧を読む。');
+      w.client.change((v) => ({
+        ...v,
+        msgs: [...v.msgs, said({ id: `new${n}`, text, thought: `th-${n}` })],
+      }));
+      await isShown(log, `${n}つ目の長い返事です。`);
+    }
+  },
+  '会話の記録は、いちばん下が見えている': async () =>
+    await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW),
+  '作業「{}」が、長く話している': (w, title) => {
+    addTask(w.client, { title, talk: talkOf('') });
+    w.client.change((v) => ({ ...v, msgs: talk(60).map((m) => ({ ...m, ...from('t1') })) }));
+  },
+  '作業の会話に、考えた内容の付いた長い返事が、2つ続けて届く': async (w) => {
+    await waitFor(() => expect(leftBelow(paneLog())).toBeLessThan(3), SLOW);
+    // 記録が上限まであると、新しい分だけ古い分が減り、数は変わらない
+    for (const n of [1, 2]) {
+      const text = `${n}つ目の長い返事です。\n\n${Array(12).fill('返事の続きです。').join('\n\n')}`;
+      w.client.change((v) => ({
+        ...v,
+        msgs: [
+          ...v.msgs.slice(1),
+          said({ id: `new${n}`, text, thought: `th-${n}`, ...from('t1') }),
+        ],
+      }));
+      await isShown(pane, `${n}つ目の長い返事です。`);
+    }
   },
   長い返事が書き始められる: async (w) => {
     await waitFor(() => expect(log().querySelector('.thought pre')).toBeVisible(), SLOW);
