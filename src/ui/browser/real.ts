@@ -1,4 +1,5 @@
 // 本物のブラウザーの機能を、NotifierとShellが使う形にする。決まりは持たない。
+import { openIn } from '../../shared/notices.ts';
 import type { Shown, Target } from '../../shared/notices.ts';
 import { VERSION } from '../../shared/version.ts';
 import { dig } from '../../server/common/json.ts';
@@ -56,7 +57,11 @@ export function targetOf(open: unknown): Target | null {
   };
 }
 
+/** サービスワーカーを使えないブラウザーや開き方でも、画面は出す */
+const hasWorker = (): boolean => 'serviceWorker' in navigator;
+
 async function worker(): Promise<ServiceWorkerRegistration | undefined> {
+  if (!hasWorker()) return undefined;
   const found = await navigator.serviceWorker.getRegistration();
   return found?.active === null ? undefined : found;
 }
@@ -103,9 +108,15 @@ export function browserEnv(): NotifyEnv {
     },
     onOpen: (next) => {
       open = next;
-      navigator.serviceWorker.addEventListener('message', (e: MessageEvent<unknown>) => {
-        if (dig(e.data, 'type') === 'open') next(targetOf(dig(e.data, 'open')));
-      });
+      if (hasWorker())
+        navigator.serviceWorker.addEventListener('message', (e: MessageEvent<unknown>) => {
+          if (dig(e.data, 'type') === 'open') next(targetOf(dig(e.data, 'open')));
+        });
+      // 通知を押して新しく開いた画面には、開くものがアドレスに書いてある。受け取ったら、アドレスからは消す
+      const asked = openIn(location.search);
+      if (asked === null) return;
+      history.replaceState(null, '', `/${location.hash}`);
+      next(targetOf(asked.open));
     },
   };
 }

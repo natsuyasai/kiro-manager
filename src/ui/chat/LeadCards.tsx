@@ -299,7 +299,7 @@ function Counts({ all }: { all: readonly Request[] }): ReactNode {
   ));
 }
 
-/** 入力欄の上に、進めている依頼と、すべてを止めるボタンを1行で出す。依頼ごとの様子は、右の一覧で見る */
+/** 入力欄の上に、進行中の依頼と、すべてを止めるボタンを1行で出す。依頼ごとの様子は、右の一覧で見る */
 export function RequestStrip({
   view,
   project,
@@ -336,7 +336,7 @@ export function RequestStrip({
   return (
     <section
       className={`strip slim${!many && planned === undefined ? ' brief' : ''}`}
-      aria-label="進めている依頼"
+      aria-label="進行中の依頼"
     >
       <div className="row strip-foot">
         {many ? (
@@ -346,7 +346,7 @@ export function RequestStrip({
             title="依頼ごとの様子を、右の詳細に出す"
             onClick={() => onMore()}
           >
-            進めている依頼 {all.length}件
+            進行中の依頼 {all.length}件
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         ) : null}

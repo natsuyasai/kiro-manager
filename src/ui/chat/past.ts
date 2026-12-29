@@ -61,6 +61,8 @@ export function useSeek(
   { view, busy, load }: PastView,
   reveal: (id: string) => void,
   onSought: () => void,
+  /** 読んでも見つからなかった */
+  onMissed: () => void,
 ): void {
   const asked = useRef('');
   useEffect(() => {
@@ -68,11 +70,13 @@ export function useSeek(
     if (seek === '' || busy) return;
     const here = view.msgs.some((m) => m.id === seek);
     if (here) reveal(placeOf(seek));
-    // 読んでも見つからなければ、あきらめる
     else if (asked.current !== seek && view.older > 0) {
       asked.current = seek;
       void load(seek);
       return;
+    } else {
+      // 読んでも見つからなければ、あきらめて、そう伝える
+      onMissed();
     }
     onSought();
   });

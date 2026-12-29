@@ -504,6 +504,10 @@ const requestItem = (o: Partial<RequestItem>): RequestItem => ({
 });
 /** 「A」「B」のように並べて書いた文 */
 const each = (texts: string): string[] => texts.split('」「');
+/** 会話のカードの中の、回答の選択肢 */
+const choices = (): HTMLInputElement[] => [
+  ...document.querySelectorAll<HTMLInputElement>('.turn input[type="radio"]'),
+];
 const stopped = (w: ScreenWorld, id: string, title: string, why: string): void => {
   addTask(w.client, { id, title, state: 'stopped', why, since: now() });
   const card = turn({
@@ -1437,7 +1441,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(one('.strip')).toHaveTextContent(count);
     }, SLOW),
   '「{}」の手順を、入力欄の上から開く': async (w, title) => {
-    const strip = within(await w.canvas.findByRole('region', { name: '進めている依頼' }, SLOW));
+    const strip = within(await w.canvas.findByRole('region', { name: '進行中の依頼' }, SLOW));
     await userEvent.click(strip.getByRole('button', { name: new RegExp(`^${title}`) }));
     await waitFor(() => expect(boxOf(title)).toHaveFocus(), SLOW);
   },
@@ -1484,9 +1488,9 @@ export const screenSteps: Steps<ScreenWorld> = {
       void expect(b.top).toBeGreaterThan(box.top);
       void expect(b.bottom).toBeLessThanOrEqual(box.bottom);
     }, SLOW),
-  進めている依頼の一覧を開く: async (w) =>
+  進行中の依頼の一覧を開く: async (w) =>
     await userEvent.click(
-      await w.canvas.findByRole('button', { name: /^進めている依頼 \d+件$/ }, SLOW),
+      await w.canvas.findByRole('button', { name: /^進行中の依頼 \d+件$/ }, SLOW),
     ),
   '会話のカードに、「{}」と出ている': async (_w, text) =>
     await isShown(() => one('.talk .turn'), text),
@@ -2276,6 +2280,37 @@ export const screenSteps: Steps<ScreenWorld> = {
     addAsk(w.client, ask({ command, title: command, at: ago(12) }));
     await waitFor(() => cardOf(command));
   },
+  'コマンド「{}」の許可も待っている': async (w, command) => {
+    addAsk(w.client, ask({ id: 'a2', command, title: command, at: ago(6) }));
+    await waitFor(() => cardOf(command));
+  },
+  'コマンド「{}」の許可に、ほかの画面で答えた直後に、残った「{}」を押す': async (
+    w,
+    command,
+    name,
+  ) => {
+    // どちらのカードも、出てから時間がたち、押せるようになっている
+    await waitFor(() => {
+      const all = w.canvas.getAllByRole('button', { name });
+      void expect(all).toHaveLength(2);
+      for (const b of all) void expect(b).toBeEnabled();
+    }, SLOW);
+    w.client.change((v) => {
+      const gone = v.asks.find((a) => a.command === command)?.id;
+      return {
+        ...v,
+        asks: v.asks.filter((a) => a.id !== gone),
+        turns: v.turns.filter((t) => t.id !== gone),
+      };
+    });
+    const left = await waitFor(() => {
+      const all = w.canvas.getAllByRole('button', { name });
+      if (all.length !== 1) throw new Error('上のカードが、まだ消えていません');
+      return all[0];
+    }, SLOW);
+    await expect(left).toBeDisabled();
+    if (left !== undefined) await userEvent.click(left, { pointerEventsCheck: 0 });
+  },
   'コマンド「{}」の許可が届く': async (w, command) => {
     newAsk(w, command);
     await waitFor(() => cardOf(command));
@@ -2432,6 +2467,10 @@ export const screenSteps: Steps<ScreenWorld> = {
     }),
   '作業「{}」も、返事「{}」と進んでいる': (w, title, text) =>
     addTask(w.client, { id: 't2', title, talk: talkOf(text) }),
+  '作業「{}」の古い返事「{}」が、画面に届いていない': (w, _title, text) => {
+    w.client.before = [said({ id: 'w0', who: 't1', to: 'manager', text, at: ago(5000) })];
+    w.client.change((v) => ({ ...v, cut: { ...v.cut, tasks: ['t1'] } }));
+  },
   '作業「{}」に、まだ読まれていない指示「{}」がある': (w, _title, text) => {
     ordered(w, text, 'sent');
   },
@@ -2612,6 +2651,9 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「{}」に「{}」と入力し、Enterを押す': async (w, label, text) => {
     await userEvent.type(await w.canvas.findByLabelText(label), `${text}{Enter}`);
+  },
+  '「{}」に「{}」と入力してEnterを押し、すぐに「{}」と書き足す': async (w, label, text, more) => {
+    await userEvent.type(await w.canvas.findByLabelText(label), `${text}{Enter}${more}`);
   },
   '押せるようになってから「{}」を押す': async (w, name) => {
     await userEvent.click(await pressable(w, name));
@@ -2840,6 +2882,16 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「{}」に「{}」と入っている': async (w, label, text) =>
     await expect(await w.canvas.findByLabelText(label)).toHaveValue(text),
+  '回答の選択肢は、上から「{}」の順に並ぶ': async (_w, names) =>
+    await waitFor(() => {
+      const shown = choices().map((r) =>
+        (r.closest('label')?.textContent ?? '').replace('（メインセッションの提案）', ''),
+      );
+      void expect(shown).toEqual(each(names));
+    }, SLOW),
+  '回答の選択肢は、どれも選ばれていない': async () => {
+    await expect(choices().map((r) => r.checked)).toEqual(choices().map(() => false));
+  },
   '「{}」を選んだまま、「{}」という回答が残っている': async (w, choice, text) => {
     await expect(await w.canvas.findByRole('radio', { name: choice })).toBeChecked();
     await expect(await w.canvas.findByLabelText('入力する内容')).toHaveValue(text);
@@ -3029,8 +3081,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     const item = list.getByText(step).closest('li');
     await expect(item).toHaveTextContent('ファイルを変更');
   },
-  '許可と安全のルールに、「{}」はあり、「{}」はない': async (w, one, other) => {
-    const rules = within(await w.canvas.findByRole('region', { name: '許可と安全のルール' }));
+  '確認と許可の進め方に、「{}」はあり、「{}」はない': async (w, one, other) => {
+    const rules = within(await w.canvas.findByRole('region', { name: '確認と許可の進め方' }));
     await expect(rules.getByText(one)).toBeVisible();
     await expect(rules.queryByText(other)).toBeNull();
   },
@@ -3258,6 +3310,9 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.client.change((v) => ({ ...v, msgs: talk(60), older: 11 }));
     await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
   },
+  '検索には出るが、会話の記録にはもうない発言「{}」がある': (w, text) => {
+    w.client.before = [said({ id: 'gone', text, at: ago(5000) })];
+  },
   'Ctrl＋Kを押す': async () => {
     await userEvent.keyboard('{Control>}k{/Control}');
     await screen.findByRole('dialog', { name: '検索' }, SLOW);
@@ -3383,6 +3438,14 @@ export const screenSteps: Steps<ScreenWorld> = {
       const id = v.msgs.find((m) => m.text === text)?.id;
       void expect(sent('setSeen').at(-1)).toEqual({ project: 'j1', id });
     }, SLOW),
+  '「{}」まで見たことは、まだアプリに伝わっていない': async (w, text) => {
+    await new Promise((next) => {
+      setTimeout(next, 300);
+    });
+    const v = await w.client.view('j1');
+    const id = v.msgs.find((m) => m.text === text)?.id;
+    await expect(sent('setSeen').at(-1)).not.toEqual({ project: 'j1', id });
+  },
   '会話に、「{}」の線はない': async (_w, text) =>
     await waitFor(() => expect(within(log()).queryByText(text)).toBeNull(), SLOW),
   '会話の「{}」の線が、見えている所の上のほうにある': async (_w, text) =>

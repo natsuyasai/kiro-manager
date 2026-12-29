@@ -85,21 +85,28 @@ function PlanEditor({
   const { run, busy, error } = useAction();
   const [range, setRange] = useState(plan.range);
   const [rules, setRules] = useState<readonly RuleBody[]>(plan.rules);
-  const [seen, setSeen] = useState<{ of: AutoRange; and: readonly RuleBody[]; look: RangeLook }>();
+  const [seen, setSeen] = useState<{
+    of: AutoRange;
+    and: readonly RuleBody[];
+    at: string;
+    look: RangeLook;
+  }>();
   const { id } = project;
+  /** 今の範囲とルール。案を見ている間に変わったら、例を読み直す */
+  const at = JSON.stringify([rangeOf(project), project.ruleSet, project.auto]);
   useEffect(() => {
     let left = false;
     const look = async (): Promise<void> => {
       const found = await run('lookRange', { project: id, range, rules: [...rules] });
-      if (!left && found !== null) setSeen({ of: range, and: rules, look: found });
+      if (!left && found !== null) setSeen({ of: range, and: rules, at, look: found });
     };
     void look();
     return () => {
       left = true;
     };
-  }, [run, id, range, rules]);
-  // 直した後の例を見るまでは、使えない
-  const look = seen?.of === range && seen.and === rules ? seen.look : null;
+  }, [run, id, range, rules, at]);
+  // 直した後の例と、今の設定で読み直した例を見るまでは、使えない
+  const look = seen?.of === range && seen.and === rules && seen.at === at ? seen.look : null;
   const use = async (): Promise<void> => {
     const args = { project: id, range, rules: [...rules], sure: true };
     if ((await run('setRange', args)) !== null) onUsed();

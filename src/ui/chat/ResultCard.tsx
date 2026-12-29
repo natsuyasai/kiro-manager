@@ -81,7 +81,7 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
   };
   const YES: Record<Way, [string, 'approveAgreement' | 'merged' | 'accept']> = {
     agree: ['共通仕様として承認', 'approveAgreement'],
-    ready: ['マージ済みとして完了にする', 'merged'],
+    ready: ['自分でマージしたので、完了にする', 'merged'],
     plain: ['承認して完了にする', 'accept'],
     check: ['承認してマージ待ちにする', 'accept'],
   };
@@ -113,7 +113,7 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
         <div className="box stack">
           <p>
             このアプリは、マージとプッシュをしません。お使いのGitのツールで、次のブランチを {base}{' '}
-            にマージしてから、「マージ済みとして完了にする」を押してください。
+            にマージしてから、「自分でマージしたので、完了にする」を押してください。
           </p>
           <p className="row">
             <code>{area.branch}</code>

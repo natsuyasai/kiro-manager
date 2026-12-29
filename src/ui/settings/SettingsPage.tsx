@@ -251,8 +251,8 @@ export function SettingsPage({
                 </Checkbox>
                 <Alert>{hooks.error}</Alert>
               </section>
-              <section className="stack" aria-label="許可と安全のルール">
-                <h2>許可と安全のルール</h2>
+              <section className="stack" aria-label="確認と許可の進め方">
+                <h2>確認と許可の進め方</h2>
                 <dl>
                   {RULES.map(([name, text]) => (
                     <div key={name}>

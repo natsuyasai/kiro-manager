@@ -38,11 +38,19 @@ export function Answer({
   const name = useId();
   const [picked, setPicked] = useState<string | null>(null);
   const [text, setText, sent] = useDraft(`answer:${draft}`);
+  /** カードが出た時に、初めから選んでおくもの。後から届いた提案は、勝手に選ばない */
+  const [first] = useState(() => proposal ?? (options.length === 0 ? OWN : null));
+  // 提案は後から届くことがある。押そうとしている選択肢が動かないよう、前からある選択肢の後に足す
   const choices =
-    proposal === null ? options : [proposal, ...options.filter((o) => o !== proposal)];
-  // 提案は後から届くことがある。もう選んだか書き始めた答えは、変えない
-  const mine = picked === OWN || (picked !== null && choices.includes(picked)) ? picked : null;
-  const now = mine ?? (text === '' ? null : OWN) ?? proposal ?? (choices.length === 0 ? OWN : null);
+    proposal === null || options.includes(proposal) ? options : [...options, proposal];
+  const has = (c: string | null): c is string => c === OWN || (c !== null && choices.includes(c));
+  // もう選んだか書き始めた答えは、変えない
+  const mine = has(picked) ? picked : null;
+  const now =
+    mine ??
+    (text === '' ? null : OWN) ??
+    (has(first) ? first : null) ??
+    (choices.length === 0 ? OWN : null);
   const send = async (words: string, fromProposal: boolean): Promise<void> => {
     if ((await onSend(words, fromProposal)) && !fromProposal) sent(words);
   };

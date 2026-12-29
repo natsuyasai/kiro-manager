@@ -27,7 +27,8 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
   return (
     <section className="stack" aria-label="任せ方">
       <h2>任せ方</h2>
-      <fieldset className="choices" disabled={action.busy}>
+      {/* 選んだ欄からキーボードの位置が外れないよう、保存している間も無効にはしない */}
+      <fieldset className="choices" aria-busy={action.busy}>
         <legend>メインセッションに任せる範囲</legend>
         {CHOICES.map(([trust, text]) => (
           <label key={trust}>
@@ -37,6 +38,7 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
               aria-label={TRUST[trust]}
               checked={now === trust}
               onChange={() => {
+                if (action.busy) return;
                 if (trust === 'all') setAsking(true);
                 else void set(trust);
               }}
@@ -67,7 +69,7 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
             </dd>
             <dt>止める方法</dt>
             <dd>
-              入力欄の上の「すべて停止」か、依頼ごとの「停止」。入力欄のそばのスイッチを押すと、計画の承認を待つように戻ります。
+              入力欄の上の「すべて停止」か、詳細の依頼ごとの「依頼を停止」。入力欄のそばのスイッチを押すと、計画の承認を待つように戻ります。
             </dd>
           </dl>
           <Care>

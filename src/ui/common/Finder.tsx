@@ -4,7 +4,7 @@ import { useContext, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { Found } from '../../shared/types.ts';
 import { ClientContext, messageOf } from './client.ts';
-import { Alert, day, Modal } from './parts.tsx';
+import { Alert, Button, day, Modal } from './parts.tsx';
 
 const KIND: Record<Found['kind'], { name: string; Icon: typeof Folder }> = {
   project: { name: 'プロジェクト', Icon: Folder },
@@ -147,6 +147,9 @@ export function Finder({
         <p className="hint">
           空白で区切ると、すべての言葉を含むものを探します。↑↓で選び、Enterで開きます。
         </p>
+      </div>
+      <div className="actions end">
+        <Button onClick={onClose}>閉じる</Button>
       </div>
     </Modal>
   );

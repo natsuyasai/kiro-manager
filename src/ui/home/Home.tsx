@@ -1,4 +1,4 @@
-// ホーム。確認が必要なもの、進んでいる依頼、終わった依頼、プロジェクトの一覧。初めての時は、始め方を見せる。
+// ホーム。確認が必要なもの、進行中の依頼、終わった依頼、プロジェクトの一覧。初めての時は、始め方を見せる。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { countText } from '../../shared/plan.ts';
@@ -300,7 +300,7 @@ export function Home({
         </section>
       )}
       <Requests
-        name="進んでいる依頼"
+        name="進行中の依頼"
         items={view.requests.filter(
           // 確認を待っているだけのものは、上の一覧で分かる
           (r) =>

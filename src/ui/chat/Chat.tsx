@@ -24,7 +24,7 @@ import type { Target } from '../../shared/reply-to.ts';
 import { askedNow, finishesOf, pressing, requestsIn } from '../../shared/requests.ts';
 import type { Job, Plan, ProjectView, ReplyTo, TaskView, Turn, View } from '../../shared/types.ts';
 import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
-import { timeline } from '../../shared/timeline.ts';
+import { shifted, timeline } from '../../shared/timeline.ts';
 import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
@@ -276,6 +276,8 @@ interface Props {
   jump?: Jump;
   /** 詳細パネルを開いているか */
   paned?: boolean;
+  /** 狭い画面で、詳細か左の欄が会話を隠している。その間に届いた返事は、見たことにしない */
+  covered?: boolean;
   onPane?: () => void;
   onOpen?: Open;
   /** 答えた後に、すぐ新しい内容を取りに行く */
@@ -355,6 +357,7 @@ export function Chat({
   onComposed = nothing,
   jump,
   paned = false,
+  covered = false,
   onPane = nothing,
   onOpen = nothing,
   onAnswered = nothing,
@@ -365,12 +368,14 @@ export function Chat({
   onSought = nothing,
 }: Props): ReactNode {
   const action = useAction();
+  /** 応答の停止。断られても、入力欄の誤りにはしない */
+  const stopping = useAction();
   const past = usePast(latest, project.id);
   const { view } = past;
   const open = sendTargets(view, project);
   const form = useRef<HTMLFormElement>(null);
   const [text, setText, sent] = useDraft(`say:${project.id}`);
-  /** 送り先。空、新しい依頼、進めている依頼の番号のどれか */
+  /** 送り先。空、新しい依頼、進行中の依頼の番号のどれか */
   const [mode, setMode] = useDraft(`mode:${project.id}`);
   // 1つずつ確認する任せ方では、書いていなければ、いちばん新しい依頼への指示になる
   const newest = requestsIn(project).findLast((j) => open.some((r) => r.job.id === j.id));
@@ -426,7 +431,7 @@ export function Chat({
   };
   /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
   const held = useRef<number | null>(null);
-  const front = useFront();
+  const front = useFront() && !covered;
   const line = useNewLine(project, front);
   useSeen(project, front, view.msgs);
   /** もう見せた線。1回だけ、そこから読めるようにする */
@@ -539,18 +544,30 @@ export function Chat({
     box.scrollTop = box.scrollHeight;
     box.focus({ preventScroll: true });
   };
-  const answered = useCallback((): void => {
-    // 縮んだ分だけ下のカードが上がる。続けて押した時に、読んでいないカードを押さないようにする
+  /** カードが動いた直後は、少しの間、どのカードも押せなくする */
+  const hold = useCallback((): void => {
     setSettling(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setSettling(false), HOLD_MS);
+  }, []);
+  // 詳細やほかの画面で答えた時、Kiroが取り下げた時、提案を破棄した時にも、下のカードは上がる
+  const cardIds = items.flatMap((i) => (i.kind === 'card' ? [i.id] : [])).join('\n');
+  const stood = useRef(cardIds);
+  useLayoutEffect(() => {
+    const old = stood.current;
+    stood.current = cardIds;
+    if (old !== cardIds && shifted(old.split('\n'), cardIds.split('\n'))) hold();
+  }, [cardIds, hold]);
+  const answered = useCallback((): void => {
+    // 縮んだ分だけ下のカードが上がる。続けて押した時に、読んでいないカードを押さないようにする
+    hold();
     // 入力欄に書いている時は、そのままにする
     const now = document.activeElement;
     if (now === document.body || (now !== null && log.current?.contains(now) === true)) {
       log.current?.focus({ preventScroll: true });
     }
     onAnswered();
-  }, [onAnswered]);
+  }, [onAnswered, hold]);
   const send = async (): Promise<void> => {
     if (action.busy || attaching.sending > 0 || text.trim() === '') return;
     stick.current = true;
@@ -568,12 +585,12 @@ export function Chat({
     };
     if ((await action.run('say', args)) === null) return;
     sent(text);
-    attaching.sent();
+    attaching.sent(args.files ?? []);
     answeredTo(packed);
     setMode('');
   };
   const stop = async (): Promise<void> => {
-    await action.run('stopMain', { project: project.id });
+    await stopping.run('stopMain', { project: project.id });
   };
   /** 書き始めた時に見ていた計画。途中で入れ替わっても、新しい計画への返事にしない */
   const write = (next: string): void => {
@@ -617,7 +634,18 @@ export function Chat({
     const at = spotOf(to, view.msgs, turns);
     if (at !== null) reveal('turn' in at ? `turn-${at.turn}` : placeOf(at.message));
   };
-  useSeek(seek, past, reveal, onSought);
+  /** 検索で選んだ発言が、会話に見つからなかった */
+  const [missed, setMissed] = useState(false);
+  useSeek(
+    seek,
+    past,
+    (id) => {
+      setMissed(false);
+      reveal(id);
+    },
+    onSought,
+    () => setMissed(true),
+  );
   const menuOf = ({ job }: Target, task: string | undefined): readonly SayItem[] =>
     itemsFor(details, job, task);
   const calls = useCalls({
@@ -787,7 +815,8 @@ export function Chat({
           items={menuOf(menu.target, menu.task)}
           onClose={closeMenu}
           onPick={(item) => {
-            setMenu(null);
+            // 詳細を開いた後も、押した発言のボタンに、キーボードの位置を戻す。依頼の時は、詳細の側がその依頼へ移す
+            closeMenu();
             if (item === 'task') onOpen(menu.task ?? '');
             else onMore(menu.target.job);
           }}
@@ -803,8 +832,17 @@ export function Chat({
               <span>
                 <StateIcon mark="run" /> メインセッションが応答しています
               </span>
-              <Button small disabled={action.busy} onClick={() => void stop()}>
+              <Button small disabled={stopping.busy} onClick={() => void stop()}>
                 応答を停止
+              </Button>
+            </p>
+          ) : null}
+          <Alert>{stopping.error}</Alert>
+          {missed ? (
+            <p className="with-button">
+              <output>この発言は見つかりませんでした。消したか、古い記録にありません。</output>
+              <Button small onClick={() => setMissed(false)}>
+                閉じる
               </Button>
             </p>
           ) : null}
@@ -867,6 +905,9 @@ export function Chat({
             error={action.errorOf('text') ?? action.general() ?? undefined}
           />
           <Attachments project={project.id} attaching={attaching} />
+          {attaching.files.length > 0 && text.trim() === '' ? (
+            <p className="mut">ファイルだけでは送れません。ひとこと書いてください。</p>
+          ) : null}
           <div className="actions">
             <AttachButton onAdd={attaching.add} />
             <AutoSwitch view={view} project={project} />

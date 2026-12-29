@@ -180,7 +180,16 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
     } else if (req.method === 'GET' && at === '/api/hello') {
       json(res, 200, {});
     } else if (req.method === 'GET' && at === '/api/past') {
-      json(res, 200, m.past(param('project'), param('before'), param('from')));
+      // 作業か依頼か、渡したファイルだけの分を頼まれた時は、その分だけを返す
+      const part =
+        param('task') !== ''
+          ? { task: param('task') }
+          : param('job') !== ''
+            ? { job: param('job') }
+            : param('files') === ''
+              ? undefined
+              : ({ files: true } as const);
+      json(res, 200, m.past(param('project'), param('before'), param('from'), part));
     } else if (req.method === 'GET' && at === '/api/find') {
       json(res, 200, { items: m.find(param('q')) });
     } else if (req.method === 'GET' && at === '/api/thought') {

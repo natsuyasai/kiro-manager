@@ -21,6 +21,7 @@ import { StateIcon } from '../common/icons.tsx';
 import { Alert, Button, Care, clock, duration, Field, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
+import { OlderNote, useOlder } from './older.tsx';
 
 /** いちばん下を見ているとみなす幅 */
 const NEAR = 40;
@@ -181,13 +182,15 @@ function Cut({ task, count }: { task: TaskView; count: number }): ReactNode {
 }
 
 /** 送った指示が、いつKiroに読まれるか */
-function hintFor(task: TaskView, step: StepTalk | undefined): string {
+function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean): string {
   if (inLine(task)) return '今ある指示に足して、始まる時に、まとめて渡します。';
   if (task.checking) return '検査が終わると送信できます。';
   if (!isLive(task.state)) return '送信すると、このセッションが続きを始めます。';
   const flowing = (task.talk?.steps.length ?? 0) > 0;
   if (step === undefined && flowing)
-    return 'ワークフローが終わった後に渡します。すぐに伝える時は、「会話の相手」で段を選びます。';
+    return away
+      ? 'ワークフローが終わった後に渡します。すぐに伝える時は、「会話」に切り替えて、段を選びます。'
+      : 'ワークフローが終わった後に渡します。すぐに伝える時は、「会話の相手」で段を選びます。';
   if (step !== undefined && step.state !== 'running')
     return 'この段は動いていないため、ワークフローが終わった後に渡します。';
   if (task.talk?.steers === false)
@@ -200,14 +203,16 @@ function hintFor(task: TaskView, step: StepTalk | undefined): string {
 function Composer({
   task,
   step,
+  away,
   onRequest,
 }: {
   task: TaskView;
   step: StepTalk | undefined;
+  away: boolean;
   onRequest: (() => void) | undefined;
 }): ReactNode {
   const action = useAction();
-  const [text, setText] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
+  const [text, setText, sent] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
   if (task.state === 'proposed') return null;
   if (!isOpen(task.state) && !inLine(task)) {
     return onRequest === undefined ? (
@@ -227,7 +232,8 @@ function Composer({
   const send = async (): Promise<void> => {
     if (off) return;
     const to = step === undefined || !isLive(task.state) ? {} : { step: step.id };
-    if ((await action.run('tell', { id: task.id, text, ...to })) !== null) setText('');
+    // 送っている間に書き足した分は残す
+    if ((await action.run('tell', { id: task.id, text, ...to })) !== null) sent(text);
   };
   return (
     <form
@@ -243,7 +249,7 @@ function Composer({
         value={text}
         onChange={setText}
         onSend={() => void send()}
-        hint={hintFor(task, step)}
+        hint={hintFor(task, step, away)}
         error={action.error ?? undefined}
       />
       <div className="actions end">
@@ -270,9 +276,18 @@ export function TalkLog({
   const box = useRef<HTMLDivElement>(null);
   /** 前の会話を読んでいる間は、続きが増えても動かさない */
   const stick = useRef(true);
+  /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
+  const held = useRef<number | null>(null);
   const live = isLive(task.state);
-  const entries = entriesOf(view.msgs, task, step?.id);
+  const older = useOlder(view, task.project, 'task', task.id);
+  const entries = entriesOf(older.msgs, task, step?.id);
   const last = view.msgs.findLast((m) => m.who === task.id);
+  const first = entries[0]?.id;
+  useLayoutEffect(() => {
+    if (box.current === null || held.current === null) return;
+    box.current.scrollTop = box.current.scrollHeight - held.current;
+    held.current = null;
+  }, [first]);
   // 記録は上限までしか届かないので、数だけでは、増えたことが分からない
   const size = `${entries.at(-1)?.id ?? ''}:${(step ?? task.talk)?.text.length ?? 0}:${entries.length}`;
   useLayoutEffect(() => {
@@ -295,7 +310,15 @@ export function TalkLog({
         stick.current = scrollHeight - scrollTop - clientHeight < NEAR;
       }}
     >
-      {entries.length === 0 ? <p className="mut">まだありません。</p> : null}
+      <OlderNote
+        older={older}
+        onLoad={() => {
+          stick.current = false;
+          const at = box.current;
+          held.current = at === null ? null : at.scrollHeight - at.scrollTop;
+        }}
+      />
+      {entries.length === 0 && !older.missing ? <p className="mut">まだありません。</p> : null}
       <ol className="plain">
         <ReadingContext value={measure}>
           {entries.map((e) => (
@@ -319,11 +342,14 @@ export function TalkFoot({
   view,
   task,
   step,
+  away = false,
   onRequest,
 }: {
   view: View;
   task: TaskView;
   step: StepTalk | undefined;
+  /** 「会話」のほかの欄を見ていて、「会話の相手」が出ていない */
+  away?: boolean;
   /** 終わったセッションから、続きを送る依頼を開く */
   onRequest?: (() => void) | undefined;
 }): ReactNode {
@@ -334,7 +360,7 @@ export function TalkFoot({
     <div className="talk-foot">
       <Now task={task} step={step} />
       <Cut task={task} count={unread} />
-      <Composer key={step?.id ?? ''} task={task} step={step} onRequest={onRequest} />
+      <Composer key={step?.id ?? ''} task={task} step={step} away={away} onRequest={onRequest} />
     </div>
   );
 }

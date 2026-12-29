@@ -1,15 +1,18 @@
 // 後でやること。書き留めて、始めたい時に依頼にする。
 import { Play, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ProjectView } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
-import { Alert, Button, Field, Fold, IconButton } from '../common/parts.tsx';
+import { Alert, Button, ConfirmDialog, Field, Fold, IconButton } from '../common/parts.tsx';
 
 export function LaterSection({ project }: { project: ProjectView }): ReactNode {
   const action = useAction();
   const [text, setText, sent] = useDraft(`later:${project.id}`);
   const all = project.later ?? [];
+  /** 消す前に確かめているもの */
+  const [dropping, setDropping] = useState<{ id: string; text: string } | null>(null);
   const add = async (): Promise<void> => {
     if (action.busy || text.trim() === '') return;
     if ((await action.run('addLater', { project: project.id, text })) !== null) sent(text);
@@ -36,10 +39,7 @@ export function LaterSection({ project }: { project: ProjectView }): ReactNode {
                   <Play size={12} aria-hidden="true" />
                   始める
                 </Button>
-                <IconButton
-                  label={`消す: ${x.text}`}
-                  onClick={() => void action.run('dropLater', of(x.id))}
-                >
+                <IconButton label={`消す: ${x.text}`} onClick={() => setDropping(x)}>
                   <Trash2 size={16} aria-hidden="true" />
                 </IconButton>
               </li>
@@ -61,6 +61,19 @@ export function LaterSection({ project }: { project: ProjectView }): ReactNode {
           }
         />
         <Alert>{action.general(['later'])}</Alert>
+        {dropping === null ? null : (
+          <ConfirmDialog
+            title="後でやることから消しますか？"
+            action="消す"
+            onYes={() => {
+              setDropping(null);
+              void action.run('dropLater', of(dropping.id));
+            }}
+            onClose={() => setDropping(null)}
+          >
+            <p className="lines">{dropping.text}</p>
+          </ConfirmDialog>
+        )}
       </section>
     </Fold>
   );

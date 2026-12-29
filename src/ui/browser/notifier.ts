@@ -65,6 +65,8 @@ export class Notifier {
   #looking: { name: string; release: () => void } | null = null;
   #awake: (() => void) | null = null;
   #open: ((target: Target | null) => void) | null = null;
+  /** 画面が受け取る前に押された通知。受け取る用意ができたら渡す */
+  #pressed: { target: Target | null } | null = null;
 
   constructor(env: NotifyEnv) {
     this.#env = env;
@@ -75,7 +77,10 @@ export class Notifier {
       // ブラウザーの設定で許可が変わっているかもしれない
       this.#refresh();
     });
-    env.onOpen((target) => this.#open?.(target));
+    env.onOpen((target) => {
+      if (this.#open === null) this.#pressed = { target };
+      else this.#open(target);
+    });
   }
 
   readonly now = (): Notifying => this.#now;
@@ -127,7 +132,7 @@ export class Notifier {
       await this.#env.show({
         tag: 'test',
         title: 'デスクトップ通知をオンにしました',
-        body: '確認が必要な時と、作業が終わった時に、このように知らせます。',
+        body: '確認が必要になった時と、作業が完了か停止した時に、このように知らせます。',
         keys: [],
         open: null,
       });
@@ -153,6 +158,9 @@ export class Notifier {
 
   onOpen(open: (target: Target | null) => void): () => void {
     this.#open = open;
+    const pressed = this.#pressed;
+    this.#pressed = null;
+    if (pressed !== null) open(pressed.target);
     return () => {
       this.#open = null;
     };

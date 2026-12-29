@@ -1,5 +1,5 @@
 import { LogOut, Menu, Workflow } from 'lucide-react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { pressing } from '../shared/requests.ts';
 import { PANE } from '../shared/states.ts';
@@ -90,6 +90,21 @@ type Page = 'home' | 'work' | 'project-settings' | 'settings';
 
 /** 詳細を会話の横に並べられる広さ */
 const WIDE = '(min-width: 1100px)';
+/** 左の欄を会話の横に並べられる広さ */
+const ROOMY = '(min-width: 720px)';
+
+/** 窓の広さが、その条件に合っているか。変わったら描き直す */
+function useMedia(query: string): boolean {
+  const watch = useCallback(
+    (changed: () => void) => {
+      const media = matchMedia(query);
+      media.addEventListener('change', changed);
+      return () => media.removeEventListener('change', changed);
+    },
+    [query],
+  );
+  return useSyncExternalStore(watch, () => matchMedia(query).matches);
+}
 
 function ProjectPage({
   view,
@@ -100,6 +115,7 @@ function ProjectPage({
   onWidth,
   onKeep,
   paned,
+  covered,
   onPaned,
   find,
   onFind,
@@ -122,6 +138,8 @@ function ProjectPage({
   onWidth: (width: number) => void;
   onKeep: (width: number) => void;
   paned: boolean;
+  /** 狭い画面で、詳細か左の欄が会話を隠している */
+  covered: boolean;
   onPaned: (open: boolean) => void;
   /** 右の一覧を絞る言葉 */
   find: string;
@@ -190,6 +208,7 @@ function ProjectPage({
         onComposed={onComposed}
         jump={jump}
         paned={paned}
+        covered={covered}
         onPane={() => onPaned(!paned)}
         onOpen={open}
         onAnswered={refresh}
@@ -249,14 +268,14 @@ function useTheme(theme: Theme | undefined): void {
   }, [theme]);
 }
 
-/** 窓が狭くなったら、詳細に会話を隠させない。広がったら、前の開き方に戻す */
+/** 窓が狭くなったら、詳細に会話を隠させない。広がったら、前の開き方に戻す。狭い間に開いた詳細は、閉じない */
 function usePaneRoom(paned: boolean, onPaned: (open: boolean) => void): void {
   const before = useRef(true);
   useEffect(() => {
     const wide = matchMedia(WIDE);
     const changed = (): void => {
       if (!wide.matches) before.current = paned;
-      onPaned(wide.matches && before.current);
+      onPaned(wide.matches && (before.current || paned));
     };
     wide.addEventListener('change', changed);
     return () => wide.removeEventListener('change', changed);
@@ -338,6 +357,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const composed = useCallback(() => setComposing(false), []);
   const [paned, setPaned] = useState(() => matchMedia(WIDE).matches);
   usePaneRoom(paned, setPaned);
+  const [wide, roomy] = [useMedia(WIDE), useMedia(ROOMY)];
   /** つまみで動かしている間の、詳細の幅 */
   const [drag, setDrag] = useState<number | null>(null);
   const [jump, setJump] = useState<Jump>({ to: null, focus: false, count: 0 });
@@ -396,9 +416,19 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
       setPaned(true);
   };
   const at = page === 'work' ? (project?.id ?? null) : page === 'home' ? EVERY : null;
-  useNotices(view, over ? null : at, (target: Target | null) => {
+  const show = (target: Target | null): void => {
     if (target === null) setPage('home');
     else open(target.project, target.task ?? MAIN, true, target.turn);
+  };
+  /** 内容が届く前に押された通知。届いてから開くと、そのカードまで移れる */
+  const [pressed, setPressed] = useState<{ target: Target | null } | null>(null);
+  if (view !== null && pressed !== null) {
+    setPressed(null);
+    show(pressed.target);
+  }
+  useNotices(view, over ? null : at, (target: Target | null) => {
+    if (view === null) setPressed({ target });
+    else show(target);
   });
   const request = (): void => {
     setPage('work');
@@ -437,10 +467,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   };
   if (over) return <Over />;
   // 別のプロジェクトを開いた直後は、前のプロジェクトの内容を見せない
-  const ready =
-    view !== null &&
-    !coming &&
-    (view.projects.length === 0 || view.tasks.every((t) => t.project === project?.id));
+  const ready = view !== null && !coming && (view.projects.length === 0 || view.of === project?.id);
   const waiting = pressing(view?.turns ?? []).length;
   const now = view === null ? MAIN : openNow(view, picked);
   // 手順が終わるまでは、図を中央に出す。同じ図を、横にもう1つ並べない
@@ -567,6 +594,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                     onWidth={setDrag}
                     onKeep={keepWidth}
                     paned={side}
+                    covered={(side && !wide) || (listed && !roomy)}
                     onPaned={setPaned}
                     find={find}
                     onFind={setFind}

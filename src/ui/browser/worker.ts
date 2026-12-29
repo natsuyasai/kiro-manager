@@ -1,5 +1,6 @@
 // サービスワーカーの仕事。アプリが止まっている時の画面を出すことと、押された通知の画面を開くことだけ。
 // アプリの画面そのものは覚えない。古い画面が、新しい版のアプリを操作しないようにするため。
+import { openPath } from '../../shared/notices.ts';
 import { VERSION } from '../../shared/version.ts';
 
 const CACHE = `kiro-manager-${VERSION}`;
@@ -76,13 +77,14 @@ export function setUp(scope: WorkerScope): void {
     const open = async (): Promise<void> => {
       // いちばん最近使った画面が、先に並ぶ
       const [page] = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const { data } = notification;
+      const target = typeof data === 'object' && data !== null && 'open' in data ? data.open : null;
       if (page === undefined) {
-        await scope.clients.openWindow('/');
+        // 画面が1つもない時は、開くものをアドレスに書いて、新しい画面に渡す
+        await scope.clients.openWindow(openPath(target));
         return;
       }
       await page.focus();
-      const { data } = notification;
-      const target = typeof data === 'object' && data !== null && 'open' in data ? data.open : null;
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- 相手は同じアプリの画面だけで、送り先を書く引数はない
       page.postMessage({ type: 'open', open: target });
     };

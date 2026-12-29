@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { AddressBook, openAt, PORTS } from '../../src/server/address.ts';
+import { openIn, openPath } from '../../src/shared/notices.ts';
 import { keyIn, readUrl } from '../../src/ui/browser/shell.ts';
 import { waitForStart } from '../../src/ui/browser/start.ts';
 import { ROOT } from '../support/boot.ts';
@@ -178,7 +179,12 @@ describe('サービスワーカー', () => {
     const open = { project: 'j1', task: 't1' };
     const notification = { data: { keys: [], open }, close: () => closed++ };
     await v.happen('notificationclick', { notification });
-    expect(v.opened).toEqual(['/']);
+    // 画面が1つもない時は、開くものをアドレスに書いて渡す
+    expect(v.opened).toEqual([openPath(open)]);
+    expect(openIn(new URL(v.opened[0] ?? '', 'http://x').search)).toEqual({ open });
+    expect(openPath(null)).toBe('/');
+    expect(openIn('')).toBeNull();
+    expect(openIn('?open=%7B')).toEqual({ open: null });
     v.pages.push({ focused: 0, got: [] }, { focused: 0, got: [] });
     await v.happen('notificationclick', { notification });
     expect(v.pages).toEqual([

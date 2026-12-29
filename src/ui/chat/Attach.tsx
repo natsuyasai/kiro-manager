@@ -1,5 +1,5 @@
 // 入力欄に添付するファイル。選ぶ、貼り付ける、放すの、どれでも足せる。
-import { File, LoaderCircle, Paperclip, X } from 'lucide-react';
+import { File, ImageOff, LoaderCircle, Paperclip, X } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, ReactNode } from 'react';
 import { FILE_MAX, FILES_MAX, sizeText, TOO_MANY, tooBig } from '../../shared/attached.ts';
@@ -27,8 +27,8 @@ export interface Attaching {
   error: string | null;
   add: (files: readonly globalThis.File[]) => void;
   drop: (id: string) => void;
-  /** 送信した分を外す */
-  sent: () => void;
+  /** 送信した分を外す。送っている間に足した分は残す */
+  sent: (ids: readonly string[]) => void;
 }
 
 /** 選んだ時点でアプリに渡し、受け取った番号だけを覚える。ほかのページを開いて戻っても残る */
@@ -72,9 +72,9 @@ export function useAttaching(project: string): Attaching {
       // 消せなくても、次に起動した時に片付く
       void client.do('dropFile', { project, id }).catch(() => undefined);
     },
-    sent: () => {
+    sent: (ids) => {
       setError(null);
-      keep([]);
+      keep(now.current.filter((f) => !ids.includes(f.id)));
     },
   };
 }
@@ -86,6 +86,8 @@ export function filesPasted(e: ClipboardEvent): globalThis.File[] {
 }
 
 const has = (e: DragEvent): boolean => e.dataTransfer.types.includes('Files');
+/** 窓を開いている間は、会話には受け取らない。窓の上に放したものが、後ろの会話に添付されないようにする */
+const blocked = (): boolean => document.querySelector('dialog[open]') !== null;
 
 /** ファイルを引いてきている間だけtrue。会話のどこに放しても受け取る */
 export function useDropping(add: (files: readonly globalThis.File[]) => void): {
@@ -106,7 +108,7 @@ export function useDropping(add: (files: readonly globalThis.File[]) => void): {
     };
   }, []);
   const enter = (e: DragEvent): void => {
-    if (!has(e)) return;
+    if (!has(e) || blocked()) return;
     e.preventDefault();
     setOver(true);
   };
@@ -121,7 +123,7 @@ export function useDropping(add: (files: readonly globalThis.File[]) => void): {
       },
       onDrop: (e) => {
         setOver(false);
-        if (!has(e)) return;
+        if (!has(e) || blocked()) return;
         e.preventDefault();
         add([...e.dataTransfer.files]);
       },
@@ -140,22 +142,46 @@ const dataUrl = async (blob: Blob): Promise<string> =>
   });
 
 /** 渡した画像。鍵を付けて読みに行くので、アドレスを直に書かず、読んだ中身を見せる */
-function Picture({ project, file }: { project: string; file: AttachedFile }): ReactNode {
+function Picture({
+  project,
+  file,
+  large = false,
+}: {
+  project: string;
+  file: AttachedFile;
+  /** 大きく見せる窓の中。待っている間と読めない時の文を、見える形で出す */
+  large?: boolean;
+}): ReactNode {
   const client = useContext(ClientContext);
   const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let gone = false;
     const read = async (): Promise<void> => {
       const next = await dataUrl(await client.file(project, file.id));
       if (!gone) setUrl(next);
     };
-    // 読めなければ、名前だけを見せる
-    void read().catch(() => undefined);
+    void read().catch(() => {
+      if (!gone) setFailed(true);
+    });
     return () => {
       gone = true;
     };
   }, [client, project, file.id]);
-  return url === '' ? null : <img src={url} alt={file.name} />;
+  if (url !== '') return <img src={url} alt={file.name} />;
+  // 小さい枠では印だけを見せ、文は読み上げに渡す
+  return (
+    <span className="mut picture-wait">
+      {failed ? (
+        <ImageOff size={16} aria-hidden="true" />
+      ) : (
+        <LoaderCircle className="mark run" size={16} aria-hidden="true" />
+      )}
+      <span className={large ? undefined : 'sr'}>
+        {failed ? '画像を表示できません' : '読み込み中…'}
+      </span>
+    </span>
+  );
 }
 
 /** 発言か入力欄に並ぶ、渡したファイル。画像は押すと大きく見える */
@@ -200,7 +226,7 @@ export function Files({
       {large === null ? null : (
         <Modal title={large.name} onClose={() => setLarge(null)}>
           <div className="large-picture">
-            <Picture project={project} file={large} />
+            <Picture project={project} file={large} large />
           </div>
           <div className="actions end">
             <Button first onClick={() => setLarge(null)}>

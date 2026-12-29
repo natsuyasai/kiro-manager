@@ -34,9 +34,22 @@ export function Menu<T extends string>({
     const outside = (e: PointerEvent): void => {
       if (e.target instanceof Node && ref.current?.contains(e.target) !== true) onClose();
     };
+    // 開いたボタンのある欄が動くか、窓の大きさが変わると、ボタンから離れてしまう。その時は閉じる
+    const moved = (e: Event): void => {
+      const box = e.target instanceof Element ? e.target.getBoundingClientRect() : null;
+      const [x, y] = [at.left + at.width / 2, at.top + at.height / 2];
+      if (box === null || (box.left <= x && x <= box.right && box.top <= y && y <= box.bottom))
+        onClose();
+    };
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [onClose]);
+    addEventListener('scroll', moved, true);
+    addEventListener('resize', onClose);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      removeEventListener('scroll', moved, true);
+      removeEventListener('resize', onClose);
+    };
+  }, [onClose, at]);
   const move = (e: KeyboardEvent): void => {
     e.stopPropagation();
     const all = [...(ref.current?.querySelectorAll('button') ?? [])];

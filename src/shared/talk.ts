@@ -1,6 +1,6 @@
 // 詳細に出す、作業のセッションとの会話。返事、操作、送った指示を、起きた順の1本にする。
 import { withoutBlocks, withoutHalf } from './replies.ts';
-import type { Mark, Message, TaskView, Thinking, ToolView } from './types.ts';
+import type { Mark, Message, Part, TaskView, Thinking, ToolView } from './types.ts';
 
 export type Entry =
   /** Kiroの返事。操作や指示があれば、そこで分ける */
@@ -89,6 +89,17 @@ export function entriesOf(
     ...(thinking ? [{ kind: 'thought', id: thought.id, thought } as const] : []),
     ...entriesIn('live', { ...live, text: withoutHalf(live.text) }, orderOf),
   ];
+}
+
+/** 会話のうち、メインセッションとのやり取り */
+export const inTalk = (m: Message): boolean => m.who === 'main' || m.to === 'main';
+
+/** その作業、依頼、渡したファイルの発言か */
+export function inPart(m: Message, part: Part): boolean {
+  if ('task' in part)
+    return m.who === part.task || m.who.startsWith(`${part.task}:`) || m.to === part.task;
+  if ('job' in part) return inTalk(m) && m.job === part.job;
+  return (m.files ?? []).length > 0;
 }
 
 /** 送った指示が、今どうなっているか */

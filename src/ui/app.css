@@ -1170,7 +1170,8 @@ dialog:has(.large-picture) {
   box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
   cursor: pointer;
 }
-.messages .older {
+.messages .older,
+.pane .older {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -2508,6 +2509,21 @@ button.original:hover {
   /* 送り先の説明は、書いている間だけ出す */
   :is(.talk, .pane-talk) .composer:not(:focus-within) .hint {
     display: none;
+  }
+}
+/* 低い窓でも、詳細の会話を読む高さを残す。入りきらない見出しと手順は、その中で送る */
+@media (max-height: 700px) {
+  .pane-talk {
+    grid-template-rows: minmax(0, auto) minmax(96px, 1fr) auto;
+  }
+  .pane-talk > .pane-head {
+    overflow: hidden auto;
+  }
+}
+/* 狭い画面では、進行中の依頼の行に入りきらないものを、次の行へ送る */
+@media (max-width: 600px) {
+  .slim .strip-foot {
+    flex-wrap: wrap;
   }
 }
 @media (max-height: 480px) {

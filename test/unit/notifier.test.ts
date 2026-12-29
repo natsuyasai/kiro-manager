@@ -115,6 +115,21 @@ describe('デスクトップ通知', () => {
     expect(b.out.map((s) => s.tag)).toEqual(['k3']);
   });
 
+  test('画面が受け取る用意をする前に押された通知は、用意ができた時に1回だけ渡す', () => {
+    const { all } = open(1);
+    const [first] = all;
+    const target = { project: 'j1', task: 't1' };
+    first?.w.press({ tag: 'k1', title: '', body: '', keys: [], open: target });
+    const got: unknown[] = [];
+    const stop = first?.n.onOpen((t) => got.push(t));
+    expect(got).toEqual([target]);
+    stop?.();
+    first?.n.onOpen((t) => got.push(t));
+    expect(got).toEqual([target]);
+    first?.w.press({ tag: 'k2', title: '', body: '', keys: [], open: null });
+    expect(got).toEqual([target, null]);
+  });
+
   test('覚えたことが壊れていても、知らせる', async () => {
     const { b, all } = open(1);
     b.stored.set('kiro-manager-notified', '{');

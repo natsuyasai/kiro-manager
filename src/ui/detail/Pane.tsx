@@ -328,6 +328,7 @@ function TaskPane({
         view={view}
         task={task}
         step={tab === 'talk' ? step : undefined}
+        away={tab !== 'talk'}
         onRequest={onRequest}
       />
     </div>
@@ -675,15 +676,25 @@ export function Pane({
 }: Props): ReactNode {
   const box = useRef<HTMLElement>(null);
   /** この欄の中で移る前に見ていたもの。移った後に、キーボードの位置を決める */
-  const left = useRef<{ from: Selected; hop?: Hop } | null>(null);
+  const left = useRef<{ from: Selected; hop?: Hop; partner?: boolean } | null>(null);
   const walk = (to: Selected, hop?: Hop): void => {
     if (to !== now) left.current = { from: now, ...(hop === undefined ? {} : { hop }) };
+    onPick(to);
+  };
+  /** 「会話の相手」で、ほかのセッションを選んだ。移った後も、同じ欄にキーボードの位置を置く */
+  const talkTo = (to: Selected): void => {
+    if (to !== now) left.current = { from: now, partner: true };
     onPick(to);
   };
   useEffect(() => {
     const was = left.current;
     left.current = null;
     if (was === null || box.current === null) return;
+    const partner = was.partner === true ? box.current.querySelector('.partner select') : null;
+    if (partner instanceof HTMLElement) {
+      partner.focus();
+      return;
+    }
     // 端まで来て押せなくなった時は、隣の逆向きのボタンに置く
     const hops = [...box.current.querySelectorAll<HTMLElement>('[data-hop]:enabled')];
     const button =
@@ -776,7 +787,7 @@ export function Pane({
           project={project}
           task={task}
           top={top}
-          onPick={onPick}
+          onPick={talkTo}
           onShow={onShow}
           onRequest={parent === undefined ? undefined : () => walk(parent.id)}
         />

@@ -10,7 +10,7 @@ import { dig } from '../../src/server/common/json.ts';
 import { countMcp, runningMcp } from '../../src/server/kiro/mcp.ts';
 import { descendants, parsePs, parseWinProcs, same } from '../../src/server/common/proc.ts';
 import type { Proc } from '../../src/server/common/proc.ts';
-import { past, recent } from '../../src/server/overview.ts';
+import { past, pastOf, recent } from '../../src/server/overview.ts';
 import { joined } from '../../src/ui/chat/past.ts';
 import { Store, unsaved } from '../../src/server/common/store.ts';
 import { cut, decodeOutput, LineReader, shorten, Tail } from '../../src/server/common/text.ts';
@@ -232,6 +232,44 @@ describe('長いもの', () => {
     expect(got.msgs.map((x) => x.id)).toEqual(['m1', 'm2', 'm16', 'm17', 'm18']);
     expect(got.older).toBe(0);
     expect(recent([...talk, m(3, 'user', 'main'), ...work], 2).older).toBe(1);
+  });
+  test('渡さなかった発言が、どの作業と依頼のものかが分かる', () => {
+    const talk = [
+      { ...m(1, 'user', 'main'), job: 'k1', files: [{ id: 'f1', name: 'a.txt', size: 1 }] },
+      { ...m(2, 'main', 'user'), job: 'k1' },
+      { ...m(3, 'user', 'main'), job: 'k2' },
+    ];
+    const work = [m(10, 't1', 'manager'), m(11, 't1:s1', 'manager'), m(12, 'lead', 't2')];
+    const all = [...talk, ...work, m(13, 't3', 'manager')];
+    expect(recent(all, 9).cut).toEqual({ tasks: [], jobs: [], files: false });
+    const { cut } = recent(all, 1);
+    expect(cut.jobs).toEqual(['k1']);
+    expect(cut.files).toBe(true);
+    expect(cut.tasks).toEqual(expect.arrayContaining(['t1', 't2']));
+    expect(cut.tasks).not.toContain('t3');
+  });
+  test('1つの作業や依頼の古い発言だけを、続きから読める。重なりも、抜けもない', () => {
+    const all = Array.from({ length: 9 }, (_, i) =>
+      i % 3 === 0
+        ? m(i, 't1', 'manager')
+        : i % 3 === 1
+          ? m(i, 'lead', 't1')
+          : m(i, 't2', 'manager'),
+    );
+    const mine = all.filter((x) => x.who === 't1' || x.to === 't1');
+    const a = pastOf(all, { task: 't1' }, '', 4);
+    const b = pastOf(all, { task: 't1' }, a.msgs[0]?.id ?? '', 4);
+    expect([a.older, b.older]).toEqual([2, 0]);
+    expect([...b.msgs, ...a.msgs]).toEqual(mine);
+    expect(pastOf(all, { task: 't1' }, 'ない', 4)).toEqual({ msgs: [], older: 0 });
+    const talk = [
+      { ...m(20, 'user', 'main'), job: 'k1' },
+      { ...m(21, 'main', 'user'), job: 'k2' },
+    ];
+    expect(pastOf([...all, ...talk], { job: 'k1' }, '').msgs).toEqual([talk[0]]);
+    // 段の発言は、その作業のもの。名前の初めが同じだけの作業は、混ぜない
+    const steps = [m(30, 't1:s1', 'manager'), m(31, 't11', 'manager')];
+    expect(pastOf(steps, { task: 't1' }, '').msgs).toEqual([steps[0]]);
   });
   test('前に渡した分より古い会話を、続きから読める。重なりも、抜けもない', () => {
     const talk = Array.from({ length: 7 }, (_, i) => m(i, i % 2 === 0 ? 'user' : 'main', 'main'));
