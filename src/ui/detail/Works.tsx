@@ -20,7 +20,7 @@ import {
   TaskChip,
   useNow,
 } from '../common/parts.tsx';
-import { isOwn, MAIN, placeName, requestSpot, spots } from '../common/select.ts';
+import { isOwn, MAIN, placeName, spots } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 import {
   factsOf,
@@ -34,7 +34,8 @@ import {
 import type { Work, WorkGroup } from '../common/works.ts';
 
 export interface WorkActions {
-  onOpen: (task: string) => void;
+  /** 作業か依頼を、右で開く */
+  onOpen: (id: string) => void;
   /** 会話の中の、確認のカードを見せる */
   onShow: (now: Selected, turn?: string) => void;
 }
@@ -133,7 +134,7 @@ export function TaskLine({
 }
 
 /** 依頼の中。計画があれば手順の順に、まだ始まっていないものも並べる */
-function Inside({
+export function Inside({
   view,
   work: { plan, tasks },
   onOpen,
@@ -201,12 +202,53 @@ function Halt({ project, work }: { project: ProjectView; work: Work }): ReactNod
   );
 }
 
-/** 依頼1つ。閉じていても、状態、手順の数、今の作業が分かる */
+/** 依頼そのもののカードと、停止、再開 */
+export function RequestActs({
+  project,
+  work,
+  onShow,
+}: {
+  project: ProjectView;
+  work: Work;
+  onShow: WorkActions['onShow'];
+}): ReactNode {
+  return (
+    <div className="work-acts">
+      {work.turns.map((t) => (
+        <p key={t.id} className={t.calm === true ? 'with-button' : 'with-button waiting'}>
+          <span>{t.label}</span>
+          <Button small label={`カードを表示: ${t.label}`} onClick={() => onShow(MAIN, t.id)}>
+            カードを表示
+          </Button>
+        </p>
+      ))}
+      <Halt project={project} work={work} />
+    </div>
+  );
+}
+
+/** 状態、手順の数、変わったもの */
+export function RequestFacts({ view, work }: { view: View; work: Work }): ReactNode {
+  const steps = progressOf(work, view);
+  const facts = isOver(work) ? factsOf(outcomes(work.job?.id, work.tasks)) : '';
+  return (
+    <>
+      <RequestChip state={work.state} />
+      {steps === null ? null : <span className="mut">{countText(steps)}</span>}
+      {facts === '' ? null : <span className="mut">{facts}</span>}
+    </>
+  );
+}
+
+const isOver = ({ state }: Work): boolean => state === 'done' || state === 'merge';
+
+/** 依頼1つ。押すと、その場でやり取りできるページが開く。作業をたたんでも、今の作業は分かる */
 function RequestWork({
   view,
   project,
   work,
   open,
+  onToggle,
   onOpen,
   onShow,
 }: WorkActions & {
@@ -214,60 +256,56 @@ function RequestWork({
   project: ProjectView;
   work: Work;
   open: boolean;
+  onToggle: (open: boolean) => void;
 }): ReactNode {
-  const { state, title, tasks, turns, at, job } = work;
+  const { title, tasks, at, job } = work;
   const steps = progressOf(work, view);
-  const over = state === 'done' || state === 'merge';
+  const over = isOver(work);
   const doing = tasks.filter((t) => isLive(t.state)).map((t) => t.title);
-  const facts = over ? factsOf(outcomes(job?.id, tasks)) : '';
   return (
-    <section
-      className="work-box"
-      id={requestSpot(work.id)}
-      tabIndex={-1}
-      aria-label={title}
-      data-state={state}
-    >
-      <details open={open}>
-        <summary>
-          {steps === null ? <StateIcon mark={MARK[state]} /> : <Ring {...steps} />}
+    <section className="work-box" aria-label={title}>
+      <div className="work-line">
+        <button
+          type="button"
+          className="work-main"
+          data-work={work.id}
+          onClick={() => onOpen(work.id)}
+        >
+          {steps === null ? <StateIcon mark={MARK[work.state]} /> : <Ring {...steps} />}
           <span className="work-head">
             <span className="work-top">
               <b className="work-name">{title}</b>
               <When at={at} over={over} />
             </span>
             <span className="row">
-              <RequestChip state={state} />
-              {steps === null ? null : <span className="mut">{countText(steps)}</span>}
-              {facts === '' ? null : <span className="mut">{facts}</span>}
+              <RequestFacts view={view} work={work} />
             </span>
-            {doing.length === 0 ? null : (
-              <span className="mut one-line doing">今: {doing.join('、')}</span>
+            {open || doing.length === 0 ? null : (
+              <span className="mut one-line">今: {doing.join('、')}</span>
             )}
           </span>
+        </button>
+        <button
+          type="button"
+          className="icon work-twist"
+          aria-expanded={open}
+          aria-label={`${title}の作業`}
+          title={open ? '作業をたたむ' : '作業を並べる'}
+          onClick={() => onToggle(!open)}
+        >
           <ChevronRight className="twist" size={16} aria-hidden="true" />
-        </summary>
-        <div className="work-in">
-          {over && job?.result !== undefined && job.result !== '' ? (
-            <p className="work-result">{job.result}</p>
-          ) : null}
-          <Inside view={view} work={work} onOpen={onOpen} />
-          {tasks.length === 0 && over ? (
-            <p className="mut">メインセッションだけで進めた依頼です。</p>
-          ) : null}
-        </div>
-      </details>
-      <div className="work-acts">
-        {turns.map((t) => (
-          <p key={t.id} className={t.calm === true ? 'with-button' : 'with-button waiting'}>
-            <span>{t.label}</span>
-            <Button small label={`カードを表示: ${t.label}`} onClick={() => onShow(MAIN, t.id)}>
-              カードを表示
-            </Button>
-          </p>
-        ))}
-        <Halt project={project} work={work} />
+        </button>
       </div>
+      <div className="work-in" hidden={!open}>
+        {over && job?.result !== undefined && job.result !== '' ? (
+          <p className="work-result">{job.result}</p>
+        ) : null}
+        <Inside view={view} work={work} onOpen={onOpen} />
+        {tasks.length === 0 && over ? (
+          <p className="mut">メインセッションだけで進めた依頼です。</p>
+        ) : null}
+      </div>
+      <RequestActs project={project} work={work} onShow={onShow} />
     </section>
   );
 }
@@ -333,6 +371,8 @@ export function WorkList({
   project,
   works,
   find,
+  toggled,
+  onToggle,
   onOpen,
   onShow,
 }: WorkActions & {
@@ -340,6 +380,9 @@ export function WorkList({
   project: ProjectView;
   works: readonly Work[];
   find: string;
+  /** 利用者が自分で開け閉めした依頼 */
+  toggled: ReadonlyMap<string, boolean>;
+  onToggle: (id: string, open: boolean) => void;
 }): ReactNode {
   const looking = find.trim() !== '';
   const shown = looking ? sought(works, find, view) : works;
@@ -378,7 +421,8 @@ export function WorkList({
               view={view}
               project={project}
               work={w}
-              open={looking || g !== 'done'}
+              open={toggled.get(w.id) ?? (looking || g !== 'done')}
+              onToggle={(open) => onToggle(w.id, open)}
               onOpen={onOpen}
               onShow={onShow}
             />

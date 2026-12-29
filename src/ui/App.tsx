@@ -138,10 +138,10 @@ function ProjectPage({
   /** 詳細で見たい依頼。countが増えるたびに、そこへ移る */
   const [wanted, setWanted] = useState({ job: '', count: 0 });
   const [side, setSide] = useState<Side | null>(null);
-  /** 右の一覧を開き、その依頼か、一覧の初めの行へ移る */
+  /** 右で、その依頼か、一覧を開く。一覧では、初めの行へ移る */
   const overview = useCallback(
     (job = ''): void => {
-      onPick(MAIN);
+      onPick(job === '' ? MAIN : job);
       onPaned(true);
       setSide('works');
       onFind('');
@@ -152,13 +152,10 @@ function ProjectPage({
   useEffect(() => {
     if (wanted.count === 0) return;
     const box =
-      wanted.job === ''
-        ? (document.querySelector<HTMLElement>('.works :is(summary, [data-work])') ??
-          document.querySelector<HTMLElement>('.side-tabs .tab'))
-        : document.getElementById(requestSpot(wanted.job));
-    for (const e of [box?.querySelector('details'), box?.parentElement?.closest('details')])
-      if (e instanceof HTMLDetailsElement) e.open = true;
-    box?.scrollIntoView({ block: wanted.job === '' ? 'nearest' : 'start' });
+      document.getElementById(requestSpot(wanted.job)) ??
+      document.querySelector<HTMLElement>('.works :is(summary, [data-work])') ??
+      document.querySelector<HTMLElement>('.side-tabs .tab');
+    box?.scrollIntoView({ block: 'nearest' });
     box?.focus({ preventScroll: true });
   }, [wanted]);
   useEffect(() => {

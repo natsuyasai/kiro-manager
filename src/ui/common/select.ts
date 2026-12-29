@@ -8,13 +8,14 @@ import type {
   Plan,
   ProjectView,
   RequestState,
+  StepTalk,
   TaskView,
   Turn,
   View,
 } from '../../shared/types.ts';
 
 export const MAIN = 'main';
-/** 開いているもの。作業かワークスペースの番号か、メインセッション */
+/** 開いているもの。作業か依頼かワークスペースの番号か、メインセッション */
 export type Selected = string;
 
 export const placeName = (t: TaskView, places: readonly Place[]): string =>
@@ -69,7 +70,8 @@ export const isOwn = (t: TaskView): boolean => t.own === true;
 export const openNow = (view: View, picked: Selected | null): Selected =>
   picked !== null &&
   (view.tasks.some((t) => t.id === picked && visible(t)) ||
-    view.places.some((p) => p.id === picked))
+    view.places.some((p) => p.id === picked) ||
+    view.projects.some((p) => requestsIn(p).some((j) => j.id === picked)))
     ? picked
     : MAIN;
 
@@ -85,3 +87,17 @@ export const turnOf = (view: View, project: string, now: Selected): Turn | undef
 
 /** 詳細の中の、依頼の場所 */
 export const requestSpot = (job: string): string => `request-${job}`;
+
+/** 会話に出せる段。動いている間はKiroから、終わった後は記録から */
+export function stepsOf(view: View, task: TaskView): StepTalk[] {
+  const live = task.talk?.steps ?? [];
+  const kept = (task.flow?.run?.steps ?? []).filter(
+    (s) =>
+      live.every((l) => l.id !== s.id) &&
+      view.msgs.some((m) => m.task === task.id && m.step === s.id),
+  );
+  return [
+    ...kept.map(({ id, title, state }) => ({ id, title, state, text: '', marks: [] })),
+    ...live,
+  ];
+}

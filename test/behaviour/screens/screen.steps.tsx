@@ -714,12 +714,18 @@ const workRow = (title: string): HTMLElement => {
   if (row === undefined) throw new Error(`一覧に「${title}」がありません`);
   return row;
 };
+/** 作業を並べたり、たたんだりするボタン */
+const twistOf = (title: string): HTMLElement =>
+  within(boxOf(title)).getByRole('button', { name: `${title}の作業` });
 const pickWork = async (title: string): Promise<void> => {
   await waitFor(() => pane(), SLOW);
-  // ほかの作業を開いていれば、一覧へ戻ってから選ぶ
-  const back = document.querySelector('.pane .back');
-  if (back !== null && document.querySelector('.pane [data-work]') === null)
-    await userEvent.click(back);
+  const here = (): boolean =>
+    [...document.querySelectorAll('.pane .work-name')].some((e) => e.textContent.startsWith(title));
+  // ほかのものを開いていれば、一覧へ戻ってから選ぶ
+  for (let i = 0; i < 2 && !here(); i++) {
+    const back = document.querySelector('.pane .back');
+    if (back !== null) await userEvent.click(back);
+  }
   const row = await waitFor(() => workRow(title), SLOW);
   await expect(seen(row)).toBe(true);
   await userEvent.click(row);
@@ -1407,8 +1413,9 @@ export const screenSteps: Steps<ScreenWorld> = {
     const row = await waitFor(() => workRow(title), SLOW);
     await expect(seen(row)).toBe(false);
     await userEvent.click(within(pane()).getByText(/^完了 \d+件$/));
-    const inner = row.closest('details');
-    if (!seen(row) && inner !== null) await userEvent.click(inner.querySelector('summary') ?? row);
+    const box = row.closest('.work-box');
+    if (!seen(workRow(title)) && box !== null)
+      await userEvent.click(box.querySelector('.work-twist') ?? box);
     await pickWork(title);
   },
   '一覧のまとまりは、上から「{}」になっている': async (_w, names) =>
@@ -1416,6 +1423,13 @@ export const screenSteps: Steps<ScreenWorld> = {
       const heads = [...document.querySelectorAll('.work-group > :is(h3, summary)')];
       void expect(heads.map((e) => e.textContent)).toEqual(each(names));
     }, SLOW),
+  '会話の相手は「{}」になっている': async (w, name) => {
+    const box = await w.canvas.findByLabelText<HTMLSelectElement>('会話の相手', {}, SLOW);
+    await waitFor(() =>
+      expect(box.selectedOptions[0]?.textContent).toMatch(new RegExp(`^${name}`)),
+    );
+  },
+  '計画は、まだ承認していない': async () => await expect(sent('approvePlan')).toEqual([]),
   '一覧の「{}」に、「{}」と出ている': async (_w, title, text) =>
     await isShown(() => workRow(title), text),
   '一覧の「{}」に、キーボードの位置がある': async (_w, title) =>
@@ -1428,14 +1442,14 @@ export const screenSteps: Steps<ScreenWorld> = {
   'Shift＋F6を押す': async () => await userEvent.keyboard('{Shift>}{F6}{/Shift}'),
   '下の矢印キーを2回押し、Enterを押す': async () =>
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}'),
-  '詳細の依頼「{}」をたたむ': async (_w, title) =>
-    await userEvent.click(
-      await waitFor(() => boxOf(title).querySelector('summary') ?? boxOf(title), SLOW),
-    ),
-  '詳細の依頼「{}」を開く': async (_w, title) =>
-    await userEvent.click(
-      await waitFor(() => boxOf(title).querySelector('summary') ?? boxOf(title), SLOW),
-    ),
+  '詳細の依頼「{}」をたたむ': async (_w, title) => {
+    await userEvent.click(await waitFor(() => twistOf(title), SLOW));
+    await expect(twistOf(title)).toHaveAttribute('aria-expanded', 'false');
+  },
+  '詳細の依頼「{}」を開く': async (_w, title) => {
+    await userEvent.click(await waitFor(() => twistOf(title), SLOW));
+    await expect(twistOf(title)).toHaveAttribute('aria-expanded', 'true');
+  },
   '詳細の依頼「{}」に、「{}」は出ていない': async (_w, title, text) =>
     await waitFor(() => expect(shows(boxOf(title), text)).toBe(false), SLOW),
   '詳細の依頼「{}」の手順は、どれも「{}」と書いてある': async (_w, title, place) => {

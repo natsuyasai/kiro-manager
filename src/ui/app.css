@@ -1499,30 +1499,33 @@ legend {
   border-radius: var(--round);
   background: var(--raise);
 }
-.work-box > details > summary {
+.work-line {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.work-main {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
-  padding: 10px 12px;
+  padding: 10px 4px 10px 12px;
+  border: 0;
   border-radius: var(--round);
+  background: none;
+  text-align: start;
   cursor: pointer;
-  list-style: none;
 }
-.work-box > details > summary::-webkit-details-marker {
-  display: none;
-}
-.work-box > details > summary:hover {
+.work-main:hover {
   background: var(--hover);
 }
-.work-box > details > summary > .mark {
+.work-main > .mark {
   margin: 2px;
 }
-.work-box > details > summary > .twist {
-  margin-top: 2px;
-  color: var(--mut);
+.work-twist {
+  margin: 6px;
 }
-.work-box > details[open] > summary > .twist {
+.work-twist[aria-expanded='true'] > .twist {
   transform: rotate(90deg);
 }
 .work-head {
@@ -1544,8 +1547,7 @@ legend {
   flex: none;
   font: var(--small);
 }
-/* 開いていれば、下の作業の行で分かる */
-details[open] > summary .doing {
+.work-in[hidden] {
   display: none;
 }
 .work-in {
@@ -1598,6 +1600,45 @@ details[open] > summary .doing {
 }
 .work-acts > p {
   flex: 1 1 100%;
+}
+/* 開いた依頼。手順は詰めて並べ、会話に高さを譲る */
+.request-page:focus-visible {
+  outline-offset: -2px;
+}
+.request-steps {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.request-steps .work-steps {
+  margin: 0;
+  padding: 0;
+}
+.request-steps .work,
+.pane .request-steps .item.work {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 4px 8px 4px 12px;
+}
+.request-steps .work-top,
+.request-steps .idle > .work-name {
+  flex: 1 1 160px;
+}
+.request-steps .when {
+  display: none;
+}
+.request-page .work-acts {
+  padding: 0;
+}
+.hops {
+  display: flex;
+  align-items: center;
+}
+.hops > .mut {
+  font: var(--small);
+}
+.pane-talk > .pane-scroll {
+  padding-block: 16px;
 }
 .ring {
   fill: none;
@@ -1662,7 +1703,7 @@ details[open] > summary .doing {
 .pane-talk > .messages {
   padding: 16px 20px;
 }
-.pane-talk > .talk-foot {
+.pane-talk .talk-foot {
   padding: 8px 20px 16px;
 }
 .tabs .tab[aria-pressed='true'] {
@@ -1687,7 +1728,7 @@ details[open] > summary .doing {
 .running .link {
   max-width: 100%;
 }
-.pane-top > div {
+.pane-top > div:first-child {
   flex: 1;
   min-width: 0;
 }
@@ -2301,7 +2342,7 @@ button.original:hover {
     min-height: 24px;
   }
   /* 送り先の説明は、書いている間だけ出す */
-  .talk .composer:not(:focus-within) .hint {
+  :is(.talk, .pane-talk) .composer:not(:focus-within) .hint {
     display: none;
   }
 }
@@ -2572,7 +2613,7 @@ dialog ul {
   .item,
   .node,
   .tab,
-  .work-box summary {
+  .work-main {
     transition: background-color 0.12s;
   }
   .twist,

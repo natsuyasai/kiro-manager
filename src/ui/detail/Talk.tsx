@@ -197,14 +197,29 @@ function hintFor(task: TaskView, step: StepTalk | undefined): string {
     : '作業を止めずに渡します。Kiroは、今の操作が終わると読みます。';
 }
 
-function Composer({ task, step }: { task: TaskView; step: StepTalk | undefined }): ReactNode {
+function Composer({
+  task,
+  step,
+  onRequest,
+}: {
+  task: TaskView;
+  step: StepTalk | undefined;
+  onRequest: (() => void) | undefined;
+}): ReactNode {
   const action = useAction();
   const [text, setText] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
   if (task.state === 'proposed') return null;
   if (!isOpen(task.state) && !inLine(task)) {
-    return (
+    return onRequest === undefined ? (
       <p className="mut">
         このセッションは終わっています。続きは、メインセッションに依頼するか、新しいセッションを追加してください。
+      </p>
+    ) : (
+      <p className="with-button">
+        <span className="mut">このセッションは終わっています。続きは、依頼に送信します。</span>
+        <Button small onClick={onRequest}>
+          依頼を開く
+        </Button>
       </p>
     );
   }
@@ -241,8 +256,8 @@ function Composer({ task, step }: { task: TaskView; step: StepTalk | undefined }
   );
 }
 
-/** 会話の記録と、下に固定した入力欄 */
-export function Talk({
+/** 会話の記録 */
+export function TalkLog({
   view,
   task,
   step,
@@ -257,7 +272,6 @@ export function Talk({
   const stick = useRef(true);
   const live = isLive(task.state);
   const entries = entriesOf(view.msgs, task, step?.id);
-  const unread = entries.filter((e) => e.kind === 'order' && isUnread(e.message)).length;
   const last = view.msgs.findLast((m) => m.who === task.id);
   const size = `${view.msgs.length}:${(step ?? task.talk)?.text.length ?? 0}:${entries.length}`;
   useLayoutEffect(() => {
@@ -268,40 +282,58 @@ export function Talk({
     if (at !== null) stick.current = at.scrollHeight - at.scrollTop - at.clientHeight < NEAR;
   }, []);
   return (
-    <>
-      <div
-        className="messages"
-        ref={box}
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 長い会話を、キーボードでも送れるようにする
-        tabIndex={0}
-        role="log"
-        aria-label="このセッションの会話"
-        onScroll={(e) => {
-          const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
-          stick.current = scrollHeight - scrollTop - clientHeight < NEAR;
-        }}
-      >
-        {entries.length === 0 ? <p className="mut">まだありません。</p> : null}
-        <ol className="plain">
-          <ReadingContext value={measure}>
-            {entries.map((e) => (
-              <Line key={e.id} entry={e} live={live} />
-            ))}
-          </ReadingContext>
-          {task.state === 'unread' && step === undefined && last !== undefined ? (
-            <li>
-              <Fold open title="報告を含む全文">
-                <pre>{last.text}</pre>
-              </Fold>
-            </li>
-          ) : null}
-        </ol>
-      </div>
-      <div className="talk-foot">
-        <Now task={task} step={step} />
-        <Cut task={task} count={unread} />
-        <Composer key={step?.id ?? ''} task={task} step={step} />
-      </div>
-    </>
+    <div
+      className="messages"
+      ref={box}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 長い会話を、キーボードでも送れるようにする
+      tabIndex={0}
+      role="log"
+      aria-label="このセッションの会話"
+      onScroll={(e) => {
+        const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+        stick.current = scrollHeight - scrollTop - clientHeight < NEAR;
+      }}
+    >
+      {entries.length === 0 ? <p className="mut">まだありません。</p> : null}
+      <ol className="plain">
+        <ReadingContext value={measure}>
+          {entries.map((e) => (
+            <Line key={e.id} entry={e} live={live} />
+          ))}
+        </ReadingContext>
+        {task.state === 'unread' && step === undefined && last !== undefined ? (
+          <li>
+            <Fold open title="報告を含む全文">
+              <pre>{last.text}</pre>
+            </Fold>
+          </li>
+        ) : null}
+      </ol>
+    </div>
+  );
+}
+
+/** 下に固定した、今の様子と入力欄。どの欄を見ていても、その場で送信できる */
+export function TalkFoot({
+  view,
+  task,
+  step,
+  onRequest,
+}: {
+  view: View;
+  task: TaskView;
+  step: StepTalk | undefined;
+  /** 終わったセッションから、続きを送る依頼を開く */
+  onRequest?: (() => void) | undefined;
+}): ReactNode {
+  const unread = entriesOf(view.msgs, task, step?.id).filter(
+    (e) => e.kind === 'order' && isUnread(e.message),
+  ).length;
+  return (
+    <div className="talk-foot">
+      <Now task={task} step={step} />
+      <Cut task={task} count={unread} />
+      <Composer key={step?.id ?? ''} task={task} step={step} onRequest={onRequest} />
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 // 画面の右。何も選んでいなければ、依頼と作業の一覧。作業を選ぶと、その様子、やり取り、変更。確認に答えるのは、中央の会話。
-import { ArrowLeft, GitBranch, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, GitBranch, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { isLive, isOpen, KIND_LABEL, PANE, paneWidth } from '../../shared/states.ts';
@@ -33,13 +33,14 @@ import { Changes } from './Changes.tsx';
 import { ChatList, TaskChat } from './Chats.tsx';
 import { FlowMap } from './FlowMap.tsx';
 import { PlacePane } from './PlacePane.tsx';
-import { Talk } from './Talk.tsx';
+import { RequestPane } from './RequestPane.tsx';
+import { TalkFoot, TalkLog } from './Talk.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { WorkList } from './Works.tsx';
-import { worksOf } from '../common/works.ts';
+import { grouped, sought, worksOf } from '../common/works.ts';
 import type { Work } from '../common/works.ts';
 import { flowGoing, flowShown } from '../../shared/flow-view.ts';
-import { isOwn, MAIN, placeName, spots, turnOf, visible } from '../common/select.ts';
+import { isOwn, MAIN, placeName, spots, stepsOf, turnOf, visible } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
 
 /** Kiroが知らせた、実際に使ったモデル */
@@ -204,20 +205,6 @@ function Partner({
   );
 }
 
-/** 会話に出せる段。動いている間はKiroから、終わった後は記録から */
-function stepsOf(view: View, task: TaskView): StepTalk[] {
-  const live = task.talk?.steps ?? [];
-  const kept = (task.flow?.run?.steps ?? []).filter(
-    (s) =>
-      live.every((l) => l.id !== s.id) &&
-      view.msgs.some((m) => m.task === task.id && m.step === s.id),
-  );
-  return [
-    ...kept.map(({ id, title, state }) => ({ id, title, state, text: '', marks: [] })),
-    ...live,
-  ];
-}
-
 function TaskPane({
   view,
   project,
@@ -225,6 +212,7 @@ function TaskPane({
   top,
   onPick,
   onShow,
+  onRequest,
 }: {
   view: View;
   project: ProjectView;
@@ -233,6 +221,8 @@ function TaskPane({
   top: ReactNode;
   onPick: (task: string) => void;
   onShow: (now: Selected, turn?: string) => void;
+  /** この作業の依頼を開く。依頼の記録がなければundefined */
+  onRequest: (() => void) | undefined;
 }): ReactNode {
   const flow = flowShown(task);
   // ワークフローの間は、段ごとの様子から見せる。会話へは、そこから入れる
@@ -258,7 +248,7 @@ function TaskPane({
     ['info', '変更と情報'],
   ];
   return (
-    <div className={tab === 'talk' ? 'pane-talk' : 'pane-scroll'}>
+    <div className="pane-talk">
       <div className="pane-head">
         {top}
         <p className="meta">
@@ -313,20 +303,30 @@ function TaskPane({
         )}
       </div>
       {tab === 'talk' ? (
-        <Talk key={step?.id ?? WHOLE} view={view} task={task} step={step} />
-      ) : tab === 'flow' && flow !== null ? (
-        <FlowMap
-          task={task}
-          flow={flow}
-          talks={new Set(steps.map((s) => s.id))}
-          onTalk={(id) => {
-            setChosen(id);
-            setTab('talk');
-          }}
-        />
+        <TalkLog key={step?.id ?? WHOLE} view={view} task={task} step={step} />
       ) : (
-        <Info view={view} task={task} area={area} />
+        <div className="pane-scroll">
+          {tab === 'flow' && flow !== null ? (
+            <FlowMap
+              task={task}
+              flow={flow}
+              talks={new Set(steps.map((s) => s.id))}
+              onTalk={(id) => {
+                setChosen(id);
+                setTab('talk');
+              }}
+            />
+          ) : (
+            <Info view={view} task={task} area={area} />
+          )}
+        </div>
       )}
+      <TalkFoot
+        view={view}
+        task={task}
+        step={tab === 'talk' ? step : undefined}
+        onRequest={onRequest}
+      />
     </div>
   );
 }
@@ -419,6 +419,8 @@ function Overview({
   mapped,
   find,
   onFind,
+  toggled,
+  onToggle,
   onOpen,
   onShow,
   onAddPlace,
@@ -432,6 +434,8 @@ function Overview({
   mapped: number;
   find: string;
   onFind: (find: string) => void;
+  toggled: ReadonlyMap<string, boolean>;
+  onToggle: (id: string, open: boolean) => void;
   onOpen: (picked: Selected) => void;
   onShow: (now: Selected, turn?: string) => void;
   onAddPlace: () => void;
@@ -461,6 +465,8 @@ function Overview({
             project={project}
             works={works}
             find={find}
+            toggled={toggled}
+            onToggle={onToggle}
             onOpen={onOpen}
             onShow={onShow}
           />
@@ -620,6 +626,8 @@ interface Props {
   onSettings: () => void;
 }
 
+type Hop = 'back' | 'next';
+
 /** 一覧の行へ戻る。閉じた中にあれば、開いてから移る */
 const backTo = (root: HTMLElement, id: string): boolean => {
   const row = [...root.querySelectorAll<HTMLElement>('[data-work]')].find(
@@ -656,44 +664,86 @@ export function Pane({
 }: Props): ReactNode {
   const box = useRef<HTMLElement>(null);
   /** この欄の中で移る前に見ていたもの。移った後に、キーボードの位置を決める */
-  const left = useRef<Selected | null>(null);
-  const walk = (to: Selected): void => {
-    if (to !== now) left.current = now;
+  const left = useRef<{ from: Selected; hop?: Hop } | null>(null);
+  const walk = (to: Selected, hop?: Hop): void => {
+    if (to !== now) left.current = { from: now, ...(hop === undefined ? {} : { hop }) };
     onPick(to);
   };
   useEffect(() => {
-    const from = left.current;
+    const was = left.current;
     left.current = null;
-    if (from === null || box.current === null) return;
-    if (!backTo(box.current, from)) box.current.querySelector<HTMLElement>('.back, .tab')?.focus();
+    if (was === null || box.current === null) return;
+    const go = was.hop === undefined ? null : `[data-hop="${was.hop}"]:enabled`;
+    const button = go === null ? null : box.current.querySelector<HTMLElement>(go);
+    if (button !== null) button.focus();
+    else if (!backTo(box.current, was.from))
+      box.current.querySelector<HTMLElement>('.back, .tab')?.focus();
   }, [now]);
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const task = view.tasks.find((t) => t.id === now);
   const place = view.places.find((p) => p.id === now);
-  /** 作業を開く前に見ていたワークスペース */
-  const [space, setSpace] = useState<Selected>(MAIN);
-  if (task === undefined && space !== now) setSpace(now);
   const works = worksOf(view, project);
+  const request = works.find((w) => w.job !== undefined && w.id === now);
+  /** 作業を開く前に見ていた、ワークスペースか依頼 */
+  const [base, setBase] = useState<Selected>(MAIN);
+  if (task === undefined && base !== now) setBase(now);
   // 絞っている間は、いつも一覧を見せる
   const side = find === '' ? (chosen ?? (works.length === 0 ? 'info' : 'works')) : 'works';
-  const from = task?.place === space ? view.places.find((p) => p.id === space) : undefined;
-  const title = task?.title ?? place?.name;
-  const job = project.jobs?.find((j) => j.id === task?.job);
+  const from = task?.place === base ? view.places.find((p) => p.id === base) : undefined;
+  const parent = works.find((w) => w.job !== undefined && w.id === task?.job);
+  const back =
+    from !== undefined
+      ? { to: from.id, name: from.name }
+      : parent !== undefined && parent.id === base
+        ? { to: parent.id, name: '依頼' }
+        : { to: MAIN, name: SIDE_LABEL[side] };
+  const title = task?.title ?? place?.name ?? request?.title;
+  // 一覧に見えている順に、前後のものへ移る
+  const row = Object.values(grouped(find.trim() === '' ? works : sought(works, find, view))).flat();
+  const at = row.findIndex((w) => w.id === now);
+  const hop = (dir: Hop, name: string, icon: ReactNode): ReactNode => {
+    const to = row[at + (dir === 'next' ? 1 : -1)];
+    return (
+      <button
+        type="button"
+        className="icon"
+        data-hop={dir}
+        aria-label={name}
+        title={to === undefined ? name : `${name}: ${to.title}`}
+        disabled={to === undefined}
+        onClick={() => walk(to?.id ?? now, dir)}
+      >
+        {icon}
+      </button>
+    );
+  };
   const top = (
     <header className="pane-top">
       <div>
         {title === undefined ? null : (
           <p className="trail">
-            <button type="button" className="link back" onClick={() => walk(from?.id ?? MAIN)}>
+            <button type="button" className="link back" onClick={() => walk(back.to)}>
               <ArrowLeft size={16} aria-hidden="true" />
-              {from?.name ?? SIDE_LABEL[side]}へ戻る
+              {back.name}へ戻る
             </button>
-            {job === undefined || job.title === title ? null : (
-              <span className="one-line">{job.title}</span>
+            {parent === undefined || parent.title === title || back.to === parent.id ? null : (
+              <button type="button" className="link one-line" onClick={() => walk(parent.id)}>
+                {parent.title}
+              </button>
             )}
           </p>
         )}
         <h2>{title ?? project.name}</h2>
       </div>
+      {at === -1 || row.length < 2 ? null : (
+        <div className="hops">
+          <span className="mut">
+            {row.length}件中{at + 1}件目
+          </span>
+          {hop('back', '前の依頼か作業', <ChevronLeft size={16} aria-hidden="true" />)}
+          {hop('next', '次の依頼か作業', <ChevronRight size={16} aria-hidden="true" />)}
+        </div>
+      )}
       <IconButton label="詳細を閉じる" onClick={onClose}>
         <X size={16} aria-hidden="true" />
       </IconButton>
@@ -710,6 +760,17 @@ export function Pane({
           task={task}
           top={top}
           onPick={onPick}
+          onShow={onShow}
+          onRequest={parent === undefined ? undefined : () => walk(parent.id)}
+        />
+      ) : request !== undefined ? (
+        <RequestPane
+          key={request.id}
+          view={view}
+          project={project}
+          work={request}
+          top={top}
+          onOpen={walk}
           onShow={onShow}
         />
       ) : (
@@ -738,6 +799,8 @@ export function Pane({
               mapped={mapped}
               find={find}
               onFind={onFind}
+              toggled={toggled}
+              onToggle={(id, open) => setToggled((m) => new Map(m).set(id, open))}
               onOpen={walk}
               onShow={onShow}
               onAddPlace={onAddPlace}
