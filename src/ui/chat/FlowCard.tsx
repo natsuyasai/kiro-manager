@@ -22,27 +22,17 @@ export function FlowChoice({
   onChange: (way: Way) => void;
 }): ReactNode {
   const { flow = false, rounds } = way;
+  const looped = rounds !== undefined;
   return (
-    <>
-      <div>
+    <div>
+      <div className="ways">
         <Checkbox checked={flow} onChange={(on) => onChange(on ? { flow: true } : {})}>
           Kiroのワークフローを使う
         </Checkbox>
-        <p className="hint">
-          作業をいくつかの段に分け、段ごとに別のKiroが進めます。始まる前に計画を確認できます。通常より多くクレジットを使います。
-        </p>
-      </div>
-      <div>
-        <Checkbox
-          checked={rounds !== undefined}
-          onChange={(on) => onChange(on ? { rounds: FIRST_ROUNDS } : {})}
-        >
+        <Checkbox checked={looped} onChange={(on) => onChange(on ? { rounds: FIRST_ROUNDS } : {})}>
           できるまで繰り返す（Kiroのゴール）
         </Checkbox>
-        <p className="hint">
-          完了の条件を満たすまで、Kiroが確かめてはやり直します。計画の確認はなく、すぐに始まります。繰り返すほどクレジットを使います。
-        </p>
-        {rounds === undefined ? null : (
+        {looped ? (
           <label className="send-to">
             繰り返しの上限
             <select value={rounds} onChange={(e) => onChange({ rounds: Number(e.target.value) })}>
@@ -53,9 +43,16 @@ export function FlowChoice({
               ))}
             </select>
           </label>
-        )}
+        ) : null}
       </div>
-    </>
+      <p className="hint">
+        {flow
+          ? '作業をいくつかの段に分け、段ごとに別のKiroが進めます。始まる前に計画を確認できます。通常より多くクレジットを使います。'
+          : looped
+            ? '完了の条件を満たすまで、Kiroが確かめてはやり直します。計画の確認はなく、すぐに始まります。繰り返すほどクレジットを使います。'
+            : 'どちらも、通常より多くクレジットを使います。選ぶと、進め方の説明が出ます。'}
+      </p>
+    </div>
   );
 }
 

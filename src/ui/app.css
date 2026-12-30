@@ -3084,3 +3084,11 @@ select.effect.ng {
   max-height: 240px;
   overflow: auto;
 }
+
+/* 作業の進め方の選択 */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+}
