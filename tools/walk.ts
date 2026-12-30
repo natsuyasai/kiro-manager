@@ -64,6 +64,14 @@ await part('aside', p, async () => {
   await shot(p, 'aside');
   await p.keyboard.press('Escape');
 });
+await part('menu', p, async () => {
+  const row = p.getByRole('article').filter({ hasText: '分かりました。' }).first();
+  const at = (await row.count()) > 0 ? row : p.locator('.log, main').first();
+  await at.hover();
+  await at.getByRole('button', { name: /^メニュー: / }).last().click();
+  await shot(p, 'menu');
+  await p.keyboard.press('Escape');
+});
 await part('goal', p, async () => {
   await p.getByRole('button', { name: '打ち合わせメモに新しいセッションを追加' }).click();
   await p.getByLabel('作業の内容').fill('テストを直す');
