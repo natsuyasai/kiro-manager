@@ -3,10 +3,12 @@ import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { targetOf } from '../../shared/reply-to.ts';
 import type { Message } from '../../shared/types.ts';
+import { pastSubs } from '../../shared/talk.ts';
 import { nameIn } from '../../shared/timeline.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Care, clock, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { Subs } from '../common/Subs.tsx';
 import { Thought } from '../common/Thought.tsx';
 import { Files } from './Attach.tsx';
 import { Original, Sayable, SayBar } from './Replying.tsx';
@@ -35,6 +37,7 @@ function EventText({ m, onOpen }: { m: Message; onOpen: Open }): ReactNode {
   return (
     <>
       {m.thought === undefined ? null : <Thought id={m.thought} />}
+      <Subs tools={pastSubs(m.marks)} />
       <p className="lines">{line}</p>
       {rest.length === 0 ? null : (
         <Fold title="続きを表示">
@@ -101,6 +104,7 @@ export const Bubble = memo(function Bubble({ m, jobs, onOpen }: SaidProps): Reac
         <span className="sr">メインセッション: </span>
         {m.bad === '' ? null : <Care>{m.bad}</Care>}
         {m.thought === undefined ? null : <Thought id={m.thought} />}
+        <Subs tools={pastSubs(m.marks)} />
         <Reply top={2}>{m.text}</Reply>
         <When m={m} jobs={jobs} />
       </Sayable>

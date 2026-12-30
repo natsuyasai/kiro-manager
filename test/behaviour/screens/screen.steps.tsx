@@ -24,8 +24,10 @@ import type {
   Question,
   ReplyTo,
   RequestItem,
+  SubTalk,
   TalkView,
   TaskView,
+  ToolView,
   Turn,
 } from '../../../src/shared/types.ts';
 import { HOLD_MS } from '../../../src/ui/chat/PermitCard.tsx';
@@ -302,6 +304,35 @@ const musing = (w: ScreenWorld, text: string): void => {
     main: { ...acting('s1'), thought: { id: 'th1', size: text.length } },
     projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
   }));
+};
+/** 任せた時刻と、終わった時刻。かかった時間を確かめるため、1回だけ決める */
+const SUB_AT = ago(100);
+const SUB_END = new Date(Date.parse(SUB_AT) + 40_000).toISOString();
+/** 任せたサブエージェント。すること、操作、返事は、いつも同じ */
+const subOf = (name: string, status: string, over: Partial<SubTalk> = {}): ToolView => ({
+  id: `sub-${name}`,
+  title: `サブエージェント「${name}」`,
+  status,
+  sub: {
+    name,
+    ask: '注文の一覧の作りを調べる',
+    text: '部品を探しています。',
+    marks: [{ pos: 0, tool: { id: `r-${name}`, title: 'src/orderRow.js', status: 'completed' } }],
+    answer: '',
+    at: SUB_AT,
+    ...over,
+  },
+});
+const GATHERED = { answer: '一覧は1つの部品です。', ended: SUB_END };
+/** テストを動かしている途中 */
+const testing = (name: string, command: string, status: string): SubTalk['marks'] => [
+  { pos: 0, tool: { id: `c-${name}`, title: command, status } },
+];
+const subBox = (name: string): HTMLElement => {
+  const all = [...document.querySelectorAll<HTMLElement>(`summary[data-sub="${name}"]`)];
+  const box = all.findLast(seen)?.parentElement;
+  if (box === null || box === undefined) throw new Error(`「${name}」がありません`);
+  return box;
 };
 const thoughtIn = (root: HTMLElement, title: string): HTMLDetailsElement => {
   const all = [...root.querySelectorAll<HTMLDetailsElement>('details.thought')];
@@ -3289,6 +3320,75 @@ export const screenSteps: Steps<ScreenWorld> = {
   'ボタンは、指で押せる大きさになっている': async (w) => {
     for (const b of w.canvas.getAllByRole('button'))
       await expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(28);
+  },
+
+  // サブエージェント
+  '作業「{}」が、サブエージェント「{}」を終え、「{}」で「{}」を実行している': (
+    w,
+    title,
+    done,
+    now1,
+    command,
+  ) =>
+    addTask(w.client, {
+      title,
+      talk: talkOf(
+        '分けて調べます。',
+        { pos: 8, tool: subOf(done, 'completed', GATHERED) },
+        {
+          pos: 8,
+          tool: subOf(now1, 'in_progress', { marks: testing(now1, command, 'in_progress') }),
+        },
+      ),
+    }),
+  '作業「{}」のサブエージェント「{}」が、「{}」の許可を待っている': (w, title, name, command) =>
+    addTask(w.client, {
+      title,
+      talk: talkOf('', {
+        pos: 0,
+        tool: subOf(name, 'in_progress', {
+          marks: testing(name, command, 'pending'),
+          asking: true,
+        }),
+      }),
+    }),
+  '作業「{}」の応答が終わり、記録に残る': (w) =>
+    w.client.change((v) => {
+      const { talk: t } = v.tasks.find((x) => x.id === 't1') ?? {};
+      const { text = '', marks = [] } = t ?? {};
+      return {
+        ...v,
+        msgs: [...v.msgs, said({ who: 't1', to: 'manager', text, marks })],
+        tasks: v.tasks.map((x) => (x.id === 't1' ? { ...x, talk: talkOf('') } : x)),
+      };
+    }),
+  'メインセッションが、サブエージェント「{}」に任せている': (w, name) =>
+    w.client.change((v) => ({
+      ...v,
+      main: { ...acting('s1'), subs: [subOf(name, 'in_progress')] },
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
+    })),
+  'メインセッションの応答が終わり、返事「{}」が届く': (w, text) =>
+    w.client.change((v) => {
+      const marks = (v.main?.subs ?? []).map((t) => ({
+        pos: 0,
+        tool: subOf(t.sub?.name ?? '', 'completed', GATHERED),
+      }));
+      return {
+        ...v,
+        main: null,
+        msgs: [...v.msgs, said({ text, marks })],
+        projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'idle' } : p)),
+      };
+    }),
+  'サブエージェント「{}」に、「{}」と「{}」が出ている': async (_w, name, ...texts) => {
+    for (const text of texts) await isShown(() => subBox(name), text);
+  },
+  'サブエージェント「{}」は、閉じている': async (_w, name) =>
+    await expect(subBox(name)).not.toHaveAttribute('open'),
+  'サブエージェント「{}」を押す': async (_w, name) => {
+    await waitFor(() => subBox(name), SLOW);
+    await userEvent.click(within(subBox(name)).getByText(name));
   },
 
   // 考えた内容

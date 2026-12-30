@@ -1,5 +1,7 @@
 // 詳細に出す、作業のセッションとの会話。返事、操作、送った指示を、起きた順の1本にする。
 import { withoutBlocks, withoutHalf } from './replies.ts';
+import { isSub } from './subs.ts';
+import type { SubTool } from './subs.ts';
 import type { Mark, Message, Part, TaskView, Thinking, ToolView } from './types.ts';
 
 export type Entry =
@@ -9,14 +11,26 @@ export type Entry =
   | { kind: 'thought'; id: string; thought: Pick<Thinking, 'id'> & Partial<Thinking> }
   /** 続けて行った操作 */
   | { kind: 'tools'; id: string; tools: ToolView[] }
+  /** 続けて任せたサブエージェント */
+  | { kind: 'subs'; id: string; tools: SubTool[] }
   /** 利用者か、メインセッションが書いた指示 */
   | { kind: 'order'; id: string; message: Message }
   /** このアプリが渡した文。決まり書きが長い */
   | { kind: 'sent'; id: string; message: Message };
 
 /** 記録に残した後は、終わっていない操作も、もう動いていない */
-const settled = (t: ToolView): ToolView =>
-  t.status === 'completed' || t.status === 'failed' ? t : { ...t, status: 'left' };
+const settled = (t: ToolView): ToolView => {
+  const { sub } = t;
+  const inner =
+    sub === undefined
+      ? {}
+      : { sub: { ...sub, marks: sub.marks.map((m) => ({ ...m, tool: settled(m.tool) })) } };
+  const over = t.status === 'completed' || t.status === 'failed';
+  return { ...t, ...inner, ...(over ? {} : { status: 'left' }) };
+};
+/** 記録に残した、任せたサブエージェント */
+export const pastSubs = (marks: readonly Mark[] = []): SubTool[] =>
+  marks.flatMap((m) => ('tool' in m ? [settled(m.tool)] : [])).filter(isSub);
 
 /** 1つの応答を、操作と指示のあった所で分ける */
 export function entriesIn(
@@ -34,6 +48,11 @@ export function entriesIn(
   for (const [i, m] of marks.entries()) {
     write(m.pos);
     const last = out.at(-1);
+    if ('tool' in m && isSub(m.tool)) {
+      if (last?.kind === 'subs') last.tools.push(m.tool);
+      else out.push({ kind: 'subs', id: `${id}-t${i}`, tools: [m.tool] });
+      continue;
+    }
     if ('tool' in m) {
       if (last?.kind === 'tools') last.tools.push(m.tool);
       else out.push({ kind: 'tools', id: `${id}-t${i}`, tools: [m.tool] });

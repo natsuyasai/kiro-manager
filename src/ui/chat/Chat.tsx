@@ -24,6 +24,7 @@ import type { Target } from '../../shared/reply-to.ts';
 import { askedNow, finishesOf, pressing, requestsIn } from '../../shared/requests.ts';
 import type { Job, Plan, ProjectView, ReplyTo, TaskView, Turn, View } from '../../shared/types.ts';
 import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
+import { isSub, subsIn } from '../../shared/subs.ts';
 import { shifted, timeline } from '../../shared/timeline.ts';
 import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
@@ -37,6 +38,7 @@ import { Menu } from '../common/Menu.tsx';
 import { Alert, Button, CardOwner, Field, PlaceTag } from '../common/parts.tsx';
 import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { Subs } from '../common/Subs.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
 import { placeOf, ReplyBand, ReplyContext, SayBar } from './Replying.tsx';
 import type { SayItem } from './Replying.tsx';
@@ -251,6 +253,8 @@ function Start({
 const NEAR = 60;
 /** これより下に続いていれば、いちばん下へ移るボタンを出す */
 const FAR = 200;
+/** 途中の応答と同じものが、もう記録に入ったかを見る、新しいほうの発言の数 */
+const RECENT = 20;
 /** 見えている所より下に続く長さ */
 const leftOf = (box: HTMLElement): number => box.scrollHeight - box.scrollTop - box.clientHeight;
 /** カードの上下に空ける幅 */
@@ -461,6 +465,13 @@ export function Chat({
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutHalf(withoutBlock(view.main?.live ?? '')) : '';
   const { thought } = view.main ?? {};
+  const recorded = new Set(
+    view.msgs.slice(-RECENT).flatMap((m) => subsIn(m.marks).map((t) => t.id)),
+  );
+  const subs =
+    project.main === 'running'
+      ? (view.main?.subs ?? []).filter(isSub).filter((t) => !recorded.has(t.id))
+      : [];
   // 記録に入ったすぐ後は、両方に同じものがある
   const thinking =
     project.main === 'running' && view.msgs.every((m) => m.thought !== thought?.id)
@@ -502,7 +513,7 @@ export function Chat({
     const isLong = leftOf(box) >= NEAR;
     if (isLong) stick.current = false;
     if (isLong || front) landed.current = line.id;
-  }, [shape, live, isThinking, project.main, guiding, choosing, line.id, front]);
+  }, [shape, live, isThinking, subs.length, project.main, guiding, choosing, line.id, front]);
   useEffect(() => {
     const box = log.current;
     if (box === null) return undefined;
@@ -782,6 +793,11 @@ export function Chat({
                   {thinking === undefined ? null : (
                     <li>
                       <Thought key={thinking.id} {...thinking} />
+                    </li>
+                  )}
+                  {subs.length === 0 ? null : (
+                    <li>
+                      <Subs tools={subs} />
                     </li>
                   )}
                   {live === '' ? null : (

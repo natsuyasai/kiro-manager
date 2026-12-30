@@ -11,7 +11,9 @@ import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
 import { flowRows } from '../../src/shared/flow-view.ts';
 import { FLOW_LABEL, isLive, LEAD_TITLE, STATE_LABEL } from '../../src/shared/states.ts';
-import { entriesOf } from '../../src/shared/talk.ts';
+import { SUB_LABEL, subLook } from '../../src/shared/subs.ts';
+import type { SubTool } from '../../src/shared/subs.ts';
+import { entriesOf, pastSubs } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { filledText } from '../../src/shared/usage.ts';
 import { TRUST, trustOf } from '../../src/shared/trust.ts';
@@ -284,13 +286,26 @@ async function talkIn(w: AppWorld, title: string, step?: string): Promise<string
         ? e.text
         : e.kind === 'thought'
           ? '［考えた内容］'
-          : e.message.text,
+          : e.kind === 'subs'
+            ? e.tools.map((x) => x.title).join('、')
+            : e.message.text,
   );
 }
 function inOrder(all: readonly string[], wanted: readonly string[]): void {
   const at = wanted.map((text) => all.findIndex((line) => line.includes(text)));
   expect(at, all.join(' ／ ')).not.toContain(-1);
   expect(at).toEqual(at.toSorted((a, b) => a - b));
+}
+
+/** 作業の会話の中の、サブエージェント。動いている途中でも、記録になった後でも引ける */
+async function subIn(w: AppWorld, title: string, name: string): Promise<SubTool> {
+  const v = await w.view();
+  const all = entriesOf(v.msgs, await w.task(title)).flatMap((e) =>
+    e.kind === 'subs' ? e.tools : [],
+  );
+  const hit = all.findLast((t) => t.sub.name === name);
+  expect(hit, `サブエージェント「${name}」`).toBeDefined();
+  return hit as SubTool;
 }
 
 async function thoughtOf(w: AppWorld, id = ''): Promise<{ text: string; cut: boolean }> {
@@ -1961,6 +1976,85 @@ export const appSteps: Steps<AppWorld> = {
     await (
       await w.tool()
     ).until((v) => v.projects[0]?.chat?.compacted === Number(n), '短くまとめた回数'),
+  // サブエージェント
+  '仕事の一部を、サブエージェントに任せるKiroを使っている': (w) => {
+    w.options = { bad: 'subs' };
+  },
+  サブエージェントのコマンドが終わらないKiroを使っている: (w) => {
+    w.options = { bad: 'subs,subhold' };
+  },
+  '作業「{}」の会話に、返事「{}」、サブエージェント「{}」と「{}」、返事「{}」が、この順に並ぶ':
+    async (w, title, before, one, two, after) => {
+      const all = await talkIn(w, title);
+      inOrder(all, [before, `「${one}」、サブエージェント「${two}」`, after]);
+    },
+  '作業「{}」のサブエージェント「{}」は「{}」で、返事「{}」と、答え「{}」がある': async (
+    w,
+    title,
+    name,
+    look,
+    text,
+    answer,
+  ) => {
+    const t = await subIn(w, title, name);
+    expect(SUB_LABEL[subLook(t)]).toBe(look);
+    expect(t.sub.text).toContain(text);
+    // 同じ文を、途中の返事と答えの両方には出さない
+    expect(t.sub.text).not.toContain(answer);
+    expect(t.sub.answer).toBe(answer);
+  },
+  '作業「{}」のサブエージェント「{}」は「{}」で、操作「{}」と、答え「{}」がある': async (
+    w,
+    title,
+    name,
+    look,
+    command,
+    answer,
+  ) => {
+    const t = await subIn(w, title, name);
+    expect(SUB_LABEL[subLook(t)]).toBe(look);
+    expect(t.sub.marks.map((m) => [m.tool.title, m.tool.status])).toEqual([[command, 'completed']]);
+    expect(t.sub.answer).toBe(answer);
+  },
+  '作業「{}」の返事に、「{}」は混ざっていない': async (w, title, text) => {
+    const { id } = await w.task(title);
+    const mine = (await w.view()).msgs.filter((m) => m.who === id);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const m of mine) expect(m.text).not.toContain(text);
+  },
+  '作業「{}」の報告に、「{}」はない': async (w, title, text) => {
+    const { report } = await w.task(title);
+    expect(report?.summary).not.toContain(text);
+    expect(report?.status).toBe('done');
+  },
+  '許可に、サブエージェント「{}」の名前が付いている': async (w, name) => {
+    expect((await w.asked()).label).toContain(`サブエージェント「${name}」`);
+  },
+  '作業「{}」のサブエージェント「{}」は、今「{}」と分かる': async (w, title, name, look) => {
+    const { id } = await w.task(title);
+    await (
+      await w.tool()
+    ).until((v) => {
+      const t = v.tasks.find((x) => x.id === id);
+      const all = t === undefined ? [] : entriesOf(v.msgs, t);
+      const subs = all.flatMap((e) => (e.kind === 'subs' ? e.tools : []));
+      const hit = subs.findLast((x) => x.sub.name === name);
+      return hit !== undefined && SUB_LABEL[subLook(hit)] === look;
+    }, `サブエージェント「${name}」が「${look}」`);
+  },
+  'メインセッションの返事か記録に、サブエージェント「{}」と「{}」が付いている': async (
+    w,
+    ...names
+  ) => {
+    const { msgs } = await w.view();
+    const subs = msgs.flatMap((m) => pastSubs(m.marks));
+    expect(subs.map((t) => t.sub.name)).toEqual(names);
+    expect(subs.map((t) => t.status)).toEqual(['completed', 'completed']);
+  },
+  'メインセッションの返事の、どれにも「{}」はない': async (w, text) => {
+    const mine = (await w.view()).msgs.filter((m) => m.who === 'main');
+    for (const m of mine) expect(m.text).not.toContain(text);
+  },
   // 考えた内容
   考えた内容を知らせないKiroを使っている: (w) => {
     w.options = { bad: 'nothink' };

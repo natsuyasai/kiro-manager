@@ -4,6 +4,7 @@ import { homeId, homePlace, isHome } from '../../shared/places.ts';
 import { PANE } from '../../shared/states.ts';
 import type {
   Area,
+  Mark,
   Message,
   OrderWay,
   Place,
@@ -129,6 +130,12 @@ export class Core {
     for (const { thought: at, ...rest } of this.store.all('msg', (x) => old.has(x.thought ?? '')))
       if (at !== undefined) this.store.put('msg', rest);
     for (const id of old) this.store.del('thought', id);
+  }
+
+  /** 任せたサブエージェントを、発言に付けて残す */
+  delegated(message: string, marks: Mark[]): void {
+    const m = this.store.get('msg', message);
+    if (m !== undefined) this.store.put('msg', { ...m, marks });
   }
 
   /** 送った指示が、どう届いたかを残す */

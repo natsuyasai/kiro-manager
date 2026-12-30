@@ -5,6 +5,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { countText, STEP_LABEL } from '../../shared/plan.ts';
 import { outcomes, pressing } from '../../shared/requests.ts';
 import { isLive } from '../../shared/states.ts';
+import { subsNote } from '../../shared/subs.ts';
 import type { ProjectView, RequestState, TaskView, View } from '../../shared/types.ts';
 import { RequestChip } from '../chat/LeadCards.tsx';
 import { useAction } from '../common/client.ts';
@@ -106,6 +107,8 @@ export function TaskLine({
 }): ReactNode {
   const own = isOwn(task);
   const facts = factsOf([task]);
+  const { talk } = task;
+  const note = subsNote([...(talk?.marks ?? []), ...(talk?.steps ?? []).flatMap((s) => s.marks)]);
   return (
     <button
       type="button"
@@ -130,6 +133,7 @@ export function TaskLine({
         </span>
       )}
       <FlowNote task={task} />
+      {note === '' ? null : <span className="mut">{note}</span>}
     </button>
   );
 }

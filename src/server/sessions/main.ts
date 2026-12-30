@@ -10,12 +10,14 @@ import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
 import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
+import { askedBy } from '../kiro/actors.ts';
 import type { Actor } from '../kiro/actors.ts';
 import { managerBrief, managerRule, readManager } from '../kiro/blocks.ts';
 import type { Action } from '../kiro/blocks.ts';
 import { fromUser, handOver, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
 import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
 import { rangeNote } from '../kiro/range-prompts.ts';
+import { subsOnly } from '../kiro/spoken.ts';
 import type { Parts } from '../parts.ts';
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */
@@ -341,12 +343,14 @@ export class MainSession {
         brief: (key: string) => managerBrief(key, known.lead),
         kind: known.lead ? 'lead' : 'each',
       };
-      const { read, raw, thought } = await this.#parts.actors.converse(
+      const { read, raw, marks, thought } = await this.#parts.actors.converse(
         actor,
         text,
         rule,
         (t, key) => readManager(t, key, known),
       );
+      const subs = subsOnly(marks);
+      const more = { thought, ...(subs.length === 0 ? {} : { marks: subs }) };
       this.#retried.delete(id);
       this.#renewing.delete(id);
       this.#core.setProject(p, { inbox: p.inbox.slice(batch.length) });
@@ -365,7 +369,7 @@ export class MainSession {
           const quiet = body === '' && known.lead;
           this.#core.log(id, 'main', 'user', body === '' ? '（本文なし）' : body, {
             quiet,
-            thought,
+            ...more,
             ...of,
           });
         }
@@ -377,10 +381,12 @@ export class MainSession {
         );
         if (thought !== undefined && body === '' && actions.length > 0 && did !== undefined)
           this.#core.think(did.id, thought);
+        if (subs.length > 0 && body === '' && actions.length > 0 && did !== undefined)
+          this.#core.delegated(did.id, subs);
       } else {
         const bad =
           'メインセッションの返信を正しく読み取れませんでした。受け取った全文を表示しています。続ける時は、もう一度依頼を送信してください。';
-        this.#core.log(id, 'main', 'user', raw, { bad, thought, ...of });
+        this.#core.log(id, 'main', 'user', raw, { bad, ...more, ...of });
       }
       this.#core.setProject(p, { main: 'idle' });
       // 後で伝えればよいものだけが残っている時は、起こさない。起こすと、同じ失敗を繰り返して止まらなくなる
@@ -467,7 +473,7 @@ export class MainSession {
       onChat: (chat) => this.#core.setProject(p, { chat: follow(p.chat, chat) }),
       onCutShort: (why) =>
         void this.#core.log(p.id, 'manager', 'main', `メインセッションの${cutShortText(why)}`),
-      onAsk: async (tool) => {
+      onAsk: async (tool, _session, sub) => {
         const { own } = this.#parts;
         const talk = this.#turns.get(p.id);
         const { keep, safe } = own.keepFor(p, talk?.draft ?? talk?.job, tool);
@@ -482,9 +488,16 @@ export class MainSession {
           noBackup: !safe || busy || fences.length > 0,
           reads: this.readable(p),
         } as const;
-        return await this.#parts.permits.decide(who, scope, p.dir, tool, keep, (why) => {
-          void actor.session?.steer(why, () => undefined);
-        });
+        return await this.#parts.permits.decide(
+          { ...who, label: askedBy(who.label, sub) },
+          scope,
+          p.dir,
+          tool,
+          keep,
+          (why) => {
+            void actor.session?.steer(why, () => undefined);
+          },
+        );
       },
       onPassed: (tool) => this.#parts.permits.passed(who, p.dir, p.dir, tool),
       onDone: (tool) => this.#parts.own.wrote(p, tool),

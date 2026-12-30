@@ -11,7 +11,7 @@ import { isMain, random } from '../common/values.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
 import { Agent } from './acp.ts';
-import type { Session } from './acp.ts';
+import type { OnAsk, Session } from './acp.ts';
 import type { ChatNow } from '../../shared/usage.ts';
 import { again, readReport } from './blocks.ts';
 import type { ReadReport, Unread } from './blocks.ts';
@@ -51,6 +51,10 @@ const TEACH_EVERY = 12;
 export const ADVISER = 'advice-';
 /** 作業でもメインセッションでもない、短く使うKiro */
 const isAside = (id: string): boolean => id === LISTER || id.startsWith(ADVISER);
+
+/** 許可のカードに出す、だれからの求めか */
+export const askedBy = (label: string, sub: string): string =>
+  sub === '' ? label : `${label}、サブエージェント「${sub}」`;
 
 export interface Actor {
   id: string;
@@ -108,7 +112,7 @@ type Turn<T> = Spoken & { read: T | Unread; open: number };
 
 /** 会話の始め方 */
 export interface ActorOptions {
-  onAsk: (tool: Json, session: string) => Promise<boolean>;
+  onAsk: OnAsk;
   onDone?: (tool: Json) => void;
   onPassed?: (tool: Json) => void;
   /** ワークフローを使う作業だけ。なければ有効にせず、それでも始まったら止める */

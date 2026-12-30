@@ -876,6 +876,26 @@ export interface ToolView {
   id: string;
   title: string;
   status: string;
+  /** サブエージェントに任せた操作だけ。2.43までの記録にはない */
+  sub?: SubTalk;
+}
+
+/** 会話の途中で、Kiroがサブエージェントに任せたこと。始まりと終わりは、その操作のstatusで分かる */
+export interface SubTalk {
+  name: string;
+  /** 任せた内容 */
+  ask: string;
+  /** 途中の返事。答えと同じ文は除いてある */
+  text: string;
+  marks: { pos: number; tool: ToolView }[];
+  /** 親に返した答え。失敗した時は、その理由 */
+  answer: string;
+  /** 長いため、一部を省いた */
+  cut?: boolean;
+  /** 許可への回答を待っている */
+  asking?: boolean;
+  at: string;
+  ended?: string;
 }
 
 /** boot: 起動 / model: モデルの指定 / reply: 応答 */
@@ -884,6 +904,8 @@ export type KiroStage = 'boot' | 'model' | 'reply';
 export interface ActorView {
   live: string;
   thought?: Thinking;
+  /** 今の応答で任せたサブエージェント。メインセッションだけ */
+  subs?: ToolView[];
   tools: ToolView[];
   /** 最後の動きからの秒数。動いていなければ0 */
   quiet: number;

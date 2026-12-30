@@ -1950,6 +1950,63 @@ dialog:has(.large-picture) {
   font: var(--small);
   overflow-wrap: anywhere;
 }
+/* サブエージェント */
+.subs {
+  display: grid;
+  gap: 8px;
+}
+.fold.sub {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.sub-head {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.sub-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: center;
+}
+.sub-top b {
+  overflow-wrap: anywhere;
+}
+.sub .look {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--mut);
+}
+.sub.running .look {
+  color: var(--act);
+}
+.sub.completed .look {
+  color: var(--ok);
+}
+.sub.asking .look {
+  color: var(--you);
+}
+.sub.failed .look {
+  color: var(--ng);
+}
+.sub .took,
+.sub .doing {
+  font: var(--small);
+}
+.sub code {
+  overflow-wrap: anywhere;
+}
+.sub .fold-body {
+  display: grid;
+  gap: 12px;
+}
+.sub-label {
+  color: var(--mut);
+  font: var(--small);
+}
 /* セッションのIDとコンテキスト使用量 */
 .chat-facts {
   display: grid;
@@ -2906,6 +2963,7 @@ dialog ul {
   }
   .mark.run,
   .tools .in_progress svg,
+  .sub.running .look svg,
   .flow-step.running > svg {
     animation: turn 1.6s linear infinite;
   }

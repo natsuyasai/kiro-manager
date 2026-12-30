@@ -24,8 +24,8 @@ import type {
 import type { Core } from './common/core.ts';
 import type { Actor } from './kiro/actors.ts';
 import { nowUsing } from './kiro/offer.ts';
-import { clipped, spoken, toolView } from './kiro/spoken.ts';
-import { mainId } from './common/values.ts';
+import { clipped, spoken, subsOnly, toolView } from './kiro/spoken.ts';
+import { isMain, mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
 const MAX_TALK = 300;
@@ -127,9 +127,14 @@ export class Overview {
     const last = Math.max(a.staged, heard, ...talks.map((x) => x.last));
     // 許可への回答を待っている間は、Kiroが黙っているのではない
     const quiet = a.stage !== null && !talks.some((x) => x.asking);
+    const subs =
+      a.busy && s !== null && isMain(id)
+        ? subsOnly(spoken(s).marks).flatMap((m) => ('tool' in m ? [m.tool] : []))
+        : [];
     return {
       live: tailOf(a.live, 6000),
       ...(a.busy && s?.thinking !== undefined ? { thought: s.thinking } : {}),
+      ...(subs.length === 0 ? {} : { subs }),
       tools: tools.map(([key, t]) => toolView(key, t)),
       quiet: quiet ? Math.round((Date.now() - last) / 1000) : 0,
       ...(a.stage === null ? {} : { stage: a.stage }),

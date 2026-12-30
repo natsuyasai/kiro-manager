@@ -39,7 +39,7 @@ async function until(actor: Actor, ms: number, ok: () => boolean): Promise<void>
 /** まだ終わっていないコマンドの数。段のセッションも渡せば、段の分も数える */
 const openCommands = (sessions: readonly Session[]): number =>
   sessions
-    .flatMap((s) => [...s.tools.values()])
+    .flatMap((s) => s.allTools())
     .filter((t) => t['kind'] === 'execute')
     .filter((t) => t['status'] === 'in_progress' || t['status'] === 'pending').length;
 

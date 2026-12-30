@@ -15,7 +15,7 @@ export const ReadingContext = createContext<() => void>(() => undefined);
 
 /** 開いたもの。考え終わって記録に替わっても、開いたままにする */
 const opened = new WeakMap<Client, Set<string>>();
-function openedBy(client: Client): Set<string> {
+export function openedBy(client: Client): Set<string> {
   const known = opened.get(client) ?? new Set();
   opened.set(client, known);
   return known;

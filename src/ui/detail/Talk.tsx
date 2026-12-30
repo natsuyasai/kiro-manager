@@ -1,59 +1,24 @@
 // 詳細の「会話」。選んだセッションとのやり取りを1本に並べ、作業を止めずに、その場で指示を送る。
-import {
-  Check,
-  CircleSlash,
-  Hourglass,
-  LoaderCircle,
-  SendHorizontal,
-  SkipForward,
-  Square,
-} from 'lucide-react';
+import { SendHorizontal, SkipForward, Square } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { isLive, isOpen } from '../../shared/states.ts';
 import { isQuiet, quietNote } from '../../shared/quiet.ts';
 import { entriesOf, isUnread, wayText } from '../../shared/talk.ts';
 import type { Entry } from '../../shared/talk.ts';
-import type { Message, StepTalk, TaskView, ToolView, View } from '../../shared/types.ts';
+import type { Message, StepTalk, TaskView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Alert, Button, Care, clock, duration, Field, Fold, Prose } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { Subs } from '../common/Subs.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
+import { Tools } from '../common/Tools.tsx';
 import { OlderNote, useOlder } from './older.tsx';
 
 /** いちばん下を見ているとみなす幅 */
 const NEAR = 40;
-
-const TOOL = {
-  completed: { text: '完了', icon: Check },
-  failed: { text: '拒否または失敗', icon: CircleSlash },
-  left: { text: '途中で終了', icon: CircleSlash },
-  in_progress: { text: '実行中', icon: LoaderCircle },
-  pending: { text: '待機中', icon: Hourglass },
-} as const;
-const toolState = (s: string): (typeof TOOL)[keyof typeof TOOL] =>
-  s === 'completed' || s === 'failed' || s === 'left' || s === 'in_progress'
-    ? TOOL[s]
-    : TOOL.pending;
-
-function Tools({ tools }: { tools: readonly ToolView[] }): ReactNode {
-  return (
-    <ul className="plain tools" aria-label="Kiroの操作">
-      {tools.map((t) => {
-        const { text, icon: Icon } = toolState(t.status);
-        return (
-          <li key={t.id} className={t.status}>
-            <Icon size={16} aria-hidden="true" />
-            <code>{t.title}</code>
-            <span className={t.status === 'completed' ? 'sr' : 'mut'}>{text}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 function Order({ m, live }: { m: Message; live: boolean }): ReactNode {
   const way = wayText(m, live);
@@ -95,6 +60,12 @@ function Line({ entry, live }: { entry: Entry; live: boolean }): ReactNode {
       return (
         <li>
           <Tools tools={entry.tools} />
+        </li>
+      );
+    case 'subs':
+      return (
+        <li>
+          <Subs tools={entry.tools} />
         </li>
       );
     case 'order':

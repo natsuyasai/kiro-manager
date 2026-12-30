@@ -11,6 +11,7 @@ import { againText, Fail, found, isPassing, must, reasonOf } from '../common/err
 import { WIN, killTree } from '../common/proc.ts';
 import { cut } from '../common/text.ts';
 import { placesIn } from '../common/values.ts';
+import { askedBy } from '../kiro/actors.ts';
 import type { Actor, ActorOptions } from '../kiro/actors.ts';
 import { readReport, reportRule } from '../kiro/blocks.ts';
 import type { ReadReport, Unread } from '../kiro/blocks.ts';
@@ -128,7 +129,7 @@ export class Tasks {
           `作業「${t.title}」の${cutShortText(why)}`,
           { task: t.id },
         ),
-      onAsk: async (tool, session) => {
+      onAsk: async (tool, session, sub) => {
         const { remember, flow } = this.#core.taskOf(t.id);
         const starts = flowTool(tool) === 'run' && session === actor.session?.id;
         // 計画は、もう利用者が承認している。同じことを2回は聞かない
@@ -138,8 +139,9 @@ export class Tasks {
           ? this.#parts.own.fences(this.#core.projectOf(t.project))
           : [];
         const step = actor.flows.nameOf(session);
+        const label = step === '' ? who.label : `${who.label}、段「${step}」`;
         const yes = await this.#parts.permits.decide(
-          step === '' ? who : { ...who, label: `${who.label}、段「${step}」` },
+          { ...who, label: askedBy(label, sub) },
           {
             root: w.dir,
             remember,

@@ -4,6 +4,8 @@ import { commandOf } from '../approvals/policy.ts';
 import { asText } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
 import type { Session } from './acp.ts';
+import { subTalk } from './subs.ts';
+import type { Sub } from './subs.ts';
 
 const MAX_TITLE = 200;
 /** 1つの応答に残す、操作と指示の数。古いものから捨てる */
@@ -16,7 +18,13 @@ export interface Spoken {
   thought?: Thought | undefined;
 }
 
-export function toolView(id: string, tool: Json): ToolView {
+/** subは、この操作で任せたサブエージェント */
+export function toolView(id: string, tool: Json, sub?: Sub): ToolView {
+  if (sub !== undefined) {
+    const title = `サブエージェント「${sub.name === '' ? '名前なし' : sub.name}」`;
+    const status = asText(tool['status']);
+    return { id, title: title.slice(0, MAX_TITLE), status, sub: subTalk(sub, toolView) };
+  }
   const command = tool['kind'] === 'execute' ? commandOf(tool) : null;
   const title = command ?? asText(tool['title']);
   return { id, title: title.slice(0, MAX_TITLE), status: asText(tool['status']) };
@@ -30,13 +38,20 @@ export function spoken(session: Session, from = 0): Spoken {
     return [
       'note' in e
         ? { pos, note: e.note }
-        : { pos, tool: toolView(e.tool, session.tools.get(e.tool) ?? {}) },
+        : {
+            pos,
+            tool: toolView(e.tool, session.tools.get(e.tool) ?? {}, session.subs.get(e.tool)),
+          },
     ];
   });
   const said = { raw: session.text.slice(from), marks: marks.slice(-MAX_MARKS) };
   const thought = session.thoughtFrom(from);
   return thought === undefined ? said : { ...said, thought };
 }
+
+/** 任せたサブエージェントの分だけ。会話に操作を出さない、メインセッションの返事に添える */
+export const subsOnly = (marks: readonly Mark[]): Mark[] =>
+  marks.filter((m) => 'tool' in m && m.tool.sub !== undefined);
 
 /** いくつかの応答を、1つの記録につなぐ。何もなかった応答は飛ばす */
 export function joined(parts: readonly Spoken[], between: string): Spoken {

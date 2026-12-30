@@ -15,6 +15,7 @@ import type { Picture } from '../sessions/attached.ts';
 import { readOffer } from './offer.ts';
 import type { Line } from './trace.ts';
 import type { Offer, OptionId } from './offer.ts';
+import { isLone, Subs } from './subs.ts';
 import type { CutShort, Thinking, Thought } from '../../shared/types.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
@@ -35,14 +36,19 @@ const CALL_NAME: Record<string, string> = {
 
 type Child = ChildProcessByStdio<Writable, Readable, Readable>;
 
+/**
+ * 許可の求め。sessionは、求めているセッションの番号。ワークフローの段は、自分の番号で求める。
+ * subは、求めているサブエージェントの名前。親が求めた時は空
+ */
+export type OnAsk = (tool: Json, session: string, sub: string) => Promise<boolean>;
+
 export interface AgentOptions {
   cmd: string;
   args: string[];
   cwd: string;
   env: NodeJS.ProcessEnv;
   hooks: boolean;
-  /** sessionは、求めているセッションの番号。ワークフローの段は、自分の番号で求める */
-  onAsk: (tool: Json, session: string) => Promise<boolean>;
+  onAsk: OnAsk;
   /** ワークフローの知らせ。段からの伝言は、kindがnotify */
   /** 選べるモデルの一覧が届いた時 */
   onOffer: (offer: Offer) => void;
@@ -336,7 +342,7 @@ export class Agent {
         if (session === undefined) this.#early.set(id, u['configOptions']);
         else this.setOptions(session, u['configOptions']);
       }
-      const old = session?.tools.get(asText(u['toolCallId']))?.['status'];
+      const old = session?.tool(asText(u['toolCallId']))?.['status'];
       const done = session?.update(u) ?? null;
       if (done === null) return;
       this.#o.onDone(done);
@@ -368,16 +374,18 @@ export class Agent {
     const from = asText(params['sessionId']);
     const session = this.#sessionOf(from);
     const call = asJson(params['toolCall']);
-    const known = session?.tools.get(asText(call['toolCallId'])) ?? {};
+    const known = session?.tool(asText(call['toolCallId'])) ?? {};
+    const by = dig(params, '_meta', 'kiro', 'requester', 'subagent');
+    const sub = asText(dig(by, 'agentSubtaskId'));
     let yes = false;
     session?.asked.add(asText(call['toolCallId']));
-    session?.pause();
+    session?.pause(sub);
     try {
-      yes = await this.#o.onAsk({ ...known, ...call }, from);
+      yes = await this.#o.onAsk({ ...known, ...call }, from, asText(dig(by, 'agentName')));
     } catch {
       // 判断の途中で失敗したら、許可しない
     } finally {
-      session?.unpause();
+      session?.unpause(sub);
     }
     const outcome = chooseOption(params['options'], yes);
     this.send({ jsonrpc: '2.0', id, result: { outcome } });
@@ -456,6 +464,8 @@ export class Session {
   readonly tools = new Map<string, Json>();
   /** 許可を求めてきた道具の番号 */
   readonly asked = new Set<string>();
+  /** この会話で任せたサブエージェント。その返事と操作は、textとtoolsに混ぜない */
+  readonly subs = new Subs();
   readonly #agent: Agent;
   readonly #onUpdate: (when: 'live' | 'late') => void;
   text = '';
@@ -496,12 +506,26 @@ export class Session {
     return this.#asking > 0;
   }
 
-  pause(): void {
-    this.#asking++;
+  /** 親か、サブエージェントの操作 */
+  tool(id: string): Json | undefined {
+    return this.tools.get(id) ?? this.subs.tool(id);
+  }
+  /** サブエージェントの分も合わせた、すべての操作 */
+  allTools(): Json[] {
+    return [...this.tools.values(), ...this.subs.tools()];
   }
 
-  unpause(): void {
+  /** subは、求めているサブエージェントの番号 */
+  pause(sub = ''): void {
+    this.#asking++;
+    const by = this.subs.find(sub);
+    if (by !== undefined) by.asking++;
+  }
+
+  unpause(sub = ''): void {
     this.#asking--;
+    const by = this.subs.find(sub);
+    if (by !== undefined && by.asking > 0) by.asking--;
     this.last = Date.now();
   }
 
@@ -545,13 +569,21 @@ export class Session {
     let done: Json | null = null;
     const kind = u['sessionUpdate'];
     const mark = dig(u, '_meta', 'kiro', 'kind');
+    if (mark === 'turn_completion') this.#count(dig(u, '_meta', 'kiro'));
+    const news = this.subs.whose(u);
+    if (news !== null && !news.start) {
+      const { sub, lone } = news;
+      if (lone) this.#lone(sub.id);
+      done = this.subs.take(sub, u);
+      this.#onUpdate(this.turn ? 'live' : 'late');
+      return done;
+    }
     if (mark === 'turn_start') this.talking = true;
     if (mark === 'turn_end') this.talking = false;
     if (mark === 'context_usage') {
       const used = dig(u, '_meta', 'kiro', 'usagePercentage');
       if (typeof used === 'number' && Number.isFinite(used) && used >= 0) this.filled = used;
     }
-    if (mark === 'turn_completion') this.#count(dig(u, '_meta', 'kiro'));
     if (kind === 'compaction_update' && u['status'] === 'completed') {
       const id = `compaction ${asText(u['compactionId'])}`;
       if (!this.#counted.has(id)) this.compacted++;
@@ -572,6 +604,12 @@ export class Session {
     }
     this.#onUpdate(this.turn ? 'live' : 'late');
     return done;
+  }
+
+  /** 始まりの知らせのない相手も、返事の今の位置に置く */
+  #lone(id: string): void {
+    this.events.push({ pos: this.text.length, tool: id });
+    this.tools.set(id, { toolCallId: id, kind: 'other', status: 'in_progress' });
   }
 
   #muse(text: string): void {
@@ -625,6 +663,7 @@ export class Session {
   clear(): void {
     this.text = '';
     this.tools.clear();
+    this.subs.clear();
     this.events = [];
     this.readAt = 0;
     this.#musings = [];
@@ -642,8 +681,10 @@ export class Session {
     try {
       const params = { sessionId: this.id, prompt: this.#agent.blocks(text) };
       const r = await this.#agent.call('session/prompt', params);
-      const open = [...this.tools.values()].filter(
-        (t) => t['status'] === 'in_progress' || t['status'] === 'pending',
+      const open = this.allTools().filter(
+        (t) =>
+          (t['status'] === 'in_progress' || t['status'] === 'pending') &&
+          !isLone(asText(t['toolCallId'])),
       );
       const stop = dig(r, 'stopReason');
       if (isCutShort(stop)) this.#agent.cutShort(stop);
