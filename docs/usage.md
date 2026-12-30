@@ -84,7 +84,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  P["保存した指示<br>.kiro/prompts/名前.md"] -->|本文が入る| I["入力欄<br>送る前に直せる"]
+  P["保存した指示<br>.kiro/prompts/名前.md"] -->|本文が入る| I["入力欄<br>送信する前に直せる"]
   S["スキル<br>.kiro/skills/名前/SKILL.md"] -->|「スキル…を使って、」が入る| I
   I --> M["メインセッションに送信"]
 ```
