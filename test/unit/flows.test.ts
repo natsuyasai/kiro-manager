@@ -5,7 +5,7 @@ import { flowTool, judge } from '../../src/server/approvals/policy.ts';
 import { readReport, reportRule } from '../../src/server/kiro/blocks.ts';
 import { flowHandover } from '../../src/server/kiro/flow-prompts.ts';
 import { Flows, fold, leavesOf, readState, startOf } from '../../src/server/kiro/flows.ts';
-import { flowActive, flowDone, flowEnded } from '../../src/shared/states.ts';
+import { flowActive, flowDone, flowEnded, flowSteps, LEAD_TITLE } from '../../src/shared/states.ts';
 import type { FlowRun, PlanStep } from '../../src/shared/types.ts';
 
 const OWNER = 's1';
@@ -114,6 +114,96 @@ describe('始まりの見張り', () => {
     const { flows } = watch();
     flows.take('run_start', { ...started, nodeTree: [step('read'), step('more')] }, OWNER);
     expect(flows.run?.steps.map((s) => s.extra)).toEqual([false, true]);
+    expect(flows.run?.steps.some((s) => s.lead === true)).toBe(false);
+  });
+});
+
+const about = (nodeId: string): { workflowId: string; nodeId: string; type: string } => ({
+  workflowId: 'wf_1',
+  nodeId,
+  type: 'step',
+});
+const looks = (flows: Flows): unknown[] =>
+  (flows.run?.steps ?? []).map((s) => [s.title, s.state, s.lead ?? false, s.extra]);
+
+// 本物のKiroは、始まりの知らせに、残りの段を並べる段を1つだけ入れ、計画の段は後から足す
+describe('段取りの段と、後から足される段', () => {
+  const arranging = { ...started, nodeTree: [step('arrange')] };
+  const queued = {
+    workflowId: 'wf_1',
+    pendingSteps: [{ nodeId: 'both', type: 'parallel', branches: [step('read'), step('edit')] }],
+  };
+  test('始まりの知らせに計画の段がなければ、そこにある段は「段取り」で、計画にない段とはしない', () => {
+    const { flows } = watch();
+    flows.take('run_start', arranging, OWNER);
+    flows.take('node_start', { ...about('arrange'), sessionId: 's2' }, OWNER);
+    expect(looks(flows)).toEqual([[LEAD_TITLE, 'running', true, false]]);
+    expect(flows.nameOf('s2')).toBe(LEAD_TITLE);
+  });
+  test('足された段は、始まるのを待たずに並ぶ。並べて進む形も分かる', () => {
+    const { flows } = watch();
+    flows.take('run_start', arranging, OWNER);
+    flows.take('node_complete', { ...about('arrange'), status: 'completed' }, OWNER);
+    flows.take('steps_queued', queued, OWNER);
+    expect(looks(flows)).toEqual([
+      [LEAD_TITLE, 'completed', true, false],
+      ['読む', 'pending', false, false],
+      ['直す', 'pending', false, false],
+    ]);
+    expect(flows.run?.steps.map((s) => s.side)).toEqual([
+      undefined,
+      { id: 'both', lane: 0 },
+      { id: 'both', lane: 1 },
+    ]);
+    // 数えるのは、計画の段だけ
+    expect(flows.run && [flowSteps(flows.run).length, flowDone(flows.run)]).toEqual([2, 0]);
+  });
+  test('足すものがない知らせと、知っている段をもう一度足す知らせでは、何も変えない', () => {
+    const { flows, seen } = watch();
+    flows.take('run_start', arranging, OWNER);
+    flows.take('steps_queued', queued, OWNER);
+    flows.take('node_start', about('read'), OWNER);
+    const before = seen.length;
+    flows.take('steps_queued', { workflowId: 'wf_1', pendingSteps: [] }, OWNER);
+    flows.take('steps_queued', { workflowId: 'wf_1' }, OWNER);
+    expect(seen).toHaveLength(before);
+    flows.take('steps_queued', queued, OWNER);
+    expect(states(flows)).toEqual(['pending', 'running', 'pending']);
+  });
+  test('計画の段が済んで終われば、段取りの段があっても、計画どおりとする', () => {
+    const { flows } = watch();
+    flows.take('run_start', arranging, OWNER);
+    flows.take('node_complete', { ...about('arrange'), status: 'completed' }, OWNER);
+    flows.take('steps_queued', queued, OWNER);
+    for (const id of ['read', 'edit'])
+      flows.take('node_complete', { ...about(id), status: 'completed' }, OWNER);
+    flows.take('run_complete', { workflowId: 'wf_1', status: 'completed' }, OWNER);
+    expect(flows.run?.state).toBe('completed');
+    expect(flows.run?.steps.map((s) => s.extra)).toEqual([false, false, false]);
+    expect(flowHandover({ approved: false, run: flows.run })).toContain(
+      '済んだ段: 読む、直す。済んでいない段: なし',
+    );
+  });
+  test('計画の段が1つも届かないまま終わったら、初めの段も、計画にない段とする', () => {
+    const { flows } = watch();
+    flows.take('run_start', arranging, OWNER);
+    flows.take('node_complete', { ...about('arrange'), status: 'completed' }, OWNER);
+    flows.take('run_complete', { workflowId: 'wf_1', status: 'completed' }, OWNER);
+    expect(looks(flows)).toEqual([['arrange', 'completed', false, true]]);
+  });
+  test('後から届いた、計画にない段には、印を付ける', () => {
+    const { flows } = watch();
+    flows.take('run_start', arranging, OWNER);
+    flows.take(
+      'steps_queued',
+      { workflowId: 'wf_1', pendingSteps: [step('read'), step('x')] },
+      OWNER,
+    );
+    expect(flows.run?.steps.map((s) => [s.id, s.extra])).toEqual([
+      ['arrange', false],
+      ['read', false],
+      ['x', true],
+    ]);
   });
 });
 

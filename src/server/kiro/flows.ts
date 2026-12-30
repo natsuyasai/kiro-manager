@@ -1,5 +1,5 @@
 // Kiroのワークフローの見張り。承認した1つだけを受け入れ、終わりの合図が来るまで「動いている」とみなす。
-import { flowActive, flowEnded } from '../../shared/states.ts';
+import { flowActive, flowEnded, LEAD_TITLE } from '../../shared/states.ts';
 import type { FlowRun, FlowSign, FlowState, FlowStep, PlanStep } from '../../shared/types.ts';
 import { asJson, asList, asText, dig, isJson } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
@@ -134,6 +134,15 @@ export function fold(run: FlowRun, kind: string, params: Json): FlowRun {
     );
     return withState({ ...run, steps: going }, 'running');
   }
+  if (kind === 'steps_queued') {
+    // 本物のKiroは、初めの段が決めた残りの段を、後からこの知らせで足す。始まるのを待たずに並べる
+    const queued = leavesOf(params['pendingSteps']).map((q) => {
+      const known = run.steps.find((s) => s.id === q.id);
+      // すでに知っている段の状態は、足す知らせでは変えない
+      return known === undefined ? q : { ...q, state: known.state };
+    });
+    return queued.length === 0 ? run : { ...run, steps: merge(run.steps, queued) };
+  }
   if (kind === 'notify') {
     if (params['severity'] !== 'warning') return run;
     const question = asText(params['message']).slice(0, MAX_QUESTION);
@@ -178,6 +187,8 @@ export class Flows {
   readonly #refused = new Set<string>();
   /** 計画に書いた、段の名前 */
   #titles = new Map<string, string>();
+  /** 計画の段を並べるために、初めに1つだけ動く段。計画の段が1つも届かないまま終わったら、計画にない段として扱う */
+  #leads = new Set<string>();
   /** 段のセッションの番号から、段の番号を引く */
   readonly #names = new Map<string, string>();
   run: FlowRun | null = null;
@@ -203,7 +214,7 @@ export class Flows {
 
   nameOf(session: string): string {
     const id = this.idOf(session);
-    return this.#titles.get(id) ?? id;
+    return this.#leads.has(id) ? LEAD_TITLE : (this.#titles.get(id) ?? id);
   }
 
   /** kindは、知らせの名前の最後の部分。ownerは、作業の会話の番号 */
@@ -226,7 +237,11 @@ export class Flows {
     if (plan !== null) {
       this.#titles = new Map(plan.map((p) => [p.id, p.title]));
       this.asked = undefined;
-      this.#set(startOf(params));
+      const first = startOf(params);
+      // 始まりの知らせに計画の段が1つもなければ、そこにある段は、残りの段を並べるための段
+      const arranges = plan.length > 0 && !first.steps.some((s) => this.#titles.has(s.id));
+      this.#leads = new Set(arranges ? first.steps.map((s) => s.id) : []);
+      this.#set(first);
       return;
     }
     this.#refused.add(id);
@@ -251,8 +266,13 @@ export class Flows {
   #set(run: FlowRun): void {
     if (run === this.run) return;
     const plan = this.#titles;
-    const steps = run.steps.map((s) => {
+    const arranged = flowActive(run) || run.steps.some((s) => plan.has(s.id));
+    const steps = run.steps.map((step): FlowStep => {
+      const s = { ...step };
+      delete s.lead;
       const title = plan.get(s.id);
+      if (arranged && this.#leads.has(s.id))
+        return { ...s, title: LEAD_TITLE, extra: false, lead: true };
       return { ...s, title: title ?? s.id, extra: plan.size > 0 && title === undefined };
     });
     this.run = { ...run, steps };

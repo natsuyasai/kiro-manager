@@ -86,6 +86,7 @@ function Step({
     muted === null || silent ? '' : `最後の知らせ ${duration(muted)}前`,
     step.round === undefined ? '' : `${step.round}回目`,
     step.loop === true ? '繰り返す段' : '',
+    step.lead === true ? 'Kiroが、計画の段を並べる段' : '',
     step.extra === true ? '計画にない段' : '',
     use === undefined ? '' : usageText(use),
   ].filter((f) => f !== '');

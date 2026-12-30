@@ -104,6 +104,8 @@ interface Talk {
   stop: (() => void) | null;
   /** 止められた応答。続きを演じない */
   dead: boolean;
+  /** ワークフローの後に、自分から結果を確かめている途中 */
+  closing?: boolean;
 }
 /** 動いているワークフロー */
 interface Flow {
@@ -116,6 +118,8 @@ interface Flow {
   asker: string;
   status: string;
   steps: Json[];
+  /** 残りの段を足す知らせを送ったか */
+  queued: boolean;
 }
 
 const talks = new Map<string, Talk>();
@@ -1058,11 +1062,26 @@ async function playWork(t: Talk, q: string): Promise<void> {
 }
 
 // ── ワークフロー ──
+/** 本物と同じ順で進める。初めに段取りの段だけを知らせ、残りの段は後から足し、終わった後に自分から結果を確かめる */
+const REAL = bad('flowreal');
+const LEAD = 'arrange';
+/** 終わった後に、自分から結果を確かめるコマンド */
+const CLOSING = `node -e "console.log('仕上げの確認')"`;
+/** 自分から結果を確かめている途中に、次の文を受け取って、やめた */
+const dropped = (t: Talk): boolean => t.closing !== true;
+const asNode = ({ nodeId }: Json): Json => ({ nodeId, type: 'step', agentName: 'wf-coder' });
+/** 本物の知らせに付く、済んだ段の数と全部の段の数 */
+function counts(f: Flow): Json {
+  if (!REAL) return {};
+  const stepsCompleted = f.steps.filter((s) => s['status'] === 'completed').length;
+  const stepsTotal = f.queued ? f.steps.length : 1;
+  return { attention: [], stepsCompleted, stepsTotal, waitingOnWatch: false };
+}
 const flowNote = (f: Flow, kind: string, more: Json = {}): void =>
   raw({
     jsonrpc: '2.0',
     method: `_kiro/workflow/${kind}`,
-    params: { workflowId: f.id, parentSessionId: f.parent.id, ...more },
+    params: { workflowId: f.id, parentSessionId: f.parent.id, ...more, ...counts(f) },
   });
 /** 応答の終わりに、クレジットとコンテキスト使用量を知らせる */
 function tellFilled(t: Talk, turns: number): void {
@@ -1083,12 +1102,19 @@ const turnNote = (id: string, kind: 'turn_start' | 'turn_end'): void =>
 
 function runStart(f: Flow): void {
   f.status = 'running';
-  const nodes = f.steps.map(({ nodeId }) => ({ nodeId, type: 'step', agentName: 'wf-coder' }));
+  flowNote(f, 'run_start', { workflowName: '練習のワークフロー', nodeTree: treeOf(f) });
+}
+
+/** 計画の段の並び。並べて進める時は、2つ目からをまとめる */
+function planned(f: Flow): Json[] {
+  const nodes = f.steps.filter((s) => s['nodeId'] !== LEAD).map(asNode);
   const [first, ...rest] = nodes;
   const together = { nodeId: 'together', type: 'parallel', branches: rest };
-  const nodeTree = bad('flowside') ? [first, together] : nodes;
-  flowNote(f, 'run_start', { workflowName: '練習のワークフロー', nodeTree });
+  return bad('flowside') && first !== undefined ? [first, together] : nodes;
 }
+
+/** 始まりの知らせに入れる段。本物は、初めに動く段取りの段だけを入れる */
+const treeOf = (f: Flow): Json[] => (REAL ? f.steps.slice(0, 1).map(asNode) : planned(f));
 
 /** 段が質問して止まり、その段のセッションに返事が届くまで待つ */
 async function askInFlow(f: Flow, step: Json, sessionId: string): Promise<void> {
@@ -1143,7 +1169,7 @@ async function runFlow(f: Flow, q: string): Promise<void> {
     turnNote(child.id, 'turn_start');
     await sleep(SLOW);
     // 並べて進む様子か、黙っている様子を見せたまま、合図を待つ
-    if (nodeId !== 'read' && bad('flowside')) await held();
+    if (nodeId !== 'read' && nodeId !== LEAD && bad('flowside')) await held();
     if (nodeId === 'change') {
       if (bad('flowquiet') || bad('flowmute')) await held();
       if (bad('flowask')) await askInFlow(f, step, child.id);
@@ -1157,12 +1183,22 @@ async function runFlow(f: Flow, q: string): Promise<void> {
     step['status'] = 'completed';
     flowNote(f, 'node_complete', { nodeId, status: 'completed' });
   };
+  const [lead, ...later] = f.steps;
+  const body = REAL ? later : f.steps;
+  if (REAL && lead !== undefined) {
+    await run(lead);
+    if (f.over) return;
+    // 段取りの段が決めた残りの段を、後から足す。本物は、足すものがない知らせも続けて送る
+    f.queued = true;
+    flowNote(f, 'steps_queued', { pendingSteps: planned(f) });
+    flowNote(f, 'steps_queued', { pendingSteps: [] });
+  }
   if (bad('flowside')) {
-    const [first, ...rest] = f.steps;
+    const [first, ...rest] = body;
     if (first !== undefined) await run(first);
     await Promise.all(rest.map(run));
   } else {
-    for (const step of f.steps) {
+    for (const step of body) {
       await run(step);
       if (f.over) return;
     }
@@ -1175,12 +1211,19 @@ async function runFlow(f: Flow, q: string): Promise<void> {
   if (bad('flowsilent') || parent.last === null) return;
   await sleep(SLOW);
   turnNote(parent.id, 'turn_start');
+  if (REAL) {
+    // 本物は、終わるとすぐに、自分から結果を確かめる。その途中で文を受け取ると、していたことをやめる
+    parent.closing = true;
+    await shell(parent, CLOSING);
+    if (dropped(parent)) return;
+    parent.closing = false;
+  }
   await finish(parent, parent.last);
   turnNote(parent.id, 'turn_end');
 }
 
 function startFlow(t: Talk): void {
-  const ids = [...t.plan, ...(bad('flowextra') ? ['extra'] : [])];
+  const ids = [...(REAL ? [LEAD] : []), ...t.plan, ...(bad('flowextra') ? ['extra'] : [])];
   const steps = ids.map((nodeId): Json => ({ nodeId, type: 'step', status: 'pending' }));
   const f: Flow = {
     id: `wf_${++count}`,
@@ -1190,6 +1233,7 @@ function startFlow(t: Talk): void {
     asker: '',
     status: 'running',
     steps,
+    queued: false,
   };
   flows.set(f.id, f);
   runStart(f);
@@ -1483,6 +1527,12 @@ async function receive(m: Json): Promise<void> {
       }
       const t = talks.get(asText(params['sessionId']));
       const text = asText(dig(asList(params['prompt'])[0], 'text'));
+      if (t?.closing === true) {
+        // 自分から結果を確かめている途中に、次の文を受け取った。本物は、していたことをやめて、この文に答える
+        fs.writeFileSync(`${MARK}flowbutt`, '');
+        t.closing = false;
+        turnNote(t.id, 'turn_end');
+      }
       const pictures = asList(params['prompt']).filter((b) => dig(b, 'type') === 'image');
       if (bad('record') && pictures.length > 0)
         fs.appendFileSync(`${MARK}pictures`, `${pictures.length}\n`);

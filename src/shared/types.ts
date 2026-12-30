@@ -53,6 +53,8 @@ export interface FlowStep {
   state: FlowState | 'pending' | 'skipped';
   /** 承認した計画になかった段 */
   extra?: boolean;
+  /** 計画の段を並べるために、Kiroが初めに1つだけ動かす段。計画にはないが、計画どおりの進み方に含める */
+  lead?: true;
   /** 始まりの知らせが届いた時刻。2.29までの記録にはない */
   at?: string;
   /** 終わりの知らせが届いた時刻。様子を聞いて終わりが分かった時は、分からないので付けない */

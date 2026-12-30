@@ -1,5 +1,5 @@
 // ワークフローについて、Kiroに渡す文。ほかの指示文とは分けて、使う作業だけに足す。
-import { FLOW_LABEL } from '../../shared/states.ts';
+import { FLOW_LABEL, flowSteps } from '../../shared/states.ts';
 import type { Flow, FlowRun, PlanStep } from '../../shared/types.ts';
 
 /** 作業の初めの指示に足す */
@@ -45,8 +45,10 @@ export const NOT_APPROVED =
 const names = (all: string[]): string => (all.length === 0 ? 'なし' : all.join('、'));
 
 const stepsLine = (run: FlowRun): string => {
-  const done = run.steps.filter((s) => s.state === 'completed').map((s) => s.title);
-  const left = run.steps
+  // 段を並べる初めの段は、計画の段ではないので、書かない
+  const steps = flowSteps(run);
+  const done = steps.filter((s) => s.state === 'completed').map((s) => s.title);
+  const left = steps
     .filter((s) => s.state !== 'completed' && s.state !== 'skipped')
     .map((s) => s.title);
   return `済んだ段: ${names(done)}。済んでいない段: ${names(left)}`;

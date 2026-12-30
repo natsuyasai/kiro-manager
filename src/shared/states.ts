@@ -156,8 +156,13 @@ export const flowEnded = (state: FlowState): boolean => FLOW_ENDS.has(state);
 /** 始まっていて、終わりの合図がまだない。回答を待って止まっている間も含む */
 export const flowActive = (run: Pick<FlowRun, 'state'> | null | undefined): boolean =>
   run !== null && run !== undefined && !flowEnded(run.state);
+/** 計画の段を並べるために、Kiroが初めに1つだけ動かす段の呼び方 */
+export const LEAD_TITLE = '段取り';
+/** 計画の段を並べる初めの段を除いた、数える段 */
+export const flowSteps = (run: Pick<FlowRun, 'steps'>): FlowStep[] =>
+  run.steps.filter((s) => s.lead !== true);
 export const flowDone = (run: Pick<FlowRun, 'steps'>): number =>
-  run.steps.filter((s) => s.state === 'completed' || s.state === 'skipped').length;
+  flowSteps(run).filter((s) => s.state === 'completed' || s.state === 'skipped').length;
 
 /** 質問で止まったワークフローへの、いつも選べる答え */
 export const END_FLOW = 'ワークフローを終わらせて、ここまでの結果を報告';

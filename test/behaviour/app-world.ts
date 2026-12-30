@@ -273,9 +273,9 @@ export class AppWorld {
   }
 
   /** 前に見た許可が、しばらくたってもそのまま待っている */
-  async sameAsk(): Promise<void> {
+  async sameAsk(ms = A_WHILE): Promise<void> {
     const a = await this.asked();
-    await sleep(A_WHILE);
+    await sleep(ms);
     expect((await this.view()).asks.map((q) => q.id)).toEqual([a.id]);
   }
 

@@ -18,7 +18,7 @@ const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
 /** 知らせがこれだけ届かなければ、様子をKiroに聞く。終わりの合図を取りこぼした時のため */
 const FLOW_MS = Number(process.env['KM_FLOW_MS'] ?? 30_000);
 /** 話し終わりの合図が来なくても、これだけ静かなら終わったとみなす */
-const SILENT_MS = 60_000;
+const SILENT_MS = Number(process.env['KM_SILENT_MS'] ?? 60_000);
 /** 承認を待たずに始めることを、続けて許す回数 */
 const MAX_REFUSALS = 2;
 const TICK_MS = 50;
@@ -36,12 +36,57 @@ async function until(actor: Actor, ms: number, ok: () => boolean): Promise<void>
   }
 }
 
-/** 応答の外で話し始めるのを少し待ち、話し終わるまで待つ */
+/** まだ終わっていないコマンドの数。段のセッションも渡せば、段の分も数える */
+const openCommands = (sessions: readonly Session[]): number =>
+  sessions
+    .flatMap((s) => [...s.tools.values()])
+    .filter((t) => t['kind'] === 'execute')
+    .filter((t) => t['status'] === 'in_progress' || t['status'] === 'pending').length;
+
+/** コマンドが動いている間は、知らせが届かないのが普通なので、長く待つ。終わりの知らせを取りこぼした時のために、上限は付ける */
+const WORK_TIMES = 10;
+const silentFor = (session: Session): number =>
+  openCommands([session]) > 0 ? SILENT_MS * WORK_TIMES : SILENT_MS;
+
+/**
+ * 黙っている長さを測る。Kiroが話している途中で、許可のカードが利用者の答えを待っている間は、数えずにnullを返す。
+ * 話し終わった後に残ったカードは、答える相手がもういないので、待たない
+ */
+function silence(session: Session): () => number | null {
+  let from = Date.now();
+  return () => {
+    if (session.asking && session.talking) {
+      from = Date.now();
+      return null;
+    }
+    return Date.now() - Math.max(session.last, from);
+  };
+}
+
+/**
+ * 応答の外で話し始めるのを少し待ち、話し終わるまで待つ。
+ * 本物のKiroは、ワークフローが終わるとすぐに、自分から結果を確かめ始める。その途中で許可を求めることもある。
+ * 答えを待っている間は、静かでも終わったとみなさない
+ */
 async function quiet(actor: Actor, session: Session): Promise<void> {
-  const start = Date.now();
+  const still = silence(session);
   await until(actor, Infinity, () => {
-    const still = Date.now() - Math.max(session.last, start);
-    return still >= SILENT_MS || (!session.talking && still >= LATE_MS);
+    const ms = still();
+    if (ms === null) return false;
+    return ms >= silentFor(session) || (!session.talking && ms >= LATE_MS);
+  });
+}
+
+/**
+ * 文を渡してよくなるまで待つ。
+ * Kiroが自分から話している途中や、許可の答えを待っている途中に文を渡すと、Kiroはしていたことをやめてしまい、答える相手のいないカードが残る
+ */
+async function free(actor: Actor, session: Session): Promise<void> {
+  const still = silence(session);
+  await until(actor, Infinity, () => {
+    const ms = still();
+    if (ms === null) return false;
+    return !session.talking || ms >= silentFor(session);
   });
 }
 
@@ -96,13 +141,6 @@ async function reply(actor: Actor, run: FlowRun, text: string): Promise<string |
   return null;
 }
 
-/** 段も含めて、まだ終わっていないコマンドの数 */
-const openCommands = (sessions: readonly Session[]): number =>
-  sessions
-    .flatMap((s) => [...s.tools.values()])
-    .filter((t) => t['kind'] === 'execute')
-    .filter((t) => t['status'] === 'in_progress' || t['status'] === 'pending').length;
-
 export async function talkWithFlow(actor: Actor, task: Task, order: string): Promise<Talked> {
   const { agent, flows } = actor;
   const session = found(actor.session, 'Kiroとの会話が始まっていません。');
@@ -132,7 +170,7 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
     for (;;) {
       let last = '';
       if (ask !== null) {
-        await until(actor, SILENT_MS, () => !session.talking);
+        await free(actor, session);
         actor.key = random();
         actor.live = '';
         const going = session.prompt(ask + reportRule(actor.key, true));

@@ -2,18 +2,20 @@
 import type { ReactNode } from 'react';
 import { flowGoing, flowShown, LOOK_LABEL, lookOf, stepNow } from '../../shared/flow-view.ts';
 import type { StepLook } from '../../shared/flow-view.ts';
-import { flowDone } from '../../shared/states.ts';
+import { flowDone, flowSteps } from '../../shared/states.ts';
 import type { FlowRun, StepTalk, TaskView } from '../../shared/types.ts';
 
-/** 「3段中1段が完了」 */
-export const doneText = (run: Pick<FlowRun, 'steps'>): string =>
-  run.steps.length === 0 ? '' : `${run.steps.length}段中${flowDone(run)}段が完了`;
+/** 「3段中1段が完了」。計画の段を並べる初めの段は、数えない */
+export function doneText(run: Pick<FlowRun, 'steps'>): string {
+  const { length } = flowSteps(run);
+  return length === 0 ? '' : `${length}段中${flowDone(run)}段が完了`;
+}
 
 /** 段の数だけ並ぶ小さな印。塗りの違いで、どこまで進んだかを見せる */
 export function FlowBar({ run, talks }: { run: FlowRun; talks: readonly StepTalk[] }): ReactNode {
   return (
     <span className="flow-bar" aria-hidden="true">
-      {run.steps.map((s) => (
+      {flowSteps(run).map((s) => (
         <span
           key={s.id}
           className={lookOf(

@@ -10,7 +10,7 @@ import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
 import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
 import { flowRows } from '../../src/shared/flow-view.ts';
-import { FLOW_LABEL, isLive, STATE_LABEL } from '../../src/shared/states.ts';
+import { FLOW_LABEL, isLive, LEAD_TITLE, STATE_LABEL } from '../../src/shared/states.ts';
 import { entriesOf } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { filledText } from '../../src/shared/usage.ts';
@@ -232,6 +232,7 @@ const ACTS: Record<string, string> = {
   ワークフローの途中で質問する: 'flowask',
   計画にない段を足してワークフローを始める: 'flowextra',
   ワークフローの2つの段を並べて進める: 'flowside',
+  本物と同じ順でワークフローを進める: 'flowreal',
   ワークフローの途中で長く黙る: 'flowquiet',
   'ワークフローの途中で長く黙り、様子を聞いても答えない': 'flowmute',
   途中の指示を受け取れない: 'nosteer',
@@ -726,6 +727,11 @@ const traced = async (w: AppWorld): Promise<string> => {
   return files.join('');
 };
 
+/** シナリオの中で短くする、黙っていると終わりとみなすまでの時間。遅いPCでコマンドが終わるのを待てる長さにする */
+const SILENT_MS = 1000;
+/** 模擬のKiroが、ワークフローの後に自分から実行するコマンドの目印 */
+const CLOSING = '仕上げの確認';
+
 /** 合図を待っている模擬のKiroに、続きを始めさせる */
 const letGo = async (w: AppWorld): Promise<void> =>
   fs.writeFileSync(path.join((await w.tool()).data, 'practice-flowgo'), '');
@@ -1171,6 +1177,36 @@ export const appSteps: Steps<AppWorld> = {
     const run = (await w.task(title)).flow?.run;
     expect(run && FLOW_LABEL[run.state]).toBe(label);
     expect(run?.steps.map((s) => s.state)).toEqual(['completed', 'completed']);
+  },
+  '作業「{}」のワークフローは「{}」で、段取りの段と、計画の段「{}」「{}」が済んでいる': async (
+    w,
+    title,
+    label,
+    one,
+    two,
+  ) => {
+    const run = (await w.task(title)).flow?.run;
+    expect(run && FLOW_LABEL[run.state]).toBe(label);
+    expect(run?.steps.map((s) => [s.title, s.state, s.lead ?? false, s.extra])).toEqual([
+      [LEAD_TITLE, 'completed', true, false],
+      [one, 'completed', false, false],
+      [two, 'completed', false, false],
+    ]);
+  },
+  '黙っていると終わりとみなすまでの時間を、短くしている': (w) => {
+    w.options = { ...w.options, env: { ...w.options.env, KM_SILENT_MS: String(SILENT_MS) } };
+  },
+  // 前の版は、この時間の2倍が過ぎると、許可を待っているKiroに次の文を渡していた
+  '黙っていると終わりとみなす時間が過ぎても、同じ許可が表示されている': async (w) =>
+    await w.sameAsk(SILENT_MS * 2 + 600),
+  '終わった後の確認の許可だけは、すぐには答えない': (w) =>
+    w.answerAll((a) => (a.command?.includes(CLOSING) === true ? undefined : true)),
+  '許可に、終わった後の確認のコマンドが書いてある': async (w) => {
+    await w.ask((a) => a.command?.includes(CLOSING) === true, '終わった後の確認の許可');
+  },
+  'Kiroは、確認の途中で次の文を受け取っていない': async (w) => {
+    const { data } = await w.tool();
+    expect(fs.existsSync(path.join(data, 'practice-flowbutt'))).toBe(false);
   },
   '作業「{}」のワークフローの段「{}」は、知らせのとおりに始まりと終わりの時刻が残る': async (
     w,

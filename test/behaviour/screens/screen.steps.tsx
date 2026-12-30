@@ -5,6 +5,7 @@ import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
 import { KIND_LIST, KINDS, RANGE_NAMES, RANGES } from '../../../src/shared/range.ts';
+import { LEAD_TITLE } from '../../../src/shared/states.ts';
 import { trustNamed } from '../../support/trust.ts';
 import type {
   ActorView,
@@ -378,6 +379,7 @@ function flowTask(
     asking = false,
     question = '',
     side = false,
+    lead = false,
     heard = 5,
     answer,
   }: {
@@ -387,13 +389,15 @@ function flowTask(
     asking?: boolean;
     question?: string;
     side?: boolean;
+    /** 計画の段の前に、段取りの段が済んでいる */
+    lead?: boolean;
     /** 最後の知らせからの秒数 */
     heard?: number;
     /** 様子を聞いた答え。聞いていなければ省く */
     answer?: FlowRun['state'] | null;
   } = {},
 ): Partial<TaskView> {
-  const steps = PLAN.map((p, i): FlowStep => ({
+  const planned = PLAN.map((p, i): FlowStep => ({
     id: p.id,
     title: p.title,
     agent: 'wf-coder',
@@ -402,6 +406,17 @@ function flowTask(
     ...(states[i] === 'completed' ? { ended: ago(260 - i * 50) } : {}),
     ...(side && i > 0 ? { side: { id: 'both', lane: i - 1 } } : {}),
   }));
+  const first: FlowStep = {
+    id: 'arrange',
+    title: LEAD_TITLE,
+    agent: 'wf-coder',
+    state: 'completed',
+    lead: true,
+    extra: false,
+    at: ago(330),
+    ended: ago(310),
+  };
+  const steps = lead ? [first, ...planned] : planned;
   const ended = state === 'running' || state === 'paused' ? '' : ago(0);
   const base = { id: 'wf1', name: 'x', question, asker: '', at: ago(300) };
   const quiet = heard > 100;
@@ -2397,6 +2412,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     const o = flowTask(title, { state: 'paused', states: ['completed', 'paused'], question });
     addTask(w.client, { ...o, state: 'question', report }, true);
   },
+  '作業「{}」のワークフローで、段取りの段が済み、計画の1つ目の段が動いている': (w, title) =>
+    addTask(w.client, flowTask(title, { states: ['running'], lead: true })),
   '作業「{}」のワークフローで、「{}」と「{}」が並べて進んでいる': (w, title) =>
     addTask(w.client, flowTask(title, { states: ['completed', 'running', 'running'], side: true })),
   '作業「{}」のワークフローが、2つ目の段で3分黙っていて、様子を聞くと「{}」と答えている': (
@@ -3024,6 +3041,10 @@ export const screenSteps: Steps<ScreenWorld> = {
   '図の段「{}」に、「{}」と「{}」が出ている': async (_w, title, one, two) => {
     await isShown(() => flowStep(title), one);
     await isShown(() => flowStep(title), two);
+  },
+  'ワークフローの図に、「{}」とは出ていない': async (_w, text) => {
+    await waitFor(() => expect(document.querySelector('.flow-map')).not.toBeNull(), SLOW);
+    await expect(document.querySelector('.flow-map')).not.toHaveTextContent(text);
   },
   '図の段に、かかった時間は出ていない': async () => {
     for (const e of document.querySelectorAll('.flow-step'))
