@@ -14,6 +14,7 @@ import type { Projects } from './projects/projects.ts';
 import type { Removal } from './projects/removal.ts';
 import type { Places } from './projects/places.ts';
 import type { SettingsKeeper } from './projects/settings.ts';
+import type { Asides } from './sessions/aside.ts';
 import type { Attached } from './sessions/attached.ts';
 import type { HandedFiles } from './sessions/handed.ts';
 import type { Jobs } from './sessions/jobs.ts';
@@ -38,6 +39,7 @@ export interface Parts {
   permits: Permits;
   book: RuleBook;
   advisor: Advisor;
+  asides: Asides;
   projects: Projects;
   moves: Moves;
   removal: Removal;

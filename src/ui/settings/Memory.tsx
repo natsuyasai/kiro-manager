@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { GUIDE_MAX, tidy } from '../../shared/guides.ts';
 import { FROM_LABEL, guideProblem, NOTE_MAX, noteProblem, notesOf } from '../../shared/memory.ts';
-import type { Note, ProjectView } from '../../shared/types.ts';
+import type { KiroMemory, Note, ProjectView } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, ConfirmDialog, day, Field, FormDialog } from '../common/parts.tsx';
@@ -144,6 +144,47 @@ function NoteRow({
   );
 }
 
+/** Kiroが自分で覚えていること。このアプリの記憶とは別で、ここでは見るだけ */
+function OwnMemories({ project }: { project: string }): ReactNode {
+  const action = useAction();
+  const [items, setItems] = useState<KiroMemory[] | null>(null);
+  const look = async (): Promise<void> => {
+    const r = await action.run('memories', { project });
+    if (r !== null) setItems(r.items);
+  };
+  return (
+    <>
+      <h3>Kiroが自分で覚えていること</h3>
+      <p className="mut">
+        上の「記憶」とは別に、Kiroが会話から残したものです。ここでは見るだけです。メインセッションが動いている時に確認できます。
+      </p>
+      {items === null ? null : items.length === 0 ? (
+        <p>Kiroは、まだ何も覚えていません。</p>
+      ) : (
+        <ul className="plain" aria-label="Kiroが自分で覚えていること">
+          {items.map((m) => (
+            <li key={m.id} className="box">
+              <p>
+                <b>{m.title}</b>{' '}
+                <span className="mut">
+                  {m.everywhere ? 'どのフォルダでも使う' : 'フォルダごと'}
+                </span>
+              </p>
+              <p className="lines">{m.summary}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Alert>{action.error}</Alert>
+      <div className="actions">
+        <Button disabled={action.busy} onClick={() => void look()}>
+          {items === null ? 'Kiroに確認する' : '確認し直す'}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 export function ProjectMemory({ project }: { project: ProjectView }): ReactNode {
   /** 直している記憶。新しく足す時はnull */
   const [editing, setEditing] = useState<Note | null | undefined>(undefined);
@@ -171,6 +212,7 @@ export function ProjectMemory({ project }: { project: ProjectView }): ReactNode 
       <div className="actions">
         <Button onClick={() => setEditing(null)}>記憶を追加</Button>
       </div>
+      <OwnMemories key={`own ${project.id}`} project={project.id} />
       {editing === undefined ? null : (
         <NoteDialog project={project.id} note={editing} onClose={() => setEditing(undefined)} />
       )}

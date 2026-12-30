@@ -426,6 +426,7 @@ export class FakeClient implements Client {
         ...new FakeGuides().answers,
         findRules: () => ({ files: [] }),
         kit: () => ({ items: [] }),
+        memories: () => ({ items: [] }),
         lookCode: () => ({ ok: true, why: '', servers: [], started: false }),
         backOut: () => ({ text: '' }),
         mergedAll: () => ({ missing: [] }),

@@ -6,7 +6,7 @@ import type { Core } from '../common/core.ts';
 import { Bad, Fail, found, must, reasonOf } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
-import type { CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
+import type { KiroMemory, CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
@@ -95,6 +95,8 @@ export interface Actor {
   steers: boolean | null;
   /** 利用者の求めで、会話をまとめている途中。次の文は、終わるまで待つ */
   packing: Promise<boolean> | null;
+  /** 写した会話での相談が、応答の途中 */
+  aside: boolean;
 }
 
 /** 初めは全文、次からは短い文 */
@@ -318,6 +320,7 @@ export class Actors {
       cut: false,
       steers: null,
       packing: null,
+      aside: false,
     };
     this.running.set(id, actor);
     try {
@@ -384,6 +387,7 @@ export class Actors {
         (a) =>
           !a.busy &&
           a.packing === null &&
+          !a.aside &&
           // 裏で動くコマンドを、黙って止めない
           a.session?.backs.going !== true &&
           !starting(a) &&
@@ -445,6 +449,18 @@ export class Actors {
 
   async lookCode(id: string): Promise<CodeLook> {
     return await this.#background(this.#talking(id).lookCode());
+  }
+
+  async memories(id: string): Promise<{ items: KiroMemory[] }> {
+    this.#talking(id);
+    const { agent } = found(this.running.get(id), 'このセッションは、今は動いていません。');
+    return { items: await this.#background(agent.memories()) };
+  }
+
+  /** メインセッションの会話を写す。写しからは、何も変えられない */
+  async forkMain(actor: Actor, cwd: string, onUpdate: () => void): Promise<Session> {
+    const session = found(actor.session, 'Kiroとの会話が始まっていません。');
+    return await this.#background(actor.agent.fork(session.id, cwd, onUpdate));
   }
 
   async stopBack(id: string, job: string): Promise<void> {

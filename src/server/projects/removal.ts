@@ -292,6 +292,7 @@ export class Removal {
     const { actors, checks } = this.#parts;
     this.#parts.permits.forget(p.id);
     await this.#parts.advisor.closeAdvice({ project: p.id });
+    this.#parts.asides.closeAside({ project: p.id });
     this.#core.setProject(p, { autoLast: false });
     // 削除をやめた時に、1枚のカードから続きを再開できるようにする
     for (const t of this.#core.tasksOf(p.id))

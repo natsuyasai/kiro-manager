@@ -3707,6 +3707,18 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '会話に、確認のカードは1枚もない': async () => await expect(cards()).toEqual([]),
 
+  // 会話から分けた相談
+  '分けた相談「{}」が、アプリに伝わる': async (_w, text) =>
+    await waitFor(() => expect(sent('askAside')).toEqual([{ project: 'j1', text }])),
+  '分けた相談に「{}」と返事が届く': (w, text) => {
+    const aside = { id: 's1', state: 'ready', talk: [{ who: 'kiro', text }], why: '' } as const;
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) =>
+        p.id === 'j1' ? { ...p, aside: { ...aside, talk: [...aside.talk] } } : p,
+      ),
+    }));
+  },
   // コードの索引
   'コードの索引の設定「オン」が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('setSettings')).toEqual([{ code: true }])),

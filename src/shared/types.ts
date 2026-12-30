@@ -859,6 +859,26 @@ export interface Advice {
   why: string;
   plan: { range: AutoRange; rules: RuleBody[] } | null;
 }
+export interface AsideSaid {
+  who: 'me' | 'kiro';
+  text: string;
+}
+/** メインセッションの会話の写しでの相談。over: 元の会話が新しくなり、もう続けられない */
+export interface Aside {
+  id: string;
+  state: 'thinking' | 'ready' | 'failed' | 'over';
+  talk: AsideSaid[];
+  /** 続けられなかった理由 */
+  why: string;
+}
+/** Kiroが自分で覚えていること。このアプリの記憶とは別 */
+export interface KiroMemory {
+  id: string;
+  title: string;
+  summary: string;
+  /** どのフォルダでも使う */
+  everywhere: boolean;
+}
 export interface RangeLook {
   /** 今より緩くなる種類 */
   loose: OpKind[];
@@ -1094,6 +1114,8 @@ export type ProjectView = Omit<Project, 'inbox'> & {
   auto: boolean;
   /** 自動承認の範囲の相談。していなければnull */
   advice: Advice | null;
+  /** メインセッションの会話から分けた相談。なければない */
+  aside?: Aside;
 };
 
 /** 画面に渡していない古い発言のある所 */
@@ -1343,6 +1365,11 @@ export interface Ops {
   /** 裏で動くコマンドの出力を見る、止める。taskがnullなら、メインセッション */
   backOut: { project: string; task: string | null; id: string };
   stopBack: { project: string; task: string | null; id: string };
+  /** 今の会話を写して、別に相談する */
+  askAside: { project: string; text: string };
+  closeAside: ByProject;
+  /** Kiroが自分で覚えていることを、メインセッションのKiroに聞く */
+  memories: ByProject;
   /** コードの索引の様子を、Kiroに聞く */
   lookCode: { project: string; task: string | null };
   /** 応答を待たせているコマンドを、裏に回す。idは、操作の番号 */
@@ -1470,6 +1497,7 @@ export interface OpResults {
   kit: { items: KitItem[] };
   backOut: { text: string };
   lookCode: CodeLook;
+  memories: { items: KiroMemory[] };
   nearby: { items: FolderItem[] };
   look: Look;
   addPlace: { id: string };

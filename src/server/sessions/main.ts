@@ -4,7 +4,7 @@ import path from 'node:path';
 import { notesOf, projectParts } from '../../shared/memory.ts';
 import { HOME_NAME } from '../../shared/places.ts';
 import { questionsOf, requestsIn } from '../../shared/requests.ts';
-import { withoutBlock } from '../../shared/replies.ts';
+import { withoutBlocks } from '../../shared/replies.ts';
 import { cutShortText, follow, FULL } from '../../shared/usage.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
@@ -503,7 +503,7 @@ export class MainSession {
       },
       // 裏のコマンドが終わった時など。頼まれたことの返事ではないので、することは読まない
       onWake: (text) => {
-        const said = withoutBlock(text).trim();
+        const said = withoutBlocks(text);
         if (p.main !== 'idle' || said === '') return;
         this.#core.log(p.id, 'main', 'user', said);
       },

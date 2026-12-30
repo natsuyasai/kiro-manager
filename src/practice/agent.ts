@@ -85,6 +85,8 @@ interface Talk {
   flows: boolean;
   /** できるまで繰り返す進め方を使える */
   goals: boolean;
+  /** 写した会話 */
+  copied: boolean;
   /** コードの索引を使える */
   code: boolean;
   /** 自分の判断で、コマンドを裏で始めてよい */
@@ -1549,6 +1551,15 @@ async function prompt(t: Talk, q: string): Promise<void> {
     await playAdvice(t, q);
     return;
   }
+  if (t.copied) {
+    const words = q.split('\n').at(-1) ?? '';
+    const wrote = /書いて/.test(words) && (await put(t, 'aside.txt', '相談'));
+    await say(
+      t.id,
+      `「${words}」への答えです。元の応答は${t.turns}回でした。${wrote ? '' : '何も変えていません。'}\n`,
+    );
+    return;
+  }
   const isMain = q.includes(`${FENCE}manager`);
   if (q.includes('あなたは、「')) t.order = q;
   if (!/枠を読み取れませんでした/.test(q))
@@ -1642,6 +1653,7 @@ async function receive(m: Json): Promise<void> {
         requests: [],
         notes: new Map(),
         flows: enabled,
+        copied: false,
         code: dig(params, '_meta', 'kiro', 'settings', 'codeIntelligence', 'enabled') === true,
         goals: dig(params, '_meta', 'kiro', 'settings', 'goal', 'enabled') === true,
         backs:
@@ -1697,6 +1709,28 @@ async function receive(m: Json): Promise<void> {
       ok({ configOptions: optionsOf(t) });
       return;
     }
+    case 'session/fork': {
+      const from = talks.get(asText(params['sessionId']));
+      if (from === undefined || bad('nofork')) {
+        no('Session not found');
+        return;
+      }
+      const id = `${from.id}-fork${++count}`;
+      const copy: Talk = { ...from, id, steers: [], stop: null, busy: false, copied: true };
+      copy.model = OWN_MODEL;
+      talks.set(id, copy);
+      ok({ sessionId: id, configOptions: optionsOf(copy) });
+      return;
+    }
+    case '_kiro/memory/list':
+      ok({
+        memories: [
+          { id: 'm1', title: '色', summary: '画面の色は青が基本', scopes: ['Global'] },
+          { id: 'm2', title: '区切り', summary: '日付はハイフンで区切る', scopes: ['workspace:x'] },
+        ],
+        total: 2,
+      });
+      return;
     case '_kiro/codeIntelligence': {
       const on = talks.get(asText(params['sessionId']))?.code === true;
       const lspServers = [server('ts-ls', 'typescript', true), server('gopls', 'go', false)];

@@ -447,6 +447,9 @@ export class ScreenWorld {
           : { saved: true, wide: [] },
       mergedAll: ({ sure }) => ({ missing: sure ? [] : this.unmerged }),
       findRules: () => ({ files: this.found === null ? [] : [this.found] }),
+      memories: () => ({
+        items: [{ id: 'm1', title: '色', summary: '画面の色は青が基本', everywhere: true }],
+      }),
       lookCode: () => ({
         ok: true,
         why: '',

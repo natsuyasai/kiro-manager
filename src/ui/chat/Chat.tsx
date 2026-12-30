@@ -32,6 +32,7 @@ import { FinishCard } from './FinishCard.tsx';
 import { useFront } from '../browser/shell.ts';
 import { added } from '../../shared/kit.ts';
 import { KitButton } from '../common/Kit.tsx';
+import { AsideButton } from './Aside.tsx';
 import { AttachButton, Attachments, filesPasted, useAttaching, useDropping } from './Attach.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
@@ -930,6 +931,13 @@ export function Chat({
             <AttachButton onAdd={attaching.add} />
             <KitButton
               project={project.id}
+              onInsert={(more) => {
+                write(added(text, more));
+                toInput();
+              }}
+            />
+            <AsideButton
+              project={project}
               onInsert={(more) => {
                 write(added(text, more));
                 toInput();

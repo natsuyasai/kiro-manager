@@ -18,6 +18,7 @@ import type { Agents, Offer, OptionId } from './offer.ts';
 import { Backs, jobIn, OUT_LINES, outputIn } from './backs.ts';
 import { isLone, Subs } from './subs.ts';
 import type {
+  KiroMemory,
   CodeLook,
   ContextPart,
   CutShort,
@@ -45,6 +46,8 @@ const CALL_NAME: Record<string, string> = {
   'session/new': '会話の開始',
   'session/set_config_option': 'モデルの指定',
   'session/set_mode': 'エージェントの切り替え',
+  'session/fork': '会話のコピー',
+  '_kiro/memory/list': '記憶の一覧',
   '_kiro/session/compact': '会話のまとめ',
 };
 
@@ -119,6 +122,16 @@ const STOPPED = '停止した';
 
 const textsIn = (v: unknown): string[] =>
   asList(v).filter((x): x is string => typeof x === 'string');
+
+/** Kiroが自分で覚えていることの答えを読む */
+export function memoriesIn(answer: unknown): KiroMemory[] {
+  return asList(dig(answer, 'memories')).flatMap((m) => {
+    const [title, summary] = [asText(dig(m, 'title')), asText(dig(m, 'summary'))];
+    if (title === '' && summary === '') return [];
+    const everywhere = textsIn(dig(m, 'scopes')).some((s) => s.toLowerCase() === 'global');
+    return [{ id: asText(dig(m, 'id')), title, summary: summary.slice(0, 2000), everywhere }];
+  });
+}
 
 /** コードの索引の答えを読む */
 export function codeIn(answer: unknown): CodeLook {
@@ -258,6 +271,18 @@ export class Agent {
     return session;
   }
 
+  /** 今までの会話を写した、別の会話を作る */
+  async fork(sessionId: string, cwd: string, onUpdate: () => void): Promise<Session> {
+    const params = { sessionId, cwd, mcpServers: [] };
+    const r = await this.call('session/fork', params, BOOT_MS);
+    const id = asText(dig(r, 'sessionId'));
+    if (id === '' || id === sessionId) throw new Fail('Kiroが、会話をコピーできませんでした');
+    const session = new Session(this, id, onUpdate, true);
+    this.#sessions.set(id, session);
+    this.setOptions(session, dig(r, 'configOptions'));
+    return session;
+  }
+
   /** Kiroが知らせた設定を、会話に覚えさせる */
   setOptions(session: Session, options: unknown): void {
     const offer = readOffer(options);
@@ -330,6 +355,9 @@ export class Agent {
   async lookCode(sessionId: string): Promise<CodeLook> {
     const params = { sessionId, subcommand: 'status' };
     return codeIn(await this.call('_kiro/codeIntelligence', params, BACK_MS));
+  }
+  async memories(): Promise<KiroMemory[]> {
+    return memoriesIn(await this.call('_kiro/memory/list', {}, BACK_MS));
   }
   woke(text: string): void {
     this.#o.onWake?.(text);
@@ -484,7 +512,10 @@ export class Agent {
     session?.asked.add(asText(call['toolCallId']));
     session?.pause(sub);
     try {
-      yes = await this.#o.onAsk({ ...known, ...call }, from, asText(dig(by, 'agentName')));
+      // 写した会話は相談だけなので、どの操作も許可しない
+      yes =
+        session?.side !== true &&
+        (await this.#o.onAsk({ ...known, ...call }, from, asText(dig(by, 'agentName'))));
     } catch {
       // 判断の途中で失敗したら、許可しない
     } finally {
@@ -630,7 +661,11 @@ export class Session {
   readAt = 0;
   #steers: Steer[] = [];
 
-  constructor(agent: Agent, id: string, onUpdate: (when: 'live' | 'late') => void) {
+  /** sideなら、相談のために写した会話 */
+  readonly side: boolean;
+
+  constructor(agent: Agent, id: string, onUpdate: (when: 'live' | 'late') => void, side = false) {
+    this.side = side;
     this.#agent = agent;
     this.id = id;
     this.#onUpdate = onUpdate;
@@ -749,7 +784,8 @@ export class Session {
     }
     if (mark === 'turn_end') {
       this.talking = false;
-      if (!this.turn && this.#woke !== null) this.#agent.woke(this.text.slice(this.#woke));
+      if (!this.turn && !this.side && this.#woke !== null)
+        this.#agent.woke(this.text.slice(this.#woke));
       this.#woke = null;
     }
     if (mark === 'context_usage') {
@@ -862,7 +898,7 @@ export class Session {
           !isLone(asText(t['toolCallId'])),
       );
       const stop = dig(r, 'stopReason');
-      if (isCutShort(stop)) this.#agent.cutShort(stop);
+      if (isCutShort(stop) && !this.side) this.#agent.cutShort(stop);
       return {
         cancelled: stop === 'cancelled',
         text: this.text,

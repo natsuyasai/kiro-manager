@@ -857,6 +857,50 @@ export const appSteps: Steps<AppWorld> = {
     // 模擬のKiroのセッションの番号は「s」とプロセスの番号
     expect(all).not.toMatch(/\bs\d+-\d+/);
   },
+  // 会話から分けた相談
+  '今の会話から分けて「{}」と相談し、返事を待つ': async (w, text) => {
+    const x = await w.tool();
+    await x.do('askAside', { project: x.project, text });
+    await x.until((v) => v.projects[0]?.aside?.state === 'ready', '相談の返事');
+  },
+  '分けた相談に「{}」と返ってくる': async (w, text) =>
+    expect((await w.view()).projects[0]?.aside?.talk.at(-1)).toEqual({ who: 'kiro', text }),
+  '分けた相談は、{}往復ある': async (w, n) =>
+    expect((await w.view()).projects[0]?.aside?.talk).toHaveLength(Number(n) * 2),
+  'メインセッションとの会話に、「{}」は出ていない': async (w, text) =>
+    expect((await w.view()).msgs.filter((m) => m.text.includes(text))).toEqual([]),
+  許可は求められていない: (w) => w.neverAsked(),
+  '今の会話から分けて相談しようとすると、「{}」と断られる': async (w, why) => {
+    const x = await w.tool();
+    await expect(x.do('askAside', { project: x.project, text: '相談' })).rejects.toThrow(why);
+  },
+  メインセッションのKiroを止める: async (w) => {
+    const x = await w.tool();
+    await x.do('stopMain', { project: x.project });
+  },
+  分けた相談を終わらせる: async (w) => {
+    const x = await w.tool();
+    await x.do('closeAside', { project: x.project });
+  },
+  'プロジェクトのフォルダに、「{}」はない': async (w, file) =>
+    expect(fs.existsSync(path.join(await mainDir(w), file))).toBe(false),
+  分けた相談はない: async (w) => expect((await w.view()).projects[0]).not.toHaveProperty('aside'),
+  // Kiroが覚えていること
+  'Kiroが覚えていることは「{}」と「{}」で、どのフォルダでも使うのは「{}」だけ': async (
+    w,
+    one,
+    two,
+    all,
+  ) => {
+    const x = await w.tool();
+    const { items } = await x.do('memories', { project: x.project });
+    expect(items.map((m) => m.title)).toEqual([one, two]);
+    expect(items.filter((m) => m.everywhere).map((m) => m.title)).toEqual([all]);
+  },
+  'Kiroが覚えていることを見ようとすると、「{}」と断られる': async (w, why) => {
+    const x = await w.tool();
+    await expect(x.do('memories', { project: x.project })).rejects.toThrow(why);
+  },
   // コードの索引
   コードの索引を使うことにする: async (w) => {
     await (await w.tool()).do('setSettings', { code: true });

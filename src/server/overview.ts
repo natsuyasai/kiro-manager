@@ -373,6 +373,7 @@ export class Overview {
         disk: this.#disk(p.dir),
         auto: this.#parts.permits.autoOn.has(p.id),
         advice: this.#parts.advisor.of(p.id) ?? null,
+        ...this.#parts.asides.of(p.id),
       }));
     return {
       rev: this.#core.rev,

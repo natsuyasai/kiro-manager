@@ -3091,4 +3091,14 @@ select.effect.ng {
   flex-wrap: wrap;
   gap: 4px 16px;
   align-items: center;
+/* 会話から分けた相談 */
+.aside-talk {
+  display: grid;
+  gap: 12px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.aside-talk > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
