@@ -441,16 +441,11 @@ function SideTabs({
           type="button"
           className="tab"
           aria-pressed={side === id}
+          aria-label={id === 'term' && terms > 0 ? `${SIDE_LABEL.term} ${terms}つ` : undefined}
           onClick={() => onSide(id)}
         >
           {SIDE_LABEL[id]}
-          {id === 'term' && terms > 0 ? (
-            <span className="mut">
-              {' '}
-              {terms}
-              <span className="sr">つ</span>
-            </span>
-          ) : null}
+          {id === 'term' && terms > 0 ? <span className="mut"> {terms}</span> : null}
         </button>
       ))}
     </div>
@@ -869,7 +864,8 @@ export function Pane({
               onTerm={(id) => {
                 setTerm(id);
                 onSide('term');
-                walk(MAIN);
+                // キーボードの位置は、開いたターミナルが受け取る
+                onPick(MAIN);
               }}
             />
           ) : task === undefined && side !== 'term' ? (

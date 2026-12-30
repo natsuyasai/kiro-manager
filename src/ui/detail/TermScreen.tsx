@@ -95,7 +95,7 @@ export function TermScreen({ term: view, focus }: { term: TermView; focus: boole
     const fit = new FitAddon();
     term.loadAddon(fit);
     answerNothing(term);
-    term.open(at);
+    styles.opening(() => term.open(at));
     term.textarea?.setAttribute('aria-label', `${LABEL}: ${name}`);
     term.attachCustomKeyEventHandler((e) => {
       if (!isOurs(e, term)) return true;
