@@ -24,6 +24,8 @@ const here = (pid: number | undefined): void => {
   if (HERE !== undefined) fs.writeFileSync(path.join(HERE, String(pid)), process.cwd());
 };
 here(process.pid);
+/** Windowsは、終わったプロセスの番号をすぐ使い回す。会話の番号が重ならないよう、始まった時刻を付ける */
+const BORN = String(Date.now()).slice(-7);
 
 /** 1回だけ失敗する。2回目からは成功する */
 const once = (name: string): boolean => {
@@ -1632,7 +1634,7 @@ async function receive(m: Json): Promise<void> {
         return;
       }
       if (bad('slowstart')) await sleep(1500);
-      const id = `s${process.pid}-${++count}`;
+      const id = `s${process.pid}${BORN}-${++count}`;
       const cwd = asText(params['cwd']);
       const enabled = dig(params, '_meta', 'kiro', 'settings', 'workflows', 'enabled') === true;
       const status = process.env['KM_SANDBOX'];
