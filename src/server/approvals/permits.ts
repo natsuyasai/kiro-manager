@@ -176,9 +176,25 @@ export class Permits {
       if (tool['kind'] !== 'read' && tool['kind'] !== 'search')
         for (const f of files) keep?.hold(f);
     };
-    if (v.auto === null)
-      return await this.#ask(who, at, tool, v, hold, isCommand(tool) ? again : null);
-    if (v.auto === 'reject' && v.tell !== undefined) this.#refused(who, tool, v.note, v.tell, tell);
+    if (v.auto === null) {
+      const { stray } = v;
+      const onYes = (): void => {
+        hold();
+        if (stray !== undefined) this.#parts.own.knows(who.project, stray);
+      };
+      const yes = await this.#ask(who, at, tool, v, onYes, isCommand(tool) ? again : null);
+      if (stray !== undefined && !yes) {
+        const why = this.#parts.own.turnedAway(who, stray);
+        if (why !== '') tell(refusedNote(why));
+      }
+      return yes;
+    }
+    if (v.auto === 'reject' && v.tell !== undefined) {
+      const { stray } = v;
+      const why = stray === undefined ? v.tell : this.#parts.own.turnedAway(who, stray);
+      // 続けて何度も断られても、会話とKiroに伝えるのは、応答ごとに1度だけ
+      if (why !== '') this.#refused(who, tool, v.note, why, tell);
+    }
     const touches = ['edit', 'delete', 'move'].includes(asText(tool['kind']));
     if (v.auto === 'allow' && touches && keep !== null) {
       // Gitのない場所では、元に戻せる編集だけを自動で通す

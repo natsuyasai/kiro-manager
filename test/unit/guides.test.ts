@@ -24,6 +24,27 @@ const all = [
 const fixed = all.map((parts) => parts.flatMap((p) => ('slot' in p ? [] : [p.text])));
 const text = fc.string({ unit: 'grapheme', maxLength: 60 });
 
+const says = (mode: 'plain' | 'read', apart: readonly string[]): string => {
+  const o = { task, project: { name: '店' }, place, mode, agreement: '', handed: null };
+  return compose(taskParts({ ...o, apart, windows: false }), { base: '', extra: '' });
+};
+
+describe('ワークスペースと同じ名前のフォルダ', () => {
+  test('プロジェクトのフォルダの作業には、作らないように先に伝える', () => {
+    expect(says('plain', ['temp-1', 'temp-2'])).toContain(
+      '「temp-1」「temp-2」という名前のフォルダ',
+    );
+    expect(says('plain', [])).not.toContain('という名前のフォルダ');
+    expect(says('read', ['temp-1'])).not.toContain('という名前のフォルダ');
+  });
+  test('メインセッションには、ワークスペースの作業に任せるように伝える', () => {
+    for (const lead of [true, false])
+      expect(compose(mainParts({ name: '店' }, [], 2, lead), { base: '', extra: '' })).toContain(
+        'placeをそのワークスペースにした作業に任せます',
+      );
+  });
+});
+
 describe('指示の組み立て', () => {
   prop.prop([text, text])('何を書いても、アプリの決まりはすべて残り、最後に来る', (base, extra) => {
     for (const [i, parts] of all.entries()) {

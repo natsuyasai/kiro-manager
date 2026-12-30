@@ -1,6 +1,6 @@
 {
   "name": "kiro-manager",
-  "version": "2.49.0",
+  "version": "2.49.1",
   "private": true,
   "description": "1つのメインから、いろいろな場所のKiro CLIをまとめて動かす、Windows向けの画面つきツール（非公式）",
   "type": "module",

@@ -408,6 +408,7 @@ export class Moves {
         free: true,
         made: false,
         skipPlan: false,
+        ...(p.namesakes === undefined ? {} : { namesakes: [] }),
         ...(p.autoLast === undefined ? {} : { autoLast: false }),
       });
       // 止まった時刻は変えない。会話の中のカードの場所が動く

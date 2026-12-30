@@ -150,6 +150,8 @@ export function taskParts(o: {
   agreement: string;
   /** 渡したファイルの写しを置いた場所 */
   handed: string | null;
+  /** プロジェクトのフォルダの作業で、作ってはいけない、ワークスペースと同じ名前のフォルダ */
+  apart?: readonly string[];
   windows: boolean;
 }): GuidePart[] {
   const { task, place, mode } = o;
@@ -179,6 +181,10 @@ export function taskParts(o: {
     FINISH[mode],
     '- 操作を拒否されたら、別の方法で同じことをしようとせず、続行できないと報告してください。',
   );
+  if (mode !== 'read' && o.apart !== undefined && o.apart.length > 0)
+    lines.push(
+      `- このフォルダの中に、${o.apart.map((n) => `「${n}」`).join('')}という名前のフォルダを作らないでください。同じ名前のワークスペースが、別の所にあります。そこに入れるファイルなら、作らずに、ワークスペースの作業に分けるよう報告してください。`,
+    );
   if (o.windows) lines.push(`- ${UTF8}`);
   if (task.kind === 'work' && place.test !== '') {
     lines.push(`- テストは「${place.test}」です。報告の後に、管理アプリも同じテストを実行します。`);

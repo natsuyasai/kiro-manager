@@ -239,6 +239,7 @@ const ACTS: Record<string, string> = {
   ワークフローの途中で長く黙る: 'flowquiet',
   'ワークフローの途中で長く黙り、様子を聞いても答えない': 'flowmute',
   途中の指示を受け取れない: 'nosteer',
+  '自分の設定で、確認せずにファイルを書く': 'freewrite',
   '途中の指示を受け取ったのに、読まずに終える': 'steerlost',
   報告を書いた後で途中の指示を読む: 'steerlate',
   '受け取ったと答えるより先に、読んだと知らせる': 'steerfast',
@@ -1869,6 +1870,20 @@ export const appSteps: Steps<AppWorld> = {
     const dir = await w.inProject(name);
     fs.mkdirSync(dir);
     await x.do('addPlace', { project: x.project, dir, ...PLAIN, name });
+  },
+  // ワークスペースに入るファイル
+  'プロジェクトのフォルダの隣の「{}」を、ワークスペースに追加してある': async (w, name) => {
+    const x = await w.tool();
+    const dir = path.join(path.dirname(await mainDir(w)), name);
+    fs.mkdirSync(dir);
+    await x.do('addPlace', { project: x.project, dir, ...PLAIN, name });
+  },
+  'プロジェクトのフォルダに、自分で作ったフォルダ「{}」がある': async (w, name) => {
+    fs.mkdirSync(await w.inProject(name));
+  },
+  'プロジェクトのフォルダの隣の「{}」に「{}」ができる': async (w, name, file) => {
+    const made = path.join(path.dirname(await mainDir(w)), name, file);
+    await (await w.tool()).until(() => fs.existsSync(made), `${name}の${file}`, 40_000);
   },
   '左のツリーに、作業は増えていない': async (w) => {
     expect((await w.view()).tree).toEqual([]);

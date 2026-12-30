@@ -2,12 +2,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Area, ChangedFile, Check, Job, Project, Task } from '../../shared/types.ts';
+import { folderProblem, foldName } from '../../shared/names.ts';
 import { homeId, isHome } from '../../shared/places.ts';
 import { isOpen } from '../../shared/states.ts';
 import type { Core } from '../common/core.ts';
+import { strayAfter, strayFile, strayLeft, strayTell } from '../approvals/namesakes.ts';
+import { inside } from '../approvals/inside.ts';
+import type { Namesake } from '../approvals/namesakes.ts';
 import { found, messageOf } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
-import { now, placesIn } from '../common/values.ts';
+import { mainId, now, placesIn } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import type { Keep } from '../changes/keep.ts';
 import { realOr } from '../projects/places.ts';
@@ -32,6 +36,10 @@ const NO_CHECK: Check = {
 export class Own {
   readonly #core: Core;
   readonly #parts: Parts;
+  /** ワークスペースと同じ名前の別のフォルダを、変えようとしたこと。応答の後に、メインセッションに渡す知らせ */
+  readonly #strays = new Map<string, string>();
+  /** 確認が届かないまま、同じ名前の別のフォルダに書かれたファイル */
+  readonly #landed = new Map<string, { stray: Namesake; file: string }[]>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -46,6 +54,87 @@ export class Own {
       .map((x) => realOr(x.dir))
       .filter((dir) => within(root, dir) || within(dir, root))
       .map((dir) => (within(dir, root) ? root : dir));
+  }
+
+  /** ワークスペースと同じ名前の、プロジェクトのフォルダの中の別のフォルダ。使ってよいと答えたものは除く */
+  namesakes(p: Project): Namesake[] {
+    const root = realOr(p.dir);
+    const fences = this.fences(p);
+    const known = new Set((p.namesakes ?? []).map(foldName));
+    return this.#core.placesOf(p.id).flatMap((place) =>
+      [...new Set([path.basename(place.dir), place.name])]
+        .filter((folder) => folderProblem(folder, []) === null && !known.has(foldName(folder)))
+        .map((folder) => ({ folder, real: realOr(path.join(root, folder)) }))
+        // ワークスペースそのものか、ワークスペースを含むフォルダは、別のフォルダではない
+        .filter(({ real }) => {
+          const dir = realOr(place.dir);
+          return ![dir, ...fences].some((d) => within(d, real) || within(real, d));
+        })
+        .map(({ folder }) => ({
+          folder,
+          place: place.name,
+          dir: place.dir,
+          there: fs.existsSync(path.join(root, folder)),
+        })),
+    );
+  }
+
+  /** 利用者が、同じ名前のフォルダを使ってよいと答えた */
+  knows(project: string, { folder }: Namesake): void {
+    const p = this.#core.projectOf(project);
+    this.#core.setProject(p, { namesakes: [...(p.namesakes ?? []), folder] });
+  }
+
+  /**
+   * 同じ名前のフォルダへの変更を断った。Kiroに伝える文を返し、後でメインセッションにも伝えられるように残す。
+   * この応答で、もう伝えていれば空
+   */
+  turnedAway({ actor, project }: { actor: string; project: string }, stray: Namesake): string {
+    const main = actor === mainId(project);
+    const t = this.#core.store.get('task', actor);
+    const told = strayAfter(stray, main ? '' : `作業 ${actor}「${t?.title ?? ''}」`);
+    const before = this.#strays.get(actor) ?? '';
+    if (before.includes(told)) return '';
+    this.#strays.set(actor, before === '' ? told : `${before}\n${told}`);
+    return strayTell(stray, main);
+  }
+
+  /** 書き終わったファイル。Kiroの設定で許可されていて、確認が届かなかったものは断れないので、後からでも伝える */
+  landed(actor: string, p: Project, tool: Json): void {
+    if (tool['kind'] !== 'edit') return;
+    for (const s of this.namesakes(p))
+      for (const f of placesIn(p.dir, tool)) {
+        const rel = strayFile([f], p.dir, [s]) === undefined ? null : inside(p.dir, f);
+        if (rel === null) continue;
+        const others = (this.#landed.get(actor) ?? []).filter((x) => x.file !== rel);
+        this.#landed.set(actor, [...others, { stray: s, file: rel }]);
+      }
+  }
+
+  /** 新しい会話には、前の会話で断ったことを、まだ伝えていない */
+  forget(actor: string): void {
+    this.#strays.delete(actor);
+    this.#landed.delete(actor);
+  }
+
+  /** 応答が終わった。後でメインセッションに伝える知らせを、1度だけ返す */
+  strayed(p: Project, actor: string): string {
+    const told = [this.#strays.get(actor) ?? ''];
+    const left = Map.groupBy(this.#landed.get(actor) ?? [], (x) => x.stray.place);
+    this.forget(actor);
+    for (const [place, all] of left) {
+      const files = all.map((x) => x.file);
+      const more = files.length > SHOWN ? `、ほか${files.length - SHOWN}ファイル` : '';
+      this.#core.log(
+        p.id,
+        'manager',
+        'main',
+        `次のファイルは、プロジェクトのフォルダの中の同じ名前のフォルダにあり、ワークスペース「${place}」には入っていません: ${files.slice(0, SHOWN).join('、')}${more}`,
+        this.#core.store.get('task', actor) === undefined ? {} : { task: actor },
+      );
+      told.push(...all.slice(0, 1).map((x) => strayLeft(x.stray, files)));
+    }
+    return told.filter((x) => x !== '').join('\n');
   }
 
   /** 変えるかもしれない操作の前に、今の内容を残す。依頼ごとに1回だけ取る */

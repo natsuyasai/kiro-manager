@@ -79,6 +79,9 @@ function listDocs(root: string, max = 60): string[] {
   return out;
 }
 
+/** 作業に任せるか、利用者に聞く操作 */
+const HANDS_OVER: ReadonlySet<Action['type']> = new Set(['plan', 'start', 'send', 'ask_user']);
+
 export class MainSession {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -376,6 +379,7 @@ export class MainSession {
           if (actor.session !== null) this.#parts.asides.mark(id, said, actor.session);
         }
         for (const a of actions) await lead.act(p, a, talk);
+        this.#sendBack(p, actions, talk);
         // することだけを書いた返答では、考えた内容を、その記録に付ける
         const [did] = store.all(
           'msg',
@@ -419,6 +423,16 @@ export class MainSession {
         mainWhy: this.#whyStopped(halted, e),
       });
     }
+  }
+
+  /**
+   * ワークスペースと同じ名前の別のフォルダへの変更を断ったのに、作業に任せ直さずに応答が終わったら、もう一度伝える。
+   * 断った理由は応答の途中でも渡しているが、読む前に応答が終わることがある。利用者の文1回につき、1度だけ
+   */
+  #sendBack(p: Project, actions: readonly Action[], talk: Talk): void {
+    const text = this.#parts.own.strayed(p, mainId(p.id));
+    if (text === '' || !talk.asked || actions.some((a) => HANDS_OVER.has(a.type))) return;
+    this.inform(p.id, text, '', false, { job: talk.job?.id });
   }
 
   /** 応答が1つの依頼のことだけなら、その依頼。返信した時の送り先になるので、迷う時は決めない */
@@ -467,6 +481,7 @@ export class MainSession {
       return { actor: old, text: `${mainChange(own)}\n\n${text}` };
     }
     await this.#parts.actors.stopActor(id);
+    this.#parts.own.forget(id);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       env: this.#parts.permits.gitEnv(p.id),
@@ -487,6 +502,7 @@ export class MainSession {
           root: p.dir,
           edits: safe ? 'free' : 'ask',
           fences,
+          namesakes: own.namesakes(p),
           busy,
           noBackup: !safe || busy || fences.length > 0,
           reads: this.readable(p),
@@ -509,7 +525,10 @@ export class MainSession {
         this.#core.log(p.id, 'main', 'user', said);
       },
       onPassed: (tool) => this.#parts.permits.passed(who, p.dir, p.dir, tool),
-      onDone: (tool) => this.#parts.own.wrote(p, tool),
+      onDone: (tool) => {
+        this.#parts.own.wrote(p, tool);
+        this.#parts.own.landed(id, p, tool);
+      },
     });
     const head = p.started
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
