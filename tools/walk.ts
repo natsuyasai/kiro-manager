@@ -62,8 +62,18 @@ await part('main', async () => {
   await p.getByRole('button', { name: 'backend', exact: true }).last().click();
   await wait(1500);
   await shot(p, '5-reloaded');
+  await p.keyboard.press('Control+b'); await wait(400);
+  console.log(`CHECK tree after Ctrl+B in terminal: ${await p.locator('[role=tree]').isVisible()}`);
+  await p.keyboard.press('Control+k'); await wait(400);
+  console.log(`CHECK dialog after Ctrl+K in terminal: ${await p.locator('dialog[open]').count()}`);
+  await p.keyboard.press('Control+c'); await wait(800);
+  await type(p, 'cls'); await type(p, 'node ask.mjs'); await type(p, '山田'); await type(p, 'node --version');
+  await shot(p, '8-nice');
   await p.getByRole('treeitem', { name: /^backend/ }).click();
   await shot(p, '6-place');
+  await p.getByRole('button', { name: /ターミナルを開く/ }).click(); await wait(4000);
+  console.log(`CHECK focus: ${await p.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)}`);
+  await type(p, 'echo hello'); await shot(p, '9-from-place');
   await p.close();
 });
 await part('dark-narrow', async () => {
