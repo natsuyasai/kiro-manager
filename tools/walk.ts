@@ -29,6 +29,8 @@ await p.goto(`${x.url}/#k=${x.key}`);
 await wait(900);
 const dir = path.join(x.data, 'places', '打ち合わせメモ');
 const { id } = await x.do('newSession', { project, place: null, folder: { ...PLAIN, name: '打ち合わせメモ', base: '', dir }, done: '', kind: 'work', goal: 'メモを1つにする' });
+await p.getByRole('button', { name: /^プロジェクト: / }).first().click();
+await wait(500);
 await part('live', p, async () => {
   await x.until((v) => v.asks.length > 0, 'ask', 40_000);
   await shot(p, 'list');
