@@ -10,6 +10,7 @@ import type {
   OpResult,
   Ops,
   Part,
+  TermEvent,
   Thought,
   View,
 } from '../../shared/types.ts';
@@ -39,6 +40,8 @@ export interface Client {
   given(project: string, id: string): Promise<FileContent>;
   /** 渡したファイルの中身 */
   file(project: string, id: string): Promise<Blob>;
+  /** ターミナルの今の画面と、その続きを受け取り続ける。閉じるか、切れると終わる */
+  term(id: string, tell: (e: TermEvent) => void, signal: AbortSignal): Promise<void>;
   do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>>;
 }
 
@@ -133,6 +136,17 @@ export function httpClient(key: () => string): Client {
     async file(project, id) {
       return await (await ask(`/api/file?${new URLSearchParams({ project, id })}`)).blob();
     },
+    async term(id, tell, signal) {
+      const r = await ask(`/api/term?${new URLSearchParams({ id })}`, { signal });
+      let rest = '';
+      const read = r.body?.pipeThrough(new TextDecoderStream()).getReader();
+      for (let got = await read?.read(); got?.done === false; got = await read?.read()) {
+        const lines = (rest + got.value).split('\n');
+        rest = lines.pop() ?? '';
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 同じ型を使ってこのアプリが書いたもの
+        for (const line of lines) tell(JSON.parse(line) as TermEvent);
+      }
+    },
     async do(op, args) {
       return await call(`/api/do`, {
         method: 'POST',
@@ -157,6 +171,7 @@ export const ClientContext = createContext<Client>({
   file: missing,
   content: missing,
   given: missing,
+  term: missing,
   do: missing,
 });
 

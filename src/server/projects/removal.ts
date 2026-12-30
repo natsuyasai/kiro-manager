@@ -291,6 +291,7 @@ export class Removal {
   async #stopAll(p: Project): Promise<void> {
     const { actors, checks } = this.#parts;
     this.#parts.permits.forget(p.id);
+    await this.#parts.terms.closeAll(p.id);
     await this.#parts.advisor.closeAdvice({ project: p.id });
     this.#parts.asides.closeAside({ project: p.id });
     this.#core.setProject(p, { autoLast: false });

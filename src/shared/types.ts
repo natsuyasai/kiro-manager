@@ -1135,6 +1135,36 @@ export interface Cut {
 /** 古い発言を読む時の絞り方。1つの作業とのやり取り、1つの依頼の会話、渡したファイルの付いた発言 */
 export type Part = { task: string } | { job: string } | { files: true };
 
+/** 利用者が開いたターミナル。中の文字は、ここには入れない */
+export interface TermView {
+  id: string;
+  project: string;
+  /** プロジェクトのフォルダならnull */
+  place: string | null;
+  /** 開いたフォルダの名前 */
+  name: string;
+  dir: string;
+  /** 起動したシェルの名前 */
+  shell: string;
+  /** 失敗で終わった時の終了コード。動いていればnull */
+  over: number | null;
+}
+
+/** ターミナルを見ている画面に、順に届くもの */
+export type TermEvent =
+  | {
+      kind: 'start';
+      cols: number;
+      rows: number;
+      /** 今の画面を、もう一度書くための文字 */
+      text: string;
+      /** Windowsのビルドの番号。ほかのOSならnull */
+      build: number | null;
+    }
+  | { kind: 'out'; text: string }
+  | { kind: 'size'; cols: number; rows: number }
+  | { kind: 'over'; code: number };
+
 export interface View {
   rev: number;
   /** この内容を頼んだプロジェクト。asks、places、tasks、msgsなどは、このプロジェクトの分 */
@@ -1178,6 +1208,8 @@ export interface View {
   cut: Cut;
   perms: Permission[];
   areas: Area[];
+  /** 開いているターミナル。すべてのプロジェクトの分 */
+  terms: TermView[];
   /** 動いているKiroの数 */
   running: number;
   /** 保管している変更前の内容の大きさの合計 */
@@ -1470,6 +1502,12 @@ export interface Ops {
   undo: { id: string; files: string[]; force: boolean };
   redo: { id: string; files: string[] };
   cleanup: { id: string; sure: boolean };
+  /** 利用者のターミナルを開く。placeがnullなら、プロジェクトのフォルダ */
+  openTerm: { project: string; place: string | null };
+  /** ターミナルに打った文字。どこにも残さない */
+  typeTerm: { id: string; text: string };
+  resizeTerm: { id: string; cols: number; rows: number };
+  closeTerm: ById;
   quit: Record<string, never>;
 }
 
@@ -1511,6 +1549,7 @@ export interface OpResults {
   look: Look;
   addPlace: { id: string };
   newSession: { id: string };
+  openTerm: { id: string };
   guides: Record<GuideKind, GuideView>;
   undo: UndoResult;
   redo: UndoResult;

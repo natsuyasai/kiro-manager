@@ -23,6 +23,7 @@ import type {
   PlaceView,
   ProjectView,
   TaskView,
+  TermEvent,
   TreeTask,
   Turn,
   View,
@@ -277,6 +278,7 @@ export const view = (o: Partial<View> = {}): View => ({
   older: 0,
   perms: [],
   areas: [area()],
+  terms: [],
   running: 1,
   kept: 3_400_000,
   ...o,
@@ -520,6 +522,29 @@ export class FakeClient implements Client {
   }
   /** 画面に渡していない、古い会話 */
   before: Message[] = [];
+
+  /** ターミナルに出ている文字と、見ている画面。打った文字は、そのまま出る */
+  readonly #screens = new Map<string, { text: string; tell: Set<(e: TermEvent) => void> }>();
+  #screenOf(id: string): { text: string; tell: Set<(e: TermEvent) => void> } {
+    const made = this.#screens.get(id) ?? { text: '', tell: new Set() };
+    this.#screens.set(id, made);
+    return made;
+  }
+  /** シェルが出した文字 */
+  prints(id: string, text: string): void {
+    const screen = this.#screenOf(id);
+    screen.text += text;
+    for (const tell of screen.tell) tell({ kind: 'out', text });
+  }
+  async term(id: string, tell: (e: TermEvent) => void, signal: AbortSignal): Promise<void> {
+    const screen = this.#screenOf(id);
+    tell({ kind: 'start', cols: 40, rows: 10, text: screen.text, build: 26100 });
+    screen.tell.add(tell);
+    await new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => resolve());
+    });
+    screen.tell.delete(tell);
+  }
 
   /** 考えた内容と、それを読んだ番号 */
   readonly thoughts = new Map<string, string>();

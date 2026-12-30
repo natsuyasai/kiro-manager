@@ -15,10 +15,13 @@ const read = (file: string): string => fs.readFileSync(path.join(SCREENS, file),
 
 /** 手順の動かし方の名前。ブラウザーで動くファイルなので、読み込まずに文から拾う */
 const screenKeys = [
-  ...(read('screen.steps.tsx').split('export const screenSteps')[1] ?? '').matchAll(
-    /^ {2}(?:'(.+?)'|([^\s'/(]+)):/gm,
+  ['screen.steps.tsx', 'export const screenSteps'],
+  ['terminal.steps.tsx', 'export const terminalSteps'],
+].flatMap(([file = '', start = '']) =>
+  [...(read(file).split(start)[1] ?? '').matchAll(/^ {2}(?:'(.+?)'|([^\s'/(]+)):/gm)].map(
+    (m) => m[1] ?? m[2] ?? '',
   ),
-].map((m) => m[1] ?? m[2] ?? '');
+);
 
 const linked = fs
   .readdirSync(SCREENS)

@@ -3,7 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FIRST_PROJECT } from '../shared/names.ts';
 import { flowActive, isLive } from '../shared/states.ts';
-import type { AttachedFile, FileContent, Found, Part, Thought, View } from '../shared/types.ts';
+import type {
+  AttachedFile,
+  FileContent,
+  Found,
+  Part,
+  TermEvent,
+  Thought,
+  View,
+} from '../shared/types.ts';
 import { RuleBook } from './approvals/book.ts';
 import { Advisor } from './approvals/advisor.ts';
 import { Permits } from './approvals/permits.ts';
@@ -47,6 +55,7 @@ import { Queue } from './sessions/queue.ts';
 import { Replies } from './sessions/replies.ts';
 import { Starts } from './sessions/starts.ts';
 import { Tasks } from './sessions/tasks.ts';
+import { Terms } from './terminal/terms.ts';
 
 const INTERRUPTED = '前回、このアプリかPCが作業の途中で終了しました';
 
@@ -87,6 +96,7 @@ function build(o: ManagerOptions): Parts {
     undo: new Undo(parts),
     checks: new Checks(parts),
     agreements: new Agreements(parts),
+    terms: new Terms(parts),
     overview: new Overview(parts),
   };
   return Object.assign(parts, rest);
@@ -181,6 +191,10 @@ const doerOf = (p: Parts): Doer => ({
   undo: (a) => p.undo.undo(a),
   redo: (a) => p.undo.redo(a),
   cleanup: async (a) => await p.areas.cleanup(a),
+  openTerm: async (a) => await p.terms.openTerm(a),
+  typeTerm: (a) => p.terms.typeTerm(a),
+  resizeTerm: (a) => p.terms.resizeTerm(a),
+  closeTerm: async (a) => await p.terms.closeTerm(a),
 });
 
 export class Manager {
@@ -243,6 +257,10 @@ export class Manager {
   /** 渡したファイルの中身 */
   given(project: string, id: string): FileContent {
     return this.#parts.attached.content(project, id);
+  }
+  /** ターミナルの今の画面と、その続きを渡す */
+  watchTerm(id: string, tell: (e: TermEvent) => void): (() => void) | null {
+    return this.#parts.terms.watch(id, tell);
   }
   async diff(id: string, file: string): Promise<string> {
     return await this.#parts.areas.diff(id, file);
@@ -311,6 +329,7 @@ export class Manager {
         async (id) => await this.#parts.actors.stopActor(id),
       ),
     );
+    await this.#parts.terms.closeAll();
     this.#stopAll(CLOSED);
   }
 }

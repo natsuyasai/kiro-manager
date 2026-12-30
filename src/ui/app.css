@@ -1866,6 +1866,85 @@ dialog:has(.large-picture) {
   background: var(--zone);
   align-items: flex-start;
 }
+/* ターミナル。見出しと操作は動かず、残りの高さをすべて画面に使う */
+.pane-term {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 20px 12px;
+}
+.pane-term .pane-top {
+  position: static;
+}
+.terms {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.terms > .stack {
+  gap: 4px;
+}
+.term-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.term-open label {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.term-open select {
+  flex: 1;
+  min-width: 0;
+}
+/* 4つのタブを、標準の幅の右ペインで1行に収める */
+.side-tabs {
+  gap: 0 2px;
+}
+.side-tabs .tab {
+  padding-inline: 10px;
+}
+.term-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.term-tabs > li {
+  display: flex;
+  align-items: center;
+}
+.term-tabs .tab[aria-pressed='true'] {
+  background: var(--pick);
+  color: var(--ink);
+  font-weight: 700;
+}
+/* テーマに関わらず暗くする。コマンドの色は、暗い画面に合わせてあるものが多い */
+.term-box {
+  flex: 1;
+  min-height: 96px;
+  padding: 8px 0 8px 8px;
+  overflow: hidden;
+  background: #17191e;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  font-family: var(--mono);
+}
+.term-box:focus-within {
+  outline: 2px solid var(--act);
+  outline-offset: 1px;
+}
+.term-box .xterm {
+  height: 100%;
+}
+.term-box :focus-visible {
+  outline: none;
+}
+.small-text {
+  font: var(--small);
+}
 /* 作業の会話。見出しと入力欄は動かず、間だけがスクロールする */
 .pane-talk {
   min-height: 0;

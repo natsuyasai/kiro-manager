@@ -46,6 +46,8 @@ const WAIT_MS = 25_000;
 const MAX_BODY = 1_000_000;
 /** これより長い本文は、読み捨てもしない */
 const DROP_BODY = 50_000_000;
+/** 画面が受け取っていないターミナルの文字の上限 */
+const MAX_LATE = 8_000_000;
 
 export interface Serving {
   url: string;
@@ -126,6 +128,29 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       o.onQuit();
     } else if (isDoable(name)) json(res, 200, await m.do(name, args));
     else no(res, 400, '知らない操作です。');
+  };
+
+  /**
+   * ターミナルの文字を、開いている間ずっと、1行に1つのJSONで渡す。
+   * 画面が読むのをやめて、たまりすぎたら切る。画面は、つなぎ直して、今の画面から受け取る
+   */
+  const stream = (res: ServerResponse, id: string): void => {
+    const begin = (): void => {
+      if (res.headersSent) return;
+      res.writeHead(200, { ...HEAD, 'Content-Type': 'application/x-ndjson; charset=utf-8' });
+      res.flushHeaders();
+    };
+    const stop = m.watchTerm(id, (e) => {
+      begin();
+      if (res.writableLength > MAX_LATE) res.destroy();
+      else res.write(`${JSON.stringify(e)}\n`);
+    });
+    if (stop === null) {
+      no(res, 404, 'このターミナルは、もう閉じています。');
+      return;
+    }
+    begin();
+    res.on('close', stop);
   };
 
   /** 添付のファイル。名前はURLに、中身はそのまま本文に入っている */
@@ -214,7 +239,8 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       const file = m.file(param('project'), param('id'));
       if (file === null) no(res, 404, 'このファイルは、もうありません。');
       else reply(res, 200, file.data, file.type);
-    } else if (req.method === 'POST' && at === '/api/attach') await attach(req, res, param);
+    } else if (req.method === 'GET' && at === '/api/term') stream(res, param('id'));
+    else if (req.method === 'POST' && at === '/api/attach') await attach(req, res, param);
     else if (req.method === 'POST' && at === '/api/do') await operate(req, res);
     else no(res, 404, 'ありません。');
   };

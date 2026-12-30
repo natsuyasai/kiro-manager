@@ -1,7 +1,8 @@
 // 詳細の、ワークスペースを選んだ時の中身。
 import type { ReactNode } from 'react';
 import type { PlaceView, ProjectView, TaskView, View } from '../../shared/types.ts';
-import { Button, PathText } from '../common/parts.tsx';
+import { useAction } from '../common/client.ts';
+import { Alert, Button, PathText } from '../common/parts.tsx';
 import { AgentSection } from '../common/Kit.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { MissingPlace } from '../common/MoveDialog.tsx';
@@ -18,6 +19,7 @@ export function PlacePane({
   onOpen,
   onSession,
   onSettings,
+  onTerm,
 }: {
   view: View;
   project: ProjectView;
@@ -26,7 +28,14 @@ export function PlacePane({
   onOpen: (task: string) => void;
   onSession: () => void;
   onSettings: () => void;
+  /** ターミナルを開いた */
+  onTerm: (id: string) => void;
 }): ReactNode {
+  const action = useAction();
+  const openTerm = async (): Promise<void> => {
+    const made = await action.run('openTerm', { project: project.id, place: place.id });
+    if (made !== null) onTerm(made.id);
+  };
   return (
     <>
       <MissingPlace project={project} place={place} />
@@ -77,9 +86,17 @@ export function PlacePane({
           <dt>テストコマンド</dt>
           <dd>{command(place.test)}</dd>
         </dl>
+        <Alert>{action.error}</Alert>
         <div className="actions">
           <Button label={`${place.name}の設定を開く`} onClick={onSettings}>
             設定を開く
+          </Button>
+          <Button
+            label={`${place.name}でターミナルを開く`}
+            disabled={action.busy}
+            onClick={() => void openTerm()}
+          >
+            ターミナルを開く
           </Button>
         </div>
       </section>
