@@ -16,7 +16,7 @@ import { readOffer } from './offer.ts';
 import type { Line } from './trace.ts';
 import type { Offer, OptionId } from './offer.ts';
 import { isLone, Subs } from './subs.ts';
-import type { CutShort, Thinking, Thought } from '../../shared/types.ts';
+import type { ContextPart, CutShort, SandboxState, Thinking, Thought } from '../../shared/types.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
@@ -24,6 +24,8 @@ const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
 const FLOW_CALL_MS = 10_000;
 /** 途中の指示を受け取ったという答えを待つ長さ */
 const STEER_MS = 10_000;
+/** 会話を短くまとめ終わるのを待つ長さ */
+const PACK_MS = 180_000;
 /** 入力を閉じたKiroが、自分で終わるのを待つ長さ */
 const DEAF_MS = 1000;
 
@@ -32,6 +34,7 @@ const CALL_NAME: Record<string, string> = {
   initialize: 'Kiroの起動',
   'session/new': '会話の開始',
   'session/set_config_option': 'モデルの指定',
+  '_kiro/session/compact': '会話のまとめ',
 };
 
 type Child = ChildProcessByStdio<Writable, Readable, Readable>;
@@ -106,6 +109,8 @@ export class Agent {
   readonly #steps = new Map<string, Session>();
   /** 会話を始めた返事と同時に届き、まだ渡す相手のいない、設定の知らせ */
   readonly #early = new Map<string, unknown>();
+  /** 会話ごとの、コマンドの隔離の様子。会話を始めた返事より先に届くことがある */
+  readonly #sandboxes = new Map<string, SandboxState>();
   /** ワークフローを有効にした会話の、様子が変わった時に呼ぶもの */
   #onStep: (() => void) | null = null;
   #next = 1;
@@ -259,6 +264,14 @@ export class Agent {
   async inspectFlow(workflowId: string): Promise<unknown> {
     return await this.call('_kiro/workflow/inspect', { workflowId }, FLOW_CALL_MS);
   }
+  sandboxOf(session: string): SandboxState | null {
+    return this.#sandboxes.get(session) ?? null;
+  }
+  /** 会話を今まとめる。まとめ終わるまで待つ */
+  async compact(sessionId: string): Promise<boolean> {
+    const r = await this.call('_kiro/session/compact', { sessionId }, PACK_MS);
+    return dig(r, 'success') === true;
+  }
   /** 応答の途中の会話に、文を渡す。Kiroの公式の移行ガイドにある求め。対応の一覧には出てこないので、送って確かめる */
   async steer(sessionId: string, message: string): Promise<unknown> {
     return await this.call('_session/steer', { sessionId, message }, STEER_MS);
@@ -330,6 +343,10 @@ export class Agent {
       const what = `このアプリはMCPを使いません。次の登録を無効にしてから、再開してください: ${up.join('、')}`;
       this.abort(new Fail('MCPサーバーが起動したため、Kiroを停止した', what));
       return;
+    }
+    if (method === '_kiro/sandbox/status') {
+      const state = dig(m, 'params', 'status');
+      if (isSandbox(state)) this.#sandboxes.set(asText(dig(m, 'params', 'sessionId')), state);
     }
     if (method.includes('_kiro/workflow/') || method === '_kiro/session/notify') {
       this.#o.onFlow(method.split('/').at(-1) ?? '', asJson(m['params']));
@@ -433,6 +450,29 @@ interface Steer {
 const isCutShort = (v: unknown): v is CutShort =>
   v === 'max_tokens' || v === 'max_turn_requests' || v === 'refusal';
 
+const isSandbox = (v: unknown): v is SandboxState =>
+  v === 'active' || v === 'disabled' || v === 'unavailable';
+
+/** 知らせの中の名前と、画面での種類 */
+const PARTS: readonly (readonly [string, ContextPart['kind']])[] = [
+  ['contextFiles', 'files'],
+  ['tools', 'tools'],
+  ['memory', 'memory'],
+  ['kiroResponses', 'replies'],
+  ['yourPrompts', 'sent'],
+  ['sessionFiles', 'read'],
+];
+/** 使用量の内訳を、多い順に並べる。使っていない種類は除く。形が違えばundefined */
+export function partsIn(breakdown: unknown): ContextPart[] | undefined {
+  if (!isJson(breakdown)) return undefined;
+  return PARTS.flatMap(([key, kind]) => {
+    const percent = dig(breakdown, key, 'percent');
+    return typeof percent === 'number' && Number.isFinite(percent) && percent > 0
+      ? [{ kind, percent: Math.round(percent * 10) / 10 }]
+      : [];
+  }).toSorted((a, b) => b.percent - a.percent);
+}
+
 /** 応答1回分のクレジット。知らせの形が違うか、クレジットがなければnull */
 export function creditsIn(kiro: unknown): number | null {
   const used = asList(dig(kiro, 'promptTurnSummaries'))
@@ -479,6 +519,8 @@ export class Session {
   last = 0;
   /** Kiroが知らせた、コンテキスト使用量（%）。知らせが届くまではnull */
   filled: number | null = null;
+  /** 使用量の内訳。知らせが届くまではundefined */
+  parts: ContextPart[] | undefined;
   /** このセッションで使ったクレジットと、そのうち前回の応答の分。知らせが届くまではnull */
   credits: number | null = null;
   lately = 0;
@@ -500,6 +542,15 @@ export class Session {
     this.#agent = agent;
     this.id = id;
     this.#onUpdate = onUpdate;
+  }
+
+  get sandbox(): SandboxState | null {
+    return this.#agent.sandboxOf(this.id);
+  }
+
+  /** 会話を今まとめる */
+  async compact(): Promise<boolean> {
+    return await this.#agent.compact(this.id);
   }
 
   get asking(): boolean {
@@ -583,6 +634,7 @@ export class Session {
     if (mark === 'context_usage') {
       const used = dig(u, '_meta', 'kiro', 'usagePercentage');
       if (typeof used === 'number' && Number.isFinite(used) && used >= 0) this.filled = used;
+      this.parts = partsIn(dig(u, '_meta', 'kiro', 'breakdown')) ?? this.parts;
     }
     if (kind === 'compaction_update' && u['status'] === 'completed') {
       const id = `compaction ${asText(u['compactionId'])}`;

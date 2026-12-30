@@ -3704,6 +3704,25 @@ export const screenSteps: Steps<ScreenWorld> = {
   '会話に、確認のカードは1枚もない': async () => await expect(cards()).toEqual([]),
 
   // セッションIDと使用量
+  'メインセッションの使用量が{}%で、内訳は返事が{}%、道具が{}%': (w, filled, replies, tools) =>
+    mainChat(w, '3f0c2a7e-main', Number(filled), {
+      parts: [
+        { kind: 'replies', percent: Number(replies) },
+        { kind: 'tools', percent: Number(tools) },
+      ],
+    }),
+  'メインセッションの会話をまとめることが、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('pack')).toEqual([{ project: 'j1', task: null }])),
+  'メインセッションが、会話をまとめ始める': (w) =>
+    w.client.change((v) => ({ ...v, main: { ...acting('3f0c2a7e-main'), packing: true } })),
+  メインセッションが応答を始める: (w) =>
+    w.client.change((v) => ({
+      ...v,
+      main: acting('3f0c2a7e-main'),
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
+    })),
+  'メインセッションのコマンドの隔離が、設定されているのに動かせない': (w) =>
+    mainChat(w, '3f0c2a7e-main', 42, { sandbox: 'unavailable' }),
   'メインセッションのIDが「{}」で、使用量が{}%': (w, id, filled) => mainChat(w, id, Number(filled)),
   'メインセッションのIDが「{}」で、使用量はまだ届いていない': (w, id) => mainChat(w, id, null),
   'メインセッションのIDが「{}」で、クレジットが{}、前回の応答が{}': (w, id, all, last) =>

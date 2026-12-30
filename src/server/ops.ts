@@ -163,6 +163,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   resumeMain: withModel,
   renewMain: withModel,
   stopMain: byProject,
+  pack: (a) => ({ ...byProject(a), task: a['task'] === null ? null : text(a, 'task') }),
   keepGoing: byRequest,
   mergedAll: (a) => ({ ...byRequest(a), sure: yes(a, 'sure') }),
   newProject: (a) => ({

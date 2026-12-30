@@ -1180,7 +1180,15 @@ function tellFilled(t: Talk, turns: number): void {
       update(t.id, { sessionUpdate: 'compaction_update', compactionId: 'c1', status });
   if (FILLED === 'none' || (bad('fillonce') && !once('fillonce'))) return;
   const usagePercentage = FILLED === undefined ? Math.min(60, 5 + turns * 3.4) : Number(FILLED);
-  info(t.id, { kind: 'context_usage', usagePercentage });
+  const of = (share: number): Json => ({ percent: usagePercentage * share, tokens: 1 });
+  const breakdown = {
+    contextFiles: of(0.1),
+    tools: { ...of(0.3), mcp: of(0), builtin: of(0.3) },
+    kiroResponses: of(0.4),
+    yourPrompts: of(0.2),
+    sessionFiles: of(0),
+  };
+  info(t.id, { kind: 'context_usage', usagePercentage, breakdown });
 }
 const turnNote = (id: string, kind: 'turn_start' | 'turn_end'): void =>
   update(id, { sessionUpdate: 'session_info_update', _meta: { kiro: { kind } } });
@@ -1507,6 +1515,9 @@ async function receive(m: Json): Promise<void> {
       const id = `s${process.pid}-${++count}`;
       const cwd = asText(params['cwd']);
       const enabled = dig(params, '_meta', 'kiro', 'settings', 'workflows', 'enabled') === true;
+      const status = process.env['KM_SANDBOX'];
+      if (status !== undefined)
+        raw({ jsonrpc: '2.0', method: '_kiro/sandbox/status', params: { sessionId: id, status } });
       setLog(`new ${cwd}`);
       const talk: Talk = {
         id,
@@ -1557,6 +1568,23 @@ async function receive(m: Json): Promise<void> {
       }
       setOption(t, asText(params['configId']), asText(params['value']));
       ok({ configOptions: optionsOf(t) });
+      return;
+    }
+    case '_kiro/session/compact': {
+      const t = talks.get(asText(params['sessionId']));
+      if (t === undefined || t.busy || bad('packno')) {
+        ok({ success: false });
+        return;
+      }
+      const compactionId = `c${++count}`;
+      const tell = (status: string): void =>
+        update(t.id, { sessionUpdate: 'compaction_update', compactionId, status });
+      tell('in_progress');
+      // まとめている途中の画面を見られるように、少し待つ
+      await sleep(1000);
+      tell('completed');
+      info(t.id, { kind: 'context_usage', usagePercentage: 4 });
+      ok({ success: true });
       return;
     }
     case '_session/steer': {

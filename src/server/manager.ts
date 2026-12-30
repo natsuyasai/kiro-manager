@@ -14,7 +14,7 @@ import { Undo } from './changes/undo.ts';
 import { Core } from './common/core.ts';
 import type { ManagerOptions } from './common/core.ts';
 import { killTree, procs, same } from './common/proc.ts';
-import { CLOSED, now } from './common/values.ts';
+import { CLOSED, mainId, now } from './common/values.ts';
 import { Actors } from './kiro/actors.ts';
 import { Guides } from './kiro/guides.ts';
 import { Models } from './kiro/models.ts';
@@ -96,6 +96,7 @@ const doerOf = (p: Parts): Doer => ({
   say: (a) => p.main.say(a),
   resumeMain: (a) => p.main.resumeMain(a),
   renewMain: async (a) => await p.main.renewMain(a),
+  pack: async ({ project, task }) => await p.actors.pack(task ?? mainId(project)),
   stopMain: async (a) => await p.main.stopMain(a),
   approvePlan: async (a) => await p.plans.approvePlan(a),
   dropPlan: (a) => p.plans.dropPlan(a),

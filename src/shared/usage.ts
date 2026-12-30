@@ -1,5 +1,5 @@
 // コンテキスト使用量とクレジットの見せ方と、メインセッションを新しくする決まり。
-import type { CutShort, KiroChat } from './types.ts';
+import type { ContextKind, CutShort, KiroChat, SandboxState } from './types.ts';
 
 /** メインセッションの使用量がここまで来たら、次の文は新しいセッションに渡す。Kiroは80%で、古い部分を短くまとめ始める */
 export const FULL = 70;
@@ -34,12 +34,29 @@ export interface ChatNow {
   credits: number | null;
   lately: number;
   compacted: number;
+  parts: KiroChat['parts'];
+  sandbox: SandboxState | null;
 }
+
+export const PART_LABEL: Record<ContextKind, string> = {
+  files: 'steeringなど、初めに読む文書',
+  tools: '道具の説明',
+  memory: '記憶',
+  replies: 'Kiroの返事と操作',
+  sent: '渡した文',
+  read: '読んだファイル',
+};
+
+export const SANDBOX_LABEL: Record<SandboxState, string> = {
+  active: '有効。コマンドは、Kiroの隔離の中で動きます',
+  disabled: '使っていません',
+  unavailable: '設定されていますが、このPCでは動かせません',
+};
 
 /** 記録に、今の様子を重ねる。セッションが替わっていれば、前のセッションまでのクレジットに足す */
 export function follow(
   old: KiroChat | undefined,
-  { id, filled, credits, lately, compacted }: ChatNow,
+  { id, filled, credits, lately, compacted, parts, sandbox }: ChatNow,
 ): KiroChat {
   const earlier = (old?.id === id ? old.earlier : old?.credits) ?? 0;
   const known = credits !== null || earlier > 0;
@@ -50,6 +67,8 @@ export function follow(
     ...(earlier > 0 ? { earlier } : {}),
     ...(credits === null ? {} : { lately }),
     ...(compacted > 0 ? { compacted } : {}),
+    ...(parts === undefined ? {} : { parts }),
+    ...(sandbox === null ? {} : { sandbox }),
   };
 }
 

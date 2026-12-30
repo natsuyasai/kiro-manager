@@ -1,12 +1,77 @@
 // Kiroのセッションの、IDとコンテキスト使用量。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { isOpen } from '../../shared/states.ts';
-import type { KiroChat, ProjectView, TaskView, View } from '../../shared/types.ts';
-import { chatNote, creditText, filledText, FULL, totalCredits } from '../../shared/usage.ts';
+import { isLive, isOpen } from '../../shared/states.ts';
+import type { ContextPart, KiroChat, ProjectView, TaskView, View } from '../../shared/types.ts';
+import {
+  chatNote,
+  creditText,
+  filledText,
+  FULL,
+  PART_LABEL,
+  SANDBOX_LABEL,
+  totalCredits,
+} from '../../shared/usage.ts';
 import type { ChatState } from '../../shared/usage.ts';
-import { Button } from '../common/parts.tsx';
+import { useAction } from '../common/client.ts';
+import { Alert, Button, Fold } from '../common/parts.tsx';
 import { isOwn } from '../common/select.ts';
+
+const share = (percent: number): string => (percent < 1 ? '1%未満' : `${Math.floor(percent)}%`);
+
+/** 使用量の内訳。いちばん多い種類の長さを、帯の幅いっぱいにする */
+function Parts({ parts, name }: { parts: readonly ContextPart[]; name: string }): ReactNode {
+  const most = parts[0]?.percent ?? 0;
+  if (most === 0) return null;
+  return (
+    <Fold title="使用量の内訳">
+      <ul className="plain parts" aria-label={`${name}の使用量の内訳`}>
+        {parts.map(({ kind, percent }) => (
+          <li key={kind}>
+            <span>{PART_LABEL[kind]}</span>
+            <span className="part-bar" aria-hidden="true">
+              <span style={{ inlineSize: `${(percent / most) * 100}%` }} />
+            </span>
+            <span className="num">{share(percent)}</span>
+          </li>
+        ))}
+      </ul>
+    </Fold>
+  );
+}
+
+/** 会話を今まとめる。応答の途中には出さない */
+function Pack({ pack, name }: { pack: Packing; name: string }): ReactNode {
+  const action = useAction();
+  const { project, task, going } = pack;
+  const busy = action.busy || going;
+  return (
+    <>
+      <p>
+        <Button
+          small
+          label={`${name}の会話を今まとめる`}
+          disabled={busy}
+          onClick={() => void action.run('pack', { project, task })}
+        >
+          {busy ? '会話をまとめています…' : '会話を今まとめる'}
+        </Button>
+      </p>
+      <p className="mut">
+        古い会話を短くまとめて、空きを増やします。細かい内容は忘れ、クレジットを使うことがあります。
+      </p>
+      <Alert>{action.error}</Alert>
+    </>
+  );
+}
+
+export interface Packing {
+  project: string;
+  /** メインセッションならnull */
+  task: string | null;
+  /** まとめている途中 */
+  going: boolean;
+}
 
 /** 1つのセッション */
 export function ChatFacts({
@@ -14,12 +79,15 @@ export function ChatFacts({
   state,
   main = false,
   name,
+  pack,
 }: {
   chat: KiroChat;
   state: ChatState;
   main?: boolean;
   /** 読み上げで、どのセッションのものかが分かる名前 */
   name: string;
+  /** 今まとめられる時だけ */
+  pack?: Packing | undefined;
 }): ReactNode {
   const [told, setTold] = useState('');
   const copy = async (): Promise<void> => {
@@ -30,7 +98,7 @@ export function ChatFacts({
       setTold('コピーできませんでした。IDを選択してコピーしてください');
     }
   };
-  const { filled, credits, lately, compacted = 0 } = chat;
+  const { filled, credits, lately, compacted = 0, parts = [], sandbox } = chat;
   const note = chatNote(chat, state, main);
   return (
     <div className="chat-facts">
@@ -47,6 +115,7 @@ export function ChatFacts({
         )}
         <span className={filled === null ? 'mut' : 'num'}>{filledText(filled)}</span>
       </p>
+      <Parts parts={parts} name={name} />
       <p>
         <span className="mut">セッションID</span>
         <code>{chat.id}</code>
@@ -75,6 +144,13 @@ export function ChatFacts({
           回）。細かい内容を忘れていることがあります。
         </p>
       )}
+      {sandbox === undefined ? null : (
+        <p>
+          <span className="mut">コマンドの隔離</span>
+          <span>{SANDBOX_LABEL[sandbox]}</span>
+        </p>
+      )}
+      {pack === undefined ? null : <Pack pack={pack} name={name} />}
       {note === '' ? null : <p className="mut">{note}</p>}
     </div>
   );
@@ -92,7 +168,11 @@ export function TaskChat({ task, step }: { task: TaskView; step?: string }): Rea
   const { chat, act } = task;
   if (chat === undefined) return null;
   const state = act?.session === chat.id ? 'live' : isOpen(task.state) ? 'open' : 'over';
-  return <ChatFacts key={chat.id} chat={chat} state={state} name={task.title} />;
+  const idle = state === 'live' && !isLive(task.state) && !task.checking;
+  const pack = idle
+    ? { project: task.project, task: task.id, going: act?.packing === true }
+    : undefined;
+  return <ChatFacts key={chat.id} chat={chat} state={state} name={task.title} pack={pack} />;
 }
 
 /** メインセッションと、終わっていない作業のセッションを並べる */
@@ -129,6 +209,11 @@ export function ChatList({
               state={view.main?.session === chat.id ? 'live' : 'open'}
               main
               name="メインセッション"
+              pack={
+                view.main?.session === chat.id && project.main === 'idle'
+                  ? { project: project.id, task: null, going: view.main.packing === true }
+                  : undefined
+              }
             />
           </li>
         )}

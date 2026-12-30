@@ -1,7 +1,7 @@
 // コンテキスト使用量の見せ方。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { Agent, creditsIn, Session } from '../../src/server/kiro/acp.ts';
+import { Agent, creditsIn, partsIn, Session } from '../../src/server/kiro/acp.ts';
 import {
   chatNote,
   creditText,
@@ -55,6 +55,33 @@ describe('Kiroの知らせ', () => {
   });
 });
 
+const NONE = { compacted: 0, parts: undefined, sandbox: null };
+
+describe('使用量の内訳', () => {
+  const percent = fc.double({ min: 0, max: 100, noNaN: true });
+  const keys = ['contextFiles', 'tools', 'memory', 'kiroResponses', 'yourPrompts', 'sessionFiles'];
+  prop.prop([fc.dictionary(fc.constantFrom(...keys, 'other'), fc.record({ percent }))])(
+    '多い順に並び、使っていない種類と、知らない種類は出さない',
+    (breakdown) => {
+      const parts = partsIn(breakdown) ?? [];
+      const all = parts.map((p) => p.percent);
+      expect(all).toEqual(all.toSorted((a, b) => b - a));
+      const used = keys.filter((k) => (breakdown[k]?.percent ?? 0) > 0);
+      expect(parts).toHaveLength(used.length);
+    },
+  );
+  prop.prop([fc.anything()])('知らない形でも、止まらない', (value) => {
+    expect(() => partsIn(value)).not.toThrow();
+    expect(() => partsIn({ tools: value })).not.toThrow();
+  });
+  test('内訳と隔離の様子を、記録に重ねる', () => {
+    const parts = [{ kind: 'tools' as const, percent: 3 }];
+    const at = { id: 'a', filled: 3, credits: null, lately: 0, compacted: 0 };
+    const next = follow(undefined, { ...at, parts, sandbox: 'active' });
+    expect(next).toEqual({ id: 'a', filled: 3, parts, sandbox: 'active' });
+  });
+});
+
 const credits = fc.double({ min: 0, max: 50, noNaN: true });
 
 describe('クレジット', () => {
@@ -70,7 +97,7 @@ describe('クレジット', () => {
         last = name;
         now.used += used;
         const { id } = now;
-        const at = { id, filled: null, credits: now.used, lately: used, compacted: 0 };
+        const at = { id, filled: null, credits: now.used, lately: used, ...NONE };
         // 同じ様子が2回届いても、足し直さない
         chat = follow(follow(chat, at), at);
       }
@@ -81,7 +108,7 @@ describe('クレジット', () => {
   );
   test('新しいセッションで、まだ知らせが届いていなくても、前の合計を残す', () => {
     const old = { id: 'a', filled: 80, credits: 1.5, lately: 0.2 };
-    const next = follow(old, { id: 'b', filled: null, credits: null, lately: 0, compacted: 0 });
+    const next = follow(old, { id: 'b', filled: null, credits: null, lately: 0, ...NONE });
     expect(next).toEqual({ id: 'b', filled: null, credits: 1.5, earlier: 1.5 });
     expect(totalCredits([{ id: 'a', filled: 1 }])).toBeNull();
   });

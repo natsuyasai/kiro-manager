@@ -15,7 +15,7 @@ import { SUB_LABEL, subLook } from '../../src/shared/subs.ts';
 import type { SubTool } from '../../src/shared/subs.ts';
 import { entriesOf, pastSubs } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
-import { filledText } from '../../src/shared/usage.ts';
+import { filledText, PART_LABEL, SANDBOX_LABEL } from '../../src/shared/usage.ts';
 import { TRUST, trustOf } from '../../src/shared/trust.ts';
 import { haveText } from '../../src/shared/wire.ts';
 import type { Wire } from '../../src/shared/wire.ts';
@@ -1976,6 +1976,43 @@ export const appSteps: Steps<AppWorld> = {
     await (
       await w.tool()
     ).until((v) => v.projects[0]?.chat?.compacted === Number(n), '短くまとめた回数'),
+  'メインセッションの使用量の内訳は、「{}」「{}」「{}」の順で始まる': async (w, ...wanted) => {
+    const x = await w.tool();
+    const parts = await x.until((v) => v.projects[0]?.chat?.parts, '使用量の内訳');
+    const texts = parts.map((p) => `${PART_LABEL[p.kind]} ${p.percent}%`);
+    expect(texts.slice(0, wanted.length)).toEqual(wanted);
+  },
+  'メインセッションの会話を、今まとめる': async (w) => {
+    const x = await w.tool();
+    await x.do('pack', { project: x.project, task: null });
+  },
+  'メインセッションの会話をまとめている間に「{}」と送り、返事を待つ': async (w, text) => {
+    const x = await w.tool();
+    const before = replies(await x.view());
+    const packed = x.do('pack', { project: x.project, task: null });
+    await x.until((v) => v.main?.packing, 'まとめている途中');
+    await x.do('say', { project: x.project, text });
+    await packed;
+    await x.until((v) => replies(v) > before && v.projects[0]?.main === 'idle', '返事');
+  },
+  'メインセッションのIDは、前と同じ': async (w) =>
+    expect((await w.view()).projects[0]?.chat?.id).toBe(w.chatId),
+  'メインセッションの最後の返事は、正しく読めている': async (w) =>
+    expect((await w.view()).msgs.findLast((m) => m.who === 'main')?.bad).toBe(''),
+  会話をまとめられないKiroを使っている: (w) => {
+    w.options = { bad: 'packno' };
+  },
+  'メインセッションの会話は、「{}」という理由でまとめられない': async (w, why) => {
+    const x = await w.tool();
+    await expect(x.do('pack', { project: x.project, task: null })).rejects.toThrow(why);
+  },
+  コマンドの隔離が効いているKiroを使っている: (w) => {
+    w.options = { env: { KM_SANDBOX: 'active' } };
+  },
+  'メインセッションの、コマンドの隔離は「{}」と分かる': async (w, text) => {
+    const { sandbox } = (await w.view()).projects[0]?.chat ?? {};
+    expect(sandbox === undefined ? '' : SANDBOX_LABEL[sandbox]).toContain(text);
+  },
   // サブエージェント
   '仕事の一部を、サブエージェントに任せるKiroを使っている': (w) => {
     w.options = { bad: 'subs' };

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as Git from '../changes/git.ts';
 import type { Core } from '../common/core.ts';
-import { Fail, found } from '../common/errors.ts';
+import { Bad, Fail, found, must, reasonOf } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
 import type { CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
@@ -93,6 +93,8 @@ export interface Actor {
   cut: boolean;
   /** 途中の指示を受け取れるか。まだ試していなければnull */
   steers: boolean | null;
+  /** 利用者の求めで、会話をまとめている途中。次の文は、終わるまで待つ */
+  packing: Promise<boolean> | null;
 }
 
 /** 初めは全文、次からは短い文 */
@@ -156,8 +158,8 @@ function noteChats(actor: Actor): void {
   // 同じ段を繰り返した時は、新しいほうを残す
   const steps = agent.steps.map((s) => [flows.idOf(s.id), s] as const).filter(([id]) => id !== '');
   for (const [step, s] of new Map([['', session], ...steps])) {
-    const { id, credits, lately, compacted } = s;
-    const chat = { id, filled: rounded(s.filled), credits, lately, compacted };
+    const { id, credits, lately, compacted, parts, sandbox } = s;
+    const chat = { id, filled: rounded(s.filled), credits, lately, compacted, parts, sandbox };
     const mark = JSON.stringify(chat);
     if (actor.noted.get(step) === mark) continue;
     actor.noted.set(step, mark);
@@ -303,6 +305,7 @@ export class Actors {
       onTurn: null,
       cut: false,
       steers: null,
+      packing: null,
     };
     this.running.set(id, actor);
     try {
@@ -363,6 +366,7 @@ export class Actors {
       .filter(
         (a) =>
           !a.busy &&
+          a.packing === null &&
           !starting(a) &&
           !a.flows.active &&
           a.id !== next &&
@@ -372,6 +376,28 @@ export class Actors {
       .toSorted((a, b) => a.used - b.used);
     const extra = idle.slice(0, Math.max(0, idle.length - WARM + 1));
     await Promise.all(extra.map(async (a) => await this.stopActor(a.id)));
+  }
+
+  /** 会話を今まとめる。応答の途中では、していることを忘れさせかねないので、断る */
+  async pack(id: string): Promise<void> {
+    const actor = this.running.get(id);
+    const session = found(actor?.session, 'このセッションは、今は動いていません。');
+    if (actor === undefined || actor.agent.dead)
+      throw new Bad('このセッションは、今は動いていません。');
+    must(!actor.busy && !actor.flows.active, '応答が終わってから、もう一度押してください。');
+    must(actor.packing === null, 'もう、まとめています。');
+    actor.packing = session.compact();
+    this.#core.touch();
+    try {
+      must(await actor.packing, 'Kiroが、会話をまとめられませんでした。');
+    } catch (e) {
+      throw e instanceof Fail ? new Bad(`${reasonOf(e)}。`) : e;
+    } finally {
+      actor.packing = null;
+      actor.used = Date.now();
+      noteChats(actor);
+      this.#core.touch();
+    }
   }
 
   /** 1回の応答。枠を読めなければ、1回だけ理由を示して聞き直す */
@@ -397,6 +423,7 @@ export class Actors {
       return { read: all.ok && !late.ok ? late : all, open: r.open, ...spoken(session) };
     };
     try {
+      await actor.packing?.catch(() => false);
       enter(actor, 'model');
       await actor.tune();
       used();

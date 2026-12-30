@@ -131,7 +131,20 @@ export interface KiroChat {
   lately?: number;
   /** Kiroが、このセッションの古い会話を短くまとめた回数。なければ0 */
   compacted?: number;
+  /** 使用量の内訳。多い順。2.44までの記録と、Kiroが知らせない時はない */
+  parts?: ContextPart[];
+  /** コマンドの隔離（サンドボックス）が効いているか。Kiroが知らせた時だけ */
+  sandbox?: SandboxState;
 }
+
+export type ContextKind = 'files' | 'tools' | 'memory' | 'replies' | 'sent' | 'read';
+/** 使用量のうち、1つの種類が使っている割合（%） */
+export interface ContextPart {
+  kind: ContextKind;
+  percent: number;
+}
+/** active: 効いている / disabled: 使っていない / unavailable: 使う設定だが、動かせない */
+export type SandboxState = 'active' | 'disabled' | 'unavailable';
 
 /** 応答が、Kiroの都合で途中で終わった理由 */
 export type CutShort = 'max_tokens' | 'max_turn_requests' | 'refusal';
@@ -917,6 +930,8 @@ export interface ActorView {
   use: KiroUse | null;
   /** 今動いているKiroのセッションの番号。始まるまではない */
   session?: string;
+  /** 利用者の求めで、会話を短くまとめている途中 */
+  packing?: boolean;
   /** ワークフローの段が使ったモデル。Kiroが知らせた段だけ */
   stepUses: { title: string; use: KiroUse }[];
 }
@@ -1281,6 +1296,8 @@ export interface Ops {
   /** 応答中のメインセッションを停止し、渡した文を残したまま、続きから再開する */
   renewMain: WithModel;
   stopMain: ByProject;
+  /** 会話を今まとめて、コンテキストの空きを増やす。taskがnullなら、メインセッション */
+  pack: { project: string; task: string | null };
   /** 完了の報告を確認済みにする。jobは依頼 */
   keepGoing: { project: string; job: string };
   /**
