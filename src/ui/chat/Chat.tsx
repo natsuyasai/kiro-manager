@@ -30,6 +30,8 @@ import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './Ans
 import { AutoSwitch, SkipSwitch } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
 import { useFront } from '../browser/shell.ts';
+import { added } from '../../shared/kit.ts';
+import { KitButton } from '../common/Kit.tsx';
 import { AttachButton, Attachments, filesPasted, useAttaching, useDropping } from './Attach.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
@@ -926,6 +928,13 @@ export function Chat({
           ) : null}
           <div className="actions">
             <AttachButton onAdd={attaching.add} />
+            <KitButton
+              project={project.id}
+              onInsert={(more) => {
+                write(added(text, more));
+                toInput();
+              }}
+            />
             <AutoSwitch view={view} project={project} />
             <SkipSwitch project={project} />
             {tied !== undefined ? (

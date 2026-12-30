@@ -1,4 +1,6 @@
 // このアプリと画面の両方で使う形。どちらかだけを変えると、型の検査で分かる。
+import type { KitItem } from './kit.ts';
+
 export type TaskState =
   | 'proposed'
   /** 開始は決まっていて、順番を待っている */
@@ -266,6 +268,8 @@ export interface Place {
   notes: string[];
   /** この中の作業が使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
+  /** この中の作業を進めるエージェント。空か、2.45までの記録なら、Kiroの標準 */
+  agent?: string;
 }
 
 export interface Task {
@@ -580,6 +584,8 @@ export interface Project {
   ruleSet?: RuleSet;
   /** メインセッションが使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
+  /** メインセッションを進めるエージェント。空か、2.45までの記録なら、Kiroの標準 */
+  agent?: string;
   /** メインセッションの、いちばん新しい応答が使ったモデル */
   used?: KiroUse;
   /** メインセッションの、いちばん新しいKiroのセッション。2.27までの記録にはない */
@@ -1343,6 +1349,10 @@ export interface Ops {
   loadModels: Nothing;
   /** placeがnullなら、メインセッション */
   setPick: KiroPick & { project: string; place: string | null };
+  /** フォルダの .kiro にある、エージェント、スキル、保存した指示を読む */
+  kit: ByProject;
+  /** 会話を進めるエージェント。placeがnullなら、メインセッション */
+  setAgent: { project: string; place: string | null; agent: string };
   /** 既定。モデルがAutoの間も、エフォートは残す */
   setStandard: KiroPick;
   setTheme: { theme: Theme };
@@ -1412,6 +1422,7 @@ export interface OpResults {
   importRules: { changed: boolean };
   tryRule: RuleTrial;
   browse: Folders;
+  kit: { items: KitItem[] };
   nearby: { items: FolderItem[] };
   look: Look;
   addPlace: { id: string };

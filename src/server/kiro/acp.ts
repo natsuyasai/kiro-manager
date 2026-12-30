@@ -12,9 +12,9 @@ import { descendants, killTree, procs, same } from '../common/proc.ts';
 import type { Proc } from '../common/proc.ts';
 import { LineReader } from '../common/text.ts';
 import type { Picture } from '../sessions/attached.ts';
-import { readOffer } from './offer.ts';
+import { readAgents, readOffer } from './offer.ts';
 import type { Line } from './trace.ts';
-import type { Offer, OptionId } from './offer.ts';
+import type { Agents, Offer, OptionId } from './offer.ts';
 import { isLone, Subs } from './subs.ts';
 import type { ContextPart, CutShort, SandboxState, Thinking, Thought } from '../../shared/types.ts';
 
@@ -34,6 +34,7 @@ const CALL_NAME: Record<string, string> = {
   initialize: 'Kiroの起動',
   'session/new': '会話の開始',
   'session/set_config_option': 'モデルの指定',
+  'session/set_mode': 'エージェントの切り替え',
   '_kiro/session/compact': '会話のまとめ',
 };
 
@@ -197,6 +198,7 @@ export class Agent {
     const session = new Session(this, asText(dig(r, 'sessionId')), onUpdate);
     this.#sessions.set(session.id, session);
     // 知らせのほうが後に届いている
+    session.agents = readAgents(dig(r, 'modes'));
     this.setOptions(session, dig(r, 'configOptions'));
     this.setOptions(session, this.#early.get(session.id));
     this.#early.clear();
@@ -209,6 +211,11 @@ export class Agent {
     if (offer === null) return;
     session.offer = offer;
     this.#o.onOffer(offer);
+  }
+
+  /** 会話を進めるエージェントを切り替える。Kiroは、ない番号にも成功と答えるので、先に一覧で確かめる */
+  async become(sessionId: string, modeId: string): Promise<void> {
+    await this.call('session/set_mode', { sessionId, modeId }, BOOT_MS);
   }
 
   async choose(session: Session, configId: OptionId, value: string): Promise<void> {
@@ -511,6 +518,8 @@ export class Session {
   text = '';
   /** 使っているモデルと、選べるもの。Kiroが知らせなければnull */
   offer: Offer | null = null;
+  /** 選べるエージェントと、始めた時のもの。Kiroが知らせなければnull */
+  agents: Agents | null = null;
   turn = false;
   /** 始めた応答の数 */
   turns = 0;
@@ -551,6 +560,10 @@ export class Session {
   /** 会話を今まとめる */
   async compact(): Promise<boolean> {
     return await this.#agent.compact(this.id);
+  }
+
+  async become(modeId: string): Promise<void> {
+    await this.#agent.become(this.id, modeId);
   }
 
   get asking(): boolean {

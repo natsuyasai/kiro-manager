@@ -37,6 +37,7 @@ import {
 } from '../../support/fixtures.tsx';
 import type { Past } from '../../../src/ui/common/client.ts';
 import type { FakeOptions } from '../../support/fixtures.tsx';
+import type { KitItem } from '../../../src/shared/kit.ts';
 import { FakeBrowser, FakeShell } from '../../support/browser.ts';
 
 export const now = (): string => new Date().toISOString();
@@ -436,6 +437,8 @@ export class ScreenWorld {
       },
     ],
   };
+  /** フォルダの .kiro にあるもの */
+  kit: KitItem[] = [];
   readonly client = new Acting({
     answers: {
       saveRule: ({ rule, sure }) =>
@@ -444,6 +447,7 @@ export class ScreenWorld {
           : { saved: true, wide: [] },
       mergedAll: ({ sure }) => ({ missing: sure ? [] : this.unmerged }),
       findRules: () => ({ files: this.found === null ? [] : [this.found] }),
+      kit: () => ({ items: this.kit }),
       readRules: () => this.preview,
       importRules: () => ({ changed: false }),
       tryRule: () => ({ effect: 'ask', why: ['ルール: 確認「git reset *」（アプリ全体）'] }),

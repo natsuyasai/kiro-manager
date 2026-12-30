@@ -22,7 +22,7 @@ import { countMcp } from './mcp.ts';
 import { LISTER } from './models.ts';
 import { joined, spoken } from './spoken.ts';
 import type { Spoken } from './spoken.ts';
-import { Tuner, nowUsing } from './offer.ts';
+import { Caster, Tuner, nowUsing } from './offer.ts';
 import type { Choice } from './offer.ts';
 import { Trace } from './trace.ts';
 
@@ -121,6 +121,8 @@ export interface ActorOptions {
   flow?: Pick<FlowsOptions, 'admit' | 'onChange'>;
   /** 今選んでいるモデルとエフォート。応答のたびに見る */
   pick: () => Choice;
+  /** 会話を進めるエージェント。空なら、Kiroの標準 */
+  agentName?: () => string;
   onUse?: (use: KiroUse) => void;
   /** セッションが始まったか、使用量かクレジットが変わった時。stepは、ワークフローの段の番号。段でなければ空 */
   onChat?: (chat: ChatNow, step: string) => void;
@@ -213,6 +215,7 @@ export class Actors {
       onPassed = () => undefined,
       flow,
       pick,
+      agentName = () => '',
       onUse = () => undefined,
       onChat = () => undefined,
       onCutShort = () => undefined,
@@ -319,9 +322,14 @@ export class Actors {
       };
       const session = await agent.open(cwd, onUpdate, flow !== undefined);
       const tuner = new Tuner(session);
+      const caster = new Caster(session);
       actor.session = session;
       noteChats(actor);
-      actor.tune = async () => await tuner.apply(pick());
+      // エージェントを変えるとモデルも変わることがあるので、先に決める
+      actor.tune = async () => {
+        await caster.apply(agentName());
+        await tuner.apply(pick());
+      };
       enter(actor, null);
       // Windowsでは数秒かかることがある。片付けのための記録なので、文を渡すのを待たせない
       void this.#remember(actor);

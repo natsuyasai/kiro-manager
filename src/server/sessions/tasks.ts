@@ -113,6 +113,7 @@ export class Tasks {
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
       env: this.#parts.permits.gitEnv(t.project),
       pick: () => this.#parts.models.choice(this.#core.placeOf(t.place).pick),
+      agentName: () => this.#core.placeOf(t.place).agent ?? '',
       onUse: (used) => this.#core.setTask(t, { used }),
       onChat: (chat, step) =>
         this.#core.setTask(

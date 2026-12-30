@@ -85,6 +85,50 @@ export const nowUsing = (o: Offer | null): KiroUse | null =>
         effort: o.effort,
       };
 
+/** Kiroが知らせる、会話を進めるエージェント */
+export interface Agents {
+  first: string;
+  ids: string[];
+}
+
+export function readAgents(modes: unknown): Agents | null {
+  const first = asText(dig(modes, 'currentModeId'));
+  if (first === '') return null;
+  const ids = asList(dig(modes, 'availableModes')).map((m) => asText(dig(m, 'id')));
+  return { first, ids: ids.filter((id) => id !== '') };
+}
+
+/** 会話のうち、エージェントの切り替えに使う分 */
+export interface Performer {
+  readonly agents: Agents | null;
+  become: (id: string) => Promise<void>;
+}
+
+/** 会話を進めるエージェントを、選んだものに合わせる。使えない時は、標準のまま黙って続けずに止める */
+export class Caster {
+  readonly #chat: Performer;
+  /** 今のエージェント。初めから変えていなければ空 */
+  #now = '';
+
+  constructor(chat: Performer) {
+    this.#chat = chat;
+  }
+
+  async apply(wanted: string): Promise<void> {
+    if (wanted === this.#now) return;
+    const { agents } = this.#chat;
+    if (agents === null) throw new Fail('このKiroでは、エージェントを選べません', OTHER_AGENT);
+    if (wanted !== '' && !agents.ids.includes(wanted)) {
+      const why = `選んだエージェント「${wanted}」が、今のKiroの一覧にありません`;
+      throw new Fail(why, OTHER_AGENT);
+    }
+    await this.#chat.become(wanted === '' ? agents.first : wanted);
+    this.#now = wanted;
+  }
+}
+
+const OTHER_AGENT =
+  '定義のファイルを確認するか、「エージェント」で選び直してから、再開してください。Gitのフォルダでは、コミットしていない定義は作業用コピーに入りません';
 const AGAIN = '「モデルとエフォート」で選び直してから、再開してください';
 
 /**

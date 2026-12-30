@@ -3049,3 +3049,25 @@ select.effect.you {
 select.effect.ng {
   color: var(--ng);
 }
+
+/* 保存した指示とスキルの一覧 */
+.kit {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kit > li {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+  justify-content: space-between;
+}
+.kit > li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kit > li > button {
+  flex: none;
+}

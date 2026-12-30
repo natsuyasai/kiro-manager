@@ -257,6 +257,14 @@ function setOption(t: Talk, id: string, value: string): void {
   if (id === 'effortLevel' && modelOf(t)?.levels.includes(value) === true) t.effort = value;
 }
 
+/** 会話を進めるエージェント。フォルダに定義があれば、一覧に足す */
+function modesIn(cwd: string): Json {
+  const dir = path.join(cwd, '.kiro', 'agents');
+  const own = fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => path.parse(f).name) : [];
+  const availableModes = ['vibe', 'spec', ...own].map((id) => ({ id, name: id }));
+  return { currentModeId: 'vibe', availableModes };
+}
+
 const toolId = (): string => `c${++count}`;
 const progress = (t: Talk, toolCallId: string, status: string, more: Json = {}): void =>
   update(t.id, { sessionUpdate: 'tool_call_update', toolCallId, status, ...more });
@@ -1463,6 +1471,7 @@ const SILENT: Record<string, string> = {
   initialize: 'mutestart',
   'session/new': 'mutenew',
   'session/set_config_option': 'muteset',
+  'session/set_mode': 'mutemode',
   'session/prompt': 'muteprompt',
 };
 function silent(method: string): boolean {
@@ -1547,7 +1556,8 @@ async function receive(m: Json): Promise<void> {
       };
       talks.set(id, talk);
       const known = bad('nomodels') ? {} : { configOptions: optionsOf(talk, !bad('latelist')) };
-      ok({ sessionId: id, ...known, _meta: { workflowsEnabled: enabled } });
+      const modes = bad('nomodes') ? {} : { modes: modesIn(cwd) };
+      ok({ sessionId: id, ...known, ...modes, _meta: { workflowsEnabled: enabled } });
       if (bad('latelist')) tellOptions(talk);
       const servers = bad('mcp') ? [{ name: 'server-x', status: 'connected' }] : [];
       raw({ jsonrpc: '2.0', method: '_kiro/mcp/status', params: { sessionId: id, servers } });
@@ -1558,6 +1568,12 @@ async function receive(m: Json): Promise<void> {
         fs.closeSync(0);
         setInterval(() => undefined, 1000);
       }
+      return;
+    }
+    case 'session/set_mode': {
+      // 知らない番号でも、本物と同じように、成功と答える
+      setLog(`agent=${asText(params['modeId'])}`);
+      ok({});
       return;
     }
     case 'session/set_config_option': {

@@ -423,6 +423,7 @@ export class FakeClient implements Client {
       answers: {
         ...new FakeGuides().answers,
         findRules: () => ({ files: [] }),
+        kit: () => ({ items: [] }),
         mergedAll: () => ({ missing: [] }),
         permit: () => ({ done: true, wide: [] }),
         lookLearn: ({ id, patterns }) => {
@@ -552,7 +553,7 @@ export class FakeClient implements Client {
 
   async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
     // 設定のページを開くだけで届く、読むだけの操作は数えない
-    if (op !== 'findRules') calls(op, args);
+    if (op !== 'findRules' && op !== 'kit') calls(op, args);
     const answer: Answers[K] | undefined = this.#o.answers?.[op];
     const result = answer === undefined ? ({} as OpResult<K>) : answer(args);
     return await Promise.resolve(result);

@@ -3703,6 +3703,35 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '会話に、確認のカードは1枚もない': async () => await expect(cards()).toEqual([]),
 
+  // エージェントとスキル
+  'プロジェクトのフォルダとワークスペースに、エージェント、スキル、保存した指示がある': (w) => {
+    const root = { place: null, where: 'プロジェクトのフォルダ', about: '', text: '', bad: '' };
+    const back = { ...root, place: 'l1', where: 'backend', care: '' };
+    const care =
+      '確認なしで使える操作の指定があります。このアプリの確認に出ずに実行されることがあります。';
+    w.kit = [
+      { ...root, kind: 'agent', name: 'planner', about: '計画を立てる', care },
+      { ...root, kind: 'agent', name: 'outside', bad: 'MCPの登録があります。', care: '' },
+      { ...root, kind: 'prompt', name: 'review', text: '変更を見直してください。', care: '' },
+      { ...back, kind: 'agent', name: 'api-writer', about: 'APIを書く' },
+      { ...back, kind: 'skill', name: 'deploy', about: '出す手順' },
+    ];
+  },
+  'メインセッションのエージェントに「{}」を選んである': (w, agent) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, agent } : p)),
+    })),
+  'メインセッションのエージェント「{}」が、アプリに伝わる': async (_w, agent) =>
+    await waitFor(() => expect(sent('setAgent')).toEqual([{ project: 'j1', place: null, agent }])),
+  'ワークスペース「{}」のエージェント「{}」が、アプリに伝わる': async (_w, _name, agent) =>
+    await waitFor(() => expect(sent('setAgent')).toEqual([{ project: 'j1', place: 'l1', agent }])),
+  '詳細に、「{}」の欄はない': async (_w, name) => {
+    await waitFor(() => expect(pane()).toHaveTextContent('モデルとエフォート'), SLOW);
+    await expect(within(pane()).queryByRole('region', { name })).toBeNull();
+  },
+  '入力欄に、「{}」の次の行から「{}」と入っている': async (w, one, two) =>
+    await waitFor(() => expect(composer(w)).toHaveValue(`${one}\n${two}`), SLOW),
   // セッションIDと使用量
   'メインセッションの使用量が{}%で、内訳は返事が{}%、道具が{}%': (w, filled, replies, tools) =>
     mainChat(w, '3f0c2a7e-main', Number(filled), {

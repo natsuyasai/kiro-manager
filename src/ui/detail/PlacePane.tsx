@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { PlaceView, ProjectView, TaskView, View } from '../../shared/types.ts';
 import { Button, PathText } from '../common/parts.tsx';
+import { AgentSection } from '../common/Kit.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { MissingPlace } from '../common/MoveDialog.tsx';
 import { gitText } from '../common/Structure.tsx';
@@ -87,6 +88,13 @@ export function PlacePane({
         target={{ name: place.name, project: place.project, place: place.id, pick: place.pick }}
         models={view.models}
         standard={view.settings.pick}
+      />
+      <AgentSection
+        key={`agent ${place.id}`}
+        name={place.name}
+        project={place.project}
+        place={place.id}
+        agent={place.agent}
       />
     </>
   );

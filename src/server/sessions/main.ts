@@ -469,6 +469,7 @@ export class MainSession {
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       env: this.#parts.permits.gitEnv(p.id),
       pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),
+      agentName: () => this.#core.projectOf(p.id).agent ?? '',
       onUse: (used) => this.#core.setProject(p, { used }),
       onChat: (chat) => this.#core.setProject(p, { chat: follow(p.chat, chat) }),
       onCutShort: (why) =>

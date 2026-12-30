@@ -29,6 +29,7 @@ import {
 import { changeAhead, NO_PICK, usageText } from '../../shared/models.ts';
 import { Reply } from '../common/Reply.tsx';
 import { DropTask } from '../common/DropTask.tsx';
+import { AgentSection } from '../common/Kit.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
 import { ChatList, TaskChat } from './Chats.tsx';
@@ -560,6 +561,12 @@ function ProjectInfo({
       >
         {use === undefined ? null : <Used use={use} pick={project.pick} view={view} />}
       </ModelSection>
+      <AgentSection
+        name="メインセッション"
+        project={project.id}
+        place={null}
+        agent={project.agent}
+      />
       {agreement === null ? null : (
         <section className="stack" aria-label="共通仕様">
           <h3>共通仕様</h3>

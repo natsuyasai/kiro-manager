@@ -212,6 +212,12 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     model: text(a, 'model'),
     effort: text(a, 'effort'),
   }),
+  kit: byProject,
+  setAgent: (a) => ({
+    ...byProject(a),
+    place: a['place'] === null ? null : text(a, 'place'),
+    agent: text(a, 'agent'),
+  }),
   setStandard: (a) => ({ model: text(a, 'model'), effort: text(a, 'effort') }),
   setTheme: (a) => ({ theme: theme(a) }),
   setPane: (a) => ({ width: whole(a, 'width') }),

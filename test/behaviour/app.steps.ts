@@ -723,6 +723,27 @@ const sets = async (w: AppWorld): Promise<string[]> =>
     .readFileSync(path.join((await w.tool()).data, 'practice-sets'), 'utf8')
     .trim()
     .split('\n');
+// エージェントとスキル
+const workspaceOf = async (w: AppWorld, name: string): Promise<{ id: string; dir: string }> => {
+  const hit = (await w.view()).places.find((p) => p.name === name);
+  if (hit === undefined) throw new Error(`ワークスペース「${name}」がありません`);
+  return hit;
+};
+const mainDir = async (w: AppWorld): Promise<string> => (await w.view()).projects[0]?.dir ?? '';
+const putIn = (dir: string, file: string, text: string): void => {
+  const at = path.join(dir, '.kiro', file);
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, text);
+};
+const agentFile = (name: string, more: object = {}): string =>
+  JSON.stringify({ name, description: `${name}の説明`, prompt: '進め方', ...more });
+const setAgent = async (w: AppWorld, place: string | null, agent: string): Promise<void> => {
+  const x = await w.tool();
+  await x.do('setAgent', { project: x.project, place, agent });
+};
+const agentsTold = async (w: AppWorld): Promise<string[]> =>
+  (await sets(w)).filter((l) => l.startsWith('agent=')).map((l) => l.slice('agent='.length));
+
 const effortOf = (text: string): string => (text === 'なし' ? '' : text);
 
 // Kiroが黙った時
@@ -816,6 +837,59 @@ export const appSteps: Steps<AppWorld> = {
     // 模擬のKiroのセッションの番号は「s」とプロセスの番号
     expect(all).not.toMatch(/\bs\d+-\d+/);
   },
+  // エージェントとスキル
+  'Gitのないワークスペース「{}」がある': async (w, name) => {
+    w.options = { bad: 'setlog' };
+    const x = await w.tool();
+    const dir = path.join(fs.mkdtempSync(path.join(TMP, 'kit-')), name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'メモ.txt'), 'メモ');
+    await x.do('addPlace', { ...PLAIN, project: x.project, name, dir });
+  },
+  'プロジェクトのフォルダに、エージェント「{}」がある': async (w, name) => {
+    w.options = { bad: 'setlog' };
+    putIn(await mainDir(w), `agents/${name}.json`, agentFile(name));
+  },
+  'プロジェクトのフォルダに、MCPを使うエージェント「{}」がある': async (w, name) => {
+    const mcpServers = { out: { command: 'x' } };
+    putIn(await mainDir(w), `agents/${name}.json`, agentFile(name, { mcpServers }));
+  },
+  'プロジェクトのフォルダから、エージェント「{}」を消す': async (w, name) =>
+    fs.rmSync(path.join(await mainDir(w), '.kiro', 'agents', `${name}.json`)),
+  'ワークスペース「{}」に、エージェント「{}」がある': async (w, at, name) =>
+    putIn((await workspaceOf(w, at)).dir, `agents/${name}.json`, agentFile(name)),
+  'ワークスペース「{}」に、保存した指示「{}」とスキル「{}」がある': async (w, at, one, two) => {
+    const { dir } = await workspaceOf(w, at);
+    putIn(dir, `prompts/${one}.md`, '---\ndescription: 見直し\n---\n変更を見直してください。\n');
+    putIn(dir, `skills/${two}/SKILL.md`, `---\nname: ${two}\ndescription: 出す手順\n---\n手順`);
+  },
+  '一覧に、ワークスペース「{}」の、保存した指示「{}」とスキル「{}」がある': async (
+    w,
+    at,
+    one,
+    two,
+  ) => {
+    const x = await w.tool();
+    const { id } = await workspaceOf(w, at);
+    const { items } = await x.do('kit', { project: x.project });
+    const same = { place: id, where: at, bad: '', care: '' };
+    expect(items).toEqual([
+      { ...same, kind: 'prompt', name: one, about: '見直し', text: '変更を見直してください。' },
+      { ...same, kind: 'skill', name: two, about: '出す手順', text: '' },
+    ]);
+  },
+  'メインセッションのエージェントを「{}」にする': async (w, name) => await setAgent(w, null, name),
+  'メインセッションのエージェントを、Kiroの標準に戻す': async (w) => await setAgent(w, null, ''),
+  'メインセッションのエージェントに「{}」を選ぶと、「{}」と断られる': async (w, name, why) =>
+    await expect(setAgent(w, null, name)).rejects.toThrow(why),
+  'ワークスペース「{}」のエージェントを「{}」にする': async (w, at, name) =>
+    await setAgent(w, (await workspaceOf(w, at)).id, name),
+  'ワークスペース「{}」に、セッション「{}」を直接追加する': async (w, at, goal) => {
+    await w.session({ place: (await workspaceOf(w, at)).id, goal });
+  },
+  'Kiroが受け取ったエージェントは「{}」だけ': async (w, all) =>
+    expect(await agentsTold(w)).toEqual(list(all)),
+  Kiroが受け取ったエージェントはない: async (w) => expect(await agentsTold(w)).toEqual([]),
   // モデルとエフォート
   モデルの一覧を読み込む: async (w) => {
     await (await w.tool()).do('loadModels', {});

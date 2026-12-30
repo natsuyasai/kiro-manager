@@ -6,6 +6,7 @@ import type { Models } from './kiro/models.ts';
 import type { RuleBook } from './approvals/book.ts';
 import type { Advisor } from './approvals/advisor.ts';
 import type { Permits } from './approvals/permits.ts';
+import type { Kit } from './projects/kit.ts';
 import type { LaterList } from './projects/later.ts';
 import type { Memory } from './projects/memory.ts';
 import type { Moves } from './projects/moves.ts';
@@ -46,6 +47,7 @@ export interface Parts {
   settings: SettingsKeeper;
   guides: Guides;
   models: Models;
+  kit: Kit;
   main: MainSession;
   jobs: Jobs;
   lead: Lead;

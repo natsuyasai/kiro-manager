@@ -24,6 +24,7 @@ import type { Json } from './common/json.ts';
 import { Overview } from './overview.ts';
 import type { Parts } from './parts.ts';
 import { browse } from './projects/browse.ts';
+import { Kit } from './projects/kit.ts';
 import { homeDir } from './projects/place.ts';
 import { Moves } from './projects/moves.ts';
 import { Places } from './projects/places.ts';
@@ -67,6 +68,7 @@ function build(o: ManagerOptions): Parts {
     settings: new SettingsKeeper(parts),
     guides: new Guides(parts),
     models: new Models(parts),
+    kit: new Kit(parts.core),
     main: new MainSession(parts),
     jobs: new Jobs(parts),
     lead: new Lead(parts),
@@ -145,6 +147,8 @@ const doerOf = (p: Parts): Doer => ({
   dropNote: (a) => p.memory.dropNote(a),
   loadModels: async () => await p.models.load(),
   setPick: (a) => p.models.setPick(a),
+  kit: (a) => p.kit.look(a),
+  setAgent: (a) => p.kit.setAgent(a),
   setStandard: (a) => p.models.setStandard(a),
   setTheme: (a) => p.settings.setTheme(a),
   setPane: (a) => p.settings.setPane(a),
