@@ -1,28 +1,61 @@
 // ワークフローを使うかの選択と、始める前の計画の承認。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { FIRST_ROUNDS, ROUNDS } from '../../shared/states.ts';
 import type { Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Card, Checkbox, Field } from '../common/parts.tsx';
 
-/** 作業を始める時に、ワークフローを使うかを選ぶ */
+/** 作業の進め方。どちらもなければ、1つの会話で進める */
+export interface Way {
+  flow?: boolean;
+  rounds?: number;
+}
+
+/** 作業を始める時に、ワークフローを使うか、できるまで繰り返すかを選ぶ。両方は選べない */
 export function FlowChoice({
-  checked,
+  way,
   onChange,
 }: {
-  checked: boolean;
-  onChange: (on: boolean) => void;
+  way: Way;
+  onChange: (way: Way) => void;
 }): ReactNode {
+  const { flow = false, rounds } = way;
   return (
-    <div>
-      <Checkbox checked={checked} onChange={onChange}>
-        Kiroのワークフローを使う
-      </Checkbox>
-      <p className="hint">
-        作業をいくつかの段に分け、段ごとに別のKiroが進めます。始まる前に計画を確認できます。通常より多くクレジットを使います。
-      </p>
-    </div>
+    <>
+      <div>
+        <Checkbox checked={flow} onChange={(on) => onChange(on ? { flow: true } : {})}>
+          Kiroのワークフローを使う
+        </Checkbox>
+        <p className="hint">
+          作業をいくつかの段に分け、段ごとに別のKiroが進めます。始まる前に計画を確認できます。通常より多くクレジットを使います。
+        </p>
+      </div>
+      <div>
+        <Checkbox
+          checked={rounds !== undefined}
+          onChange={(on) => onChange(on ? { rounds: FIRST_ROUNDS } : {})}
+        >
+          できるまで繰り返す（Kiroのゴール）
+        </Checkbox>
+        <p className="hint">
+          完了の条件を満たすまで、Kiroが確かめてはやり直します。計画の確認はなく、すぐに始まります。繰り返すほどクレジットを使います。
+        </p>
+        {rounds === undefined ? null : (
+          <label className="send-to">
+            繰り返しの上限
+            <select value={rounds} onChange={(e) => onChange({ rounds: Number(e.target.value) })}>
+              {ROUNDS.map((r) => (
+                <option key={r} value={r}>
+                  {r}回
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+    </>
   );
 }
 

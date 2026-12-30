@@ -265,6 +265,19 @@ export function SettingsPage({
                   オフの間は、「詳細」の「裏で続ける」を押したコマンドだけが裏に回ります。変更は、次に起動するセッションから効きます。
                 </p>
               </section>
+              <section className="stack" aria-label="コードの索引">
+                <h2>コードの索引</h2>
+                <Checkbox
+                  checked={view.settings.code}
+                  disabled={hooks.busy}
+                  onChange={(on) => void hooks.run('setSettings', { code: on })}
+                >
+                  Kiroのコードの索引を使う（関数や型の名前から、定義や使われている所を探せるようになります）
+                </Checkbox>
+                <p className="hint">
+                  ワークスペースの中を探す操作は、確認なしで実行されます。変更は、次に起動するセッションから効きます。
+                </p>
+              </section>
               <section className="stack" aria-label="確認と許可の進め方">
                 <h2>確認と許可の進め方</h2>
                 <dl>

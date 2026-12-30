@@ -3707,6 +3707,21 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '会話に、確認のカードは1枚もない': async () => await expect(cards()).toEqual([]),
 
+  // コードの索引
+  'コードの索引の設定「オン」が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('setSettings')).toEqual([{ code: true }])),
+  'コードの索引を使うことにしてあり、メインセッションが動いている': (w) => {
+    mainBack(w, {});
+    w.client.change((v) => ({ ...v, settings: { ...v.settings, code: true } }));
+  },
+  // できるまで繰り返す
+  '上限{}回で、できるまで繰り返すセッションの追加が、アプリに伝わる': async (_w, rounds) =>
+    await waitFor(() => {
+      const [one, ...others] = sent('newSession');
+      void expect(others).toEqual([]);
+      void expect(one).toMatchObject({ rounds: Number(rounds) });
+      void expect(one).not.toHaveProperty('flow');
+    }),
   // 裏で動くコマンド
   'メインセッションが、裏で「{}」を動かしている': (w, title) =>
     mainBack(w, { backs: [{ id: 'b1', title, state: 'running', at: ago(40) }] }),

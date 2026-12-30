@@ -6,7 +6,7 @@ import type { Core } from '../common/core.ts';
 import { Bad, Fail, found, must, reasonOf } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
-import type { CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
+import type { CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
@@ -120,6 +120,8 @@ export interface ActorOptions {
   /** ワークフローを使う作業だけ。なければ有効にせず、それでも始まったら止める */
   flow?: Pick<FlowsOptions, 'admit' | 'onChange'>;
   /** 今選んでいるモデルとエフォート。応答のたびに見る */
+  /** できるまで繰り返す進め方（ゴール）を使う作業だけ */
+  goals?: boolean;
   pick: () => Choice;
   /** 会話を進めるエージェント。空なら、Kiroの標準 */
   agentName?: () => string;
@@ -216,6 +218,7 @@ export class Actors {
       onDone = () => undefined,
       onPassed = () => undefined,
       flow,
+      goals = false,
       pick,
       agentName = () => '',
       onUse = () => undefined,
@@ -266,6 +269,7 @@ export class Actors {
       onCutShort,
       onWake,
       backs: this.#core.settings().backs,
+      code: this.#core.settings().code,
       picturesIn: (text) => (isMain(id) ? this.#parts.attached.picturesIn(text) : []),
       onOffer: (offer) => this.#parts.models.note(offer),
       onFlow: (kind, params) => {
@@ -325,7 +329,7 @@ export class Actors {
         noteChats(actor);
         this.#core.touch();
       };
-      const session = await agent.open(cwd, onUpdate, flow !== undefined);
+      const session = await agent.open(cwd, onUpdate, { flows: flow !== undefined, goals });
       const tuner = new Tuner(session);
       const caster = new Caster(session);
       actor.session = session;
@@ -437,6 +441,10 @@ export class Actors {
     const session = this.#talking(id);
     found(session.backs.get(job), 'このコマンドは、もうありません。');
     return { text: await this.#background(session.backOutput(job)) };
+  }
+
+  async lookCode(id: string): Promise<CodeLook> {
+    return await this.#background(this.#talking(id).lookCode());
   }
 
   async stopBack(id: string, job: string): Promise<void> {

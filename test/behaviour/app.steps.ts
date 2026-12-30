@@ -857,6 +857,55 @@ export const appSteps: Steps<AppWorld> = {
     // 模擬のKiroのセッションの番号は「s」とプロセスの番号
     expect(all).not.toMatch(/\bs\d+-\d+/);
   },
+  // コードの索引
+  コードの索引を使うことにする: async (w) => {
+    await (await w.tool()).do('setSettings', { code: true });
+  },
+  'メインセッションは、コードの索引を使えていて、使える言語サーバーは「{}」だけ': async (
+    w,
+    name,
+  ) => {
+    const x = await w.tool();
+    const look = await x.do('lookCode', { project: x.project, task: null });
+    expect(look).toEqual({
+      ok: true,
+      why: '',
+      servers: [{ name, languages: ['typescript'] }],
+      started: false,
+    });
+  },
+  'メインセッションは、コードの索引を使えない': async (w) => {
+    const x = await w.tool();
+    expect((await x.do('lookCode', { project: x.project, task: null })).ok).toBe(false);
+  },
+  // できるまで繰り返す
+  '指定を書き残すKiroで、サンプルのフォルダを使っている': async (w) => {
+    w.options = { bad: 'setlog' };
+    await w.tool();
+  },
+  '指定を書き残すが、ゴールを始めないKiroで、サンプルのフォルダを使っている': async (w) => {
+    w.options = { bad: 'setlog,nogoal' };
+    await w.tool();
+  },
+  'フォルダ「{}」に、上限{}回で、できるまで繰り返すセッション「{}」を直接追加する': async (
+    w,
+    name,
+    rounds,
+    goal,
+  ) => {
+    await w.session({ folder: await w.folder(name), goal, rounds: Number(rounds) });
+  },
+  '上限{}回で、できるまで繰り返すセッションを追加しようとすると、「{}」と断られる': async (
+    w,
+    rounds,
+    why,
+  ) => {
+    const folder = await w.folder('打ち合わせメモ');
+    await expect(w.session({ folder, rounds: Number(rounds) })).rejects.toThrow(why);
+    expect((await w.view()).tasks).toEqual([]);
+  },
+  'Kiroは、上限「{}」のゴールを1回だけ受け取った': async (w, rounds) =>
+    expect((await sets(w)).filter((l) => l.startsWith('goal='))).toEqual([`goal=${rounds}`]),
   // 裏で動くコマンド
   '応答を待たせている「{}」を、裏に回す': async (w, command) => {
     const x = await w.tool();
@@ -976,8 +1025,8 @@ export const appSteps: Steps<AppWorld> = {
   '既定のモデルは「{}」、エフォートは「{}」': async (w, model, effort) =>
     expect((await w.view()).settings.pick).toEqual({ model, effort }),
   '同時に実行する作業の数を「{}」にして保存する': async (w, max) => {
-    const { hooks, backs, wtRoot, root, sendKey } = (await w.view()).settings;
-    const args = { max: Number(max), hooks, backs, wtRoot, root, sendKey };
+    const { hooks, backs, code, wtRoot, root, sendKey } = (await w.view()).settings;
+    const args = { max: Number(max), hooks, backs, code, wtRoot, root, sendKey };
     await (await w.tool()).do('setSettings', args);
     expect((await w.view()).settings.max).toBe(Number(max));
   },

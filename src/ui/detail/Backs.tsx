@@ -1,9 +1,9 @@
 // 応答を待たせずに、裏で動くコマンド。出力を見て、止められる。
 import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ActorView, BackState, BackView, ToolView } from '../../shared/types.ts';
+import type { ActorView, BackState, BackView, CodeLook, ToolView } from '../../shared/types.ts';
 import { ClientContext, messageOf, useAction } from '../common/client.ts';
-import { Alert, Button, duration, useNow } from '../common/parts.tsx';
+import { Alert, Button, Care, duration, useNow } from '../common/parts.tsx';
 
 const STATE: Record<BackState, string> = {
   running: '実行中',
@@ -107,6 +107,49 @@ function Front({ target, tool }: { target: BackTarget; tool: ToolView }): ReactN
       </div>
       <Alert>{action.error}</Alert>
     </li>
+  );
+}
+
+/** コードの索引の様子。聞いた時だけ、Kiroに確かめる */
+export function CodeIndex({ target, name }: { target: BackTarget; name: string }): ReactNode {
+  const action = useAction();
+  const [look, setLook] = useState<CodeLook | null>(null);
+  const ask = async (): Promise<void> => {
+    setLook(await action.run('lookCode', { ...target }));
+  };
+  return (
+    <div className="stack">
+      <div className="actions">
+        <Button
+          small
+          label={`${name}のコードの索引の様子を見る`}
+          disabled={action.busy}
+          onClick={() => void ask()}
+        >
+          コードの索引の様子を見る
+        </Button>
+        <output className="mut">{action.busy ? 'Kiroに確認しています…' : ''}</output>
+      </div>
+      {look === null ? null : look.ok ? (
+        <>
+          <p>コードの索引を使っています。</p>
+          {look.servers.length === 0 ? (
+            <p className="mut">このPCで使える言語サーバーは、見つかっていません。</p>
+          ) : (
+            <p className="mut">
+              このPCで使える言語サーバー:{' '}
+              {look.servers.map((s) => `${s.name}（${s.languages.join('、')}）`).join('、')}。
+              {look.started
+                ? 'このフォルダで使い始めています。'
+                : 'このフォルダでは、まだ使っていません。'}
+            </p>
+          )}
+        </>
+      ) : (
+        <Care>コードの索引を使えません。{look.why === '' ? '' : `Kiroの返事: ${look.why}`}</Care>
+      )}
+      <Alert>{action.error}</Alert>
+    </div>
   );
 }
 

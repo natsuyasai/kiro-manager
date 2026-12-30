@@ -83,6 +83,10 @@ interface Talk {
   requests: Request[];
   /** ワークフローが有効な会話 */
   flows: boolean;
+  /** できるまで繰り返す進め方を使える */
+  goals: boolean;
+  /** コードの索引を使える */
+  code: boolean;
   /** 自分の判断で、コマンドを裏で始めてよい */
   backs: boolean;
   /** 作業の初めに受け取った指示 */
@@ -977,6 +981,13 @@ function tellBack(id: string, status: string): void {
   });
 }
 
+/** このPCの言語サーバー */
+const server = (name: string, language: string, isAvailable: boolean): Json => ({
+  name,
+  languages: [language],
+  isAvailable,
+});
+
 /** 裏のコマンドが終わると、本物は自分から話す */
 async function endBack(id: string, status: string): Promise<void> {
   const b = backs.get(id);
@@ -1428,6 +1439,17 @@ const STEPS = {
   review: { title: '見直す', what: '結果を見直す。' },
 } as const;
 
+/** できるまで繰り返す進め方。文の初めに書いた時だけ始まる */
+async function playGoal(t: Talk, q: string): Promise<void> {
+  setLog(`goal=${/^\/goal --max (\d+) /.exec(q)?.[1] ?? ''}`);
+  if (bad('nogoal')) {
+    await playWork(t, q);
+    return;
+  }
+  startFlow(t);
+  await say(t.id, 'できるまで繰り返します。\n');
+}
+
 async function playFlow(t: Talk, q: string): Promise<void> {
   if (/ワークフローを使わずに/.test(q)) {
     await playWork(t, t.order);
@@ -1530,7 +1552,13 @@ async function prompt(t: Talk, q: string): Promise<void> {
   const isMain = q.includes(`${FENCE}manager`);
   if (q.includes('あなたは、「')) t.order = q;
   if (!/枠を読み取れませんでした/.test(q))
-    await (isMain ? playMain(t, q) : t.flows ? playFlow(t, q) : playWork(t, q));
+    await (isMain
+      ? playMain(t, q)
+      : t.goals && q.startsWith('/goal ')
+        ? playGoal(t, q)
+        : t.flows
+          ? playFlow(t, q)
+          : playWork(t, q));
   else if (isMain)
     await say(t.id, block('manager', JSON.stringify({ v: 1, key: t.key, actions: [] })));
   else if (t.ended !== undefined) await across(t, t.ended);
@@ -1614,6 +1642,8 @@ async function receive(m: Json): Promise<void> {
         requests: [],
         notes: new Map(),
         flows: enabled,
+        code: dig(params, '_meta', 'kiro', 'settings', 'codeIntelligence', 'enabled') === true,
+        goals: dig(params, '_meta', 'kiro', 'settings', 'goal', 'enabled') === true,
         backs:
           dig(
             params,
@@ -1665,6 +1695,16 @@ async function receive(m: Json): Promise<void> {
       }
       setOption(t, asText(params['configId']), asText(params['value']));
       ok({ configOptions: optionsOf(t) });
+      return;
+    }
+    case '_kiro/codeIntelligence': {
+      const on = talks.get(asText(params['sessionId']))?.code === true;
+      const lspServers = [server('ts-ls', 'typescript', true), server('gopls', 'go', false)];
+      ok(
+        on
+          ? { success: true, status: { initialized: false, languages: [], lspServers } }
+          : { success: false, message: 'Code intelligence is not enabled for this session' },
+      );
       return;
     }
     case '_kiro/job/output':

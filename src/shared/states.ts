@@ -152,6 +152,10 @@ const FLOW_ENDS: ReadonlySet<FlowStep['state']> = new Set<FlowState>([
   'failed',
   'aborted',
 ]);
+/** 「できるまで繰り返す」で選べる、繰り返しの上限。Kiroの初めの値は5 */
+export const ROUNDS = [3, 5, 10] as const;
+export const FIRST_ROUNDS = 5;
+
 export const flowEnded = (state: FlowState): boolean => FLOW_ENDS.has(state);
 /** 始まっていて、終わりの合図がまだない。回答を待って止まっている間も含む */
 export const flowActive = (run: Pick<FlowRun, 'state'> | null | undefined): boolean =>

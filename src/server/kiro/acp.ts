@@ -17,7 +17,14 @@ import type { Line } from './trace.ts';
 import type { Agents, Offer, OptionId } from './offer.ts';
 import { Backs, jobIn, OUT_LINES, outputIn } from './backs.ts';
 import { isLone, Subs } from './subs.ts';
-import type { ContextPart, CutShort, SandboxState, Thinking, Thought } from '../../shared/types.ts';
+import type {
+  CodeLook,
+  ContextPart,
+  CutShort,
+  SandboxState,
+  Thinking,
+  Thought,
+} from '../../shared/types.ts';
 
 const BOOT_MS = Number(process.env['KM_BOOT_MS'] ?? 90_000);
 const GRACE_MS = Number(process.env['KM_GRACE_MS'] ?? 5000);
@@ -62,6 +69,8 @@ export interface AgentOptions {
   /** 文に場所が書いてある画像。渡さなければ、文だけを送る */
   /** 時間のかかるコマンドを、Kiroの判断で裏で続けてよい */
   backs?: boolean;
+  /** コードの索引を使う */
+  code?: boolean;
   /** 応答の後に、Kiroが自分から話し終えた時の、その文 */
   onWake?: (text: string) => void;
   picturesIn?: (text: string) => Picture[];
@@ -107,6 +116,23 @@ export function chooseOption(options: unknown, yes: boolean): Json {
 }
 
 const STOPPED = '停止した';
+
+const textsIn = (v: unknown): string[] =>
+  asList(v).filter((x): x is string => typeof x === 'string');
+
+/** コードの索引の答えを読む */
+export function codeIn(answer: unknown): CodeLook {
+  const status = dig(answer, 'status');
+  const servers = asList(dig(status, 'lspServers'))
+    .filter((s) => dig(s, 'isAvailable') === true)
+    .map((s) => ({ name: asText(dig(s, 'name')), languages: textsIn(dig(s, 'languages')) }));
+  return {
+    ok: dig(answer, 'success') === true,
+    why: asText(dig(answer, 'message')).slice(0, 300),
+    servers: servers.filter((s) => s.name !== ''),
+    started: dig(status, 'initialized') === true,
+  };
+}
 
 export class Agent {
   readonly #o: AgentOptions;
@@ -182,7 +208,7 @@ export class Agent {
           _meta: {
             kiro: {
               compactionUpdates: true,
-              settings: this.#background(),
+              settings: this.#extras(),
               ...(this.#o.hooks ? hooks : {}),
             },
           },
@@ -200,18 +226,25 @@ export class Agent {
   }
 
   /** 裏で動くコマンド。autoMoveToBackgroundがオフの間は、利用者が裏に回したものだけになる */
-  #background(): Json {
+  #extras(): Json {
     const autoMoveToBackground = this.#o.backs === true;
-    return { universalBackgroundTool: { enabled: true, autoMoveToBackground } };
+    return {
+      universalBackgroundTool: { enabled: true, autoMoveToBackground },
+      codeIntelligence: { enabled: this.#o.code === true },
+    };
   }
 
   /** 会話を始める。ワークフローは、使うことを選んだ作業だけで有効にする */
   async open(
     cwd: string,
     onUpdate: (when: 'live' | 'late') => void,
-    flows = false,
+    { flows = false, goals = false } = {},
   ): Promise<Session> {
-    const settings = { workflows: { enabled: flows }, ...this.#background() };
+    const settings = {
+      workflows: { enabled: flows },
+      goal: { enabled: goals },
+      ...this.#extras(),
+    };
     const meta = { kiro: { settings } };
     const r = await this.call('session/new', { cwd, mcpServers: [], _meta: meta }, BOOT_MS);
     if (flows) this.#onStep = () => onUpdate('late');
@@ -293,6 +326,10 @@ export class Agent {
   }
   sandboxOf(session: string): SandboxState | null {
     return this.#sandboxes.get(session) ?? null;
+  }
+  async lookCode(sessionId: string): Promise<CodeLook> {
+    const params = { sessionId, subcommand: 'status' };
+    return codeIn(await this.call('_kiro/codeIntelligence', params, BACK_MS));
   }
   woke(text: string): void {
     this.#o.onWake?.(text);
@@ -607,6 +644,9 @@ export class Session {
   background(params: Json): void {
     this.backs.take(params, this.tools);
     this.#onUpdate(this.turn ? 'live' : 'late');
+  }
+  async lookCode(): Promise<CodeLook> {
+    return await this.#agent.lookCode(this.id);
   }
   async backOutput(id: string): Promise<string> {
     return await this.#agent.backOutput(this.id, id);

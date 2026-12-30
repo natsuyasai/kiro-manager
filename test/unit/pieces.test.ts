@@ -345,6 +345,7 @@ describe('台帳', () => {
       max: 3,
       hooks: true,
       backs: false,
+      code: false,
       wtRoot: 'w',
       root: 'r',
       sendKey: 'enter',

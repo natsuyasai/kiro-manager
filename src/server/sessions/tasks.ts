@@ -15,7 +15,14 @@ import { askedBy } from '../kiro/actors.ts';
 import type { Actor, ActorOptions } from '../kiro/actors.ts';
 import { readReport, reportRule } from '../kiro/blocks.ts';
 import type { ReadReport, Unread } from '../kiro/blocks.ts';
-import { flowHandover, flowIntro, NO_FLOW, planApproved } from '../kiro/flow-prompts.ts';
+import {
+  flowHandover,
+  flowIntro,
+  goalIntro,
+  goalOrder,
+  NO_FLOW,
+  planApproved,
+} from '../kiro/flow-prompts.ts';
 import { rangeNote } from '../kiro/range-prompts.ts';
 import { taskHandover, taskParts } from '../kiro/prompts.ts';
 import { joined, spoken } from '../kiro/spoken.ts';
@@ -53,7 +60,8 @@ export class Tasks {
       handed: t.handed === undefined ? null : this.#parts.handed.dirOf(t.id),
       windows: WIN,
     });
-    const flows = t.flow === undefined ? [] : [{ text: flowIntro().trim() }];
+    const way = t.rounds === undefined ? flowIntro : goalIntro;
+    const flows = t.flow === undefined ? [] : [{ text: way().trim() }];
     const past = t.flow === undefined ? '' : flowHandover(t.flow);
     const range = this.#parts.permits.range(t.project);
     const note = range === null ? '' : rangeNote(range);
@@ -168,6 +176,7 @@ export class Tasks {
         for (const f of placesIn(w.dir, tool)) keep.edited(f);
       },
       ...(t.flow === undefined ? {} : { flow: this.#flowOf(t) }),
+      goals: t.rounds !== undefined,
     });
     if (actor.note !== '') this.#core.setTask(t, { warn: actor.note });
     const order = text === '' ? '' : `\n今回の指示:\n${text}`;
@@ -227,7 +236,8 @@ export class Tasks {
       if (t.halt !== null) throw new Fail(t.halt);
       const { actor, ...first } = await this.#taskActor(t, w, order);
       actor.onTurn = () => this.#parts.orders.started(t);
-      let { text } = first;
+      const goal = t.rounds !== undefined && t.flow?.approved === true ? t.rounds : null;
+      let text = goal === null ? first.text : goalOrder(goal, first.text);
       // Kiroを起動する間に止められた
       const { halt } = this.#core.taskOf(t.id);
       if (halt !== null) throw new Fail(halt);

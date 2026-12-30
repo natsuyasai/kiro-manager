@@ -320,6 +320,8 @@ export interface Task {
   orders?: Order[];
   /** 2.5までの記録と、ワークフローを使わない作業にはない */
   flow?: Flow;
+  /** できるまで繰り返す時の、繰り返しの上限。2.47までの記録と、使わない時はない */
+  rounds?: number;
   /** いちばん新しい応答が使ったモデル。2.8までの記録にはない */
   used?: KiroUse;
   /** いちばん新しいKiroのセッション。2.27までの記録と、まだ始めていない作業にはない */
@@ -798,6 +800,8 @@ export interface Settings {
   hooks: boolean;
   /** 時間のかかるコマンドを、Kiroの判断で裏で続けてよい。初めはオフ */
   backs: boolean;
+  /** Kiroのコードの索引を使う。初めはオフ */
+  code: boolean;
   /** worktreeの保存先 */
   wtRoot: string;
   /** 既定のフォルダ。場所を指定しないプロジェクトは、この中に作る */
@@ -932,6 +936,18 @@ export interface BackView {
   state: BackState;
   at: string;
   ended?: string;
+}
+
+/** コードの索引の様子 */
+export interface CodeLook {
+  /** 索引を使えるか */
+  ok: boolean;
+  /** 使えない時に、Kiroが返した理由。なければ空 */
+  why: string;
+  /** このPCで使える言語サーバー。定義や参照を、正確にたどれる */
+  servers: { name: string; languages: string[] }[];
+  /** 言語サーバーを、このフォルダで使い始めてある */
+  started: boolean;
 }
 
 export interface ActorView {
@@ -1234,6 +1250,8 @@ export interface NewSession {
   done: string;
   /** Kiroのワークフローを使う */
   flow?: boolean;
+  /** できるまで繰り返す（Kiroのゴール）。繰り返しの上限。flowより優先する */
+  rounds?: number;
 }
 
 interface ById {
@@ -1325,6 +1343,8 @@ export interface Ops {
   /** 裏で動くコマンドの出力を見る、止める。taskがnullなら、メインセッション */
   backOut: { project: string; task: string | null; id: string };
   stopBack: { project: string; task: string | null; id: string };
+  /** コードの索引の様子を、Kiroに聞く */
+  lookCode: { project: string; task: string | null };
   /** 応答を待たせているコマンドを、裏に回す。idは、操作の番号 */
   moveBack: { project: string; task: string | null; id: string };
   /** 完了の報告を確認済みにする。jobは依頼 */
@@ -1391,6 +1411,8 @@ export interface Ops {
     place: PlaceInput | null;
     /** Kiroのワークフローを使う */
     flow?: boolean;
+    /** できるまで繰り返す（Kiroのゴール）。繰り返しの上限 */
+    rounds?: number;
   };
   dropTask: ById;
   answer: { id: string; text: string };
@@ -1447,6 +1469,7 @@ export interface OpResults {
   browse: Folders;
   kit: { items: KitItem[] };
   backOut: { text: string };
+  lookCode: CodeLook;
   nearby: { items: FolderItem[] };
   look: Look;
   addPlace: { id: string };

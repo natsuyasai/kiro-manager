@@ -166,6 +166,7 @@ export class Core {
       max: 2,
       hooks: true,
       backs: false,
+      code: false,
       wtRoot: this.options.wtRoot,
       root: this.options.root,
       sendKey: 'enter',

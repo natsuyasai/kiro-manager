@@ -447,6 +447,12 @@ export class ScreenWorld {
           : { saved: true, wide: [] },
       mergedAll: ({ sure }) => ({ missing: sure ? [] : this.unmerged }),
       findRules: () => ({ files: this.found === null ? [] : [this.found] }),
+      lookCode: () => ({
+        ok: true,
+        why: '',
+        servers: [{ name: 'ts-ls', languages: ['typescript'] }],
+        started: false,
+      }),
       backOut: () => ({ text: 'ready in 300 ms\nLocal: http://localhost:5173/' }),
       kit: () => ({ items: this.kit }),
       readRules: () => this.preview,

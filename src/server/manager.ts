@@ -99,6 +99,7 @@ const doerOf = (p: Parts): Doer => ({
   resumeMain: (a) => p.main.resumeMain(a),
   renewMain: async (a) => await p.main.renewMain(a),
   pack: async ({ project, task }) => await p.actors.pack(task ?? mainId(project)),
+  lookCode: async ({ project, task }) => await p.actors.lookCode(task ?? mainId(project)),
   backOut: async ({ project, task, id }) => await p.actors.backOut(task ?? mainId(project), id),
   stopBack: async ({ project, task, id }) => await p.actors.stopBack(task ?? mainId(project), id),
   moveBack: async ({ project, task, id }) => await p.actors.moveBack(task ?? mainId(project), id),

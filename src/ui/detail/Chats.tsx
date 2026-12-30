@@ -15,7 +15,7 @@ import {
 import type { ChatState } from '../../shared/usage.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Fold } from '../common/parts.tsx';
-import { Backs } from './Backs.tsx';
+import { Backs, CodeIndex } from './Backs.tsx';
 import { isOwn } from '../common/select.ts';
 
 const share = (percent: number): string => (percent < 1 ? '1%未満' : `${Math.floor(percent)}%`);
@@ -226,6 +226,9 @@ export function ChatList({
               act={view.main}
               name="メインセッション"
             />
+            {view.settings.code && view.main?.session === chat.id ? (
+              <CodeIndex target={{ project: project.id, task: null }} name="メインセッション" />
+            ) : null}
           </li>
         )}
         {tasks.toReversed().map((t) => (

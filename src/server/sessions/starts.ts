@@ -1,6 +1,6 @@
 // 作業の提案と開始。同じフォルダを同時に変えないことも、ここで守る。
 import { foldName, jobTitle } from '../../shared/names.ts';
-import { isLive, isOpen } from '../../shared/states.ts';
+import { isLive, isOpen, ROUNDS } from '../../shared/states.ts';
 import type { Agreement, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
@@ -9,6 +9,24 @@ import type { Parts } from '../parts.ts';
 import { within } from '../projects/place.ts';
 
 const mergesWith = (t: Task): string => `続きの作業「${t.title}」と一緒にマージします`;
+
+/** 段に分けるか、できるまで繰り返すか。繰り返す時は、始める操作が、そのまま承認になる */
+function wayOf({
+  flow,
+  rounds,
+}: {
+  flow?: boolean;
+  rounds?: number;
+}): Pick<Task, 'flow' | 'rounds'> {
+  if (rounds !== undefined) {
+    must(
+      ROUNDS.some((r) => r === rounds),
+      '繰り返しの上限を選び直してください。',
+    );
+    return { rounds, flow: { approved: true, run: null } };
+  }
+  return flow === true ? { flow: { approved: false, run: null } } : {};
+}
 
 export class Starts {
   readonly #core: Core;
@@ -22,7 +40,7 @@ export class Starts {
   newTask(
     p: Project,
     o: Pick<Task, 'place' | 'look' | 'kind' | 'title' | 'goal' | 'done' | 'after'> &
-      Pick<Partial<Task>, 'job' | 'direct' | 'own' | 'plan' | 'led' | 'flow'>,
+      Pick<Partial<Task>, 'job' | 'direct' | 'own' | 'plan' | 'led' | 'flow' | 'rounds'>,
   ): Task {
     const at = now();
     const task = this.#core.store.put('task', {
@@ -56,6 +74,7 @@ export class Starts {
     const p = this.#core.projectOf(o.project);
     const goal = o.goal.trim();
     must(goal !== '', '作業の内容を入力してください。', 'goal');
+    const way = wayOf(o);
     let place = o.place === null ? null : this.#core.placeOf(o.place);
     must(place === null || place.project === p.id, 'ワークスペースを選び直してください。', 'place');
     if (place === null) {
@@ -79,7 +98,7 @@ export class Starts {
       after: null,
       job: job.id,
       direct: true,
-      ...(o.flow === true ? { flow: { approved: false, run: null } } : {}),
+      ...way,
     });
     this.#parts.main.inform(
       p.id,
@@ -99,6 +118,7 @@ export class Starts {
     must(title.trim() !== '', '作業名を入力してください。', 'title');
     must(goal.trim() !== '', '作業の内容を入力してください。', 'goal');
     must(done.trim() !== '', '完了の条件を入力してください。', 'done');
+    const way = wayOf(o);
     let where = t.place;
     if (where === null) {
       const seen = found(
@@ -124,8 +144,9 @@ export class Starts {
     must(this.#core.taskOf(id).state === 'proposed', 'この作業は、もう開始しています。');
     const { since } = t;
     // 共通仕様は、決める内容だけを1つの会話で書く
-    if (o.flow === true && t.kind !== 'agree') t.flow = { approved: false, run: null };
-    else delete t.flow;
+    delete t.flow;
+    delete t.rounds;
+    if (t.kind !== 'agree') Object.assign(t, way);
     this.#parts.plans.adopt(t, where);
     this.#start(t, { title: title.trim(), goal: goal.trim(), done: done.trim() });
     this.#core.chose(t, since, 'の開始を許可しました。');
