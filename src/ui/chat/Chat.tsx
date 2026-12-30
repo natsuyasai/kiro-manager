@@ -32,7 +32,7 @@ import { FinishCard } from './FinishCard.tsx';
 import { useFront } from '../browser/shell.ts';
 import { added } from '../../shared/kit.ts';
 import { KitButton } from '../common/Kit.tsx';
-import { AsideButton } from './Aside.tsx';
+import { AsideButton, AsideDialog } from './Aside.tsx';
 import { AttachButton, Attachments, filesPasted, useAttaching, useDropping } from './Attach.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
@@ -301,14 +301,15 @@ interface Props {
 
 /** 発言のメニューに入れるもの。詳細で開けるものだけ */
 const itemsFor = (
-  { requests, tasks }: { requests: readonly string[]; tasks: readonly string[] },
-  job: string | undefined,
+  { requests, tasks, forks }: Record<'requests' | 'tasks' | 'forks', readonly string[]>,
+  { job, to }: Target,
   task: string | undefined,
 ): readonly SayItem[] => [
   ...(job !== undefined && requests.includes(job)
     ? [['request', '依頼の詳細を開く'] as const]
     : []),
   ...(task !== undefined && tasks.includes(task) ? [['task', '作業の詳細を開く'] as const] : []),
+  ...(forks.includes(to.id) ? [['aside', 'ここから分けて相談'] as const] : []),
 ];
 
 const nothing = (): void => undefined;
@@ -425,6 +426,8 @@ export function Chat({
     at: DOMRect;
     side: 'start' | 'end';
   } | null>(null);
+  /** 分けた相談の窓。空なら、今の会話の最後から。閉じていればnull */
+  const [asideAt, setAsideAt] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [cursor, setCursor] = useState('');
   /** いちばん下を追いかける */
@@ -463,7 +466,7 @@ export function Chat({
   const jobs = useSame(Object.fromEntries(view.tasks.map((t) => [t.id, t.job])));
   const details = useMemo(() => {
     const requests = worksOf(view, project).flatMap((w) => (w.job === undefined ? [] : [w.job.id]));
-    return { requests, tasks: view.tasks.map((t) => t.id) };
+    return { requests, tasks: view.tasks.map((t) => t.id), forks: project.forks ?? [] };
   }, [view, project]);
   // 途中の文は、メインセッションが考えている間だけ見せる。終わった返答は会話の記録に入っている
   const live = project.main === 'running' ? withoutHalf(withoutBlock(view.main?.live ?? '')) : '';
@@ -660,8 +663,8 @@ export function Chat({
     onSought,
     () => setMissed(true),
   );
-  const menuOf = ({ job }: Target, task: string | undefined): readonly SayItem[] =>
-    itemsFor(details, job, task);
+  const menuOf = (target: Target, task: string | undefined): readonly SayItem[] =>
+    itemsFor(details, target, task);
   const calls = useCalls({
     onReply: (target: Target) => {
       setPacked(packTarget(target));
@@ -689,7 +692,7 @@ export function Chat({
       stop: state.stop,
       onStop: setCursor,
       open: state.open,
-      menuOf: ({ job }: Target, task: string | undefined) => itemsFor(state.details, job, task),
+      menuOf: (target: Target, task: string | undefined) => itemsFor(state.details, target, task),
       has: (to: ReplyTo) => spotOf(to, msgs, state.turns) !== null,
       ...calls,
     }),
@@ -836,9 +839,21 @@ export function Chat({
           onPick={(item) => {
             // 詳細を開いた後も、押した発言のボタンに、キーボードの位置を戻す。依頼の時は、詳細の側がその依頼へ移す
             closeMenu();
-            if (item === 'task') onOpen(menu.task ?? '');
+            if (item === 'aside') setAsideAt(menu.target.to.id);
+            else if (item === 'task') onOpen(menu.task ?? '');
             else onMore(menu.target.job);
           }}
+        />
+      )}
+      {asideAt === null ? null : (
+        <AsideDialog
+          project={project}
+          at={asideAt}
+          onInsert={(more) => {
+            write(added(text, more));
+            toInput();
+          }}
+          onClose={() => setAsideAt(null)}
         />
       )}
       <div className="talk-foot" ref={foot}>
@@ -936,13 +951,7 @@ export function Chat({
                 toInput();
               }}
             />
-            <AsideButton
-              project={project}
-              onInsert={(more) => {
-                write(added(text, more));
-                toInput();
-              }}
-            />
+            <AsideButton onOpen={() => setAsideAt('')} />
             <AutoSwitch view={view} project={project} />
             <SkipSwitch project={project} />
             {tied !== undefined ? (

@@ -7,7 +7,7 @@ import type { ReplyTo } from '../../shared/types.ts';
 import { IconButton } from '../common/parts.tsx';
 
 /** 発言のメニューの項目と、その名前 */
-export type SayItem = readonly ['request' | 'task', string];
+export type SayItem = readonly ['request' | 'task' | 'aside', string];
 
 interface ReplyTools {
   /** Tabで止まる発言。ほかの発言へは、上下の矢印キーで動く */

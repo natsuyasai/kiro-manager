@@ -3708,6 +3708,18 @@ export const screenSteps: Steps<ScreenWorld> = {
   '会話に、確認のカードは1枚もない': async () => await expect(cards()).toEqual([]),
 
   // 会話から分けた相談
+  'メインセッションの返事「{}」から、分けて相談できる': (w, text) => {
+    const message = said({ id: 'm0000900', who: 'main', to: 'user', text });
+    w.client.change((v) => ({
+      ...v,
+      msgs: [...v.msgs, message],
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, forks: [message.id] } : p)),
+    }));
+  },
+  'その返事までの会話での相談「{}」が、アプリに伝わる': async (_w, text) =>
+    await waitFor(() =>
+      expect(sent('askAside')).toEqual([{ project: 'j1', text, from: 'm0000900' }]),
+    ),
   '分けた相談「{}」が、アプリに伝わる': async (_w, text) =>
     await waitFor(() => expect(sent('askAside')).toEqual([{ project: 'j1', text }])),
   '分けた相談に「{}」と返事が届く': (w, text) => {

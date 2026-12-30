@@ -271,9 +271,15 @@ export class Agent {
     return session;
   }
 
-  /** 今までの会話を写した、別の会話を作る */
-  async fork(sessionId: string, cwd: string, onUpdate: () => void): Promise<Session> {
-    const params = { sessionId, cwd, mcpServers: [] };
+  /** messageIdがあれば、そこまでの会話を写す。今までの会話を写した、別の会話を作る */
+  async fork(
+    sessionId: string,
+    cwd: string,
+    onUpdate: () => void,
+    messageId = '',
+  ): Promise<Session> {
+    const kiro = messageId === '' ? {} : { messageId };
+    const params = { sessionId, cwd, mcpServers: [], _meta: { kiro } };
     const r = await this.call('session/fork', params, BOOT_MS);
     const id = asText(dig(r, 'sessionId'));
     if (id === '' || id === sessionId) throw new Fail('Kiroが、会話をコピーできませんでした');
@@ -623,6 +629,8 @@ export class Session {
   readonly asked = new Set<string>();
   /** この会話で任せたサブエージェント。その返事と操作は、textとtoolsに混ぜない */
   readonly subs = new Subs();
+  /** 最後に終わった応答の、Kiroの番号。知らせなければ空 */
+  ended = '';
   /** 裏で動くコマンド。応答が変わっても残す */
   readonly backs = new Backs();
   /** Kiroが自分から話し始めた時の、返事の長さ */
@@ -783,6 +791,7 @@ export class Session {
       if (!this.turn) this.#woke = this.text.length;
     }
     if (mark === 'turn_end') {
+      this.ended = asText(dig(u, '_meta', 'kiro', 'messageId')) || this.ended;
       this.talking = false;
       if (!this.turn && !this.side && this.#woke !== null)
         this.#agent.woke(this.text.slice(this.#woke));

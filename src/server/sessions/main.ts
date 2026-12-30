@@ -368,11 +368,12 @@ export class MainSession {
         // することだけを書いた返答は、その記録が会話に残る
         if (body !== '' || actions.length === 0) {
           const quiet = body === '' && known.lead;
-          this.#core.log(id, 'main', 'user', body === '' ? '（本文なし）' : body, {
+          const said = this.#core.log(id, 'main', 'user', body === '' ? '（本文なし）' : body, {
             quiet,
             ...more,
             ...of,
           });
+          if (actor.session !== null) this.#parts.asides.mark(id, said, actor.session);
         }
         for (const a of actions) await lead.act(p, a, talk);
         // することだけを書いた返答では、考えた内容を、その記録に付ける

@@ -1718,6 +1718,8 @@ async function receive(m: Json): Promise<void> {
       const id = `${from.id}-fork${++count}`;
       const copy: Talk = { ...from, id, steers: [], stop: null, busy: false, copied: true };
       copy.model = OWN_MODEL;
+      const at = asText(dig(params, '_meta', 'kiro', 'messageId'));
+      if (at !== '') copy.turns = Number(at.split('/').at(-2));
       talks.set(id, copy);
       ok({ sessionId: id, configOptions: optionsOf(copy) });
       return;
@@ -1885,6 +1887,8 @@ async function receive(m: Json): Promise<void> {
         return;
       }
       tellFilled(t, ++t.said);
+      const messageId = `${t.id}/${t.turns}/turn-end`;
+      info(t.id, { kind: 'turn_end', stopReason: 'end_turn', messageId });
       ok({ stopReason: once('toolong') ? 'max_tokens' : 'end_turn' });
       // 本物のKiroも、応答の後に知らせを送ることがある
       update(t.id, { sessionUpdate: 'session_info_update' });

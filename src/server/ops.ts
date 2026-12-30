@@ -170,7 +170,11 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   stopMain: byProject,
   pack: talkOf,
   lookCode: talkOf,
-  askAside: (a) => ({ ...byProject(a), text: text(a, 'text') }),
+  askAside: (a) => ({
+    ...byProject(a),
+    text: text(a, 'text'),
+    ...(a['from'] === undefined ? {} : { from: text(a, 'from') }),
+  }),
   closeAside: byProject,
   memories: byProject,
   backOut: (a) => ({ ...talkOf(a), ...byId(a) }),

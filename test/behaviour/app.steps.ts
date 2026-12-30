@@ -863,6 +863,14 @@ export const appSteps: Steps<AppWorld> = {
     await x.do('askAside', { project: x.project, text });
     await x.until((v) => v.projects[0]?.aside?.state === 'ready', '相談の返事');
   },
+  '{}つ目の返事までの会話から分けて「{}」と相談し、返事を待つ': async (w, n, text) => {
+    const x = await w.tool();
+    const from = (await x.view()).projects[0]?.forks?.[Number(n) - 1] ?? '';
+    await x.do('askAside', { project: x.project, text, from });
+    await x.until((v) => v.projects[0]?.aside?.state === 'ready', '相談の返事');
+  },
+  分けて相談できる返事はない: async (w) =>
+    expect((await w.view()).projects[0]?.forks ?? []).toEqual([]),
   '分けた相談に「{}」と返ってくる': async (w, text) =>
     expect((await w.view()).projects[0]?.aside?.talk.at(-1)).toEqual({ who: 'kiro', text }),
   '分けた相談は、{}往復ある': async (w, n) =>

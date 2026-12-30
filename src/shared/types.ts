@@ -1116,6 +1116,8 @@ export type ProjectView = Omit<Project, 'inbox'> & {
   advice: Advice | null;
   /** メインセッションの会話から分けた相談。なければない */
   aside?: Aside;
+  /** そこから分けて相談できる、メインセッションの返事の番号。今の会話の分だけ */
+  forks?: string[];
 };
 
 /** 画面に渡していない古い発言のある所 */
@@ -1366,7 +1368,12 @@ export interface Ops {
   backOut: { project: string; task: string | null; id: string };
   stopBack: { project: string; task: string | null; id: string };
   /** 今の会話を写して、別に相談する */
-  askAside: { project: string; text: string };
+  askAside: {
+    project: string;
+    text: string;
+    /** ここまでの会話から始める、メインセッションの返事。なければ、最後まで。始めた後は使わない */
+    from?: string;
+  };
   closeAside: ByProject;
   /** Kiroが自分で覚えていることを、メインセッションのKiroに聞く */
   memories: ByProject;

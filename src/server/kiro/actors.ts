@@ -458,9 +458,9 @@ export class Actors {
   }
 
   /** メインセッションの会話を写す。写しからは、何も変えられない */
-  async forkMain(actor: Actor, cwd: string, onUpdate: () => void): Promise<Session> {
+  async forkMain(actor: Actor, cwd: string, onUpdate: () => void, from: string): Promise<Session> {
     const session = found(actor.session, 'Kiroとの会話が始まっていません。');
-    return await this.#background(actor.agent.fork(session.id, cwd, onUpdate));
+    return await this.#background(actor.agent.fork(session.id, cwd, onUpdate, from));
   }
 
   async stopBack(id: string, job: string): Promise<void> {

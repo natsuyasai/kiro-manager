@@ -1,5 +1,5 @@
 // メインセッションの会話の写しでする、別の相談。元の会話には混ざらず、ファイルも変えない。
-import type { Aside, AsideSaid, Ops } from '../../shared/types.ts';
+import type { Aside, AsideSaid, Ops, ProjectView } from '../../shared/types.ts';
 import { withoutBlocks } from '../../shared/replies.ts';
 import type { Core } from '../common/core.ts';
 import { must, reasonOf } from '../common/errors.ts';
@@ -12,6 +12,8 @@ import type { Parts } from '../parts.ts';
 const MAX_TEXT = 4000;
 const MAX_ANSWER = 20_000;
 const MAX_TALK = 40;
+/** 画面に渡す、分けられる返事の数。新しいほうから */
+const MAX_FORKS = 100;
 
 const FIRST = `ここからは、管理アプリが作った、この会話のコピーです。利用者が、元の会話とは別に相談しています。
 - 元の会話には、ここでの話は伝わりません。
@@ -34,16 +36,49 @@ export class Asides {
   /** 起動している間だけ覚える */
   readonly #all = new Map<string, Going>();
 
+  /** 返事ごとの、Kiroの番号。会話が新しくなると、使えなくなる */
+  readonly #marks = new Map<
+    string,
+    { session: Session; compacted: number; at: Map<string, string> }
+  >();
+
   constructor(parts: Parts) {
     this.#core = parts.core;
     this.#parts = parts;
   }
 
-  of(project: string): { aside?: Aside } {
+  /** 終わったばかりの応答の番号を、会話に残した返事に結び付ける */
+  mark(project: string, message: string, session: Session): void {
+    if (session.ended === '') return;
+    const old = this.#marks.get(project);
+    // Kiroが会話をまとめると、それより前には戻れない
+    const { compacted } = session;
+    const same = old?.session === session && old.compacted === compacted;
+    const at = same ? old.at : new Map<string, string>();
+    if ([...at.values()].includes(session.ended)) return;
+    at.set(message, session.ended);
+    this.#marks.set(project, { session, compacted, at });
+  }
+
+  /** 今の会話の中の、そこから分けられる返事 */
+  #from(project: string): ReadonlyMap<string, string> {
+    const marks = this.#marks.get(project);
+    const actor = this.#parts.actors.running.get(mainId(project));
+    if (marks === undefined || actor === undefined || actor.agent.dead) return new Map();
+    const same = actor.session === marks.session && marks.session.compacted === marks.compacted;
+    return same ? marks.at : new Map();
+  }
+
+  of(project: string): Pick<ProjectView, 'aside' | 'forks'> {
+    const ids = [...this.#from(project).keys()].slice(-MAX_FORKS);
+    const forks = ids.length === 0 ? {} : { forks: ids };
     const going = this.#all.get(project);
-    if (going === undefined) return {};
+    if (going === undefined) return forks;
     // 写しは、元の会話と同じKiroの中にある
-    return { aside: going.actor.agent.dead ? { ...going.view, state: 'over' } : going.view };
+    return {
+      ...forks,
+      aside: going.actor.agent.dead ? { ...going.view, state: 'over' } : going.view,
+    };
   }
 
   #put(going: Going, change: Partial<Aside>): void {
@@ -51,7 +86,7 @@ export class Asides {
     this.#core.touch();
   }
 
-  async askAside({ project, text }: Ops['askAside']): Promise<void> {
+  async askAside({ project, text, from }: Ops['askAside']): Promise<void> {
     const p = this.#core.projectOf(project);
     const said = text.trim();
     must(said !== '', '相談の内容を入力してください。', 'text');
@@ -63,14 +98,14 @@ export class Asides {
       '元の会話が新しくなったため、この相談は続けられません。閉じてから、始め直してください。',
     );
     const first = old === undefined;
-    const going = old ?? (await this.#begin(project, p.dir));
+    const going = old ?? (await this.#begin(project, p.dir, from));
     const talk: AsideSaid[] = [...going.view.talk, { who: 'me' as const, text: said }];
     this.#put(going, { state: 'thinking', talk: talk.slice(-MAX_TALK), why: '' });
     void this.#answer(project, going, first ? FIRST + said : said);
   }
 
-  /** 今の会話の、最後までを写す */
-  async #begin(project: string, cwd: string): Promise<Going> {
+  /** 今の会話の、最後までか、選んだ返事までを写す */
+  async #begin(project: string, cwd: string, from?: string): Promise<Going> {
     const { actors } = this.#parts;
     const actor = actors.running.get(mainId(project));
     must(
@@ -81,7 +116,9 @@ export class Asides {
       !actor.busy && actor.packing === null,
       'メインセッションの応答が終わってから、始めてください。',
     );
-    const session = await actors.forkMain(actor, cwd, () => this.#core.touch());
+    const at = from === undefined ? '' : this.#from(project).get(from);
+    must(at !== undefined, 'この返事の会話は、もう新しくなったため、ここからは分けられません。');
+    const session = await actors.forkMain(actor, cwd, () => this.#core.touch(), at);
     const view: Aside = { id: random(), state: 'ready', talk: [], why: '' };
     const going: Going = { actor, session, tuner: new Tuner(session), view };
     this.#all.set(project, going);

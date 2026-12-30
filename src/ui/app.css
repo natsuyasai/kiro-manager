@@ -3091,6 +3091,8 @@ select.effect.ng {
   flex-wrap: wrap;
   gap: 4px 16px;
   align-items: center;
+}
+
 /* 会話から分けた相談 */
 .aside-talk {
   display: grid;
