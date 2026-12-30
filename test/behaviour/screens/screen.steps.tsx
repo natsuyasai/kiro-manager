@@ -3715,6 +3715,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(sent('pack')).toEqual([{ project: 'j1', task: null }])),
   'メインセッションが、会話をまとめ始める': (w) =>
     w.client.change((v) => ({ ...v, main: { ...acting('3f0c2a7e-main'), packing: true } })),
+  '詳細から、「{}」がなくなる': async (_w, name) =>
+    await waitFor(() => expect(within(pane()).queryByRole('button', { name })).toBeNull(), SLOW),
   メインセッションが応答を始める: (w) =>
     w.client.change((v) => ({
       ...v,
