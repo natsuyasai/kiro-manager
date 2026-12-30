@@ -65,10 +65,8 @@ await part('aside', p, async () => {
   await p.keyboard.press('Escape');
 });
 await part('menu', p, async () => {
-  const row = p.getByRole('article').filter({ hasText: '分かりました。' }).first();
-  const at = (await row.count()) > 0 ? row : p.locator('.log, main').first();
-  await at.hover();
-  await at.getByRole('button', { name: /^メニュー: / }).last().click();
+  await p.getByText('分かりました。', { exact: true }).last().hover();
+  await p.getByRole('button', { name: /^メニュー: 分かりました/ }).last().click();
   await shot(p, 'menu');
   await p.keyboard.press('Escape');
 });
