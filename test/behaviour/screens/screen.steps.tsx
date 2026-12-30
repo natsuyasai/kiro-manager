@@ -50,6 +50,7 @@ import {
 import type { Steps } from '../steps.ts';
 import { addAsk, addTask, now, RESET, said, YAML } from './screen-world.tsx';
 import type { ScreenWorld } from './screen-world.tsx';
+import { terminalSteps } from './terminal.steps.tsx';
 
 const COMPOSER = 'メインセッションに依頼や指示を入力';
 const SLOW = { timeout: 4000 };
@@ -885,6 +886,7 @@ const inLine = (a: Element, b: Element): boolean => {
 };
 
 export const screenSteps: Steps<ScreenWorld> = {
+  ...terminalSteps,
   // 点検で見つけた分
   '作業「{}」が、「{}」という理由で順番を待っている': (w, title, why) =>
     addTask(w.client, { title, state: 'queued', begun: false, area: null, why }),

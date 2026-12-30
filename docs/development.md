@@ -28,7 +28,7 @@ flowchart LR
 
 画面のテストには、初めに `pnpm exec playwright install chromium` が要ります。入っているChromiumを使う時は、環境変数 `KM_CHROME` にパスを書きます。
 
-インストールの時にプログラムを動かしてよいパッケージは、[pnpm-workspace.yaml](../pnpm-workspace.yaml) の `allowBuilds` に書いた esbuild だけです。ほかにもあるパッケージを足すと、`pnpm install` が失敗します。前に `npm ci` をしたフォルダでは、`node_modules` を消してから `pnpm install` をします。
+インストールの時にプログラムを動かしてよいパッケージは、[pnpm-workspace.yaml](../pnpm-workspace.yaml) の `allowBuilds` に書いた esbuild だけです。node-pty には、Windows用のできあがった部品が入っているので、プログラムを動かさずに使います。ほかにもあるパッケージを足すと、`pnpm install` が失敗します。Windowsのほかでターミナルを試す時は、`node_modules/node-pty` で `node-gyp rebuild` をします。前に `npm ci` をしたフォルダでは、`node_modules` を消してから `pnpm install` をします。
 
 ## ふるまいを先に決める
 
@@ -69,6 +69,7 @@ lintは「誤り」と「怪しい書き方」の規則をすべてエラーに�
 | `src/server/approvals/` | 許可の求めと、自動で決める決まり |
 | `src/server/changes/` | 作業用コピー、変更前のバックアップ、検査、承認、元に戻す |
 | `src/server/kiro/` | Kiro CLIとの通信と、渡す文 |
+| `src/server/terminal/` | 利用者のターミナル。1つごとに小さなプロセス（`host.ts`）が動き、その中でシェルをWindowsの擬似コンソールにつなぐ。今の画面はアプリが覚え、開いた画面へHTTPで流し続ける。記録には残さない |
 | `src/ui/browser/` | 通知、インストール、鍵の受け渡し、アプリが止まっている時の画面 |
 | `src/ui/chat/`、`detail/`、`tree/`、`home/`、`settings/` | 中央の会話、右の詳細、左のツリー、ホーム、設定。部品の隣に、Storybookの例とテスト（`*.stories.tsx`）を置く |
 | `src/shared/` | 画面と管理アプリの両方で使う型と決まり |

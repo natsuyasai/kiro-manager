@@ -433,6 +433,7 @@ export class Overview {
       ...recent(msgs.get(project) ?? []),
       perms: this.#core.store.all('perm', (p) => p.project === project).slice(-300),
       areas: this.#core.store.all('area', (a) => a.project === project && a.mode !== 'read'),
+      terms: this.#parts.terms.views,
       running: this.#parts.actors.running.size,
       kept: this.#core.store.all('area').reduce((n, a) => n + a.bytes, 0),
     };

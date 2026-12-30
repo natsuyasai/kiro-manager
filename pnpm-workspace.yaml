@@ -1,6 +1,8 @@
 # インストールの時にプログラムを動かしてよいパッケージ。ここにないものがあると、インストールは失敗する
 allowBuilds:
   esbuild: true
+  # 出来合いの部品が入っているので、組み立てのプログラムは動かさない
+  node-pty: false
 strictDepBuilds: true
 # 部品に付いてくる、AIエージェント向けの手順書は使わない
 skills:

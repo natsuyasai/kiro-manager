@@ -299,6 +299,11 @@ export class Projects {
       !guests.some((t) => isLive(t.state) || t.checking),
       'ほかのプロジェクトに、このフォルダの中で実行中の作業があります。停止してから、フォルダ名を変更してください。',
     );
+    // 開いているターミナルは、そのフォルダを使い続ける。Windowsでは、名前を変えられない
+    must(
+      !this.#parts.terms.views.some((t) => within(p.dir, t.dir)),
+      'このフォルダの中で、ターミナルを開いています。閉じてから、フォルダ名を変更してください。',
+    );
     const dir = path.join(path.dirname(p.dir), folder);
     const same = foldName(dir) === foldName(p.dir);
     must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');

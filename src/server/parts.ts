@@ -31,6 +31,7 @@ import type { Areas } from './changes/areas.ts';
 import type { Undo } from './changes/undo.ts';
 import type { Checks } from './changes/checks.ts';
 import type { Agreements } from './changes/agreements.ts';
+import type { Terms } from './terminal/terms.ts';
 import type { Overview } from './overview.ts';
 
 export interface Parts {
@@ -66,5 +67,6 @@ export interface Parts {
   undo: Undo;
   checks: Checks;
   agreements: Agreements;
+  terms: Terms;
   overview: Overview;
 }

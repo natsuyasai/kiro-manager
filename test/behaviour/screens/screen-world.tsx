@@ -276,6 +276,8 @@ class Acting extends FakeClient {
           ...v,
           places: v.places.map((p) => (p.id === at ? { ...p, pick } : p)),
         }));
+    } else if (op === 'closeTerm') {
+      this.change((v) => ({ ...v, terms: v.terms.filter((t) => t.id !== args.id) }));
     } else if (op === 'loadModels') {
       this.change((v) => ({ ...v, models: MODELS }));
     }
@@ -350,6 +352,24 @@ export function addAsk(client: FakeClient, a: Ask): void {
     since: a.at,
   });
   client.change((v) => ({ ...v, asks: [...v.asks, a], turns: [...v.turns, card] }));
+}
+
+/** ターミナルを開いたことにし、入力を待つ印を出す */
+export function openTerm(
+  client: FakeClient,
+  { project: of, place: at }: Ops['openTerm'],
+): OpResults['openTerm'] {
+  let id = '';
+  client.change((v) => {
+    const dir =
+      v.places.find((p) => p.id === at)?.dir ?? v.projects.find((p) => p.id === of)?.dir ?? '';
+    const name = v.places.find((p) => p.id === at)?.name ?? 'プロジェクトのフォルダ';
+    id = `n${v.terms.length + 1}`;
+    client.prints(id, `PS ${dir}> `);
+    const made = { id, project: of, place: at, name, dir, shell: 'PowerShell 7', over: null };
+    return { ...v, terms: [...v.terms, made] };
+  });
+  return { id };
 }
 
 /** PCにあることにするフォルダ */
@@ -467,6 +487,11 @@ export class ScreenWorld {
           ? refuse('Windowsやプログラムのフォルダは使えません。', 'dir')
           : { ...this.move, dir, from: project().dir },
       ...this.guides.answers,
+      openTerm: (args) => (this.noTerm === '' ? openTerm(this.client, args) : refuse(this.noTerm)),
+      typeTerm: ({ id, text }) => {
+        this.client.prints(id, text.replaceAll('\r', '\r\n'));
+        return {};
+      },
       quit: () => (this.noQuit === '' ? {} : refuse(this.noQuit)),
       loadModels: () => (this.noModels === '' ? {} : refuse(this.noModels)),
     },
@@ -487,4 +512,6 @@ export class ScreenWorld {
   /** 初めの、画面の題名 */
   title = '';
   canvas = within(document.body);
+  /** ターミナルを開けない理由 */
+  noTerm = '';
 }

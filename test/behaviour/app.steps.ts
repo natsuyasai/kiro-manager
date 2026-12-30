@@ -72,6 +72,7 @@ import type { Tool } from '../support/boot.ts';
 import { trustNamed } from '../support/trust.ts';
 import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
+import { terminalSteps } from './terminal.steps.ts';
 
 const AGREE = '配送日のAPI契約を決める';
 
@@ -793,6 +794,7 @@ const letGo = async (w: AppWorld): Promise<void> =>
   fs.writeFileSync(path.join((await w.tool()).data, 'practice-flowgo'), '');
 
 export const appSteps: Steps<AppWorld> = {
+  ...terminalSteps,
   'メインセッションは、「{}」を待っていると分かる': async (w, label) => {
     const stage = (['boot', 'model', 'reply'] as const).find((s) => STAGE_TEXT[s] === label);
     if (stage === undefined) throw new Error(`知らない段階です: ${label}`);

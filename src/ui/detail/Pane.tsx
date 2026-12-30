@@ -40,6 +40,7 @@ import { PlacePane } from './PlacePane.tsx';
 import { RequestPane } from './RequestPane.tsx';
 import { TalkFoot, TalkLog } from './Talk.tsx';
 import { Structure } from '../common/Structure.tsx';
+import { Terms, termsOf } from './Terms.tsx';
 import { MANY, WorkList } from './Works.tsx';
 import type { Many } from './Works.tsx';
 import { grouped, sought, worksOf } from '../common/works.ts';
@@ -411,22 +412,57 @@ function OwnPane({ view, task }: { view: View; task: TaskView }): ReactNode {
   );
 }
 
-/** 何も選んでいない時に見せるもの。works: 依頼と作業の一覧 / files: ファイルの一覧 / info: IDと使用量、構成、モデル */
-export type Side = 'works' | 'files' | 'info';
+/** 何も選んでいない時に見せるもの。works: 依頼と作業の一覧 / files: ファイルの一覧 / info: IDと使用量、構成、モデル / term: ターミナル */
+export type Side = 'works' | 'files' | 'info' | 'term';
 
 export const SIDE_LABEL: Record<Side, string> = {
   works: '依頼と作業',
   files: 'ファイル',
   info: 'プロジェクトの情報',
+  term: 'ターミナル',
 };
 
-/** 何も選んでいない時。進み具合の一覧と、プロジェクトの情報を切り替える */
+/** 何も選んでいない時に、見せるものを切り替える */
+function SideTabs({
+  side,
+  terms,
+  onSide,
+}: {
+  side: Side;
+  /** 開いているターミナルの数 */
+  terms: number;
+  onSide: (side: Side) => void;
+}): ReactNode {
+  return (
+    <div className="row tabs side-tabs">
+      {(['works', 'files', 'info', 'term'] as const).map((id) => (
+        <button
+          key={id}
+          type="button"
+          className="tab"
+          aria-pressed={side === id}
+          onClick={() => onSide(id)}
+        >
+          {SIDE_LABEL[id]}
+          {id === 'term' && terms > 0 ? (
+            <span className="mut">
+              {' '}
+              {terms}
+              <span className="sr">つ</span>
+            </span>
+          ) : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 何も選んでいない時。進み具合の一覧、ファイル、プロジェクトの情報のどれか */
 function Overview({
   view,
   project,
   works,
   side,
-  onSide,
   mapped,
   find,
   onFind,
@@ -441,8 +477,7 @@ function Overview({
   view: View;
   project: ProjectView;
   works: readonly Work[];
-  side: Side;
-  onSide: (side: Side) => void;
+  side: Exclude<Side, 'term'>;
   /** 構成の図を、頼まれて開いた回数 */
   mapped: number;
   find: string;
@@ -455,19 +490,6 @@ function Overview({
 }): ReactNode {
   return (
     <>
-      <div className="row tabs side-tabs">
-        {(['works', 'files', 'info'] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            className="tab"
-            aria-pressed={side === id}
-            onClick={() => onSide(id)}
-          >
-            {SIDE_LABEL[id]}
-          </button>
-        ))}
-      </div>
       {side === 'works' ? (
         <section className="stack" aria-label={SIDE_LABEL.works}>
           {works.length === 0 && find === '' ? null : (
@@ -720,6 +742,8 @@ export function Pane({
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   /** 完了を並べている数。作業を開いて戻っても、同じ所まで並べる */
   const [many, setMany] = useState(MANY);
+  /** 選んだターミナル */
+  const [term, setTerm] = useState<string | null>(null);
   const task = view.tasks.find((t) => t.id === now);
   const place = view.places.find((p) => p.id === now);
   const works = worksOf(view, project);
@@ -737,6 +761,16 @@ export function Pane({
       : parent !== undefined && parent.id === base
         ? { to: parent.id, name: '依頼' }
         : { to: MAIN, name: SIDE_LABEL[side] };
+  const tabs = (
+    <SideTabs
+      side={side}
+      terms={termsOf(view, project).length}
+      onSide={(to) => {
+        onFind('');
+        onSide(to);
+      }}
+    />
+  );
   const title = task?.title ?? place?.name ?? request?.title;
   // 一覧に見えている順に、前後のものへ移る
   const row = Object.values(grouped(find.trim() === '' ? works : sought(works, find, view))).flat();
@@ -813,9 +847,16 @@ export function Pane({
           onOpen={walk}
           onShow={onShow}
         />
+      ) : task === undefined && place === undefined && side === 'term' ? (
+        <div className="pane-term">
+          {top}
+          {tabs}
+          <Terms view={view} project={project} picked={term} onPick={setTerm} />
+        </div>
       ) : (
         <div className="pane-scroll" key={now}>
           {top}
+          {task === undefined && place === undefined ? tabs : null}
           {place !== undefined ? (
             <PlacePane
               view={view}
@@ -825,17 +866,18 @@ export function Pane({
               onOpen={walk}
               onSession={() => onSession(place.id)}
               onSettings={onSettings}
+              onTerm={(id) => {
+                setTerm(id);
+                onSide('term');
+                walk(MAIN);
+              }}
             />
-          ) : task === undefined ? (
+          ) : task === undefined && side !== 'term' ? (
             <Overview
               view={view}
               project={project}
               works={works}
               side={side}
-              onSide={(to) => {
-                onFind('');
-                onSide(to);
-              }}
               mapped={mapped}
               find={find}
               onFind={onFind}
@@ -847,7 +889,7 @@ export function Pane({
               many={many}
               onMany={setMany}
             />
-          ) : (
+          ) : task === undefined ? null : (
             <OwnPane key={task.id} view={view} task={task} />
           )}
         </div>
