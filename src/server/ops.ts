@@ -105,6 +105,11 @@ function target(a: Json): RuleBody['capability'] {
 }
 const byId = (a: Json): { id: string } => ({ id: text(a, 'id') });
 const byProject = (a: Json): { project: string } => ({ project: text(a, 'project') });
+/** taskがnullなら、メインセッション */
+const talkOf = (a: Json): { project: string; task: string | null } => ({
+  ...byProject(a),
+  task: a['task'] === null ? null : text(a, 'task'),
+});
 const withModel = (a: Json): { project: string; model?: string } => ({
   ...byProject(a),
   ...(a['model'] === undefined ? {} : { model: text(a, 'model') }),
@@ -163,7 +168,10 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   resumeMain: withModel,
   renewMain: withModel,
   stopMain: byProject,
-  pack: (a) => ({ ...byProject(a), task: a['task'] === null ? null : text(a, 'task') }),
+  pack: talkOf,
+  backOut: (a) => ({ ...talkOf(a), ...byId(a) }),
+  stopBack: (a) => ({ ...talkOf(a), ...byId(a) }),
+  moveBack: (a) => ({ ...talkOf(a), ...byId(a) }),
   keepGoing: byRequest,
   mergedAll: (a) => ({ ...byRequest(a), sure: yes(a, 'sure') }),
   newProject: (a) => ({
@@ -192,6 +200,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   setSettings: (a) => ({
     ...(a['max'] === undefined ? {} : { max: whole(a, 'max') }),
     ...(a['hooks'] === undefined ? {} : { hooks: yes(a, 'hooks') }),
+    ...(a['backs'] === undefined ? {} : { backs: yes(a, 'backs') }),
     ...(a['wtRoot'] === undefined ? {} : { wtRoot: text(a, 'wtRoot') }),
     ...(a['root'] === undefined ? {} : { root: text(a, 'root') }),
     ...(a['sendKey'] === undefined ? {} : { sendKey: sendKey(a) }),

@@ -353,6 +353,10 @@ const mainChat = (
     projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, chat: { id, filled, ...more } } : p)),
   }));
 };
+const mainBack = (w: ScreenWorld, more: Partial<ActorView>): void => {
+  mainChat(w, '3f0c2a7e-main', 12);
+  w.client.change((v) => ({ ...v, main: { ...acting('3f0c2a7e-main'), ...more } }));
+};
 const modelId = (name: string): string => MODELS.find((m) => m.name === name)?.id ?? '?';
 /** 会話の中の、最後の返答 */
 const replyIn = (root: HTMLElement): HTMLElement => {
@@ -3703,6 +3707,28 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '会話に、確認のカードは1枚もない': async () => await expect(cards()).toEqual([]),
 
+  // 裏で動くコマンド
+  'メインセッションが、裏で「{}」を動かしている': (w, title) =>
+    mainBack(w, { backs: [{ id: 'b1', title, state: 'running', at: ago(40) }] }),
+  'メインセッションの応答が、「{}」が終わるのを待っている': (w, title) =>
+    mainBack(w, { front: [{ id: 'c1', title, status: 'in_progress' }] }),
+  'メインセッションが裏で動かした「{}」が、失敗して終わっている': (w, title) => {
+    const at = Date.now() - 100_000;
+    const [start, end] = [at, at + 40_000].map((ms) => new Date(ms).toISOString());
+    mainBack(w, {
+      backs: [{ id: 'b1', title, state: 'failed', at: start ?? '', ended: end ?? '' }],
+    });
+  },
+  '裏の「{}」の停止が、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('stopBack')).toEqual([{ project: 'j1', task: null, id: 'b1' }]),
+    ),
+  '「{}」を裏に回すことが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('moveBack')).toEqual([{ project: 'j1', task: null, id: 'c1' }]),
+    ),
+  '時間のかかるコマンドの設定「オン」が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('setSettings')).toEqual([{ backs: true }])),
   // エージェントとスキル
   'プロジェクトのフォルダとワークスペースに、エージェント、スキル、保存した指示がある': (w) => {
     const root = { place: null, where: 'プロジェクトのフォルダ', about: '', text: '', bad: '' };

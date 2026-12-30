@@ -15,6 +15,7 @@ import {
 import type { ChatState } from '../../shared/usage.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Fold } from '../common/parts.tsx';
+import { Backs } from './Backs.tsx';
 import { isOwn } from '../common/select.ts';
 
 const share = (percent: number): string => (percent < 1 ? '1%未満' : `${Math.floor(percent)}%`);
@@ -172,7 +173,12 @@ export function TaskChat({ task, step }: { task: TaskView; step?: string }): Rea
   const pack = idle
     ? { project: task.project, task: task.id, going: act?.packing === true }
     : undefined;
-  return <ChatFacts key={chat.id} chat={chat} state={state} name={task.title} pack={pack} />;
+  return (
+    <>
+      <ChatFacts key={chat.id} chat={chat} state={state} name={task.title} pack={pack} />
+      <Backs target={{ project: task.project, task: task.id }} act={act} name={task.title} />
+    </>
+  );
 }
 
 /** メインセッションと、終わっていない作業のセッションを並べる */
@@ -214,6 +220,11 @@ export function ChatList({
                   ? { project: project.id, task: null, going: view.main.packing === true }
                   : undefined
               }
+            />
+            <Backs
+              target={{ project: project.id, task: null }}
+              act={view.main}
+              name="メインセッション"
             />
           </li>
         )}

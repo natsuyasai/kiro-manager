@@ -49,7 +49,7 @@ export class SettingsKeeper {
     this.#save(next);
   }
 
-  #save({ max, hooks, wtRoot, root, sendKey }: Settings): void {
+  #save({ max, hooks, backs, wtRoot, root, sendKey }: Settings): void {
     must(
       Number.isInteger(max) && max >= 1 && max <= MAX_AT_ONCE,
       `同時に実行する作業の数は、1から${MAX_AT_ONCE}までです。`,
@@ -64,7 +64,7 @@ export class SettingsKeeper {
       '既定のフォルダと作業用コピーの保存先は、別のフォルダにしてください。',
       foldPath(paths.wtRoot) === foldPath(this.#core.settings().wtRoot) ? 'root' : 'wtRoot',
     );
-    this.#core.store.put('kv', { ...this.#core.settings(), max, hooks, sendKey, ...paths });
+    this.#core.store.put('kv', { ...this.#core.settings(), max, hooks, backs, sendKey, ...paths });
     this.#core.touch();
   }
 

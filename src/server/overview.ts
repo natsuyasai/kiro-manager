@@ -24,6 +24,7 @@ import type {
 import type { Core } from './common/core.ts';
 import type { Actor } from './kiro/actors.ts';
 import { nowUsing } from './kiro/offer.ts';
+import { jobIn } from './kiro/backs.ts';
 import { clipped, spoken, subsOnly, toolView } from './kiro/spoken.ts';
 import { isMain, mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
@@ -131,6 +132,15 @@ export class Overview {
       a.busy && s !== null && isMain(id)
         ? subsOnly(spoken(s).marks).flatMap((m) => ('tool' in m ? [m.tool] : []))
         : [];
+    const front =
+      s?.turn === true && !a.flows.active
+        ? [...s.tools]
+            .filter(
+              ([, t]) =>
+                t['kind'] === 'execute' && t['status'] === 'in_progress' && jobIn(t) === '',
+            )
+            .map(([key, t]) => toolView(key, t))
+        : [];
     return {
       live: tailOf(a.live, 6000),
       ...(a.busy && s?.thinking !== undefined ? { thought: s.thinking } : {}),
@@ -142,6 +152,8 @@ export class Overview {
       use: nowUsing(s?.offer ?? null),
       ...(s === null || a.agent.dead ? {} : { session: s.id }),
       ...(a.packing === null ? {} : { packing: true }),
+      ...(s === null || a.agent.dead || s.backs.views.length === 0 ? {} : { backs: s.backs.views }),
+      ...(front.length === 0 ? {} : { front }),
       stepUses: a.agent.steps.flatMap((x) => {
         const use = nowUsing(x.offer);
         const title = a.flows.nameOf(x.id);

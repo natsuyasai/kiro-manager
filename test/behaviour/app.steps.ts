@@ -39,6 +39,7 @@ import {
 } from '../../src/shared/range.ts';
 import type {
   Advice,
+  BackView,
   Rule,
   AutoRange,
   DeletePreview,
@@ -723,6 +724,25 @@ const sets = async (w: AppWorld): Promise<string[]> =>
     .readFileSync(path.join((await w.tool()).data, 'practice-sets'), 'utf8')
     .trim()
     .split('\n');
+// 裏で動くコマンド
+const backOf = async (w: AppWorld, command: string): Promise<BackView> => {
+  const x = await w.tool();
+  return await x.until((v) => v.main?.backs?.find((b) => b.title === command), command);
+};
+const startBack = async (w: AppWorld, command: string): Promise<void> => {
+  w.answerAll(() => true);
+  const x = await w.tool();
+  await x.do('setSettings', { backs: true });
+  await x.do('say', { project: x.project, text: '見張りを始めて' });
+  await backOf(w, command);
+  await x.until((v) => v.projects[0]?.main === 'idle', '応答の終わり');
+};
+const stopBack = async (w: AppWorld, command: string): Promise<void> => {
+  const x = await w.tool();
+  const { id } = await backOf(w, command);
+  await x.do('stopBack', { project: x.project, task: null, id });
+};
+
 // エージェントとスキル
 const workspaceOf = async (w: AppWorld, name: string): Promise<{ id: string; dir: string }> => {
   const hit = (await w.view()).places.find((p) => p.name === name);
@@ -837,6 +857,54 @@ export const appSteps: Steps<AppWorld> = {
     // 模擬のKiroのセッションの番号は「s」とプロセスの番号
     expect(all).not.toMatch(/\bs\d+-\d+/);
   },
+  // 裏で動くコマンド
+  '応答を待たせている「{}」を、裏に回す': async (w, command) => {
+    const x = await w.tool();
+    const tool = await x.until((v) => v.main?.front?.find((t) => t.title === command), command);
+    await x.do('moveBack', { project: x.project, task: null, id: tool.id });
+  },
+  メインセッションの応答が終わる: async (w) => {
+    const x = await w.tool();
+    await x.until((v) => v.projects[0]?.main === 'idle' && v.projects[0].waiting === 0, '応答');
+  },
+  '裏で「{}」が動いている': async (w, command) =>
+    expect((await backOf(w, command)).state).toBe('running'),
+  '時間のかかるコマンドを、Kiroの判断で裏で続けてよいことにする': async (w) => {
+    await (await w.tool()).do('setSettings', { backs: true });
+  },
+  '「{}」の許可を求められる': async (w, command) => {
+    expect((await w.asked()).command).toBe(command);
+  },
+  許可を拒否する: async (w) => {
+    const { id } = await w.asked();
+    await (await w.tool()).do('permit', { id, yes: false });
+  },
+  裏で動くコマンドはない: async (w) => expect((await w.view()).main?.backs).toBeUndefined(),
+  '裏で「{}」を動かしている': async (w, command) => await startBack(w, command),
+  '止めても止まらないコマンドを、裏で動かしている': async (w) => {
+    w.options = { bad: 'backstays' };
+    await startBack(w, 'node watch.mjs');
+  },
+  '裏の「{}」の出力は「{}」で終わる': async (w, command, end) => {
+    const x = await w.tool();
+    const { id } = await backOf(w, command);
+    const { text } = await x.do('backOut', { project: x.project, task: null, id });
+    expect(text.endsWith(`\n${end}`)).toBe(true);
+  },
+  '裏の「{}」を止める': async (w, command) => await stopBack(w, command),
+  '裏の「{}」を止めると、「{}」と断られる': async (w, command, why) =>
+    await expect(stopBack(w, command)).rejects.toThrow(why),
+  '裏の「{}」は「{}」になる': async (w, command, state) => {
+    const x = await w.tool();
+    await x.until(
+      (v) => v.main?.backs?.some((b) => b.title === command && b.state === state),
+      state,
+    );
+  },
+  'メインセッションの会話に、「{}」と届く': async (w, text) => {
+    const x = await w.tool();
+    await x.until((v) => v.msgs.some((m) => m.who === 'main' && m.text === text), text);
+  },
   // エージェントとスキル
   'Gitのないワークスペース「{}」がある': async (w, name) => {
     w.options = { bad: 'setlog' };
@@ -908,8 +976,8 @@ export const appSteps: Steps<AppWorld> = {
   '既定のモデルは「{}」、エフォートは「{}」': async (w, model, effort) =>
     expect((await w.view()).settings.pick).toEqual({ model, effort }),
   '同時に実行する作業の数を「{}」にして保存する': async (w, max) => {
-    const { hooks, wtRoot, root, sendKey } = (await w.view()).settings;
-    const args = { max: Number(max), hooks, wtRoot, root, sendKey };
+    const { hooks, backs, wtRoot, root, sendKey } = (await w.view()).settings;
+    const args = { max: Number(max), hooks, backs, wtRoot, root, sendKey };
     await (await w.tool()).do('setSettings', args);
     expect((await w.view()).settings.max).toBe(Number(max));
   },

@@ -128,6 +128,8 @@ export interface ActorOptions {
   onChat?: (chat: ChatNow, step: string) => void;
   /** 応答が、Kiroの都合で途中で終わった時 */
   onCutShort?: (why: CutShort) => void;
+  /** 応答の後に、Kiroが自分から話し終えた時 */
+  onWake?: (text: string) => void;
   /** falseなら、アプリ設定にかかわらずhooksを使わない */
   hooks?: boolean;
   /** 足して渡す環境変数 */
@@ -219,6 +221,7 @@ export class Actors {
       onUse = () => undefined,
       onChat = () => undefined,
       onCutShort = () => undefined,
+      onWake = () => undefined,
       hooks = true,
       env = {},
     }: ActorOptions,
@@ -261,6 +264,8 @@ export class Actors {
       onDone,
       onPassed,
       onCutShort,
+      onWake,
+      backs: this.#core.settings().backs,
       picturesIn: (text) => (isMain(id) ? this.#parts.attached.picturesIn(text) : []),
       onOffer: (offer) => this.#parts.models.note(offer),
       onFlow: (kind, params) => {
@@ -375,6 +380,8 @@ export class Actors {
         (a) =>
           !a.busy &&
           a.packing === null &&
+          // 裏で動くコマンドを、黙って止めない
+          a.session?.backs.going !== true &&
           !starting(a) &&
           !a.flows.active &&
           a.id !== next &&
@@ -406,6 +413,48 @@ export class Actors {
       noteChats(actor);
       this.#core.touch();
     }
+  }
+
+  #talking(id: string): Session {
+    const actor = this.running.get(id);
+    if (actor === undefined || actor.agent.dead)
+      throw new Bad('このセッションは、今は動いていません。');
+    return found(actor.session, 'このセッションは、今は動いていません。');
+  }
+
+  /** 裏で動くコマンドへの求め。Kiroの都合でできない時も、このアプリの言葉で伝える */
+  async #background<T>(work: Promise<T>): Promise<T> {
+    try {
+      return await work;
+    } catch (e) {
+      throw e instanceof Fail ? new Bad(`${reasonOf(e)}。`) : e;
+    } finally {
+      this.#core.touch();
+    }
+  }
+
+  async backOut(id: string, job: string): Promise<{ text: string }> {
+    const session = this.#talking(id);
+    found(session.backs.get(job), 'このコマンドは、もうありません。');
+    return { text: await this.#background(session.backOutput(job)) };
+  }
+
+  async stopBack(id: string, job: string): Promise<void> {
+    const session = this.#talking(id);
+    const back = found(session.backs.get(job), 'このコマンドは、もうありません。');
+    if (back.state !== 'running') return;
+    const done = await this.#background(session.stopBack(job));
+    must(done, 'Kiroが、コマンドを止めたと確かめられませんでした。');
+  }
+
+  async moveBack(id: string, tool: string): Promise<void> {
+    const session = this.#talking(id);
+    must(
+      session.turn && session.tools.get(tool)?.['status'] === 'in_progress',
+      'このコマンドは、もう終わっています。',
+    );
+    const done = await this.#background(session.moveBack(tool));
+    must(done, 'Kiroが、このコマンドを裏に回せませんでした。');
   }
 
   /** 1回の応答。枠を読めなければ、1回だけ理由を示して聞き直す */

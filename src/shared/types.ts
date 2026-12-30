@@ -796,6 +796,8 @@ export interface Settings {
   /** 同時に動かす作業の数 */
   max: number;
   hooks: boolean;
+  /** 時間のかかるコマンドを、Kiroの判断で裏で続けてよい。初めはオフ */
+  backs: boolean;
   /** worktreeの保存先 */
   wtRoot: string;
   /** 既定のフォルダ。場所を指定しないプロジェクトは、この中に作る */
@@ -920,6 +922,18 @@ export interface SubTalk {
 /** boot: 起動 / model: モデルの指定 / reply: 応答 */
 export type KiroStage = 'boot' | 'model' | 'reply';
 
+/** unknown: 終わったが、どう終わったか分からない */
+export type BackState = 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
+/** 応答を待たせずに、裏で動くコマンド */
+export interface BackView {
+  id: string;
+  /** コマンド。分からなければ、Kiroの説明 */
+  title: string;
+  state: BackState;
+  at: string;
+  ended?: string;
+}
+
 export interface ActorView {
   live: string;
   thought?: Thinking;
@@ -938,6 +952,10 @@ export interface ActorView {
   session?: string;
   /** 利用者の求めで、会話を短くまとめている途中 */
   packing?: boolean;
+  /** 裏で動かしたコマンド。古い順 */
+  backs?: BackView[];
+  /** 応答を待たせていて、裏に回せるコマンド */
+  front?: ToolView[];
   /** ワークフローの段が使ったモデル。Kiroが知らせた段だけ */
   stepUses: { title: string; use: KiroUse }[];
 }
@@ -1304,6 +1322,11 @@ export interface Ops {
   stopMain: ByProject;
   /** 会話を今まとめて、コンテキストの空きを増やす。taskがnullなら、メインセッション */
   pack: { project: string; task: string | null };
+  /** 裏で動くコマンドの出力を見る、止める。taskがnullなら、メインセッション */
+  backOut: { project: string; task: string | null; id: string };
+  stopBack: { project: string; task: string | null; id: string };
+  /** 応答を待たせているコマンドを、裏に回す。idは、操作の番号 */
+  moveBack: { project: string; task: string | null; id: string };
   /** 完了の報告を確認済みにする。jobは依頼 */
   keepGoing: { project: string; job: string };
   /**
@@ -1423,6 +1446,7 @@ export interface OpResults {
   tryRule: RuleTrial;
   browse: Folders;
   kit: { items: KitItem[] };
+  backOut: { text: string };
   nearby: { items: FolderItem[] };
   look: Look;
   addPlace: { id: string };

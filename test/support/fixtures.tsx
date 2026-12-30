@@ -231,6 +231,7 @@ export const view = (o: Partial<View> = {}): View => ({
     id: 'settings',
     max: 2,
     hooks: true,
+    backs: false,
     wtRoot: 'C:\\Users\\me\\kw',
     root: 'C:\\Users\\me\\kiro-projects',
     sendKey: 'enter',
@@ -424,6 +425,7 @@ export class FakeClient implements Client {
         ...new FakeGuides().answers,
         findRules: () => ({ files: [] }),
         kit: () => ({ items: [] }),
+        backOut: () => ({ text: '' }),
         mergedAll: () => ({ missing: [] }),
         permit: () => ({ done: true, wide: [] }),
         lookLearn: ({ id, patterns }) => {

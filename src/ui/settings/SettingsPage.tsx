@@ -252,6 +252,19 @@ export function SettingsPage({
                 </Checkbox>
                 <Alert>{hooks.error}</Alert>
               </section>
+              <section className="stack" aria-label="時間のかかるコマンド">
+                <h2>時間のかかるコマンド</h2>
+                <Checkbox
+                  checked={view.settings.backs}
+                  disabled={hooks.busy}
+                  onChange={(on) => void hooks.run('setSettings', { backs: on })}
+                >
+                  Kiroの判断で、裏で続けてよい（開発用サーバーなど。実行の許可は、今までどおり確認します）
+                </Checkbox>
+                <p className="hint">
+                  オフの間は、「詳細」の「裏で続ける」を押したコマンドだけが裏に回ります。変更は、次に起動するセッションから効きます。
+                </p>
+              </section>
               <section className="stack" aria-label="確認と許可の進め方">
                 <h2>確認と許可の進め方</h2>
                 <dl>

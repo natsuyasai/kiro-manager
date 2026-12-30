@@ -15,6 +15,7 @@ import type { Picture } from '../sessions/attached.ts';
 import { readAgents, readOffer } from './offer.ts';
 import type { Line } from './trace.ts';
 import type { Agents, Offer, OptionId } from './offer.ts';
+import { Backs, jobIn, OUT_LINES, outputIn } from './backs.ts';
 import { isLone, Subs } from './subs.ts';
 import type { ContextPart, CutShort, SandboxState, Thinking, Thought } from '../../shared/types.ts';
 
@@ -26,6 +27,8 @@ const FLOW_CALL_MS = 10_000;
 const STEER_MS = 10_000;
 /** 会話を短くまとめ終わるのを待つ長さ */
 const PACK_MS = 180_000;
+/** 裏で動くコマンドの出力を聞くか、止める時に待つ長さ */
+const BACK_MS = 20_000;
 /** 入力を閉じたKiroが、自分で終わるのを待つ長さ */
 const DEAF_MS = 1000;
 
@@ -57,6 +60,10 @@ export interface AgentOptions {
   /** 選べるモデルの一覧が届いた時 */
   onOffer: (offer: Offer) => void;
   /** 文に場所が書いてある画像。渡さなければ、文だけを送る */
+  /** 時間のかかるコマンドを、Kiroの判断で裏で続けてよい */
+  backs?: boolean;
+  /** 応答の後に、Kiroが自分から話し終えた時の、その文 */
+  onWake?: (text: string) => void;
   picturesIn?: (text: string) => Picture[];
   onFlow: (kind: string, params: Json) => void;
   /** 道具の実行が終わった時 */
@@ -172,7 +179,13 @@ export class Agent {
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
           // 会話を短くまとめた知らせは、受け取ると伝えた時だけ届く
-          _meta: { kiro: { compactionUpdates: true, ...(this.#o.hooks ? hooks : {}) } },
+          _meta: {
+            kiro: {
+              compactionUpdates: true,
+              settings: this.#background(),
+              ...(this.#o.hooks ? hooks : {}),
+            },
+          },
         },
       },
       BOOT_MS,
@@ -186,13 +199,20 @@ export class Agent {
     return [{ type: 'text', text }, ...pictures.map((p) => ({ type: 'image', ...p }))];
   }
 
+  /** 裏で動くコマンド。autoMoveToBackgroundがオフの間は、利用者が裏に回したものだけになる */
+  #background(): Json {
+    const autoMoveToBackground = this.#o.backs === true;
+    return { universalBackgroundTool: { enabled: true, autoMoveToBackground } };
+  }
+
   /** 会話を始める。ワークフローは、使うことを選んだ作業だけで有効にする */
   async open(
     cwd: string,
     onUpdate: (when: 'live' | 'late') => void,
     flows = false,
   ): Promise<Session> {
-    const meta = { kiro: { settings: { workflows: { enabled: flows } } } };
+    const settings = { workflows: { enabled: flows }, ...this.#background() };
+    const meta = { kiro: { settings } };
     const r = await this.call('session/new', { cwd, mcpServers: [], _meta: meta }, BOOT_MS);
     if (flows) this.#onStep = () => onUpdate('late');
     const session = new Session(this, asText(dig(r, 'sessionId')), onUpdate);
@@ -274,6 +294,24 @@ export class Agent {
   sandboxOf(session: string): SandboxState | null {
     return this.#sandboxes.get(session) ?? null;
   }
+  woke(text: string): void {
+    this.#o.onWake?.(text);
+  }
+  async backOutput(sessionId: string, jobId: string): Promise<string> {
+    const params = { sessionId, jobId, lines: OUT_LINES };
+    return outputIn(await this.call('_kiro/job/output', params, BACK_MS));
+  }
+  /** 止まったと確かめられたか */
+  async stopBack(sessionId: string, jobId: string): Promise<boolean> {
+    const r = await this.call('_kiro/job/cancel', { sessionId, jobId }, BACK_MS);
+    const [one] = [...asList(dig(r, 'jobs')), ...asList(dig(r, 'results'))];
+    return dig(one, 'confirmed') === true || dig(one, 'wasRunning') === false;
+  }
+  async moveBack(sessionId: string, toolCallId: string): Promise<boolean> {
+    const params = { sessionId, toolCallId };
+    const r = await this.call('_kiro/job/moveToBackground', params, BACK_MS);
+    return asText(dig(r, 'jobId')) !== '';
+  }
   /** 会話を今まとめる。まとめ終わるまで待つ */
   async compact(sessionId: string): Promise<boolean> {
     const r = await this.call('_kiro/session/compact', { sessionId }, PACK_MS);
@@ -350,6 +388,10 @@ export class Agent {
       const what = `このアプリはMCPを使いません。次の登録を無効にしてから、再開してください: ${up.join('、')}`;
       this.abort(new Fail('MCPサーバーが起動したため、Kiroを停止した', what));
       return;
+    }
+    if (method === '_kiro/job/update') {
+      const params = asJson(m['params']);
+      this.#sessionOf(asText(params['sessionId']))?.background(params);
     }
     if (method === '_kiro/sandbox/status') {
       const state = dig(m, 'params', 'status');
@@ -513,6 +555,10 @@ export class Session {
   readonly asked = new Set<string>();
   /** この会話で任せたサブエージェント。その返事と操作は、textとtoolsに混ぜない */
   readonly subs = new Subs();
+  /** 裏で動くコマンド。応答が変わっても残す */
+  readonly backs = new Backs();
+  /** Kiroが自分から話し始めた時の、返事の長さ */
+  #woke: number | null = null;
   readonly #agent: Agent;
   readonly #onUpdate: (when: 'live' | 'late') => void;
   text = '';
@@ -555,6 +601,21 @@ export class Session {
 
   get sandbox(): SandboxState | null {
     return this.#agent.sandboxOf(this.id);
+  }
+
+  /** 裏で動くコマンドの知らせ */
+  background(params: Json): void {
+    this.backs.take(params, this.tools);
+    this.#onUpdate(this.turn ? 'live' : 'late');
+  }
+  async backOutput(id: string): Promise<string> {
+    return await this.#agent.backOutput(this.id, id);
+  }
+  async stopBack(id: string): Promise<boolean> {
+    return await this.#agent.stopBack(this.id, id);
+  }
+  async moveBack(toolCallId: string): Promise<boolean> {
+    return await this.#agent.moveBack(this.id, toolCallId);
   }
 
   /** 会話を今まとめる */
@@ -642,8 +703,15 @@ export class Session {
       this.#onUpdate(this.turn ? 'live' : 'late');
       return done;
     }
-    if (mark === 'turn_start') this.talking = true;
-    if (mark === 'turn_end') this.talking = false;
+    if (mark === 'turn_start') {
+      this.talking = true;
+      if (!this.turn) this.#woke = this.text.length;
+    }
+    if (mark === 'turn_end') {
+      this.talking = false;
+      if (!this.turn && this.#woke !== null) this.#agent.woke(this.text.slice(this.#woke));
+      this.#woke = null;
+    }
     if (mark === 'context_usage') {
       const used = dig(u, '_meta', 'kiro', 'usagePercentage');
       if (typeof used === 'number' && Number.isFinite(used) && used >= 0) this.filled = used;
@@ -662,6 +730,8 @@ export class Session {
     if (kind === 'agent_message_chunk') this.text += asText(dig(u, 'content', 'text'));
     if (kind === 'tool_call' || kind === 'tool_call_update') {
       const id = asText(u['toolCallId']);
+      // 前の応答で裏に回したコマンドの終わりは、今の応答の操作ではない
+      if (kind === 'tool_call_update' && !this.tools.has(id) && jobIn(u) !== '') return null;
       if (!this.tools.has(id)) this.events.push({ pos: this.text.length, tool: id });
       const tool = { ...this.tools.get(id), ...u };
       this.tools.set(id, tool);

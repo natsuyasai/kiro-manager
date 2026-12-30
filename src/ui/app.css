@@ -3071,3 +3071,16 @@ select.effect.ng {
 .kit > li > button {
   flex: none;
 }
+
+/* 時間のかかるコマンドの一覧 */
+.backs {
+  display: grid;
+  gap: 12px;
+}
+.backs code {
+  overflow-wrap: anywhere;
+}
+.backs pre {
+  max-height: 240px;
+  overflow: auto;
+}

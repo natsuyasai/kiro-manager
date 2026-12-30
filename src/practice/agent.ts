@@ -83,6 +83,8 @@ interface Talk {
   requests: Request[];
   /** ワークフローが有効な会話 */
   flows: boolean;
+  /** 自分の判断で、コマンドを裏で始めてよい */
+  backs: boolean;
   /** 作業の初めに受け取った指示 */
   order: string;
   /** 計画で進めるよう、書き方で伝えられた会話か */
@@ -952,6 +954,75 @@ const QUOTE = /\n\n（この文は、次の発言への返信です。[\s\S]*?\n
 const ANSWER =
   /(利用者から[^\n]*:\n)([^\n]*)(?=\n\n（この文は、次の発言への返信です。[^\n]*カード:\n> メインセッションからの質問)/g;
 
+// ── 裏で動くコマンド ──
+interface Back {
+  sessionId: string;
+  toolCallId: string;
+  command: string;
+  startedAt: string;
+}
+const backs = new Map<string, Back>();
+/** 応答を待たせているコマンドを、裏に回す */
+const movers = new Map<string, () => void>();
+
+function tellBack(id: string, status: string): void {
+  const b = backs.get(id);
+  if (b === undefined) return;
+  const ended = status === 'running' ? {} : { endedAt: new Date().toISOString() };
+  const params = { sessionId: b.sessionId, id, kind: 'shell', description: '見張り', status };
+  raw({
+    jsonrpc: '2.0',
+    method: '_kiro/job/update',
+    params: { ...params, startedAt: b.startedAt, ...ended },
+  });
+}
+
+/** 裏のコマンドが終わると、本物は自分から話す */
+async function endBack(id: string, status: string): Promise<void> {
+  const b = backs.get(id);
+  if (b === undefined) return;
+  const job = { id, kind: 'shell', end: { status } };
+  update(b.sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: b.toolCallId,
+    status: status === 'completed' ? 'completed' : 'failed',
+    _meta: { kiro: { job } },
+  });
+  tellBack(id, status);
+  backs.delete(id);
+  turnNote(b.sessionId, 'turn_start');
+  await say(b.sessionId, `裏の「${b.command}」が終わったことを確かめました。\n`);
+  turnNote(b.sessionId, 'turn_end');
+}
+
+/** 終わらないコマンド。裏で始めるか、裏に回されるまで待つ */
+async function watchFiles(t: Talk): Promise<void> {
+  const job = toolId();
+  const id = `run_command_${job}`;
+  const command = 'node watch.mjs';
+  update(t.id, {
+    sessionUpdate: 'tool_call',
+    toolCallId: id,
+    title: '見張り',
+    kind: 'execute',
+    status: 'pending',
+    rawInput: { command, start_in_background: t.backs },
+  });
+  if (!(await permit(t.id, id))) {
+    progress(t, id, 'failed');
+    return;
+  }
+  progress(t, id, 'in_progress');
+  if (!t.backs)
+    await new Promise<void>((resolve) => {
+      movers.set(id, resolve);
+    });
+  const startedAt = new Date().toISOString();
+  backs.set(job, { sessionId: t.id, toolCallId: id, command, startedAt });
+  tellBack(job, 'running');
+  progress(t, id, 'in_progress', { _meta: { kiro: { job: { id: job, kind: 'shell' } } } });
+}
+
 async function playMain(t: Talk, whole: string): Promise<void> {
   // 書き方の全文は、会話の初めだけに届く
   if (whole.includes('"type": "finish"')) t.planning = whole.includes('"type": "plan"');
@@ -962,6 +1033,7 @@ async function playMain(t: Talk, whole: string): Promise<void> {
   }
   const q = whole.replaceAll(ANSWER, '$1への回答: $2').replaceAll(QUOTE, '');
   if (/利用者から[^\n]*:\n[^\n]*サブエージェント/.test(q)) await delegateTwo(t);
+  if (/利用者から[^\n]*:\n[^\n]*見張り/.test(q)) await watchFiles(t);
   const done = await ownWork(t, q);
   if (done !== null) {
     const actions = [{ type: 'finish', summary: done }];
@@ -1542,6 +1614,15 @@ async function receive(m: Json): Promise<void> {
         requests: [],
         notes: new Map(),
         flows: enabled,
+        backs:
+          dig(
+            params,
+            '_meta',
+            'kiro',
+            'settings',
+            'universalBackgroundTool',
+            'autoMoveToBackground',
+          ) === true,
         order: '',
         planning: false,
         turns: 0,
@@ -1584,6 +1665,30 @@ async function receive(m: Json): Promise<void> {
       }
       setOption(t, asText(params['configId']), asText(params['value']));
       ok({ configOptions: optionsOf(t) });
+      return;
+    }
+    case '_kiro/job/output':
+      ok({
+        status: 'running',
+        lines: ['見張りを始めました', '\u001B[32m変更を待っています\u001B[0m'],
+      });
+      return;
+    case '_kiro/job/cancel': {
+      const jobId = asText(params['jobId']);
+      if (bad('backstays')) {
+        ok({ jobs: [{ jobId, wasRunning: true, confirmed: false }] });
+        return;
+      }
+      ok({ jobs: [{ jobId, wasRunning: backs.has(jobId), confirmed: true }] });
+      await endBack(jobId, 'cancelled');
+      return;
+    }
+    case '_kiro/job/moveToBackground': {
+      const id = asText(params['toolCallId']);
+      const move = movers.get(id);
+      movers.delete(id);
+      move?.();
+      ok(move === undefined ? { outcome: 'not_running' } : { outcome: 'moved', jobId: id });
       return;
     }
     case '_kiro/session/compact': {
