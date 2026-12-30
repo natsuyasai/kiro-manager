@@ -1,0 +1,42 @@
+name: views
+on:
+  push:
+    branches: ['terminal-views']
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+      - run: sudo apt-get install -y -q fonts-noto-cjk && pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec vitest run --project screens-light test/behaviour/screens/ターミナルの画面.stories.tsx test/behaviour/screens/詳細.stories.tsx test/behaviour/screens/依頼の一覧.stories.tsx
+  walk:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+      - run: pnpm exec playwright install chromium
+      - run: pnpm run build
+      - run: node --disable-warning=ExperimentalWarning tools/walk.ts
