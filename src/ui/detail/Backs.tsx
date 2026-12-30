@@ -52,7 +52,12 @@ function Back({ target, back }: { target: BackTarget; back: BackView }): ReactNo
         </span>
       </p>
       <div className="actions">
-        <Button small label={`${title}の出力を見る`} disabled={busy} onClick={() => void look()}>
+        <Button
+          small
+          label={`${title}の${out === null ? '出力を見る' : '出力を更新'}`}
+          disabled={busy}
+          onClick={() => void look()}
+        >
           {out === null ? '出力を見る' : '出力を更新'}
         </Button>
         {out === null ? null : (
