@@ -1,0 +1,32 @@
+name: views
+on:
+  push:
+    branches: ['subagents-views']
+permissions:
+  contents: read
+jobs:
+  views:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+      - run: sudo apt-get install -y -q fonts-noto-cjk && pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec vitest run --project screens-light test/behaviour/screens/サブエージェントの画面.stories.tsx test/behaviour/screens/作業中の会話.stories.tsx test/behaviour/screens/考えた内容の画面.stories.tsx
+        if: ${{ !cancelled() }}
+      - run: pnpm run build
+        if: ${{ !cancelled() }}
+      - run: node --disable-warning=ExperimentalWarning tools/walk.ts
+        if: ${{ !cancelled() }}
+      - run: git checkout 6c58cc1 -- src test/support && git checkout HEAD -- src/practice/agent.ts && pnpm run build && BEFORE=1 node --disable-warning=ExperimentalWarning tools/walk.ts
+        if: ${{ !cancelled() }}
