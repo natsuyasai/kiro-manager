@@ -23,11 +23,22 @@ function styled(element: HTMLElement): HTMLElement {
     if (name === 'style') element.style.cssText = value;
     else set(name, value);
   };
+  // 部品は、前の文字の要素を写して、次の文字に使う
+  const clone = element.cloneNode.bind(element);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 写したものは、元と同じ種類の要素
+  element.cloneNode = (deep) => styled(clone(deep) as HTMLElement);
   return element;
 }
 
-/** disposeは、足したCSSを外す */
-export function termDocument(): { document: Document; dispose: () => void } {
+/**
+ * openingは、部品が画面を作る間だけ使う。部品の一部は、渡したdocumentではなく、いつものdocumentで<style>を作る。
+ * disposeは、足したCSSを外す
+ */
+export function termDocument(): {
+  document: Document;
+  opening: (run: () => void) => void;
+  dispose: () => void;
+} {
   const sheets = new Set<CSSStyleSheet>();
   const create = (name: string): HTMLElement =>
     name === 'style' ? sheetElement(sheets) : styled(document.createElement(name));
@@ -40,6 +51,15 @@ export function termDocument(): { document: Document; dispose: () => void } {
   });
   return {
     document: made,
+    opening: (run) => {
+      const own = document.createElement.bind(document);
+      document.createElement = (name: string) => (name === 'style' ? create(name) : own(name));
+      try {
+        run();
+      } finally {
+        Reflect.deleteProperty(document, 'createElement');
+      }
+    },
     dispose: () => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => !sheets.has(s));
     },

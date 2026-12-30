@@ -30,6 +30,20 @@ const shows = async (text: string): Promise<void> =>
     if (!rows().replaceAll('\n', '').includes(text))
       throw new Error(`ターミナルに「${text}」が出ていません: ${rows()}`);
   }, SLOW);
+/** 本物のキーと同じくkeyCodeを付ける。ターミナルの部品はkeyCodeで見分けるが、userEventは付けない */
+const pressCtrl = (at: HTMLElement, key: string): void => {
+  const letter = key.toUpperCase();
+  at.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key,
+      code: `Key${letter}`,
+      keyCode: letter.charCodeAt(0),
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+};
 const showTerms = async (): Promise<void> =>
   await userEvent.click(
     await within(pane()).findByRole('button', { name: /^ターミナル( \d+つ)?$/ }, SLOW),
@@ -92,9 +106,10 @@ export const terminalSteps: Steps<ScreenWorld> = {
       void expect(size?.rows ?? 0).toBeGreaterThan(10);
     }, SLOW),
   'ターミナルを選んで、Ctrl+BとCtrl+Kを押す': async () => {
-    (await input()).focus();
-    await userEvent.keyboard('{Control>}b{/Control}');
-    await userEvent.keyboard('{Control>}k{/Control}');
+    const at = await input();
+    at.focus();
+    pressCtrl(at, 'b');
+    pressCtrl(at, 'k');
   },
   検索の窓は出ていない: async () => await expect(document.querySelector('dialog[open]')).toBeNull(),
   'Ctrl+BとCtrl+Kが、ターミナルに伝わる': async () =>
