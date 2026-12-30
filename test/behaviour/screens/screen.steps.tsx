@@ -3716,6 +3716,8 @@ export const screenSteps: Steps<ScreenWorld> = {
       { ...back, kind: 'agent', name: 'api-writer', about: 'APIを書く' },
       { ...back, kind: 'skill', name: 'deploy', about: '出す手順' },
     ];
+    // ファイルを足して、この画面に戻ってきた
+    window.dispatchEvent(new Event('focus'));
   },
   'メインセッションのエージェントに「{}」を選んである': (w, agent) =>
     w.client.change((v) => ({

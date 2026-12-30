@@ -23,12 +23,18 @@ function useKit(project: string): Loaded {
   });
   useEffect(() => {
     let left = false;
-    client.do('kit', { project }).then(
-      ({ items }) => left || setLoaded({ items, error: null, of: project }),
-      (e: unknown) => left || setLoaded({ items: [], error: messageOf(e), of: project }),
-    );
+    const read = (): void => {
+      client.do('kit', { project }).then(
+        ({ items }) => left || setLoaded({ items, error: null, of: project }),
+        (e: unknown) => left || setLoaded({ items: [], error: messageOf(e), of: project }),
+      );
+    };
+    read();
+    // エディターでファイルを足して戻ってきたら、読み直す
+    window.addEventListener('focus', read);
     return () => {
       left = true;
+      window.removeEventListener('focus', read);
     };
   }, [client, project]);
   return loaded.of === project ? loaded : { items: null, error: null };
