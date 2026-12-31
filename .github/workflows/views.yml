@@ -22,7 +22,9 @@ jobs:
           cache: true
           require-lockfile: true
       - run: sudo apt-get install -y -q fonts-noto-cjk && pnpm exec playwright install --with-deps chromium
-      - run: pnpm exec vitest run --project screens-light test/behaviour/screens/使うツールの画面.stories.tsx test/behaviour/screens/詳細.stories.tsx test/behaviour/screens/モデルとエフォート.stories.tsx
+      - run: pnpm exec vitest run --project screens-light
         if: ${{ !cancelled() }}
       - run: pnpm run build
+        if: ${{ !cancelled() }}
       - run: node --disable-warning=ExperimentalWarning tools/walk.ts
+        if: ${{ !cancelled() }}
