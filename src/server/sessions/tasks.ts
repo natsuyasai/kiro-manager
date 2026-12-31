@@ -274,6 +274,9 @@ export class Tasks {
     let talking: Actor | null = null;
     try {
       const w = await this.#parts.areas.ensureArea(t);
+      // 作業用コピーを作る間に止められた。準備コマンドは始めない
+      const early = this.#core.taskOf(t.id).halt;
+      if (early !== null) throw new Fail(early);
       await this.#prepare(t, w);
       if (t.halt !== null) throw new Fail(t.halt);
       const { actor, ...first } = await this.#taskActor(t, w, order);

@@ -2081,6 +2081,25 @@ export const appSteps: Steps<AppWorld> = {
     const test = `node -e "require('fs').appendFileSync('${w.before}','x');setTimeout(() => {}, 2500)"`;
     await x.do('addPlace', { project: x.project, ...(await w.folder(name)), base: 'main', test });
   },
+  '「{}」の準備コマンドは、動いた回数を数えられる': async (w, name) => {
+    const x = await w.tool();
+    w.before = path.join(x.data, 'prepares.txt').replaceAll('\\', '/');
+    const prepare = `node -e "require('fs').appendFileSync('${w.before}','x')"`;
+    await x.do('addPlace', {
+      project: x.project,
+      ...(await w.folder(name)),
+      base: 'main',
+      prepare,
+    });
+  },
+  '「{}」に、続けてセッション「{}」を追加し、すぐに停止する': async (w, name, goal) => {
+    const id = await w.session({ place: await placeId(w, name), goal });
+    await (await w.tool()).do('stop', { id });
+  },
+  '「{}」の準備コマンドは、1回も動いていない': async (w) => {
+    await w.wait();
+    expect(readOr(w.before)).toBe('');
+  },
   '「{}」のテストは、やり直した時に1回だけ動いている': async (w) => {
     // 余分に始まった検査があれば、書き終わるまで待つ
     await w.wait();
