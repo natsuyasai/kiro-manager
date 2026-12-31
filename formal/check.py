@@ -52,7 +52,7 @@ Q = [
 # checkは反例がなければ守られる。runは例が見つかれば、モデルが動いている
 A = {
     'permissions': dict(denyWins=OK, pushStops=OK, deniedKindStops=OK, askHolds=OK, guardHolds=OK, offAsks=OK, sameForTools=OK,
-                        readingChangesNothing=OK, offIgnoresRange=OK, noKeepAsksBefore=NG, noKeepAsks=OK,
+                        readingChangesNothingBefore=NG, readingChangesNothing=OK, offIgnoresRange=OK, noKeepAsksBefore=NG, noKeepAsks=OK,
                         fixNeverLooser=OK, guardReadAsks=NG, lostMoveStopsBefore=NG, lostMoveStops=OK,
                         wildGuardHoldsBefore=NG, wildGuardHolds=OK, someAllow='例がある'),
     'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, allNow=OK, used='例がある'),

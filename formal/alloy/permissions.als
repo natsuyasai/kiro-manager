@@ -35,7 +35,8 @@ abstract sig Req {
 -- 種類の分け方が見落としていた、コマンドの書き方
 abstract sig Trait {}
 one sig LostMove,    -- 移動先を決められない「cd」の後ろで動く（「cd && rm -rf x」「cd - ; rm x」）。どこで動くか分からない
-        MayHide      -- ワイルドカードを広げると、.git、.kiro、.claudeを指す（「echo x > .gi?/config」「rm -rf .kir?」）
+        MayHide,     -- ワイルドカードを広げると、.git、.kiro、.claudeを指す（「echo x > .gi?/config」「rm -rf .kir?」）
+        Writes       -- 通信しながら、ファイルに書く（「git pull」「curl -o a.txt …」「curl … > a.txt」）
         extends Trait {}
 sig Command extends Req { traits: set Trait }
 abstract sig FileOp extends Req {}
@@ -48,6 +49,7 @@ fact ranges {
   }
   all c: Command | LostMove in c.traits implies Outside in c.kinds   -- kindsは、実際に当たる種類
   all c: Command | MayHide in c.traits implies Guard in c.kinds
+  all c: Command | Writes in c.traits implies Network in c.kinds
   all f: FileOp | f.kinds in Guard + Outside + Delete + Loss
   all f: Remove | Delete in f.kinds and (f.bk = NoKeep iff Loss in f.kinds)
   all f: Read + Edit | no f.kinds & (Delete + Loss)
@@ -63,13 +65,14 @@ fun lostBefore[r: Command]: set Kind { r.kinds - (LostMove in r.traits => Outsid
 -- 直す前は、パスを初めのワイルドカードで切り、その手前がなければ調べなかった
 fun wildBefore[r: Command]: set Kind { r.kinds - (MayHide in r.traits => Guard else none) }
 
--- コマンドの判定。ksは、広げた範囲で、種類の分け方が見つけた種類
-fun judgeAs[r: Command, ks: set Kind]: Effect {
+-- コマンドの判定。ksは、広げた範囲で、種類の分け方が見つけた種類。wsは、見つけた書き方。
+-- 直す前は、調査だけの作業でも、通信の種類だけなら、書き込むかどうかを見ずに範囲に従っていた（wsが空）
+fun judgeAs[r: Command, ks: set Kind, ws: set Trait]: Effect {
   (Push in r.kinds and r.range[Push] = Deny) => Deny
   else Deny in r.rules => Deny
   else wide[r] => (
     (some k: ks | r.range[k] = Deny) => Deny
-    else (Reading in r.flags and some ks - Network) => (r.range[Unknown] = Ask => Ask else Deny)
+    else (Reading in r.flags and (some ks - Network or Writes in ws)) => (r.range[Unknown] = Ask => Ask else Deny)
     else Ask in r.rules => Ask
     else (some k: ks | r.range[k] = Ask and (Allow not in r.rules or k = Guard)) => Ask
     else Allow )
@@ -82,7 +85,7 @@ fun judgeAs[r: Command, ks: set Kind]: Effect {
     else Ask )
 }
 
-fun judgeCommand[r: Command]: Effect { judgeAs[r, r.kinds] }
+fun judgeCommand[r: Command]: Effect { judgeAs[r, r.kinds, r.traits] }
 
 -- ファイルの操作の判定
 fun judgeFile[r: FileOp]: Effect {
@@ -123,10 +126,13 @@ assert guardHolds { all r: Req - Read | Guard in r.kinds implies judge[r] != All
 -- A6 自動承認がオフの時、ルールに合わないコマンドは必ず確認する。Claude Codeの、何も変えないと分かるものだけは聞かない
 assert offAsks { all r: Command | (AutoOn not in r.flags and Allow not in r.rules and (Calm not in r.flags or some r.kinds)) implies judge[r] != Allow }
 -- A12 どのツールでも、ほかの条件が同じなら、許可になる操作は、何も変えないものを除いて同じ
-assert sameForTools { all a, b: Command | (a.flags = b.flags + Calm and a.range = b.range and a.kinds = b.kinds and a.rules = b.rules and some a.kinds) implies judge[a] = judge[b] }
--- A7 調査だけの作業は、確認なしに何かを変えない
+assert sameForTools { all a, b: Command | (a.flags = b.flags + Calm and a.range = b.range and a.kinds = b.kinds and a.traits = b.traits and a.rules = b.rules and some a.kinds) implies judge[a] = judge[b] }
+-- A7 調査だけの作業は、確認なしに何かを変えない。通信を任せていても、ファイルに書く通信は通さない
+pred changes[r: Req] { r in FileOp or some r.kinds - Network or Writes in r.traits }
+assert readingChangesNothingBefore { all r: Command |
+  (Reading in r.flags and changes[r] and Allow not in r.rules) implies judgeAs[r, r.kinds, none] != Allow }
 assert readingChangesNothing { all r: Req - Read |
-  (Reading in r.flags and (r in FileOp or some r.kinds - Network) and Allow not in r.rules) implies judge[r] != Allow }
+  (Reading in r.flags and changes[r] and Allow not in r.rules) implies judge[r] != Allow }
 -- A8 自動承認がオフの時、範囲を変えても、プッシュのほかの答えは変わらない
 assert offIgnoresRange { all a, b: Command |
   (a.flags - Wide = b.flags - Wide and a.kinds = b.kinds and a.rules = b.rules and AutoOn not in a.flags + b.flags
@@ -143,10 +149,10 @@ pred lostMoveHeld[r: Command, got: Effect] {
   (wide[r] and LostMove in r.traits) implies
     ((r.range[Outside] = Deny implies got = Deny) and ((r.range[Outside] = Ask and Allow not in r.rules) implies got != Allow))
 }
-assert lostMoveStopsBefore { all r: Command | lostMoveHeld[r, judgeAs[r, lostBefore[r]]] }
+assert lostMoveStopsBefore { all r: Command | lostMoveHeld[r, judgeAs[r, lostBefore[r], r.traits]] }
 assert lostMoveStops { all r: Command | lostMoveHeld[r, judge[r]] }
 -- A14 ワイルドカードで書いても、設定と記録を使うコマンドは、広げた範囲で確認なしには動かない
-assert wildGuardHoldsBefore { all r: Command | (wide[r] and MayHide in r.traits) implies judgeAs[r, wildBefore[r]] != Allow }
+assert wildGuardHoldsBefore { all r: Command | (wide[r] and MayHide in r.traits) implies judgeAs[r, wildBefore[r], r.traits] != Allow }
 assert wildGuardHolds { all r: Command | (wide[r] and MayHide in r.traits) implies judge[r] != Allow }
 
 -- 1つの求めの、すべての場合を調べるので、範囲は2で足りる
@@ -157,6 +163,7 @@ check askHolds for 2
 check guardHolds for 2
 check offAsks for 2
 check sameForTools for 2
+check readingChangesNothingBefore for 2
 check readingChangesNothing for 2
 check offIgnoresRange for 2
 check noKeepAsksBefore for 2

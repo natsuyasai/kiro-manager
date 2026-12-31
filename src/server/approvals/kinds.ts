@@ -8,6 +8,7 @@ import type { OpKind } from '../../shared/types.ts';
 import { dig, isText, parseJson } from '../common/json.ts';
 import { WIN } from '../common/proc.ts';
 import {
+  CHANGES,
   DELETERS,
   HIDDEN,
   isHidden,
@@ -311,6 +312,24 @@ export function classify(words: readonly string[], copy: boolean, named?: Named)
   )
     out.push('publish');
   return out;
+}
+
+/** 受け取ったものを、画面に出すだけの指定 */
+const SHOWS =
+  /^-[sSLfIikv]+$|^--(silent|show-error|location|head|fail|include|insecure|verbose|heads|tags|refs|quiet)$/;
+/** 読むだけの通信か。ファイルに書く指定も、受け取ったものを動かす指定もないもの */
+function onlyFetches(c: Command): boolean {
+  if (c.writes.length > 0) return false;
+  const [program = '', ...args] = c.words.map((w) => w.text);
+  const name = bare(program).toLowerCase();
+  if (name === 'ping' || name === 'nslookup') return args.every((a) => !/[\\/]/.test(a));
+  // 値を取る指定がなければ、残りの言葉は、どれも取りに行く先
+  if (name === 'curl') return args.every((a) => !isOption(a) || SHOWS.test(a));
+  if (name === 'git')
+    return args[0] === 'ls-remote' && args.slice(1).every((a) => !isOption(a) || SHOWS.test(a));
+  if (name !== 'gh') return false;
+  const [group = '', action = ''] = args;
+  return group === 'status' || /^(view|list|status|checks|diff)$/.test(action);
 }
 
 /** 1つの言葉から、ファイルの場所かもしれない部分を取り出す */
@@ -645,6 +664,8 @@ class Sweep {
     if (c.link === '|' && readsInput(plain)) this.#add(all, 'system', FED);
     this.#rest(all, mine, strict, plain);
     for (const [k, why] of late) this.#add(all, k, why);
+    // 調査だけの作業では、読むだけの通信のほかは、通信でも、何かを変えるかもしれない（git pull、curl -o）
+    if (this.#g.reading && !onlyFetches(c)) this.#add(all, 'unknown', CHANGES);
     if (!ruled) {
       this.#push(all, false);
       return;

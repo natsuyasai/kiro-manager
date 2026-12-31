@@ -345,6 +345,54 @@ describe('範囲での判断', () => {
       expect(run(c, RANGES.work.range), c).not.toBe('allow');
     },
   );
+  test('調査だけの作業では、通信を任せていても、ファイルに書く通信は通さない', () => {
+    const writes = [
+      'git pull',
+      'git fetch',
+      'git clone https://x.y/z',
+      'git submodule update',
+      'curl https://x.y > a.txt',
+      'curl -o a.txt https://x.y',
+      'curl -O https://x.y/a',
+      'wget https://x.y',
+      'gh repo clone a/b',
+      'gh pr view 1 > a.txt',
+      'git ls-remote --upload-pack=x origin',
+    ];
+    for (const c of writes) {
+      expect(run(c, most, { edits: 'read' }), c).toBe('reject');
+      expect(run(c, RANGES.work.range, { edits: 'read' }), c).toBe('null');
+      // 調査でなければ、今までどおり通信として通る
+      expect(run(c, most), c).toBe('allow');
+    }
+    // 読むだけの通信は、今までどおり通信の種類に従う
+    for (const c of [
+      'curl https://x.y',
+      'curl -sSL x.y',
+      'git ls-remote',
+      'gh pr list',
+      'ping x.y',
+    ])
+      expect(run(c, most, { edits: 'read' }), c).toBe('allow');
+  });
+  prop.prop([
+    fc.constantFrom(
+      'curl',
+      'wget',
+      'git pull',
+      'git clone',
+      'scp',
+      'npx',
+      'pip install',
+      'docker pull',
+    ),
+    fc.constantFrom('', '-o a.txt', '> a.txt', '-O', '--output=a.txt', '-K a.cfg', '-D h.txt'),
+  ])('調査だけの作業で、書き込む指定の付いた通信は、どの範囲でも許可にならない', (head, more) => {
+    fc.pre(more !== '' || !head.startsWith('curl'));
+    const c = `${head} https://x.y/a ${more}`.trim();
+    expect(run(c, most, { edits: 'read' }), c).not.toBe('allow');
+    expect(run(c, { ...most, unknown: 'ask' }, { edits: 'read' }), c).not.toBe('allow');
+  });
   test('ルールは、拒否、確認、許可の順に強い', () => {
     expect(run('rm a', most, { rules: [rule('deny', 'rm *')] })).toBe('reject');
     expect(run('rm a', most, { rules: [rule('ask', 'rm *')] })).toBe('null');
