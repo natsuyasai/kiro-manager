@@ -355,6 +355,30 @@ describe('ファイルとWebのルール', () => {
     expect(web(url, rule('deny', 'web_fetch', ['example.com'])).auto).toBe('reject');
     expect(web('', rule('allow', 'web_fetch', [])).auto).toBeNull();
   });
+  test.each([
+    'https://example.com:443/a',
+    'https://user@example.com/a',
+    'https://user:pw@example.com:8443/a',
+    'https://example.com./a',
+    String.raw`https://example.com\a`,
+    ' https://example.com/a',
+    'https://EXAMPLE.com:8080',
+  ])('サイトの名前の拒否と確認は、ポートや利用者名を付けたURL「%s」にも当たる', (url) => {
+    const open = rule('allow', 'web_fetch', []);
+    const no = rule('deny', 'web_fetch', ['example.com']);
+    expect(judge({ kind: 'fetch', rawInput: { url } }, { root, rules: [no, open] }).auto).toBe(
+      'reject',
+    );
+    const check = rule('ask', 'web_fetch', ['example.com']);
+    expect(
+      judge({ kind: 'fetch', rawInput: { url } }, { root, rules: [check, open] }).auto,
+    ).toBeNull();
+    // 名前の一部が同じだけの、別のサイトには当たらない
+    const other = url.replace(/example\.com/i, 'example.com.test');
+    expect(
+      judge({ kind: 'fetch', rawInput: { url: other } }, { root, rules: [no, open] }).auto,
+    ).toBe('allow');
+  });
   test('Web検索は、Kiroが付けた道具の名前で見分ける', () => {
     const named = { _meta: { kiro: { toolName: 'web_search' } } };
     expect(search(named, rule('allow', 'web_search', [])).auto).toBe('allow');

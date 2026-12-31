@@ -240,6 +240,23 @@ export function searchRule(rules: readonly Placed[], root: string, dir: string):
 }
 
 // ── そのほか ──
+/**
+ * URLが指す、サイトの名前。ポート、利用者名、終わりの「.」を付けても、同じサイトに届く。
+ * 拒否と確認が、そうした書き方を見落とさないようにする。読めなければ、何も足さない
+ */
+function hostsOf(text: string): string[] {
+  const typed = text.trim();
+  for (const url of [typed, `https://${typed}`]) {
+    try {
+      const { hostname } = new URL(url);
+      if (hostname !== '') return [...new Set([hostname, hostname.replace(/\.+$/, '')])];
+    } catch {
+      // 次の読み方を試す
+    }
+  }
+  return [];
+}
+
 export function webRule(
   rules: readonly Placed[],
   effect: RuleEffect,
@@ -247,7 +264,8 @@ export function webRule(
   text: string,
 ): Decision | null {
   const plain = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
-  const wide = target === 'web_fetch' ? [plain, plain.split(/[/?#]/)[0] ?? ''] : [];
+  const wide =
+    target === 'web_fetch' ? [plain, plain.split(/[/?#]/)[0] ?? '', ...hostsOf(text)] : [];
   return decide(rules, effect, target, [{ sure: text === '' ? [] : [text], wide }], textMatcher);
 }
 
