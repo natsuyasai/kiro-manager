@@ -14,6 +14,7 @@ pred overlaps[a, b: Dir] { within[a, b] or within[b, a] }
 
 abstract sig Fix {}
 one sig FixPlaces extends Fix {}                  -- 登録済みのワークスペースとも比べる
+one sig FixBad extends Fix {}                     -- 今の仕様: 書き方で断る保存先（//から始まるパス）は、保存しない
 one sig FixCase extends Fix {}                    -- 今の仕様: 場所は、そのPCの区別のしかたで比べる（place.ts foldDir）
 
 one sig App { var root: one Dir, var store: one Dir, fix: set Fix }   -- 既定のフォルダ、作業用コピーの保存先
@@ -53,9 +54,12 @@ pred setRoot[d: Dir] {
 }
 -- 作業用コピーの保存先を変える
 pred setStore[d: Dir] {
-  no p: ProjectDir | overlaps[p, d]
   not overlaps[d, App.root]
-  fixed implies no p: PlaceDir | overlaps[p, d]
+  -- 直す前は、//から始まる書き方だと、プロジェクトやワークスペースと比べずに保存していた（settings.ts）。Linuxでは、同じフォルダを指す
+  FixBad in App.fix implies {
+    no p: ProjectDir | overlaps[p, d]
+    fixed implies no p: PlaceDir | overlaps[p, d]
+  }
   store' = App -> d
   root' = root and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir
 }
@@ -74,6 +78,8 @@ pred rootFree { no w: PlaceDir | within[w, App.root] }
 -- F4 作業用コピーの保存先は、ワークスペースと重ならない
 pred storeFree { no w: PlaceDir | overlaps[w, App.store] }
 
+-- F4b 作業用コピーの保存先は、プロジェクトのフォルダとも重ならない
+pred storeClear { no p: ProjectDir | overlaps[p, App.store] }
 -- F5 プロジェクトは、指定したフォルダにできる
 pred asAsked { all d: Dir | addProject[d] implies d in ProjectDir' }
 
@@ -81,13 +87,15 @@ assert projectsApart { always apart }
 assert neverSwallowBefore { FixPlaces not in App.fix implies always noSwallow }
 assert rootNotInsideBefore { FixPlaces not in App.fix implies always rootFree }
 assert storeApartBefore { FixPlaces not in App.fix implies always storeFree }
-assert asAskedBefore { App.fix = FixPlaces implies always asAsked }
-assert allNow { App.fix = Fix implies always (apart and noSwallow and rootFree and storeFree and asAsked) }
+assert storeBadBefore { App.fix = FixPlaces + FixCase implies always (storeFree and storeClear) }
+assert asAskedBefore { App.fix = FixPlaces + FixBad implies always asAsked }
+assert allNow { App.fix = Fix implies always (apart and noSwallow and rootFree and storeFree and storeClear and asAsked) }
 
 check projectsApart for 6 but 7 steps
 check neverSwallowBefore for 6 but 7 steps
 check rootNotInsideBefore for 6 but 7 steps
 check storeApartBefore for 6 but 7 steps
+check storeBadBefore for 6 but 7 steps
 check asAskedBefore for 6 but 7 steps
 check allNow for 6 but 7 steps
 run used { eventually (#ProjectDir = 2 and some PlaceDir) } for 6 but 7 steps

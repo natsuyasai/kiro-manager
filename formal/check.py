@@ -69,7 +69,7 @@ A = {
     'permissions': dict(denyWins=OK, pushStops=OK, deniedKindStops=OK, askHolds=OK, guardHolds=OK, offAsks=OK, sameForTools=OK,
                         readingChangesNothing=OK, offIgnoresRange=OK, noKeepAsksBefore=NG, noKeepAsks=OK,
                         fixNeverLooser=OK, guardReadAsks=NG, someAllow='例がある'),
-    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, asAskedBefore=NG, allNow=OK, used='例がある'),
+    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, storeBadBefore=NG, asAskedBefore=NG, allNow=OK, used='例がある'),
     'copies': dict(neverCutOffBefore=NG, staysBefore=NG, unmergedBefore=NG, alone=OK, allNow=OK, used='例がある', usedDrop='例がある'),
     'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, used='例がある'),
     'names': dict(landsBefore=NG, landsFencedBefore=NG, landsNow=OK, landsDeep=NG, used='例がある'),

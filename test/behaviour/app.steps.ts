@@ -3738,6 +3738,17 @@ export const appSteps: Steps<AppWorld> = {
     await expect(tried).rejects.toThrow(why);
     expect((await x.view()).settings.wtRoot).toBe(settings.wtRoot);
   },
+  '作業用コピーの保存先は、「//」に続けて「{}」を書いたパスに変えられず、「{}」と分かる': async (
+    w,
+    folder,
+    why,
+  ) => {
+    const x = await w.tool();
+    const { settings } = await x.view();
+    const tried = x.do('setSettings', { ...settings, wtRoot: `//${w.at(folder)}` });
+    await expect(tried).rejects.toThrow(why);
+    expect((await x.view()).settings.wtRoot).toBe(settings.wtRoot);
+  },
   'アプリを終了して、既定のフォルダを指定せずに起動する': async (w) => {
     const { home } = await w.tool();
     await w.restart({ args: ['--kiro', fakeKiro(home)] });

@@ -41,9 +41,11 @@ export class SettingsKeeper {
         rootRefusal(realAhead(path.resolve(next.root)), this.#parts.places.grounds(projects));
       if (why !== null) throw new Bad(why, 'root');
     }
-    if (isNew(next.wtRoot, old.wtRoot) && badPath(next.wtRoot) === null) {
-      const at = realAhead(path.resolve(next.wtRoot));
-      const why = storeRefusal(at, this.#parts.places.grounds(projects));
+    if (isNew(next.wtRoot, old.wtRoot)) {
+      // 書き方で断る場所は、重なりを調べられないので、保存しない
+      const why =
+        badPath(next.wtRoot) ??
+        storeRefusal(realAhead(path.resolve(next.wtRoot)), this.#parts.places.grounds(projects));
       if (why !== null) throw new Bad(why, 'wtRoot');
     }
     this.#save(next);
