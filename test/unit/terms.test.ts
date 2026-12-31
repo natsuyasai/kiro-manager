@@ -45,7 +45,8 @@ afterEach(() => {
   dirs.clear();
 });
 
-describe('閉じたターミナルのシェルが、遅れて終わる時', () => {
+// 代わりのシェルを、部品より長く動かせるのは、Linuxだけ。Windowsの本物の動きは、シナリオで確かめる
+describe.skipIf(process.platform === 'win32')('閉じたターミナルのシェルが、遅れて終わる時', () => {
   test('シェルが終わるまでは、閉じている途中として残り、終わるとなくなる', async () => {
     const terms = new Terms({ core }, HOST);
     const { id, pid } = await opened(terms, 'j1');

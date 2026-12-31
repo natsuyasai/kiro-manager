@@ -169,7 +169,7 @@ export const Gitなしの変更を元に戻す: Story = {
       files: ['まとめ.md', '10月.txt'],
       force: false,
     });
-    const dialog = await canvas.findByRole('dialog', { name: /変更されたファイルがあります/ });
+    const dialog = await canvas.findByRole('dialog', { name: /確認が必要なファイルがあります/ });
     // 初めは「キャンセル」に置く。Enterを続けて押しても上書きしない
     await expect(within(dialog).getByRole('button', { name: 'キャンセル' })).toHaveFocus();
     await userEvent.click(

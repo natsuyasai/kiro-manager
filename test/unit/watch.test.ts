@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Watch } from '../../src/server/changes/watch.ts';
 import { bench, write } from './bench.ts';
 import type { Bench } from './bench.ts';
@@ -30,6 +30,14 @@ function start(
   watch.follow('area', b.keep, b.root, () => []);
   return { watch, alive, back };
 }
+
+// 急がない見比べは、前の見比べにかかった時間だけ、間を空ける。ここでは時計を止めて、毎回見比べさせる
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('コマンドの始まりと終わりで、ツール以外の変更を見分ける', () => {
   test('許可したコマンドの前と後の変更は、人の分。動いている間の変更は、見分けない', () => {
