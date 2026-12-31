@@ -734,7 +734,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                 onYes={() => void quit()}
               >
                 <p>
-                  Kiroも停止します。実行中の作業は「停止中」になり、次に起動した時に続きから再開できます。
+                  動いているセッションも停止します。実行中の作業は「停止中」になり、次に起動した時に続きから再開できます。
                 </p>
                 {view !== null && view.terms.length > 0 ? (
                   <p>

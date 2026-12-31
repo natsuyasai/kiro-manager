@@ -76,24 +76,26 @@ export function ToolPicker({
   if (here.length < 2 && (here[0] ?? tool) === tool) return null;
   return (
     <div className="stack">
-      <div>
-        <label htmlFor={id}>ツール</label>
-        <select
-          id={id}
-          aria-label={`${name}のツール`}
-          value={tool}
-          disabled={action.busy}
-          onChange={(e) => {
-            const next = TOOL_IDS.find((t) => t === e.target.value);
-            if (next !== undefined) void action.run('setTool', { project, place, tool: next });
-          }}
-        >
-          {TOOL_IDS.filter((t) => here.includes(t) || t === tool).map((t) => (
-            <option key={t} value={t}>
-              {TOOLS[t].name}
-            </option>
-          ))}
-        </select>
+      <div className="model-pick">
+        <div>
+          <label htmlFor={id}>ツール</label>
+          <select
+            id={id}
+            aria-label={`${name}のツール`}
+            value={tool}
+            disabled={action.busy}
+            onChange={(e) => {
+              const next = TOOL_IDS.find((t) => t === e.target.value);
+              if (next !== undefined) void action.run('setTool', { project, place, tool: next });
+            }}
+          >
+            {TOOL_IDS.filter((t) => here.includes(t) || t === tool).map((t) => (
+              <option key={t} value={t}>
+                {TOOLS[t].name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       {here.includes(tool) ? null : (
         <Care>

@@ -42,7 +42,7 @@ const RULES: readonly [string, string][] = [
   ],
   [
     'プッシュとマージ',
-    'このアプリは行いません。Kiroのプッシュは、初めは拒否します。プロジェクト設定の「自動承認」の「1つずつ決める」で変えられます。',
+    'このアプリは行いません。セッションからのプッシュは、初めは拒否します。プロジェクト設定の「自動承認」の「1つずつ決める」で変えられます。',
   ],
 ];
 
@@ -184,7 +184,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           items={COUNTS.map((n) => [n, `${n}つ`] as const)}
           now={s.max}
           line
-          hint="増やすと、並んで進む分だけKiroのクレジットが速く減り、PCの動作も重くなります。"
+          hint="増やすと、並んで進む分だけ利用量が速く増え、PCの動作も重くなります。"
           onPick={(max) => set({ max })}
         />
         <Alert>{action.error}</Alert>
