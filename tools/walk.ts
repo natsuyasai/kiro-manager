@@ -84,7 +84,8 @@ await part('rules', async () => {
 });
 await part('agent', async () => {
   await p.getByRole('button', { name: /^プロジェクト: / }).first().click(); await wait(600);
-  await shot(p, 'c6a-project'); await p.getByRole('button', { name: 'プロジェクトの情報', exact: true }).click(); await wait(800);
+  await x.do('say', { project: x.project, text: '最初に、短い挨拶を返してください' }); await wait(1500); await idle(); await wait(1000);
+  await p.locator('.pane').getByRole('button', { name: 'プロジェクトの情報' }).click(); await wait(800);
   await p.getByRole('heading', { name: 'エージェント' }).scrollIntoViewIfNeeded();
   await p.getByLabel('メインセッションのエージェント').selectOption('planner'); await wait(600);
   await p.getByRole('heading', { name: 'エージェント' }).scrollIntoViewIfNeeded();
