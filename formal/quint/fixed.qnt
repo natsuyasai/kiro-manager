@@ -6,6 +6,8 @@
 module fixed {
   // trueが今の仕様。falseは、渡したアプリの決まりを、最後に見た任せ方の分しか覚えていない形（2.59まで）
   const FIX_PACES: bool
+  // trueが今の仕様。falseは、相談のツールを、プロジェクトごとの同じ名前で動かす形（2.59まで）。やめた相談の片付けが、名前で止める
+  const FIX_OWN: bool
 
   pure val VERSIONS = Set(0, 1)
   pure val PACES = Set(true, false)   // trueが、計画で進める
@@ -36,6 +38,7 @@ module fixed {
   var plan: bool             // 使える案がある
   var late: bool             // やめた相談の返事が、まだ届いていない
   var saved: bool            // 利用者が、保存したことがある
+  var killed: bool           // 記録用: やめた相談の片付けが、次の相談のツールを止めた
 
   action init = all {
     nondet l = PACES.oneOf() lead' = l,
@@ -43,13 +46,13 @@ module fixed {
     live' = false, hasRole' = NEVER, hasRules' = PACES.mapBy(_ => NEVER), hasReply' = PACES.mapBy(_ => NEVER),
     toldRole' = NEVER, told' = PACES.mapBy(_ => NEVER), toldAt' = true, taught' = (true, NEVER),
     settled' = false, twice' = false,
-    talk' = NoTalk, adviser' = false, plan' = false, late' = false, saved' = false,
+    talk' = NoTalk, adviser' = false, plan' = false, late' = false, saved' = false, killed' = false,
   }
 
   action keepSet = all { lead' = lead, role' = role, rules' = rules, reply' = reply, saved' = saved }
   action keepChat = all { live' = live, hasRole' = hasRole, hasRules' = hasRules, hasReply' = hasReply,
     toldRole' = toldRole, told' = told, toldAt' = toldAt, taught' = taught, twice' = twice }
-  action keepTalk = all { talk' = talk, adviser' = adviser, plan' = plan, late' = late }
+  action keepTalk = all { talk' = talk, adviser' = adviser, plan' = plan, late' = late, killed' = killed }
 
   /** 利用者が、1つの部分を保存する（setFixed）。初めの内容に戻すのは、0にすること。相談の案を欄に入れて保存するのも、これ */
   action savesRole(v: int): bool = all { v != role, role' = v, saved' = true,
@@ -102,25 +105,29 @@ module fixed {
   action restarts = all { live' = false, hasRole' = NEVER, hasRules' = PACES.mapBy(_ => NEVER),
     hasReply' = PACES.mapBy(_ => NEVER), toldRole' = NEVER, told' = PACES.mapBy(_ => NEVER), toldAt' = true,
     taught' = (true, NEVER), twice' = twice, settled' = settled, keepSet,
-    talk' = NoTalk, adviser' = false, plan' = false, late' = false }
+    talk' = NoTalk, adviser' = false, plan' = false, late' = false, killed' = killed }
 
   // ── 書き換えの相談 ──
   /** 相談する。返事を待っている間は、次を送れない。続きの相談では、前の案を残す */
-  action asks = all { talk != Thinking, talk' = Thinking, adviser' = true, plan' = plan, late' = late,
+  action asks = all { talk != Thinking, talk' = Thinking, adviser' = true, plan' = plan, late' = late, killed' = killed,
     settled' = settled, keepSet, keepChat }
   /** 返事が届く。案があるか、聞き返しか、読み取れないか。どれも、設定は変えない */
-  action answers = all { talk == Thinking, adviser' = false, late' = late, settled' = settled, keepSet, keepChat,
+  action answers = all { talk == Thinking, adviser' = false, late' = late, killed' = killed, settled' = settled, keepSet, keepChat,
     any {
       all { talk' = Ready, plan' = true },
       all { talk' = Ready, plan' = plan },
       all { talk' = Failed, plan' = false },
     } }
-  /** 相談を終える。待っている途中なら、ツールを止める。止める前に書かれた返事が、後から届くことがある */
-  action closes = all { talk != NoTalk, talk' = NoTalk, adviser' = false, plan' = false,
+  /** 相談を終える。待っている途中なら、ツールを止める。やめた相談の片付けは、後から動く */
+  action closes = all { talk != NoTalk, talk' = NoTalk, adviser' = false, plan' = false, killed' = killed,
     late' = (late or talk == Thinking), settled' = settled, keepSet, keepChat }
-  /** やめた相談の返事が届く。相談の番号が違うので、残さない */
-  action lateAnswer = all { late, late' = false, talk' = talk, adviser' = adviser, plan' = plan,
-    settled' = settled, keepSet, keepChat }
+  /**
+   * やめた相談の片付けが動く。相談の番号が違うので、返事は残さない。自分のツールを止める。
+   * 直す前は、プロジェクトの名前で止めるので、すぐ後に始めた次の相談のツールが止まり、その相談が失敗で終わる
+   */
+  action lateAnswer = all { late, late' = false, settled' = settled, keepSet, keepChat,
+    if (not(FIX_OWN) and talk == Thinking) all { talk' = Failed, adviser' = false, plan' = false, killed' = true }
+    else all { talk' = talk, adviser' = adviser, plan' = plan, killed' = killed } }
 
   action step = any {
     message, paces, renews, restarts, asks, answers, closes, lateAnswer,
@@ -140,8 +147,11 @@ module fixed {
   /** F5 相談のツールが動いているのは、返事を待っている間だけ。相談がなければ、案もない */
   val noOrphan = (adviser implies talk == Thinking) and (talk == NoTalk implies not(plan))
 
+  /** F6 相談は、自分の返事が届くか、利用者が終えるまで、止められない */
+  val ownEnd = not(killed)
+
   // 確かめ用: わざと破れるはずの性質。続いている会話に、書き換えた決まりが渡ること
   val sawRewrite = not(live and settled and hasRules.get(true) == 1 and told.get(false) == 1)
 }
-module fixed_before { import fixed(FIX_PACES = false).* }
-module fixed_now { import fixed(FIX_PACES = true).* }
+module fixed_before { import fixed(FIX_PACES = false, FIX_OWN = false).* }
+module fixed_now { import fixed(FIX_PACES = true, FIX_OWN = true).* }

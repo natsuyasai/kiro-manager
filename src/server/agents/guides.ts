@@ -211,9 +211,11 @@ export class Guides {
   }
 
   async closeFixed({ project }: Ops['closeFixed']): Promise<void> {
-    if (!this.#talks.delete(project)) return;
+    const old = this.#talks.get(project);
+    if (old === undefined) return;
+    this.#talks.delete(project);
     this.#core.touch();
-    await this.#parts.actors.stopActor(FIXED_ADVISER + project);
+    await this.#parts.actors.stopActor(FIXED_ADVISER + old.id);
   }
 
   #put(project: string, talk: FixedTalk): void {
@@ -225,7 +227,8 @@ export class Guides {
     const { actors, models } = this.#parts;
     // 利用者のフォルダの設定やhooksに触れない、空のフォルダで動かす
     const dir = path.join(this.#core.options.data, 'advice', asked.id);
-    const id = FIXED_ADVISER + project;
+    // 相談ごとに別の名前にする。やめた相談の片付けが、すぐ後に始めた次の相談のツールを止めない
+    const id = FIXED_ADVISER + asked.id;
     const tool = this.#core.toolOf(this.#core.projectOf(project));
     let next: FixedTalk;
     try {
@@ -256,10 +259,8 @@ export class Guides {
       next = { ...asked, state: 'failed', plan: null, why };
     }
     // やめた相談か、別の相談が始まっていれば、もう残さない
-    if (this.#talks.get(project)?.id === asked.id) {
-      this.#put(project, next);
-      await actors.stopActor(id);
-    }
+    if (this.#talks.get(project)?.id === asked.id) this.#put(project, next);
+    await actors.stopActor(id);
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }

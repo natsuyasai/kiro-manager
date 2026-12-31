@@ -49,10 +49,11 @@ Q = [
     ('agents', 'agents_before', 'kiroKeepsTalk neverNeedless', OK),
     *[('agents', 'agents_before', p, NG) for p in 'rightAgent hooksFollow'.split()],
     ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow', OK),
-    # アプリが入れる部分の書き換え。別の任せ方にしている間に書き換えたアプリの決まりが、続いている会話に渡るか
+    # アプリが入れる部分の書き換え。別の任せ方にしている間に書き換えたアプリの決まりが、続いている会話に渡るか。
+    # やめた相談の片付けが、すぐ後に始めた次の相談を止めないか
     ('fixed', 'fixed_before', 'rightReply onlyUserSaves noOrphan', OK),
-    *[('fixed', 'fixed_before', p, NG) for p in 'rightRules onlyOnce'.split()],
-    ('fixed', 'fixed_now', 'rightRules rightReply onlyOnce onlyUserSaves noOrphan', OK),
+    *[('fixed', 'fixed_before', p, NG) for p in 'rightRules onlyOnce ownEnd'.split()],
+    ('fixed', 'fixed_now', 'rightRules rightReply onlyOnce onlyUserSaves noOrphan ownEnd', OK),
     ('terms', 'terms_before', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
     ('terms', 'terms_before', 'neverHurt', NG),
     ('terms', 'terms_now', 'atMost quitLeavesNone noHidden neverHurt goneMeansGone', OK),

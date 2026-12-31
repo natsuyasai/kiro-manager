@@ -4159,6 +4159,18 @@ export const appSteps: Steps<AppWorld> = {
     expect({ state, plan }).toEqual({ state: 'failed', plan: null });
     expect(got).toContain(why);
   },
+  '返事を待たずに相談を終えて、すぐに「{}」と相談し直す': async (w, text) => {
+    const x = await w.tool();
+    const closed = x.do('closeFixed', { project: x.project });
+    await askFixed(w, 'task-role', (await fixedOf(w, 'task-role')).text, text);
+    await closed;
+  },
+  '書き換えの相談は1つだけ残り、相談のツールは動いていない': async (w) => {
+    const x = await w.tool();
+    // 案を見せた後に、相談のツールを止め終わる
+    await x.until((v) => v.running === 0, '相談のツールの停止');
+    expect((await x.view()).projects.map((p) => p.fixedTalk?.state)).toEqual(['ready']);
+  },
   '書き換えの案が届いたら、相談を終える': async (w) => {
     await talked(w);
     const x = await w.tool();
