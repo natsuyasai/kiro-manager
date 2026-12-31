@@ -73,6 +73,7 @@ import { trustNamed } from '../support/trust.ts';
 import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
 import { terminalSteps } from './terminal.steps.ts';
+import { toolSteps } from './tool.steps.ts';
 
 const AGREE = '配送日のAPI契約を決める';
 
@@ -796,6 +797,7 @@ const letGo = async (w: AppWorld): Promise<void> =>
 
 export const appSteps: Steps<AppWorld> = {
   ...terminalSteps,
+  ...toolSteps,
   'メインセッションは、「{}」を待っていると分かる': async (w, label) => {
     const stage = (['boot', 'model', 'reply'] as const).find(
       (s) => STAGE_TEXT[s] === label.replace(/^Kiroの/, ''),

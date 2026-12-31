@@ -2,12 +2,12 @@
 
 [![検査](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml)
 
-1つの「メインセッション」と話すだけで、仕事を進めるツールです。メインセッションは、自分で成果物を作るか、いろいろなフォルダでKiro CLIのセッションを開始して作業を任せ、質問への回答と結果の確認も受け持ちます。Windows向けで、セッションはそれぞれのフォルダの `.kiro` を読みます。言葉の意味は [用語集](docs/glossary.md) にあります。
+1つの「メインセッション」と話すだけで、仕事を進めるツールです。メインセッションは、自分で成果物を作るか、いろいろなフォルダでKiro CLIかClaude Codeのセッションを開始して作業を任せ、質問への回答と結果の確認も受け持ちます。Windows向けで、セッションはそれぞれのフォルダの `.kiro` か `.claude` を読みます。言葉の意味は [用語集](docs/glossary.md) にあります。
 
 > [!IMPORTANT]
-> - **非公式です。** 個人が作ったもので、AWSおよびKiroとは関係がなく、承認も受けていません。
-> - **試作段階です。** 自動テストは、Windowsと本物のChromiumで動かしていますが、相手は模擬のKiroです。本物のKiro CLIでの動作は、自動テストで確かめていません。
-> - **先にルールを確認してください。** 自作のツールからKiro CLIを動かしてよいかは、Kiroの利用条件と、所属する組織のルールによります。
+> - **非公式です。** 個人が作ったもので、AWS、Kiro、Anthropicとは関係がなく、承認も受けていません。
+> - **試作段階です。** 自動テストは、Windowsと本物のChromiumで動かしていますが、相手は模擬のKiroと模擬のClaude Codeです。本物での動作は、自動テストで確かめていません。
+> - **先にルールを確認してください。** 自作のツールからKiro CLIやClaude Codeを動かしてよいかは、それぞれの利用条件と、所属する組織のルールによります。
 
 ```mermaid
 flowchart TB
@@ -29,7 +29,7 @@ flowchart TB
 - Node.js 24以上（ビルドした `dist` だけを使う時は22.13以上）
 - pnpm 12（パッケージの取得とビルドに使います。`npm install -g pnpm@12` で入ります。ビルドした `dist` だけを使う時は不要）
 - Git（Gitのないフォルダでも、差分を出すために使います）
-- Kiro CLI（サインイン済み。練習では不要）
+- Kiro CLIかClaude Code（サインイン済み。練習では不要）。[使うツールを選ぶ](docs/projects.md#使うツールを選ぶ)
 
 ## 始め方
 

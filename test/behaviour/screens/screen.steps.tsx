@@ -3770,6 +3770,24 @@ export const screenSteps: Steps<ScreenWorld> = {
     ),
   '時間のかかるコマンドの設定「オン」が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('setSettings')).toEqual([{ backs: true }])),
+  // 使うツール
+  'KiroとClaude Codeの両方が見つかっている': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      tools: [
+        { id: 'kiro', version: '3.14.0' },
+        { id: 'claude', version: '2.1.358' },
+      ],
+    })),
+  'メインセッションのツールに「claude」を選んである': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, tool: 'claude' } : p)),
+    })),
+  'メインセッションのツール「{}」が、アプリに伝わる': async (_w, tool) =>
+    await waitFor(() => expect(sent('setTool')).toEqual([{ project: 'j1', place: null, tool }])),
+  'ワークスペース「{}」のツール「{}」が、アプリに伝わる': async (_w, _name, tool) =>
+    await waitFor(() => expect(sent('setTool')).toEqual([{ project: 'j1', place: 'l1', tool }])),
   // エージェントとスキル
   'プロジェクトのフォルダとワークスペースに、エージェント、スキル、保存した指示がある': (w) => {
     const root = { place: null, where: 'プロジェクトのフォルダ', about: '', text: '', bad: '' };

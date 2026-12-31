@@ -9,8 +9,10 @@
 ```mermaid
 flowchart LR
   UI["src/ui<br>React"] -->|HTTP| S["src/server<br>管理アプリ"]
-  S -->|ACP| K["Kiro CLI"]
-  S -.練習とテスト.-> A["src/practice<br>模擬の相手"]
+  S --> L["src/server/agents<br>変換層"]
+  L -->|ACP| K["Kiro CLI"]
+  L -->|stream-json| C["Claude Code"]
+  L -.練習とテスト.-> A["src/practice<br>模擬の相手"]
   UI --- H["src/shared<br>型と決まり"]
   S --- H
 ```
@@ -47,6 +49,24 @@ flowchart LR
 
 シナリオの文は、そのままテストの手順として動きます。テストのないシナリオ、相手のシナリオがないテスト、使っていない手順があると、`pnpm test` が失敗します。画面のシナリオを足した時は、`test/behaviour/screens/` の同じ名前のファイルに1行足します。
 
+## ツールを足す
+
+会話、許可、記録、画面は、どのツールかを知りません。ツールごとに違うことは、次の3つにまとめています。
+
+```mermaid
+flowchart LR
+  T["ツールの言葉"] --> L["Link<br>つなぎと訳"] --> S["Session<br>共通の会話"] --> A["許可・記録・画面"]
+  I["TOOLS<br>名前と、できること"] --> A
+  M["Maker<br>始め方"] --> L
+```
+
+1. `src/shared/tools.ts` の `TOOLS` に、名前と、できることを足します。できないことは、画面に出ず、サーバーも受け付けません。
+2. `src/server/agents/ツールの名前/` に、`Link` を継いだつなぎと `Maker` を置き、`tools.ts` の `MAKERS` に並べます。届いた知らせは、ACPの `session/update` の形に訳して、`Session` に渡します。
+3. `src/server/app.ts` の `findTools` に、プログラムの探し方を足します。
+4. `src/practice/` に模擬の相手を置き、`features/使うツール.feature` と同じシナリオを足します。
+
+**操作が始まる前に、必ず `onAsk` で判断を待てることが条件です。** 待たせられないツールや版では、始めずに止めます。知らない種類の操作は、「種類の分からない操作」として渡せば、必ず確認になります。
+
 ## 検査とフォルダ
 
 GitHubにpushするたびに、[.github/workflows/check.yml](../.github/workflows/check.yml) が、GitHubのWindowsで次の検査を並べて動かします。結果は、リポジトリの「Actions」と、READMEの上の印に出ます。
@@ -70,6 +90,7 @@ lintは「誤り」と「怪しい書き方」の規則をすべてエラーに�
 | `src/server/changes/` | 作業用コピー、変更前のバックアップ、検査、承認、元に戻す |
 | `src/server/agents/` | ツールとのつなぎの共通の部分（変換層）と、渡す文 |
 | `src/server/agents/kiro/` | Kiro CLIだけの話し方 |
+| `src/server/agents/claude/` | Claude Codeだけの話し方 |
 | `src/server/terminal/` | 利用者のターミナル。1つごとに小さなプロセス（`host.ts`）が動き、その中でシェルをWindowsの擬似コンソールにつなぐ。今の画面はアプリが覚え、開いた画面へHTTPで流し続ける。記録には残さない |
 | `src/ui/browser/` | 通知、インストール、鍵の受け渡し、アプリが止まっている時の画面 |
 | `src/ui/chat/`、`detail/`、`tree/`、`home/`、`settings/` | 中央の会話、右の詳細、左のツリー、ホーム、設定。部品の隣に、Storybookの例とテスト（`*.stories.tsx`）を置く |

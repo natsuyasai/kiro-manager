@@ -20,10 +20,6 @@ const agent = spawn(
 );
 agent.on('exit', (code) => process.exit(code ?? 1));
 
-// どう始められたかを残す（試験用）
-if (HOW.has('record'))
-  fs.appendFileSync('claude-args.txt', `${JSON.stringify(process.argv.slice(2))}\n`);
-
 const SESSION = process.argv[process.argv.indexOf('--session-id') + 1] ?? randomUUID();
 const out = (m: Json): void => {
   process.stdout.write(`${JSON.stringify({ ...m, session_id: SESSION, uuid: randomUUID() })}\n`);
