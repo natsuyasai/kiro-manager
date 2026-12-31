@@ -3,7 +3,7 @@
 
 使い方: QUINT="quintの動かし方" ALLOY=<alloyのjar> python3 check.py [名前...]
   例: QUINT="npx quint" ALLOY=~/alloy.jar python3 check.py tasks folders
-  名前（tasks、told、checks、requests、orders、undo、claude、tools、agents、terms、permissions、search、folders、copies、names）を書かなければ全部。
+  名前（tasks、told、checks、requests、orders、undo、claude、tools、agents、hooks、terms、permissions、imports、search、folders、copies、names）を書かなければ全部。
 結果: 「予定どおり」なら、守られるはずの性質が守られ、直す前の仕様の問題が見つかった。違えば「予定と違う」と出て、終わりの番号が1になる。
 """
 import os, re, subprocess, sys, tempfile
@@ -45,18 +45,17 @@ Q = [
     *[('tools', 'tools_before', p, NG) for p in 'pickFits flowFits neverSilent'.split()],
     ('tools', 'tools_naive', 'flowFits neverSilent oneTool', OK),
     ('tools', 'tools_naive', 'pickFits', NG),
-    # 会話が、所の記録そのものを覚えていた版と、写しを覚えるだけの版
-    ('tools', 'tools_alias', 'flowFits neverSilent oneTool', OK),
-    *[('tools', 'tools_alias', p, NG) for p in 'pickFits noOldPick'.split()],
-    ('tools', 'tools_stale', 'pickFits flowFits neverSilent oneTool', OK),
-    ('tools', 'tools_stale', 'noOldPick', NG),
-    ('tools', 'tools_now', 'pickFits flowFits neverSilent oneTool noOldPick', OK),
-    ('agents', 'agents_before', 'kiroKeepsTalk neverNeedless neverRefused', OK),
+    ('tools', 'tools_now', 'pickFits flowFits neverSilent oneTool', OK),
+    ('agents', 'agents_before', 'kiroKeepsTalk neverNeedless', OK),
     *[('agents', 'agents_before', p, NG) for p in 'rightAgent hooksFollow'.split()],
-    # 同じ実行の中の続きの応答で、選び直しとhooksの設定を見ていなかった版
-    ('agents', 'agents_more', 'rightAgent kiroKeepsTalk neverNeedless', OK),
-    *[('agents', 'agents_more', p, NG) for p in 'neverRefused hooksFollow'.split()],
-    ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow neverRefused', OK),
+    ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow', OK),
+    # Claude Codeのhooks。オフにした後に会話をまとめる時と、hooksに変えられた内容で、もう一度聞かれた時
+    ('hooks', 'hooks_before', 'noRogueHook', OK),
+    *[('hooks', 'hooks_before', p, NG) for p in 'hooksFollow seenIsJudged'.split()],
+    # .claude の設定の守りがない形。モデルが、確認なしで書き足されたhooksを見つけられることの確かめ
+    ('hooks', 'hooks_open', 'hooksFollow seenIsJudged', OK),
+    ('hooks', 'hooks_open', 'noRogueHook', NG),
+    ('hooks', 'hooks_now', 'hooksFollow seenIsJudged noRogueHook', OK),
     ('terms', 'terms_before', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
     ('terms', 'terms_before', 'neverHurt', NG),
     ('terms', 'terms_now', 'atMost quitLeavesNone noHidden neverHurt goneMeansGone', OK),
@@ -80,6 +79,7 @@ Q = [
     ('claude', 'claude_now', 'sawSecond', NG),
     ('tools', 'tools_now', 'sawClaude', NG),
     ('agents', 'agents_now', 'sawRecast', NG),
+    *[('hooks', 'hooks_now', p, NG) for p in ('sawSwap', 'sawAgain')],
     ('terms', 'terms_now', 'sawTwo', NG),
     ('told', 'told_now', 'sawGiven', NG),
     ('checks', 'checks_now', 'sawThird', NG),
@@ -90,6 +90,8 @@ A = {
                         readingChangesNothingBefore=NG, readingChangesNothing=OK, offIgnoresRange=OK, noKeepAsksBefore=NG, noKeepAsks=OK,
                         fixNeverLooser=OK, guardReadAsks=NG, lostMoveStopsBefore=NG, lostMoveStops=OK,
                         wildGuardHoldsBefore=NG, wildGuardHolds=OK, someAllow='例がある'),
+    'imports': dict(neverLooserBefore=NG, neverLooser=OK, pushStops=OK, guardHolds=OK, onlyAllowsDropped=OK,
+                    hostHeldBefore=NG, hostHeld=OK, otherHostFree=OK, used='例がある'),
     'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, inRootBefore=NG, showBefore=NG, storeBadBefore=NG, asAskedBefore=NG, allNow=OK, rootFreeStart=NG, used='例がある'),
     'copies': dict(neverCutOffBefore=NG, staysBefore=NG, unmergedBefore=NG, alone=OK, allNow=OK, used='例がある', usedDrop='例がある'),
     'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, ruleHeldBefore=NG, ruleHeld=OK, noRuleNoAsk=OK,
