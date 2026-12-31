@@ -2534,6 +2534,40 @@ export const appSteps: Steps<AppWorld> = {
     await packed;
     await x.until((v) => replies(v) > before && v.projects[0]?.main === 'idle', '返事');
   },
+  'メインセッションの会話をまとめている間に「{}」と送ってから、エージェントを「{}」にして、返事を待つ':
+    async (w, text, agent) => {
+      const x = await w.tool();
+      const before = replies(await x.view());
+      const packed = x.do('pack', { project: x.project, task: null });
+      await x.until((v) => v.main?.packing, 'まとめている途中');
+      await x.do('say', { project: x.project, text });
+      // 送った文が、まとめ終わるのを待ち始めてから、変える
+      await x.until((v) => v.projects[0]?.main === 'running', '応答の始まり');
+      await setAgent(w, null, agent);
+      await packed;
+      await x.until((v) => replies(v) > before && v.projects[0]?.main === 'idle', '返事');
+    },
+  '作業「{}」の会話をまとめている間に「{}」と送ってから、ワークスペース「{}」のエージェントを「{}」にして、報告を待つ':
+    async (w, title, text, at, agent) => {
+      const x = await w.tool();
+      const { id } = await w.task(title);
+      const act = (v: View): View['tasks'][number]['act'] =>
+        v.tasks.find((t) => t.id === id)?.act ?? null;
+      const packed = x.do('pack', { project: x.project, task: id });
+      await x.until((v) => act(v)?.packing, 'まとめている途中');
+      await x.do('tell', { id, text });
+      const place = (await workspaceOf(w, at)).id;
+      // 送った文が、まとめ終わるのを待ち始めてから、変える。まとめるのには、1秒かかる
+      await sleep(300);
+      await setAgent(w, place, agent);
+      await packed;
+      await x.until(
+        (v) => v.msgs.findLast((m) => m.who === 'manager' && m.to === id)?.text.includes(text),
+        '渡した文',
+      );
+    },
+  '会話に「{}」とは出ていない': async (w, text) =>
+    expect((await w.view()).msgs.filter((m) => m.text.includes(text))).toEqual([]),
   'メインセッションのIDは、前と同じ': async (w) =>
     expect((await w.view()).projects[0]?.chat?.id).toBe(w.chatId),
   'メインセッションの最後の返事は、正しく読めている': async (w) =>

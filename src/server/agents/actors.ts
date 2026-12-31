@@ -457,6 +457,14 @@ export class Actors {
     }
   }
 
+  /**
+   * まとめている途中なら、終わるまで待つ。会話を続けるか、始め直すかは、この後で決める。
+   * 待つ間にエージェントかhooksの設定を変えても、古い設定のまま同じ会話に渡さないようにする
+   */
+  async packed(id: string): Promise<void> {
+    await this.running.get(id)?.packing?.catch(() => false);
+  }
+
   #talking(id: string): Session {
     const actor = this.running.get(id);
     if (actor === undefined || actor.agent.dead)

@@ -64,6 +64,9 @@ Q = [
     # 同じ実行の中の続きの応答で、選び直しとhooksの設定を見ていなかった版
     ('agents', 'agents_more', 'rightAgent kiroKeepsTalk neverNeedless', OK),
     *[('agents', 'agents_more', p, NG) for p in 'neverRefused hooksFollow'.split()],
+    # 会話を続けると決めた後で、まとめ終わるのを待っていた版。待つ間に選び直すと、止まるか、前の設定のhooksで動く
+    ('agents', 'agents_pack', 'rightAgent kiroKeepsTalk neverNeedless', OK),
+    *[('agents', 'agents_pack', p, NG) for p in 'neverRefused hooksFollow'.split()],
     ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow neverRefused', OK),
     # Claude Codeのhooks。オフにした後に会話をまとめる時と、hooksに変えられた内容で、もう一度聞かれた時
     ('hooks', 'hooks_before', 'noRogueHook', OK),
@@ -94,7 +97,7 @@ Q = [
     ('undo', 'undo_now', 'sawUndone', NG),
     ('claude', 'claude_now', 'sawSecond', NG),
     ('tools', 'tools_now', 'sawClaude', NG),
-    ('agents', 'agents_now', 'sawRecast', NG),
+    *[('agents', 'agents_now', p, NG) for p in ('sawRecast', 'sawPacked')],
     ('fixed', 'fixed_now', 'sawRewrite', NG),
     *[('hooks', 'hooks_now', p, NG) for p in ('sawSwap', 'sawAgain')],
     ('terms', 'terms_now', 'sawTwo', NG),

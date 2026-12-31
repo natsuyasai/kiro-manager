@@ -518,6 +518,7 @@ export class MainSession {
     // 前から動いているKiroでも、フォルダがなくなっていれば続けない
     if (!fs.existsSync(p.dir)) throw new Fail(NO_FOLDER, p.dir);
     const id = mainId(p.id);
+    await this.#parts.actors.packed(id);
     const old = this.#parts.actors.running.get(id);
     const range = this.#parts.permits.range(p.id);
     const limits = range === null ? '' : rangeNote(range);

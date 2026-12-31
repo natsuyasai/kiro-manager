@@ -46,8 +46,9 @@ const plain = (x: unknown): unknown =>
       : x;
 const same = (a: Json, b: Json): boolean => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
 
+// 止まった会話は終えてある。選び直さなくても、再開すれば、選んだエージェントで始まる
 const ONCE =
-  '「エージェント」で選び直してから、再開してください。Claude Codeでは、会話の途中でエージェントを変えられません';
+  'そのまま再開してください。選んだエージェントで、記録を引き継いだ新しいセッションを始めます。Claude Codeでは、会話の途中でエージェントを変えられません';
 
 /** 許可の求め1回分。同じ操作について、2度聞かれることがある */
 interface Asked {

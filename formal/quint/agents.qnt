@@ -6,6 +6,8 @@
 // 細かい順番は actors.ts の tune と outgrown と rehooked、main.ts #mainActor、tasks.ts #taskActor と #runTask、claude/link.ts become。
 // 作業は、1回の実行の中で、同じ会話に続けて文を渡すことがある（読まれなかった指示と、「すぐに渡す」で止めた後の指示）。
 // 2.59までは、そこでは選び直しを見ていなかった。Claude Codeは指定し直しを断るので、作業が止まり、hooksは前の設定のまま動いた。
+// 利用者が「会話を今まとめる」を押すと、次の文は、まとめ終わるまで待つ（actors.ts の pack と packed、converse）。
+// 2.59.1までは、会話を続けるか始め直すかを決めた後で待っていた。待つ間に選び直すと、同じように止まり、hooksは前の設定のまま動いた。
 module agents {
   // trueが今の仕様。falseは、途中で変えても同じ会話に指定し直すだけの形
   const FIX_ONCE: bool
@@ -13,6 +15,8 @@ module agents {
   const FIX_HOOKS: bool
   // trueが今の仕様。falseは、同じ実行の中の続きの応答では、選び直しとhooksの設定を見ない形
   const FIX_MORE: bool
+  // trueが今の仕様。falseは、会話を続けると決めた後で、まとめ終わるのを待つ形
+  const FIX_PACK: bool
 
   type Tool = Kiro | Claude
   type Agent = Standard | A | B
@@ -33,20 +37,23 @@ module agents {
   var runs: bool           // その会話を、hooksを使う形で始めた
   var stale: bool          // 設定と違うhooksの状態で、Claude Codeが応答した
   var refused: bool        // 選び直しただけなのに、応答できずに停止した
+  var packing: bool        // 利用者の求めで、会話をまとめている途中
+  var waiting: bool        // 会話を続けると決めた応答が、まとめ終わるのを待っている
 
   action init = all { nondet t = Set(Kiro, Claude).oneOf() tool' = t, chosen' = Standard, live' = false, begun' = false,
     holds' = Standard, cast' = Standard, handed' = false, recast' = false, wrong' = false, lost' = false, needless' = false,
-    want' = false, runs' = false, stale' = false, refused' = false }
+    want' = false, runs' = false, stale' = false, refused' = false,
+    packing' = false, waiting' = false }
 
   /** 利用者が、エージェントを選び直す。会話は、そのまま */
   action pick(a: Agent): bool = all { a != chosen, chosen' = a, tool' = tool, live' = live, begun' = begun, holds' = holds,
     cast' = cast, handed' = handed, recast' = recast, wrong' = wrong, lost' = lost, needless' = needless,
-    want' = want, runs' = runs, stale' = stale, refused' = refused }
+    want' = want, runs' = runs, stale' = stale, refused' = refused, packing' = packing, waiting' = waiting }
 
   /** 利用者が、アプリ設定で、Claude Codeのhooksを使うかを変える。会話は、そのまま */
   action toggle = all { want' = not(want), runs' = runs, stale' = stale, chosen' = chosen, tool' = tool, live' = live, begun' = begun,
     holds' = holds, cast' = cast, handed' = handed, recast' = recast, wrong' = wrong, lost' = lost, needless' = needless,
-    refused' = refused }
+    refused' = refused, packing' = packing, waiting' = waiting }
 
   /** 途中では変えられないツールで、指定したものと、選んだものが違う（outgrown） */
   val outgrown = FIX_ONCE and tool == Claude and live and begun and cast != chosen
@@ -77,17 +84,37 @@ module agents {
       tool' = tool, chosen' = chosen, refused' = refused,
     }
   }
-  /** 作業を始めるか、再開した時と、メインセッションの応答。いつも、選び直しとhooksの設定を見る */
-  action turn = reply(true)
+  /** 利用者が「会話を今まとめる」を押す。応答の途中では、断る */
+  action pack = all { live, begun, not(packing), not(waiting), packing' = true, waiting' = waiting, tool' = tool, chosen' = chosen,
+    live' = live, begun' = begun, holds' = holds, cast' = cast, handed' = handed, recast' = recast, wrong' = wrong, lost' = lost,
+    needless' = needless, want' = want, runs' = runs, stale' = stale, refused' = refused }
+  /** まとめ終わる */
+  action packed = all { packing, packing' = false, waiting' = waiting, tool' = tool, chosen' = chosen,
+    live' = live, begun' = begun, holds' = holds, cast' = cast, handed' = handed, recast' = recast, wrong' = wrong, lost' = lost,
+    needless' = needless, want' = want, runs' = runs, stale' = stale, refused' = refused }
+
+  /**
+   * 作業を始めるか、再開した時と、メインセッションの応答。いつも、選び直しとhooksの設定を見る。
+   * まとめている途中なら、今は、終わるまで待ってから見る。前は、先に見て、続けると決めたら、その後で待った
+   */
+  action turn = all { not(waiting),
+    if (packing and not(FIX_PACK))
+      if (outgrown or rehooked) all { reply(true), packing' = false, waiting' = false }
+      else all { waiting' = true, packing' = packing, tool' = tool, chosen' = chosen, live' = live, begun' = begun, holds' = holds,
+        cast' = cast, handed' = handed, recast' = recast, wrong' = wrong, lost' = lost, needless' = needless, want' = want,
+        runs' = runs, stale' = stale, refused' = refused }
+    else all { not(packing), reply(true), packing' = false, waiting' = false } }
+  /** 待っていた応答が、まとめ終わった後に進む。続けると決めた時のまま、選び直しとhooksの設定を見ない */
+  action finish = all { waiting, not(packing), reply(false), packing' = false, waiting' = false }
   /** 同じ実行の中の、続きの応答。読まれなかった指示か、止めて渡す指示を、今の会話に渡す */
-  action more = all { live, begun, reply(FIX_MORE) }
+  action more = all { live, begun, not(packing), not(waiting), reply(FIX_MORE), packing' = false, waiting' = false }
 
   /** 会話が終わる。アプリを起動し直した時や、止めた時 */
   action ends = all { live, live' = false, begun' = false, holds' = Standard, cast' = Standard, handed' = false,
     tool' = tool, chosen' = chosen, recast' = recast, wrong' = wrong, lost' = lost, needless' = needless,
-    want' = want, runs' = false, stale' = stale, refused' = refused }
+    want' = want, runs' = false, stale' = stale, refused' = refused, packing' = false, waiting' = false }
 
-  action step = any { nondet a = AGENTS.oneOf() pick(a), toggle, turn, more, ends }
+  action step = any { nondet a = AGENTS.oneOf() pick(a), toggle, turn, more, ends, pack, packed, finish }
 
   /** S1 応答は、いつも、選んだエージェントの指示で進む */
   val rightAgent = not(wrong)
@@ -101,8 +128,12 @@ module agents {
   val neverRefused = not(refused)
   // 確かめ用: わざと破れるはずの性質。Claude Codeで、始め直しが起きること
   val sawRecast = not(recast)
+  // 確かめ用: 始め直した後の会話も、まとめられること
+  val sawPacked = not(recast and packing)
 }
-module agents_before { import agents(FIX_ONCE = false, FIX_HOOKS = false, FIX_MORE = false).* }
+module agents_before { import agents(FIX_ONCE = false, FIX_HOOKS = false, FIX_MORE = false, FIX_PACK = false).* }
 // 続きの応答で、選び直しとhooksの設定を見ない形。neverRefusedとhooksFollowが破れるはず
-module agents_more { import agents(FIX_ONCE = true, FIX_HOOKS = true, FIX_MORE = false).* }
-module agents_now { import agents(FIX_ONCE = true, FIX_HOOKS = true, FIX_MORE = true).* }
+module agents_more { import agents(FIX_ONCE = true, FIX_HOOKS = true, FIX_MORE = false, FIX_PACK = true).* }
+// 会話を続けると決めた後で、まとめ終わるのを待つ形。待つ間に選び直すと、neverRefusedとhooksFollowが破れるはず
+module agents_pack { import agents(FIX_ONCE = true, FIX_HOOKS = true, FIX_MORE = true, FIX_PACK = false).* }
+module agents_now { import agents(FIX_ONCE = true, FIX_HOOKS = true, FIX_MORE = true, FIX_PACK = true).* }

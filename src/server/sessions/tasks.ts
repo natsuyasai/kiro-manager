@@ -152,6 +152,7 @@ export class Tasks {
 
   /** 作業の会話。なければ始めて、これまでの経過を文に足す */
   async #taskActor(t: Task, w: Area, text: string): Promise<{ actor: Actor; text: string }> {
+    await this.#parts.actors.packed(t.id);
     const old = this.#parts.actors.running.get(t.id);
     const { models } = this.#parts;
     const tool = models.toolToStart(t.project, t.place, t.chat);

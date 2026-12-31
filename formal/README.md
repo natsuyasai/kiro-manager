@@ -22,7 +22,7 @@ flowchart LR
 | `quint/undo.qnt` | 編集、コマンドの始まりと終わり、コマンドによる変更、許可を求めずに動いたコマンド、検査、修正の依頼、元に戻す、再適用 | 1ファイル、内容は5版まで |
 | `quint/claude.qnt` | Claude Codeで、応答の途中に指示を渡す時の順番。「すぐに渡す」の後に書いた指示も含む | 途中の指示2つ、文2つ |
 | `quint/tools.qnt` | アプリ全体で1つ選ぶツール、モデル、ワークフローの切り替え。選ぶ前の、前の版の記録も含む。別のツールに変えている間に選んだものを、元のツールに戻した後の、残っていた会話に渡さないか | ツール2つ |
-| `quint/agents.qnt` | エージェントを選び直した時に、選んだエージェントの指示で応答するか。Claude Codeでは、記録を引き継いだ新しい会話で進める。Claude Codeのhooksの設定を変えた時も同じで、設定どおりのhooksの状態で応答するか。作業の応答の途中で変えて、同じ実行の中で続けて指示を渡す時も含む | エージェント3つ、ツール2つ |
+| `quint/agents.qnt` | エージェントを選び直した時に、選んだエージェントの指示で応答するか。Claude Codeでは、記録を引き継いだ新しい会話で進める。Claude Codeのhooksの設定を変えた時も同じで、設定どおりのhooksの状態で応答するか。作業の応答の途中で変えて、同じ実行の中で続けて指示を渡す時と、会話をまとめている間に変えた時も含む | エージェント3つ、ツール2つ |
 | `quint/fixed.qnt` | アプリが入れる部分を書き換えた時に、続いているメインセッションが今の文を持っているか。任せ方を変えている間の書き換え、新しい会話への引き継ぎ、起動し直し、書き換えの相談（やめてすぐの相談し直しも）も含む | 文の版2つ、任せ方2つ、相談1つ |
 | `quint/hooks.qnt` | Claude Codeのhooksの設定と、動いている会話。オフにした後に会話をまとめる時、hooksに変えられた内容でもう一度聞かれた時、会話が `.claude` の設定にhooksを書き足そうとした時 | 会話1つ、操作は応答ごとに1つ |
 | `quint/terms.qnt` | ターミナルと、フォルダ名の変更、削除、終了。閉じたターミナルのシェルが終わるまでの間も含む | ターミナル3つ、上限2つ |
@@ -53,6 +53,7 @@ QUINT="npx @informalsystems/quint@0.35.1" ALLOY=alloy.jar python3 formal/check.p
 | `..._naive` | 直し方が足りない場合。その直し方では残る問題を、モデルが見つけられることの確かめ | 破れる性質がある |
 | `requests_awake`、`claude_late`、`undo_restart`、`undo_blind` | 後から見つかった問題だけを、直す前に戻した仕様 | 問題の性質（順に `stopHolds`、`ownResult`、`undoAsks`、`undoAsksDuring`）だけが破れる |
 | `agents_more` | 作業の、同じ実行の中の続きの応答では、エージェントの選び直しとhooksの設定を見ていなかった仕様 | `neverRefused` と `hooksFollow` だけが破れる |
+| `agents_pack` | 会話を続けるか始め直すかを決めた後で、会話をまとめ終わるのを待っていた仕様 | `neverRefused` と `hooksFollow` だけが破れる |
 | `tools_alias`、`tools_stale` | 会話が、選んだものを、所の記録そのもので覚えていた仕様と、写しで覚えるだけの仕様 | `tools_alias` は `pickFits` と `noOldPick`、`tools_stale` は `noOldPick` だけが破れる |
 | `terms_linux` | 閉じたターミナルのシェルが終わるまでの間に、Linuxではフォルダ名を変えられ、削除と終了も待たなかった仕様 | `neverHurt` と `quitLeavesNone` だけが破れる |
 | `hooks_open` | `.claude` の設定の守りを外した仕様。モデルが、確認なしで書き足されたhooksを見つけられることの確かめ | `noRogueHook` だけが破れる |

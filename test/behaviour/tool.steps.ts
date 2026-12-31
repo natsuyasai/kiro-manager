@@ -58,6 +58,13 @@ async function gitFolder(w: AppWorld): Promise<PlaceInput & { dir: string }> {
   const at = await w.folder('backend');
   return { dir: at.dir, name: 'backend', about: '', base: at.base, prepare: '', test: '' };
 }
+/** ワークスペース「打ち合わせメモ」のフォルダに、Claude Codeのエージェントを置く */
+async function putAgent(w: AppWorld, name: string): Promise<void> {
+  const { dir } = await w.folder('打ち合わせメモ');
+  const at = path.join(dir, '.claude', 'agents', `${name}.md`);
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, `---\nname: ${name}\ndescription: ${name}の説明\n---\n進め方\n`);
+}
 const WAYS: Record<string, string> = {
   操作の前の確認に対応していない: 'noguard',
   サインインしていない: 'signin',
@@ -390,11 +397,13 @@ export const toolSteps: Steps<AppWorld> = {
     async (w, name) => {
       await open(w, {}, 'record,setlog,hang1');
       await setFolder(w, '打ち合わせメモ', 'Claude Code');
-      const { dir } = await w.folder('打ち合わせメモ');
-      const at = path.join(dir, '.claude', 'agents', `${name}.md`);
-      fs.mkdirSync(path.dirname(at), { recursive: true });
-      fs.writeFileSync(at, `---\nname: ${name}\ndescription: ${name}の説明\n---\n進め方\n`);
+      await putAgent(w, name);
     },
+  'ワークスペースでClaude Codeを使い、そのフォルダにエージェント「{}」がある': async (w, name) => {
+    await open(w, {}, 'record,setlog');
+    await setFolder(w, '打ち合わせメモ', 'Claude Code');
+    await putAgent(w, name);
+  },
   'ワークスペース「{}」の .claude の設定に、hooksがある': async (w, folder) => {
     const { dir } = await w.folder(folder);
     fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
