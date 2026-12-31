@@ -134,6 +134,32 @@ export function modelsIn(models: unknown): (ModelItem & { real: string })[] {
   });
 }
 
+/** Claude Codeの使用量の分け方を、共通の分け方に寄せる。知らない種類は、数えない */
+const SHARES: Record<string, string> = {
+  system_prompt: 'contextFiles',
+  custom_agents: 'contextFiles',
+  // CLAUDE.mdなど、初めに読む文書
+  memory_files: 'contextFiles',
+  system_tools: 'tools',
+  mcp_tools: 'tools',
+  skills: 'tools',
+  messages: 'kiroResponses',
+};
+
+/** コンテキスト使用量の内訳。会話（talk.ts）が読む、共通の形にする */
+export function breakdownIn(usage: unknown): Json {
+  const max = dig(usage, 'maxTokens');
+  const shares: Record<string, number> = {};
+  if (typeof max !== 'number' || !(max > 0)) return {};
+  for (const c of asList(dig(usage, 'categories'))) {
+    const key = SHARES[asText(dig(c, 'id'))];
+    const tokens = dig(c, 'tokens');
+    if (key === undefined || typeof tokens !== 'number' || !(tokens > 0)) continue;
+    shares[key] = (shares[key] ?? 0) + (tokens / max) * 100;
+  }
+  return Object.fromEntries(Object.entries(shares).map(([k, percent]) => [k, { percent }]));
+}
+
 /** 初めの返事にある、エージェントの名前 */
 export const agentsIn = (agents: unknown): string[] =>
   asList(agents)

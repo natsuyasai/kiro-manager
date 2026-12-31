@@ -6,6 +6,7 @@ import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { argsFor } from '../../src/server/agents/claude/tool.ts';
 import {
+  breakdownIn,
   failureOf,
   guarded,
   handedBack,
@@ -324,4 +325,33 @@ test('API料金での目安は、届いたものだけを足す', () => {
   ]);
   expect(sum).toBeCloseTo(0.75);
   expect(costText(0.75)).toContain('0.75');
+});
+
+describe('コンテキスト使用量の内訳', () => {
+  test('Claude Codeの分け方を、共通の分け方に寄せて、割合にする', () => {
+    const usage = {
+      maxTokens: 1000,
+      categories: [
+        { id: 'system_prompt', tokens: 50, kind: 'used' },
+        { id: 'custom_agents', tokens: 50, kind: 'used' },
+        { id: 'system_tools', tokens: 100, kind: 'used' },
+        { id: 'skills', tokens: 20, kind: 'used' },
+        { id: 'memory_files', tokens: 30, kind: 'used' },
+        { id: 'messages', tokens: 200, kind: 'used' },
+        { id: 'free_space', tokens: 550, kind: 'free' },
+        { id: 'new_kind', tokens: 5, kind: 'used' },
+      ],
+    };
+    expect(breakdownIn(usage)).toEqual({
+      contextFiles: { percent: 13 },
+      tools: { percent: 12 },
+      kiroResponses: { percent: 20 },
+    });
+  });
+  test.each([[null], [{}], [{ maxTokens: 0, categories: [{ id: 'messages', tokens: 1 }] }]])(
+    '形が違う時（%j）は、内訳を出さない',
+    (usage) => {
+      expect(breakdownIn(usage)).toEqual({});
+    },
+  );
 });

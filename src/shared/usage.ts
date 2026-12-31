@@ -44,7 +44,7 @@ export interface ChatNow {
 }
 
 export const PART_LABEL: Record<ContextKind, string> = {
-  files: '初めに読む文書（Kiroのsteeringなど）',
+  files: '初めに読む文書（KiroのsteeringやClaude CodeのCLAUDE.mdなど）',
   tools: '道具の説明',
   memory: '記憶',
   replies: '返事と操作',

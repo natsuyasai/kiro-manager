@@ -235,7 +235,11 @@ function RuleRow({
             </>
           )}
         </p>
-        {source === undefined ? null : <p className="mut">permissions.yamlから取り込み</p>}
+        {source === undefined ? null : (
+          <p className="mut">
+            {/\.json$/i.test(source) ? 'settings.json' : 'permissions.yaml'}から取り込み
+          </p>
+        )}
         <Alert>{action.error}</Alert>
       </div>
       <div className="actions">

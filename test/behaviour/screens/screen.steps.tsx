@@ -50,7 +50,7 @@ import {
   view,
 } from '../../support/fixtures.tsx';
 import type { Steps } from '../steps.ts';
-import { addAsk, addTask, now, RESET, said, YAML } from './screen-world.tsx';
+import { addAsk, addTask, JSON_FILE, now, RESET, said, YAML } from './screen-world.tsx';
 import type { ScreenWorld } from './screen-world.tsx';
 import { terminalSteps } from './terminal.steps.tsx';
 
@@ -1842,7 +1842,51 @@ export const screenSteps: Steps<ScreenWorld> = {
   '「{}」に「{}」と出ている': async (w, label, text) =>
     await waitFor(() => expect(w.canvas.getByLabelText(label)).toHaveDisplayValue(text), SLOW),
   '既定として、モデル「{}」とエフォート「{}」が、アプリに伝わる': async (_w, model, effort) =>
-    await waitFor(() => expect(sent('setStandard').at(-1)).toEqual({ model, effort }), SLOW),
+    await waitFor(
+      () => expect(sent('setStandard').at(-1)).toEqual({ tool: 'kiro', model, effort }),
+      SLOW,
+    ),
+  'Claude Codeの既定として、モデル「{}」とエフォート「{}」が、アプリに伝わる': async (
+    _w,
+    model,
+    effort,
+  ) =>
+    await waitFor(
+      () =>
+        expect(sent('setStandard').at(-1)).toEqual({
+          tool: 'claude',
+          model,
+          effort: effort === '指定しない' ? '' : effort,
+        }),
+      SLOW,
+    ),
+  'Claude Codeのモデルの一覧がある': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      models: {
+        ...v.models,
+        claude: [
+          { id: 'opus', name: 'Opus', rate: null, levels: ['low', 'medium', 'high'], standard: '' },
+          { id: 'haiku', name: 'Haiku', rate: null, levels: [], standard: '' },
+        ],
+      },
+    })),
+  '「{}」の選択に、「{}」はない': async (w, label, name) => {
+    const box = await w.canvas.findByLabelText(label);
+    await expect(within(box).queryByRole('option', { name })).toBeNull();
+  },
+  'settings.jsonが見つかる': (w) => {
+    w.found = { file: JSON_FILE, state: 'new', pushes: false };
+    w.preview = {
+      ...w.preview,
+      file: JSON_FILE,
+      unusable: [{ text: 'allow mcp__github__*', why: 'このアプリは、MCPを使いません' }],
+    };
+  },
+  'settings.jsonの取り込みが、アプリに伝わる': async () =>
+    await waitFor(() =>
+      expect(sent('importRules')).toEqual([{ project: null, file: JSON_FILE, stamp: 's1' }]),
+    ),
   '「{}」の選択を「{}」に変える': async (w, label, name) => {
     const box = await w.canvas.findByLabelText(label);
     await waitFor(() => expect(box).toBeEnabled(), SLOW);

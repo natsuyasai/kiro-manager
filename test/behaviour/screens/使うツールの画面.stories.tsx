@@ -43,9 +43,21 @@ export const Kiroを選んであると_Kiro向けの文言になる = scenario(
   '使うツールの画面',
   'Kiroを選んであると、Kiro向けの文言になる',
 );
-export const ClaudeCodeを選んであると_詳細にエージェントの欄はない = scenario(
+export const ClaudeCodeを選んであると_既定のモデルにAutoは出ない = scenario(
   '使うツールの画面',
-  'Claude Codeを選んであると、詳細にエージェントの欄はない',
+  'Claude Codeを選んであると、既定のモデルに、Kiroだけの「Auto」は出ない',
+);
+export const ClaudeCodeを選んであると_詳細でエージェントを選べる = scenario(
+  '使うツールの画面',
+  'Claude Codeを選んであると、詳細で .claude/agents のエージェントを選べる',
+);
+export const ClaudeCodeを選んであると_置く所はclaudeの中だと分かる = scenario(
+  '使うツールの画面',
+  'Claude Codeを選んであると、保存した指示とスキルを置く所は、.claude の中だと分かる',
+);
+export const ClaudeCodeのsettingsを_中身を見てから取り込む = scenario(
+  '使うツールの画面',
+  'Claude Codeのsettings.jsonを、中身と使えない項目を見てから取り込む',
 );
 export const 選んだツールがPCになければ_アプリ設定で先に伝える = scenario(
   '使うツールの画面',

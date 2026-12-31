@@ -15,6 +15,7 @@ import {
   guarded,
   handedBack,
   agentsIn,
+  breakdownIn,
   isDelegate,
   modelsIn,
   OWN,
@@ -232,7 +233,8 @@ export class ClaudeLink extends Link {
   async #look(): Promise<void> {
     const r = await this.#call({ subtype: 'get_context_usage' }).catch(() => null);
     const usagePercentage = dig(r, 'percentage');
-    if (typeof usagePercentage === 'number') this.#info({ kind: 'context_usage', usagePercentage });
+    if (typeof usagePercentage === 'number')
+      this.#info({ kind: 'context_usage', usagePercentage, breakdown: breakdownIn(r) });
   }
 
   #info(kiro: Json): void {

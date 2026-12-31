@@ -238,8 +238,10 @@ class Acting extends FakeClient {
     else if (op === 'dropRule')
       this.#rules(args.project, (rules) => rules.filter((r) => r.id !== args.id));
     else if (op === 'setTheme') this.#settings(args);
-    else if (op === 'setStandard') this.#settings({ pick: args });
-    else if (op === 'setPane') this.#settings({ pane: args.width });
+    else if (op === 'setStandard') {
+      const pick = { model: args.model, effort: args.effort };
+      this.#settings(args.tool === 'kiro' ? { pick } : { claudePick: pick });
+    } else if (op === 'setPane') this.#settings({ pane: args.width });
     else if (op === 'setTree') this.#settings({ tree: args.open });
     else if (op === 'setSettings') this.#settings(args);
     else if (op === 'newProject') {
@@ -417,6 +419,7 @@ const FOLDERS: NonNullable<FakeOptions['answers']> = {
 };
 
 export const YAML = 'C:\\Users\\me\\.kiro\\settings\\permissions.yaml';
+export const JSON_FILE = 'C:\\Users\\me\\.claude\\settings.json';
 export const RESET: RuleBody = {
   capability: 'shell',
   effect: 'ask',

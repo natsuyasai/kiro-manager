@@ -178,9 +178,9 @@ flowchart TB
 - いつもと違うフォルダや環境変数で動くコマンド、Gitの別名
 - 調査だけの作業で、何かを変えるかもしれないコマンド
 
-### Kiroの許可の設定を取り込む
+### ツールの許可の設定を取り込む
 
-Kiroが自分で持つ許可の設定（`permissions.yaml`）を、このアプリのルールとして取り込めます。使うツールにKiroを選んでいる時だけ、この欄が出ます。
+ツールが自分で持つ許可の設定を、このアプリのルールとして取り込めます。使うツールがKiroなら `permissions.yaml`、Claude Codeなら `settings.json` の `permissions` です。初めに、Kiroの場合です。
 
 ```mermaid
 flowchart LR
@@ -196,6 +196,25 @@ flowchart LR
 
 > [!WARNING]
 > 公式の資料では、Kiroは `permissions.yaml` を自分でも使います。そこで許可した操作は、このアプリに確認が届かないので、このアプリのルールと範囲は効きません。`git *` のような許可がある時のプッシュは、Gitの設定でだけ止めます。その時は「許可のルール」に、`permissions.yaml` に足す拒否の文を表示します。確認なしで実行されたコマンドは「許可の履歴」に「Kiroの設定」として残り、プッシュなら会話にも出ます。
+
+#### Claude Codeの settings.json
+
+使うツールにClaude Codeを選んでいると、「Claude Codeの許可の設定」の欄に、次のファイルが出ます。`~/.claude/settings.json`（Windowsでは `%USERPROFILE%\.claude\settings.json`）、プロジェクトとワークスペースのフォルダの `.claude/settings.json` と `.claude/settings.local.json`。フォルダのファイルは、プロジェクト設定の側にだけ出ます。
+
+| settings.json の書き方 | このアプリのルール |
+| --- | --- |
+| `Bash(npm run *)`、`Bash(ls:*)`、`PowerShell(...)` | コマンド。終わりの「 \*」は、Claude Codeと同じく、何も続かないコマンドにも合います |
+| `Read(パス)` | 許可と確認は読み取り。拒否は、Claude Codeと同じく、読み書きの両方 |
+| `Edit(パス)` | 書き込み |
+| `WebFetch(domain:名前)` | Webページの取得。許可は、そのホストのページだけ |
+| `WebSearch` | Web検索 |
+
+- パスは、`//` で始まれば完全なパス、`~/` はホーム、`/` は設定ファイルのある所から、そのほかは始めたフォルダからです。名前だけ（`.env`）は、どの深さにも合います。フォルダを書いた許可はそのフォルダだけに、拒否と確認は、どの深さにある同じ名前のフォルダにも当てます。
+- 取り込まないもの: `mcp__…`、`Agent(…)`、`Skill(…)` など、このアプリが判断しない道具。`!` で除く書き方。`*` を含むホスト名の許可。`Write(パス)` のように、Claude Codeでも効かない書き方。`defaultMode` と `additionalDirectories`。理由を付けて、取り込む前に見せます。
+- JSONとして読めない時、拒否か確認の一覧の形が違う時、拒否か確認に形の読めないルールがある時は、全体を取り込みません。
+
+> [!NOTE]
+> Claude Codeの操作は、設定で許可されていても、先にこのアプリが判断します。そのため、許可のルールは、取り込むまで確認を省きません。拒否のルールは、取り込まなくても、Claude Codeが自分で当てはめ続けます。このアプリで許可しても、Claude Codeの設定で拒否されている操作は動きません（本物のClaude Code 2.1.358で確かめました）。
 
 ## ワークフロー
 
