@@ -34,7 +34,7 @@ export function InstallSection({ temporary }: { temporary: boolean }): ReactNode
         </>
       )}
       <p className="hint">
-        使う時は、先に start.cmd で起動しておきます。ウィンドウを閉じても、Kiroの作業は続きます。
+        使う時は、先に start.cmd で起動しておきます。ウィンドウを閉じても、作業は続きます。
       </p>
     </section>
   );

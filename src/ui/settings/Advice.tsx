@@ -6,6 +6,7 @@ import { EFFECT_LABEL, ruleName } from '../../shared/rules.ts';
 import type { Advice, AutoRange, ProjectView, RangeLook, RuleBody } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Care, Field, Fold, StatusChip } from '../common/parts.tsx';
+import { useToolName } from '../common/tool.tsx';
 import { Blind, EFFECT_TONE, EffectSelect } from './Range.tsx';
 import { Wide } from './Rules.tsx';
 
@@ -92,6 +93,7 @@ function PlanEditor({
     look: RangeLook;
   }>();
   const { id } = project;
+  const tool = useToolName();
   /** 今の範囲とルール。案を見ている間に変わったら、例を読み直す */
   const at = JSON.stringify([rangeOf(project), project.ruleSet, project.auto]);
   useEffect(() => {
@@ -112,8 +114,8 @@ function PlanEditor({
     if ((await run('setRange', args)) !== null) onUsed();
   };
   return (
-    <section className="stack" aria-label="Kiroの案">
-      <h3>Kiroの案</h3>
+    <section className="stack" aria-label={`${tool}の案`}>
+      <h3>{tool}の案</h3>
       <p className="mut">まだ何も変えていません。違う所は、ここで直せます。</p>
       <Changes now={rangeOf(project)} range={range} busy={busy} onChange={setRange} />
       <h4>足すルール</h4>
@@ -161,6 +163,7 @@ export function AdvicePanel({
   plain: boolean;
 }): ReactNode {
   const { advice, id, name } = project;
+  const tool = useToolName();
   const action = useAction();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -176,26 +179,26 @@ export function AdvicePanel({
   if (!open && advice === null)
     return (
       <div>
-        <Button onClick={() => setOpen(true)}>Kiroに相談して決める</Button>
+        <Button onClick={() => setOpen(true)}>{tool}に相談して決める</Button>
       </div>
     );
   return (
-    <section className="box stack" aria-label="Kiroに相談">
-      <h3>Kiroに相談</h3>
+    <section className="box stack" aria-label={`${tool}に相談`}>
+      <h3>{tool}に相談</h3>
       <p className="mut">
-        {`「${name}」の範囲と、足すルールの案をKiroが作ります。案を使うまで、何も変わりません。返事のたびに、クレジットを少し使います。`}
+        {`「${name}」の範囲と、足すルールの案を${tool}が作ります。案を使うまで、何も変わりません。返事のたびに、利用量を少し使います。`}
       </p>
       {advice === null ? null : (
         <ul className="plain" aria-label="相談の内容">
           {advice.talk.map(({ who, text: said }, i) => (
             <li key={i}>
-              <strong>{who === 'me' ? 'あなた' : 'Kiro'}</strong>
+              <strong>{who === 'me' ? 'あなた' : tool}</strong>
               <p className="lines">{said}</p>
             </li>
           ))}
         </ul>
       )}
-      {thinking ? <output>Kiroが考えています。</output> : null}
+      {thinking ? <output>{tool}が考えています。</output> : null}
       {advice?.state === 'failed' ? <Alert>{advice.why}</Alert> : null}
       {advice?.state === 'ready' && advice.plan !== null ? (
         <PlanEditor

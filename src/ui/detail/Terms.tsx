@@ -114,7 +114,7 @@ export function Terms({
       {now === undefined ? null : <TermScreen key={now.id} term={now} focus={now.id === picked} />}
       <p className="mut small-text">
         自分で操作する{now === undefined ? 'ターミナル' : now.shell}
-        です。打ったコマンドは、確認なしでこのPCで動きます。許可のルールと自動承認は、Kiroにだけ効きます。
+        です。打ったコマンドは、確認なしでこのPCで動きます。許可のルールと自動承認は、セッションのコマンドにだけ効きます。
       </p>
     </section>
   );

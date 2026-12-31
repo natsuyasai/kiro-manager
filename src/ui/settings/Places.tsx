@@ -31,7 +31,7 @@ import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
 import { Groups } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
 import { AutoSection, TrustChoice } from './Ease.tsx';
-import { toolOf, ToolPicker } from '../common/tool.tsx';
+import { toolOf, ToolPicker, ToolScope } from '../common/tool.tsx';
 import { ProjectMemory } from './Memory.tsx';
 import { isOwn, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
@@ -322,7 +322,7 @@ function ModelTable({ view, project }: { view: View; project: ProjectView }): Re
     <section className="stack" aria-label="モデルとエフォート">
       <h2>モデルとエフォート</h2>
       <p className="mut">
-        メインセッションと、ワークスペースの作業で使うモデルです。選ばなければ、アプリ設定の既定を使います。
+        メインセッションと、ワークスペースの作業で使うツールとモデルです。モデルを選ばなければ、アプリ設定の既定を使います。
       </p>
       <ul className="plain">
         {targets.map((t) => (
@@ -404,7 +404,9 @@ export function ProjectSettings({
             '任せ方と許可',
             <>
               <TrustChoice project={project} />
-              <AutoSection project={project} plain={view.places.some((p) => p.git === null)} />
+              <ToolScope tool={toolOf(view, project)}>
+                <AutoSection project={project} plain={view.places.some((p) => p.git === null)} />
+              </ToolScope>
               <RuleSection view={view} project={project.id} tryIn={project.id} />
               <section className="stack" aria-label="許可の履歴">
                 <h2>許可の履歴</h2>
