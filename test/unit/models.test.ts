@@ -151,7 +151,7 @@ describe('会話を、選んだものに合わせる', () => {
     });
   });
   test.each([
-    ['一覧にないモデル', new FakeChat(), { model: 'z', effort: '' }, '「z」が、今のKiroの一覧'],
+    ['一覧にないモデル', new FakeChat(), { model: 'z', effort: '' }, '「z」が、今の一覧'],
     ['ないエフォート', new FakeChat(), { model: 'a', effort: 'max' }, 'エフォート「max」'],
     ['エフォートのないモデル', new FakeChat(), { model: 'c', effort: 'low' }, '「low」'],
   ])('%sでは、始めない', async (_, chat, pick, why) => {
