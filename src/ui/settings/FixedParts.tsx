@@ -12,7 +12,9 @@ import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Care, Field, Fold, StatusChip } from '../common/parts.tsx';
 import { useToolName } from '../common/tool.tsx';
 
+/** 送信する全文での見出し */
 export const FIXED_TITLE = 'アプリが入れる部分（変更は非推奨）';
+const EDIT_TITLE = 'アプリが入れる部分を書き換える（変更は非推奨）';
 const STARTS: Record<GuideKind, string> = {
   main: '保存しました。次に送信するメッセージから使います。',
   task: '保存しました。次に開始する作業と、再開する作業から使います。',
@@ -284,7 +286,7 @@ export function FixedParts({
     <details className="fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <ChevronRight className="twist" size={16} aria-hidden="true" />
-        <span>{FIXED_TITLE}</span>
+        <span>{EDIT_TITLE}</span>
       </summary>
       {open ? (
         <div className="fold-body stack">

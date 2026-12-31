@@ -594,7 +594,9 @@ const aWhile = async (): Promise<void> => {
 /** アプリ設定の「セッションへの指示」で、アプリが入れる部分を開く */
 const openFixed = async (w: ScreenWorld): Promise<void> => {
   await openSettings(w, 'セッションへの指示');
-  await userEvent.click(await w.canvas.findByText('アプリが入れる部分（変更は非推奨）'));
+  await userEvent.click(
+    await w.canvas.findByText('アプリが入れる部分を書き換える（変更は非推奨）'),
+  );
   await w.canvas.findByLabelText('書き換える部分');
 };
 const fixedId = (name: string): FixedId => {
@@ -1890,6 +1892,8 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '変えた時に起こることとして「{}」と表示される': async (_w, text) =>
     await waitFor(() => expect(one('[data-risk]')).toHaveTextContent(text), SLOW),
+  'この部分で増えた行として「{}」と表示される': async (w, text) =>
+    await expect(await w.canvas.findByRole('list', { name: '増えた行' })).toHaveTextContent(text),
   '書き換える部分を「{}」にする': async (w, name) =>
     await userEvent.selectOptions(await w.canvas.findByLabelText('書き換える部分'), name),
   '「{}」の文「{}」が、アプリに伝わる': async (_w, name, text) =>
