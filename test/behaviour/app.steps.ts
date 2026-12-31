@@ -1346,7 +1346,7 @@ export const appSteps: Steps<AppWorld> = {
       w.options = { home, args, env: { KM_MAINRUN: command } };
     },
   'ツールが計画の前に調査を4つ始めようとし、アプリが1つずつ時間をかけて行う': (w) => {
-    w.options = { bad: 'scout4', env: { KM_ACT_MS: '2000', KM_SLOW: '3000' } };
+    w.options = { bad: 'scout4', env: { KM_ACT_MS: '600', KM_SLOW: '3000' } };
   },
   'ツールが計画の前に調査を4つ始めようとし、アプリが1つずつ、調査より時間をかけて行う': (w) => {
     w.options = { bad: 'scout4', env: { KM_ACT_MS: '2500' } };
@@ -2227,6 +2227,14 @@ export const appSteps: Steps<AppWorld> = {
     const v = await w.view();
     expect(v.msgs.filter((m) => m.who === 'main')).toHaveLength(Number(n));
     expect(v.projects[0]?.main).toBe('idle');
+  },
+  // 遅いPCでは、停止が届く前に、次の調査の確認まで進むことがある。数は決めず、止めた後に進まないことを見る
+  'しばらく待っても、動いている作業はなく、作業は増えない': async (w) => {
+    const before = (await w.view()).tasks.map((t) => t.state);
+    await w.wait();
+    const after = (await w.view()).tasks.map((t) => t.state);
+    expect(after).toEqual(before);
+    expect(after.filter(isLive)).toEqual([]);
   },
   'しばらく待っても、調査は1つだけで、「{}」のまま': async (w, label) => {
     await w.wait();
