@@ -15,7 +15,8 @@ import { WIN } from '../common/proc.ts';
 import type { Parts } from '../parts.ts';
 import type { FromHost, ToHost } from './host.ts';
 import { TermScreen } from './screen.ts';
-import { findShell, shellEnv } from './shells.ts';
+import { findLinuxes, findShells, shellEnv } from './shells.ts';
+import type { Shell } from './shells.ts';
 
 const GONE = 'このターミナルは、もう閉じています。';
 /** シェルが終わるのを待つ長さ。過ぎたら、シェルを直接止める */
@@ -47,9 +48,24 @@ export class Terms {
   readonly #core: Core;
   readonly #all = new Map<string, Term>();
   #last = 0;
+  #shells: Shell[] = findShells();
 
   constructor({ core }: Pick<Parts, 'core'>) {
     this.#core = core;
+    void this.#look();
+  }
+
+  /** 選べるシェルの名前。初めのものを、選ばない時に使う */
+  get shells(): string[] {
+    return this.#shells.map((s) => s.name);
+  }
+
+  /** シェルを探し直す。アプリを動かしたまま入れたものも、次に開く時から選べる */
+  async #look(): Promise<void> {
+    const before = this.shells.join('\n');
+    const linux = await findLinuxes().catch(() => []);
+    this.#shells = [...findShells(), ...linux];
+    if (this.shells.join('\n') !== before) this.#core.touch();
   }
 
   get views(): TermView[] {
@@ -68,8 +84,9 @@ export class Terms {
     return found(at, 'このワークスペースは、一覧にありません。');
   }
 
-  async openTerm({ project, place }: Ops['openTerm']): Promise<{ id: string }> {
-    const { name, dir } = this.#where(project, place);
+  async openTerm({ project, place, shell: name }: Ops['openTerm']): Promise<{ id: string }> {
+    const at = this.#where(project, place);
+    const { dir } = at;
     must(!this.#core.closing, 'アプリを終了しています。');
     must(
       this.#all.size < TERM_MAX,
@@ -79,7 +96,11 @@ export class Terms {
       fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true,
       `フォルダが見つかりません: ${dir}`,
     );
-    const shell = found(findShell() ?? undefined, '使えるシェルが見つかりません。');
+    const shell = found(
+      this.#shells.find((s) => name === null || s.name === name),
+      name === null ? '使えるシェルが見つかりません。' : `シェルが見つかりません: ${name}`,
+    );
+    void this.#look();
     const id = `n${++this.#last}`;
     const host = fork(hostFile(), [], {
       cwd: os.homedir(),
@@ -98,7 +119,7 @@ export class Terms {
       reply: (text) => tell({ kind: 'type', text }),
       hold: (on) => tell({ kind: 'hold', on }),
     });
-    const view: TermView = { id, project, place, name, dir, shell: shell.name, over: null };
+    const view: TermView = { id, project, place, ...at, shell: shell.name, over: null };
     const term: Term = { view, host, screen, pid: 0 };
     this.#all.set(id, term);
     try {
