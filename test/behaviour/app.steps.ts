@@ -1346,7 +1346,7 @@ export const appSteps: Steps<AppWorld> = {
       w.options = { home, args, env: { KM_MAINRUN: command } };
     },
   'ツールが計画の前に調査を4つ始めようとし、アプリが1つずつ時間をかけて行う': (w) => {
-    w.options = { bad: 'scout4', env: { KM_ACT_MS: '600', KM_SLOW: '3000' } };
+    w.options = { bad: 'scout4', env: { KM_ACT_MS: '2000', KM_SLOW: '3000' } };
   },
   'ツールが計画の前に調査を4つ始めようとし、アプリが1つずつ、調査より時間をかけて行う': (w) => {
     w.options = { bad: 'scout4', env: { KM_ACT_MS: '2500' } };
