@@ -79,6 +79,19 @@ await part('main', async () => {
   await type(p, 'echo hello'); await shot(p, '9-from-place');
   await p.close();
 });
+await part('shells', async () => {
+  const p = await page(1440, 860);
+  await p.getByRole('button', { name: /^ターミナル/ }).first().click();
+  console.log(`CHECK shells: ${(await x.view()).shells.join(' / ')}`);
+  await p.getByLabel('開くフォルダ').selectOption({ label: 'backend' });
+  for (const [n, s] of ['Git Bash', 'cmd', 'Windows PowerShell'].entries()) {
+    await p.getByLabel('シェル').selectOption({ label: s });
+    await p.getByRole('button', { name: 'ターミナルを開く' }).click(); await wait(6000);
+    await type(p, 'node ask.mjs'); await type(p, '山田'); await type(p, s === 'Git Bash' ? 'pwd; ls' : 'dir ask.mjs');
+    await shot(p, `s${n}`);
+  }
+  await p.close();
+});
 await part('dark-narrow', async () => {
   const p = await page(1100, 640, true);
   await p.getByRole('button', { name: /^ターミナル/ }).first().click(); await wait(1500);
