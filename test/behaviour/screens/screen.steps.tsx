@@ -3790,6 +3790,13 @@ export const screenSteps: Steps<ScreenWorld> = {
     })),
   '使うツールに「claude」を選んである': (w) =>
     w.client.change((v) => ({ ...v, settings: { ...v.settings, tool: 'claude' } })),
+  '前の版で、メインセッションのツールを選んである': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, tool: 'kiro' } : p)),
+    })),
+  '窓に、「{}」とは出ていない': async (w, text) =>
+    await expect(await w.canvas.findByRole('dialog')).not.toHaveTextContent(text),
   '使うツールを、まだ選んでいない': (w) =>
     w.client.change((v) => {
       const { tool: _tool, ...settings } = v.settings;

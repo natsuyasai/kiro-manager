@@ -183,6 +183,8 @@ export class Models {
       // 初めて選んだ時に、今までと同じツールなら、何も変わらない
       if (old.tool === undefined && this.#core.toolOf(p) === toolFor(p.tool, this.#core.here))
         continue;
+      // まだ会話のないプロジェクトには、引き継ぐものがない
+      if (this.#core.store.all('msg', (m) => m.project === p.id).length === 0) continue;
       this.#core.log(
         p.id,
         'manager',
