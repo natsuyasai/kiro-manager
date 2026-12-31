@@ -1916,6 +1916,10 @@ export const screenSteps: Steps<ScreenWorld> = {
     const plan = within(await w.canvas.findByRole('region', { name: 'Kiroの案' }, SLOW));
     await expect(plan.getByRole('list', { name: '増える行' })).toHaveTextContent(text);
   },
+  '「{}」の終わりに「{}」と入っている': async (w, label, text) => {
+    const field = await w.canvas.findByLabelText<HTMLTextAreaElement>(label);
+    await waitFor(() => expect(field.value.endsWith(`\n${text}`)).toBe(true), SLOW);
+  },
   '書き換えは、まだアプリに伝わっていない': async () => await expect(sent('setFixed')).toEqual([]),
   'アプリ設定の「セッションへの指示」で、ツールの書き換えの案が読み取れなかった': async (w) => {
     w.client.badAdvice = true;

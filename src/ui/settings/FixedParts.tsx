@@ -22,10 +22,20 @@ const STARTS: Record<GuideKind, string> = {
 /** 場合の説明を除いた名前 */
 const short = (id: FixedId): string => FIXED[id].name.split('（')[0] ?? FIXED[id].name;
 
-function Lines({ name, lines }: { name: string; lines: readonly string[] }): ReactNode {
+/** levelは、見出しの段。上の見出しの、1つ下にする */
+function Lines({
+  name,
+  lines,
+  level,
+}: {
+  name: string;
+  lines: readonly string[];
+  level: 3 | 4;
+}): ReactNode {
+  const Head = level === 3 ? 'h3' : 'h4';
   return lines.length === 0 ? null : (
     <>
-      <h4>{name}</h4>
+      <Head>{name}</Head>
       <ul className="notes" aria-label={name}>
         {lines.map((l, i) => (
           <li key={`${i}-${l}`}>{l}</li>
@@ -114,8 +124,8 @@ function Consult({
             <p>欄の今の文と同じです。</p>
           ) : (
             <>
-              <Lines name="増える行" lines={diff.added} />
-              <Lines name="なくなる行" lines={diff.gone} />
+              <Lines name="増える行" lines={diff.added} level={4} />
+              <Lines name="なくなる行" lines={diff.gone} level={4} />
             </>
           )}
           <Lost id={id} text={plan} />
@@ -223,8 +233,8 @@ function Part({
             この部分の初めの内容が、書き換えた後に新しくなりました。今は、書き換えた内容を使っています。アプリの今の版が読み取る書き方と、合わなくなっているかもしれません。
           </Care>
           <Fold title="この部分の新しくなった所">
-            <Lines name="増えた行" lines={news.added} />
-            <Lines name="なくなった行" lines={news.gone} />
+            <Lines name="増えた行" lines={news.added} level={3} />
+            <Lines name="なくなった行" lines={news.gone} level={3} />
           </Fold>
         </div>
       )}
