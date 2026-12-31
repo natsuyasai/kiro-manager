@@ -94,6 +94,8 @@ export class Checks {
   readonly #core: Core;
   readonly #parts: Parts;
   readonly commands = new Map<string, ChildProcess>();
+  /** 作業ごとの、今の検査。止めた検査が後から結果を出しても、使わない */
+  readonly #runs = new Map<string, object>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -104,14 +106,20 @@ export class Checks {
   async inspect(t: Task, w: Area, open: number): Promise<void> {
     // 止まっている作業なら、今の変更を見るだけで状態は変えない
     const paused = PAUSED.has(t.state);
+    const run = {};
+    this.#runs.set(t.id, run);
+    // 停止したか、後から始めた検査に替わった
+    const stale = (): boolean => !t.checking || this.#runs.get(t.id) !== run;
     this.#core.setTask(t, { ...(paused ? {} : { state: 'check' }), checking: true, check: null });
     const place = this.#core.placeOf(t.place);
     const testing = !paused && t.kind === 'work' && place.test !== '';
     try {
       const before = await this.changes(w);
+      // 変更を調べている間に停止したら、テストは始めない
+      if (stale()) return;
       const test = testing ? await this.command(t.id, place.test, w.cwd) : null;
       const s = w.mode === 'worktree' ? await this.changes(w) : before;
-      if (!t.checking) return;
+      if (stale()) return;
       const notes = this.#checkNotes(t, w, s, open);
       if (t.kind === 'work' && w.mode === 'worktree' && !testing && !paused) {
         notes.push('テストコマンドが設定されていないため、テストは実行していません。');
@@ -129,6 +137,7 @@ export class Checks {
       }
       // 状態を変えてから待つ間があると、止まっているように見える。先に用意する
       const diff = await this.#agreeDiff(t, w, check);
+      if (stale()) return;
       this.#core.setTask(t, {
         checking: false,
         check,
@@ -143,6 +152,7 @@ export class Checks {
       );
       this.#core.waitsForUser(t);
     } catch (e) {
+      if (stale()) return;
       const note = `変更の検査中にエラーが起きました。「もう一度検査」で、やり直せます: ${messageOf(e).slice(0, 300)}`;
       // やり直すかどうかは、任されていても利用者が決める
       this.#core.setTask(t, {
@@ -151,6 +161,8 @@ export class Checks {
         ...(paused ? {} : { led: false }),
       });
       if (!paused) this.#core.waitsForUser(t);
+    } finally {
+      if (this.#runs.get(t.id) === run) this.#runs.delete(t.id);
     }
   }
 

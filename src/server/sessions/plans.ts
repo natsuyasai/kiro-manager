@@ -257,7 +257,8 @@ export class Plans {
       if (t.paused !== true) continue;
       this.#core.setTask(t, { paused: false });
       this.#parts.tasks.carryOn(t);
-      if (t.state === 'check' && unchecked(t))
+      // 利用者がもうやり直していれば、同じフォルダで2つ目の検査は始めない
+      if (t.state === 'check' && unchecked(t) && !t.checking)
         void this.#parts.checks.inspect(t, this.#core.areaOf(t), 0);
     }
     this.#parts.main.goOn(p.id);

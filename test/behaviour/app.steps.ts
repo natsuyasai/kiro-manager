@@ -2074,6 +2074,33 @@ export const appSteps: Steps<AppWorld> = {
     const test = 'node -e "setTimeout(() => {}, 2500)"';
     await x.do('addPlace', { project: x.project, ...(await w.folder(name)), base: 'main', test });
   },
+  '「{}」のテストは、終わるまで時間がかかり、動いた回数を数えられる': async (w, name) => {
+    const x = await w.tool();
+    // 動くたびに、1文字を書き足す
+    w.before = path.join(x.data, 'tests.txt').replaceAll('\\', '/');
+    const test = `node -e "require('fs').appendFileSync('${w.before}','x');setTimeout(() => {}, 2500)"`;
+    await x.do('addPlace', { project: x.project, ...(await w.folder(name)), base: 'main', test });
+  },
+  '「{}」のテストは、やり直した時に1回だけ動いている': async (w) => {
+    // 余分に始まった検査があれば、書き終わるまで待つ
+    await w.wait();
+    expect(readOr(w.before).length - w.tests).toBe(1);
+  },
+  '作業「{}」をもう一度検査し、その途中で計画を再開する': async (w, title) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    w.tests = readOr(w.before).length;
+    await x.do('recheck', { id });
+    await x.do('resumePlan', { id: (await w.going('paused')).id });
+  },
+  '作業「{}」のテストが始まったら検査を停止し、すぐにもう一度検査する': async (w, title) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    while (!fs.existsSync(w.before)) await sleep(5);
+    await x.do('stop', { id });
+    w.tests = readOr(w.before).length;
+    await x.do('recheck', { id });
+  },
   '作業「{}」が、検査に入る': async (w, title) => {
     await (
       await w.tool()
