@@ -1,5 +1,5 @@
 // 詳細の「ターミナル」。フォルダを選んで開き、自分でコマンドを実行する。
-import { SquareTerminal, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { HOME_NAME } from '../../shared/places.ts';
@@ -59,7 +59,6 @@ export function Terms({
             disabled={action.busy}
             onClick={() => void open()}
           >
-            <SquareTerminal size={16} aria-hidden="true" />
             ターミナルを開く
           </Button>
         </div>

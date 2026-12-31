@@ -17,16 +17,19 @@ function sheetElement(sheets: Set<CSSStyleSheet>): HTMLElement {
   return element;
 }
 
+/** style属性の代わり。cssTextもstyle属性と同じく止められるので、1つずつ書く */
 function styled(element: HTMLElement): HTMLElement {
   const set = element.setAttribute.bind(element);
   element.setAttribute = (name, value) => {
-    if (name === 'style') element.style.cssText = value;
-    else set(name, value);
+    if (name !== 'style') {
+      set(name, value);
+      return;
+    }
+    for (const line of value.split(';')) {
+      const at = line.indexOf(':');
+      if (at > 0) element.style.setProperty(line.slice(0, at).trim(), line.slice(at + 1).trim());
+    }
   };
-  // 部品は、前の文字の要素を写して、次の文字に使う
-  const clone = element.cloneNode.bind(element);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 写したものは、元と同じ種類の要素
-  element.cloneNode = (deep) => styled(clone(deep) as HTMLElement);
   return element;
 }
 
