@@ -63,6 +63,13 @@ describe('フォルダの内と外', () => {
     // Windowsでは「:」の後が別の流れ（ADS）を指すので、中とみなさない
     expect(inside(root, 'メモfile:a')).toBe(WIN ? null : 'メモfile:a');
   });
+  test.runIf(process.platform === 'win32')('PCにないドライブのファイルは、外とみなす', () => {
+    const drives = Array.from('QRSTUVWXYZ', (c) => `${c}:\\`);
+    const none = drives.find((d) => !fs.existsSync(d)) ?? '';
+    expect(none).not.toBe('');
+    expect(inside(root, `${none}a\\b.txt`)).toBeNull();
+    expect(inside(root, none)).toBeNull();
+  });
 });
 
 describe('操作の読み取り', () => {
