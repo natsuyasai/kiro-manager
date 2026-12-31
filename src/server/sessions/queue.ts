@@ -2,6 +2,7 @@
 import { isGoing } from '../../shared/plan.ts';
 import { isLive } from '../../shared/states.ts';
 import type { Task } from '../../shared/types.ts';
+import { NO_FLOW, planApproved } from '../agents/flow-prompts.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
@@ -20,6 +21,10 @@ const isOver = (t: Pick<Task, 'state'>): boolean => t.state === 'done' || t.stat
 
 const joined = (...texts: (string | undefined)[]): string =>
   texts.filter((x) => x !== undefined && x !== '').join('\n\n');
+
+/** 計画のカードに答えた時に、順番待ちに入れた文 */
+const answerOf = (t: Pick<Task, 'flow' | 'report'>): string =>
+  t.flow?.approved === true ? planApproved(t.report?.plan ?? []) : NO_FLOW;
 
 export class Queue {
   readonly #core: Core;
@@ -45,9 +50,21 @@ export class Queue {
 
   /** 停止した。順番待ちをやめ、まだ渡していない文は、再開した時のために残す */
   rest(t: Task, why: string): void {
-    // 承認しただけの計画は、もう一度カードで確かめる
-    if (t.state === 'plan' && t.flow !== undefined) {
-      this.#core.setTask(t, { next: undefined, why: '', flow: { ...t.flow, approved: false } });
+    // 承認しただけの計画は、もう一度カードで確かめる。一緒に待っていた利用者の指示は、答え直した時に渡す
+    const answer = t.state === 'plan' && t.flow !== undefined ? answerOf(t) : '';
+    const at = answer === '' ? -1 : (t.next ?? '').indexOf(answer);
+    if (t.flow !== undefined && t.next !== undefined && at >= 0) {
+      const own = joined(
+        t.left,
+        t.next.slice(0, at).trim(),
+        t.next.slice(at + answer.length).trim(),
+      );
+      this.#core.setTask(t, {
+        next: undefined,
+        why: '',
+        left: own === '' ? undefined : own,
+        flow: { ...t.flow, approved: false },
+      });
       return;
     }
     const left = joined(t.left, t.next);
