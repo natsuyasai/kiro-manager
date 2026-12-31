@@ -98,6 +98,7 @@ lintは「誤り」と「怪しい書き方」の規則をすべてエラーに�
 | `src/shared/wire.ts`、`src/server/pack.ts` | 画面へ渡す状態の渡し方。状態を項目ごとの部分に分け、画面が持っている分と中身が違う部分だけを渡す。作業のうち、Kiroが話している間だけ変わる分（`lives`）は、作業の記録と別の部分にしている |
 | `src/update/` | `update.cmd` と `back.cmd` の中身 |
 | `src/practice/` | 練習用の模擬の相手。Kiroではありません |
+| [`formal/`](../formal/README.md) | 仕様のモデル（Quint、Alloy）。順番と組み合わせを、決めた範囲ですべて調べる。`pnpm run check` には含まれない |
 | `checks/` | Kiro CLIの動きを1項目ずつ確かめるプログラム。1つのファイルで動くよう、JavaScriptのままです |
 | `test/` | `behaviour/` がシナリオの動かし方、`unit/` が単体と性質のテスト、`e2e/` が入口の守りなどの細かいテスト |
 | `docs/glossary.md` | 画面で使う言葉と、使わない言葉。テストがこの表を読んで調べます |
