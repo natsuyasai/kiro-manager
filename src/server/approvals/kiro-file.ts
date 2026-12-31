@@ -57,7 +57,7 @@ function ruleOf(r: Json): { body: RuleBody | null; what: string; why: string } |
     return {
       body: null,
       what,
-      why: 'Kiroの自動の判定です。このアプリでは、いつもどおり判定します',
+      why: 'ツールの自動の判定です。このアプリでは、いつもどおり判定します',
     };
   const body = { capability, effect, match, exclude };
   const problem = ruleProblem(body);
@@ -89,7 +89,7 @@ export function readKiroRules(text: string): KiroRules {
   const usable: RuleBody[] = [];
   const unusable = policies.map((p) => ({
     text: `policies: ${p}`,
-    why: 'Kiroが用意した組です。このアプリでは使いません',
+    why: 'ツールが用意した組です。このアプリでは使いません',
   }));
   for (const [i, r] of rules.entries()) {
     const read = isJson(r) ? ruleOf(r) : 'ルールの形になっていません';

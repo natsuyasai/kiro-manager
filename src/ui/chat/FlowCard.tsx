@@ -34,7 +34,7 @@ export function FlowChoice({
     <div>
       <div className="ways">
         <Checkbox checked={flow} onChange={(on) => onChange(on ? { flow: true } : {})}>
-          {name}のワークフローを使う
+          ワークフローを使う
         </Checkbox>
         <Checkbox checked={looped} onChange={(on) => onChange(on ? { rounds: FIRST_ROUNDS } : {})}>
           できるまで繰り返す（{name}のゴール）

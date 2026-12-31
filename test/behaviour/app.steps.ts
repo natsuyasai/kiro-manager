@@ -190,7 +190,7 @@ const ACTS: Record<string, string> = {
   プッシュしようとする: 'push',
   'プッシュするスクリプトを動かそうとし、拒否されたら別の方法で進める': 'pushscript,detour',
   ワークスペースの外にファイルを書こうとする: 'outside',
-  Kiroの設定を変えようとする: 'kirodir',
+  ツールの設定を変えようとする: 'kirodir',
   調査だけの作業でファイルを書こうとする: 'researchwrite',
   作業の途中で一度落ちる: 'crash',
   作業のたびに落ちる: 'crashes',
@@ -846,10 +846,10 @@ export const appSteps: Steps<AppWorld> = {
     await sleep(1500);
     expect((await w.view()).main).toMatchObject({ stage: 'reply', quiet: 0 });
   },
-  'メインセッションのKiroが、利用の制限を知らせていると分かる': async (w) => {
+  'メインセッションのツールが、利用の制限を知らせていると分かる': async (w) => {
     await (await w.tool()).until((v) => v.main?.limited === true, '利用の制限の知らせ');
   },
-  'やり取りの記録で、最後にKiroへ送ったものは「{}」': async (w, text) => {
+  'やり取りの記録で、最後にツールへ送ったものは「{}」': async (w, text) => {
     const sentLines = (await traced(w)).split('\n').filter((l) => l.includes(' → '));
     expect(sentLines.at(-1)).toContain(text);
   },
@@ -891,7 +891,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await expect(x.do('askAside', { project: x.project, text: '相談' })).rejects.toThrow(why);
   },
-  メインセッションのKiroを止める: async (w) => {
+  メインセッションのツールを止める: async (w) => {
     const x = await w.tool();
     await x.do('stopMain', { project: x.project });
   },
@@ -903,7 +903,7 @@ export const appSteps: Steps<AppWorld> = {
     expect(fs.existsSync(path.join(await mainDir(w), file))).toBe(false),
   分けた相談はない: async (w) => expect((await w.view()).projects[0]).not.toHaveProperty('aside'),
   // Kiroが覚えていること
-  'Kiroが覚えていることは「{}」と「{}」で、どのフォルダでも使うのは「{}」だけ': async (
+  'ツールが覚えていることは「{}」と「{}」で、どのフォルダでも使うのは「{}」だけ': async (
     w,
     one,
     two,
@@ -914,7 +914,7 @@ export const appSteps: Steps<AppWorld> = {
     expect(items.map((m) => m.title)).toEqual([one, two]);
     expect(items.filter((m) => m.everywhere).map((m) => m.title)).toEqual([all]);
   },
-  'Kiroが覚えていることを見ようとすると、「{}」と断られる': async (w, why) => {
+  'ツールが覚えていることを見ようとすると、「{}」と断られる': async (w, why) => {
     const x = await w.tool();
     await expect(x.do('memories', { project: x.project })).rejects.toThrow(why);
   },
@@ -940,11 +940,11 @@ export const appSteps: Steps<AppWorld> = {
     expect((await x.do('lookCode', { project: x.project, task: null })).ok).toBe(false);
   },
   // できるまで繰り返す
-  '指定を書き残すKiroで、サンプルのフォルダを使っている': async (w) => {
+  '指定を書き残すツールで、サンプルのフォルダを使っている': async (w) => {
     w.options = { bad: 'setlog' };
     await w.tool();
   },
-  '指定を書き残すが、ゴールを始めないKiroで、サンプルのフォルダを使っている': async (w) => {
+  '指定を書き残すが、ゴールを始めないツールで、サンプルのフォルダを使っている': async (w) => {
     w.options = { bad: 'setlog,nogoal' };
     await w.tool();
   },
@@ -965,7 +965,7 @@ export const appSteps: Steps<AppWorld> = {
     await expect(w.session({ folder, rounds: Number(rounds) })).rejects.toThrow(why);
     expect((await w.view()).tasks).toEqual([]);
   },
-  'Kiroは、上限「{}」のゴールを1回だけ受け取った': async (w, rounds) =>
+  'ツールは、上限「{}」のゴールを1回だけ受け取った': async (w, rounds) =>
     expect((await sets(w)).filter((l) => l.startsWith('goal='))).toEqual([`goal=${rounds}`]),
   // 裏で動くコマンド
   '応答を待たせている「{}」を、裏に回す': async (w, command) => {
@@ -1057,7 +1057,7 @@ export const appSteps: Steps<AppWorld> = {
     ]);
   },
   'メインセッションのエージェントを「{}」にする': async (w, name) => await setAgent(w, null, name),
-  'メインセッションのエージェントを、Kiroの標準に戻す': async (w) => await setAgent(w, null, ''),
+  'メインセッションのエージェントを、ツールの標準に戻す': async (w) => await setAgent(w, null, ''),
   'メインセッションのエージェントに「{}」を選ぶと、「{}」と断られる': async (w, name, why) =>
     await expect(setAgent(w, null, name)).rejects.toThrow(why),
   'ワークスペース「{}」のエージェントを「{}」にする': async (w, at, name) =>
@@ -1065,19 +1065,19 @@ export const appSteps: Steps<AppWorld> = {
   'ワークスペース「{}」に、セッション「{}」を直接追加する': async (w, at, goal) => {
     await w.session({ place: (await workspaceOf(w, at)).id, goal });
   },
-  'Kiroが受け取ったエージェントは「{}」だけ': async (w, all) =>
+  'ツールが受け取ったエージェントは「{}」だけ': async (w, all) =>
     expect(await agentsTold(w)).toEqual(list(all)),
-  Kiroが受け取ったエージェントはない: async (w) => expect(await agentsTold(w)).toEqual([]),
+  ツールが受け取ったエージェントはない: async (w) => expect(await agentsTold(w)).toEqual([]),
   // モデルとエフォート
   モデルの一覧を読み込む: async (w) => {
     await (await w.tool()).do('loadModels', { tool: 'kiro' });
   },
   'メインセッションのモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) =>
     await setPick(w, null, model, effort),
-  'Kiroの設定で、モデルが「practice-b」になっている': (w) => {
+  'ツールの設定で、モデルが「practice-b」になっている': (w) => {
     w.options = { bad: 'setlog,ownmodel' };
   },
-  'Kiroの一覧に、Autoがない': (w) => {
+  'ツールの一覧に、Autoがない': (w) => {
     w.options = { bad: 'setlog,noauto' };
   },
   '既定のモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) => {
@@ -1156,15 +1156,15 @@ export const appSteps: Steps<AppWorld> = {
     );
     expect((await w.view()).models.kiro).toBeUndefined();
   },
-  'Kiroは、モデルもエフォートも指定されていない': async (w) =>
+  'ツールは、モデルもエフォートも指定されていない': async (w) =>
     expect((await sets(w)).filter((l) => !l.startsWith('new '))).toEqual([]),
-  'Kiroが受け取った指定は「{}」だけ': async (w, all) =>
+  'ツールが受け取った指定は「{}」だけ': async (w, all) =>
     expect((await sets(w)).filter((l) => !l.startsWith('new '))).toEqual(list(all)),
   'メインセッションの会話は、1回しか始まっていない': async (w) => {
     const dir = (await w.view()).projects[0]?.dir;
     expect((await sets(w)).filter((l) => l === `new ${dir}`)).toHaveLength(1);
   },
-  '「practice-b」のないKiroで、アプリを起動し直す': async (w) => {
+  '「practice-b」のないツールで、アプリを起動し直す': async (w) => {
     await w.restart({ bad: 'nomodelb' });
   },
   '使っているフォルダを、ワークスペース「{}」として追加してある': async (w, name) => {
@@ -1202,7 +1202,7 @@ export const appSteps: Steps<AppWorld> = {
       await x.task(id, 'question');
     }
   },
-  '動いているKiroは{}つ': async (w, n) => expect((await w.view()).running).toBe(Number(n)),
+  '動いているツールは{}つ': async (w, n) => expect((await w.view()).running).toBe(Number(n)),
   '一覧を読み込む前は、「{}」と「{}」を選べない': async (w, model, effort) =>
     await expect(setPick(w, null, model, effort)).rejects.toThrow('一覧を読み込んでから'),
   '「{}」と「{}」は選べない': async (w, model, effort) => {
@@ -1225,7 +1225,7 @@ export const appSteps: Steps<AppWorld> = {
     w.options = { home, args: ['--sample', '--kiro', fakeKiro(home)] };
     await w.tool();
   },
-  '記録の残るサンプルで、受け取った文を書き残すKiroを使っている': async (w) => {
+  '記録の残るサンプルで、受け取った文を書き残すツールを使っている': async (w) => {
     w.trust = 'plan';
     const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
     w.options = { home, bad: 'record', args: ['--sample', '--kiro', fakeKiro(home)] };
@@ -1236,28 +1236,28 @@ export const appSteps: Steps<AppWorld> = {
     w.options = { bad: 'split' };
     await w.tool();
   },
-  'メインセッションのKiroが、コマンド「{}」を実行しようとする': (w, command) => {
+  'メインセッションのツールが、コマンド「{}」を実行しようとする': (w, command) => {
     w.trust = 'plan';
     w.options = { env: { KM_MAINRUN: command } };
   },
-  'メインセッションのKiroが、成果物を1つ書いた後にコマンド「{}」を実行しようとする': (
+  'メインセッションのツールが、成果物を1つ書いた後にコマンド「{}」を実行しようとする': (
     w,
     command,
   ) => {
     w.trust = 'plan';
     w.options = { env: { KM_MAINRUN: command } };
   },
-  '記録の残るサンプルで、メインセッションのKiroが、成果物を1つ書いた後にコマンド「{}」を実行しようとする':
+  '記録の残るサンプルで、メインセッションのツールが、成果物を1つ書いた後にコマンド「{}」を実行しようとする':
     (w, command) => {
       w.trust = 'plan';
       const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
       const args = ['--sample', '--kiro', fakeKiro(home)];
       w.options = { home, args, env: { KM_MAINRUN: command } };
     },
-  'Kiroが計画の前に調査を4つ始めようとし、アプリが1つずつ時間をかけて行う': (w) => {
+  'ツールが計画の前に調査を4つ始めようとし、アプリが1つずつ時間をかけて行う': (w) => {
     w.options = { bad: 'scout4', env: { KM_ACT_MS: '600', KM_SLOW: '3000' } };
   },
-  'Kiroが、{}': (w, act) => {
+  'ツールが、{}': (w, act) => {
     const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
     const detour = /^コマンド「(.+)」を実行しようとし、拒否されたら別の方法で進める$/.exec(
       act,
@@ -1281,7 +1281,7 @@ export const appSteps: Steps<AppWorld> = {
     w.useOwn(name);
     await w.tool();
   },
-  '自分のフォルダ「{}」で、受け取った文を書き残すKiroを使っている': async (w, name) => {
+  '自分のフォルダ「{}」で、受け取った文を書き残すツールを使っている': async (w, name) => {
     w.useOwn(name);
     w.options = { ...w.options, bad: 'record' };
     await w.tool();
@@ -1514,7 +1514,7 @@ export const appSteps: Steps<AppWorld> = {
   '許可に、終わった後の確認のコマンドが書いてある': async (w) => {
     await w.ask((a) => a.command?.includes(CLOSING) === true, '終わった後の確認の許可');
   },
-  'Kiroは、確認の途中で次の文を受け取っていない': async (w) => {
+  'ツールは、確認の途中で次の文を受け取っていない': async (w) => {
     const { data } = await w.tool();
     expect(fs.existsSync(path.join(data, 'practice-flowbutt'))).toBe(false);
   },
@@ -1594,7 +1594,7 @@ export const appSteps: Steps<AppWorld> = {
     // サンプルのメモは、コマンドでも変えるので、その注意だけが出る
     expect(notes.filter((n) => !n.includes('編集機能以外'))).toEqual([]);
   },
-  'Kiroは、始めたワークフローの停止を受け取っている': async (w) => {
+  'ツールは、始めたワークフローの停止を受け取っている': async (w) => {
     const { data } = await w.tool();
     expect(fs.existsSync(path.join(data, 'practice-flowcancel'))).toBe(true);
   },
@@ -1676,7 +1676,7 @@ export const appSteps: Steps<AppWorld> = {
     expect(m.way).toBe(WAYS[how]);
     expect((await w.view()).tasks.flatMap((t) => t.orders ?? [])).toEqual([]);
   },
-  '作業「{}」のKiroへは、アプリから{}回だけ文を渡している': async (w, title, times) => {
+  '作業「{}」のツールへは、アプリから{}回だけ文を渡している': async (w, title, times) => {
     const { id } = await w.task(title);
     const { msgs } = await w.view();
     expect(msgs.filter((m) => m.who === 'manager' && m.to === id)).toHaveLength(Number(times));
@@ -1788,7 +1788,9 @@ export const appSteps: Steps<AppWorld> = {
     expect(v.running).toBe(0);
     expect(v.turns[0]).toMatchObject({ label: 'メインセッションが停止中', task: null });
   },
-  'プロジェクトのフォルダにMCPサーバーの登録ができ、メインセッションのKiroが落ちる': async (w) => {
+  'プロジェクトのフォルダにMCPサーバーの登録ができ、メインセッションのツールが落ちる': async (
+    w,
+  ) => {
     const x = await w.tool();
     const { dir = '' } = (await x.view()).projects.find((p) => p.id === x.project) ?? {};
     fs.mkdirSync(path.join(dir, '.kiro/settings'), { recursive: true });
@@ -1854,12 +1856,12 @@ export const appSteps: Steps<AppWorld> = {
   },
 
   // 作業に任せる成果物
-  '作業のKiroが、コマンド「{}」を実行しようとする': async (w, command) => {
+  '作業のツールが、コマンド「{}」を実行しようとする': async (w, command) => {
     w.trust = 'plan';
     w.options = { env: { KM_RUN: command } };
     await w.tool();
   },
-  '記録の残るサンプルで、作業のKiroが、コマンド「{}」を実行しようとする': async (w, command) => {
+  '記録の残るサンプルで、作業のツールが、コマンド「{}」を実行しようとする': async (w, command) => {
     w.trust = 'plan';
     const home = fs.mkdtempSync(path.join(TMP, 'sample-'));
     const args = ['--sample', '--kiro', fakeKiro(home)];
@@ -2035,7 +2037,7 @@ export const appSteps: Steps<AppWorld> = {
     await w.wait();
     expect((await w.view()).tasks.map((t) => STATE_LABEL[t.state])).toEqual([label]);
   },
-  '作業「{}」のKiroが落ちたら、すぐに停止する': async (w, title) => {
+  '作業「{}」のツールが落ちたら、すぐに停止する': async (w, title) => {
     const x = await w.tool();
     const { id } = await w.task(title);
     // 落ちる直前に、この印を残す
@@ -2275,21 +2277,21 @@ export const appSteps: Steps<AppWorld> = {
     await expect(x.do('setNote', { project, id: null, text: 'x' })).rejects.toThrow('[text]');
     expect(await notes(w)).toHaveLength(Number(most));
   },
-  '会話の使用量を{}%と知らせるKiroを使っている': (w, percent) => {
+  '会話の使用量を{}%と知らせるツールを使っている': (w, percent) => {
     w.options = { bad: 'record', env: { KM_FILLED: percent } };
   },
 
-  '自分のフォルダ「{}」で、使用量を{}%と知らせるKiroを使っている': (w, name, percent) => {
+  '自分のフォルダ「{}」で、使用量を{}%と知らせるツールを使っている': (w, name, percent) => {
     w.useOwn(name);
     w.options.env = { KM_FILLED: percent };
   },
-  クレジットを知らせないKiroを使っている: (w) => {
+  クレジットを知らせないツールを使っている: (w) => {
     w.options = { bad: 'nocredit' };
   },
-  '会話の途中で、古い会話を短くまとめるKiroを使っている': (w) => {
+  '会話の途中で、古い会話を短くまとめるツールを使っている': (w) => {
     w.options = { bad: 'compact' };
   },
-  '1回だけ、応答が長さの上限で途中で終わるKiroを使っている': (w) => {
+  '1回だけ、応答が長さの上限で途中で終わるツールを使っている': (w) => {
     w.options = { bad: 'toolong' };
   },
   'メインセッションのクレジットは「{}」、前回の応答は「{}」': async (w, all, last) =>
@@ -2334,14 +2336,14 @@ export const appSteps: Steps<AppWorld> = {
     expect((await w.view()).projects[0]?.chat?.id).toBe(w.chatId),
   'メインセッションの最後の返事は、正しく読めている': async (w) =>
     expect((await w.view()).msgs.findLast((m) => m.who === 'main')?.bad).toBe(''),
-  会話をまとめられないKiroを使っている: (w) => {
+  会話をまとめられないツールを使っている: (w) => {
     w.options = { bad: 'packno' };
   },
   'メインセッションの会話は、「{}」という理由でまとめられない': async (w, why) => {
     const x = await w.tool();
     await expect(x.do('pack', { project: x.project, task: null })).rejects.toThrow(why);
   },
-  コマンドの隔離が効いているKiroを使っている: (w) => {
+  コマンドの隔離が効いているツールを使っている: (w) => {
     w.options = { env: { KM_SANDBOX: 'active' } };
   },
   'メインセッションの、コマンドの隔離は「{}」と分かる': async (w, text) => {
@@ -2349,10 +2351,10 @@ export const appSteps: Steps<AppWorld> = {
     expect(sandbox === undefined ? '' : SANDBOX_LABEL[sandbox]).toContain(text);
   },
   // サブエージェント
-  '仕事の一部を、サブエージェントに任せるKiroを使っている': (w) => {
+  '仕事の一部を、サブエージェントに任せるツールを使っている': (w) => {
     w.options = { bad: 'subs' };
   },
-  サブエージェントのコマンドが終わらないKiroを使っている: (w) => {
+  サブエージェントのコマンドが終わらないツールを使っている: (w) => {
     w.options = { bad: 'subs,subhold' };
   },
   '作業「{}」の会話に、返事「{}」、サブエージェント「{}」と「{}」、返事「{}」が、この順に並ぶ':
@@ -2428,13 +2430,13 @@ export const appSteps: Steps<AppWorld> = {
     for (const m of mine) expect(m.text).not.toContain(text);
   },
   // 考えた内容
-  考えた内容を知らせないKiroを使っている: (w) => {
+  考えた内容を知らせないツールを使っている: (w) => {
     w.options = { bad: 'nothink' };
   },
-  '考えた内容の中に報告の枠を書き、会話の使用量を80%と知らせるKiroを使っている': (w) => {
+  '考えた内容の中に報告の枠を書き、会話の使用量を80%と知らせるツールを使っている': (w) => {
     w.options = { bad: 'record,thinkblock', env: { KM_FILLED: '80' } };
   },
-  '考えた内容の中に、報告の枠を書くKiroを使っている': (w) => {
+  '考えた内容の中に、報告の枠を書くツールを使っている': (w) => {
     w.options = { bad: 'thinkblock' };
   },
   'メインセッションの最後の返事に、考えた内容「{}」が残っている': async (w, text) => {
@@ -2460,10 +2462,10 @@ export const appSteps: Steps<AppWorld> = {
     expect((await thoughtOf(w, live.id)).text).toContain(text);
     expect(live.size).toBeGreaterThan(0);
   },
-  使用量を知らせないKiroを使っている: (w) => {
+  使用量を知らせないツールを使っている: (w) => {
     w.options = { env: { KM_FILLED: 'none' } };
   },
-  '使用量を{}%と、1回だけ知らせるKiroを使っている': (w, percent) => {
+  '使用量を{}%と、1回だけ知らせるツールを使っている': (w, percent) => {
     w.options = { bad: 'fillonce', env: { KM_FILLED: percent } };
   },
   'メインセッションのIDが分かり、使用量は「{}」': async (w, text) => {
@@ -2554,7 +2556,7 @@ export const appSteps: Steps<AppWorld> = {
     expect(plan.job).toBe(id);
     expect((await w.view()).plans.find((p) => p.id === plan.adds)?.job).toBe(id);
   },
-  '起動に時間のかかるKiroで、サンプルのフォルダを開いている': async (w) => {
+  '起動に時間のかかるツールで、サンプルのフォルダを開いている': async (w) => {
     w.options = { bad: 'split,slowstart' };
     await w.tool();
   },
@@ -2820,7 +2822,7 @@ export const appSteps: Steps<AppWorld> = {
     expect(file).not.toBe('');
     expect(fs.existsSync(path.resolve(cwd, file))).toBe(false);
   },
-  'Kiroに「常に許可」は渡っていない': async (w) => {
+  'ツールに「常に許可」は渡っていない': async (w) => {
     expect(fs.existsSync(path.join((await w.tool()).data, 'practice-ALWAYS'))).toBe(false);
   },
   '許可の履歴に「{}」が「{}」と残る': async (w, what, answer) => {
@@ -2872,7 +2874,7 @@ export const appSteps: Steps<AppWorld> = {
   },
 
   // 自動承認の範囲
-  'プッシュ先のあるワークスペースで、見つけられない書き方のプッシュを、Kiroが実行しようとする':
+  'プッシュ先のあるワークスペースで、見つけられない書き方のプッシュを、ツールが実行しようとする':
     async (w) => {
       const way =
         "require('child_process').spawnSync('git',['pu'+'sh','origin','HEAD:refs/heads/kari'])";
@@ -2916,7 +2918,7 @@ export const appSteps: Steps<AppWorld> = {
   },
   '許可の履歴のどこかに、「{}」が「{}」と残る': async (w, what, answer) =>
     await permitted(w, (p) => p.what === what && p.yes === (answer === '許可')),
-  'Kiroに、拒否した理由「{}」が伝わっている': async (w, why) => {
+  'ツールに、拒否した理由「{}」が伝わっている': async (w, why) => {
     const read = (v: View): Message | undefined =>
       v.msgs.find((m) => /途中の指示「[^」]*/.test(m.text) && m.text.includes(why));
     await (await w.tool()).until(read, `理由「${why}」`);
@@ -2971,12 +2973,12 @@ export const appSteps: Steps<AppWorld> = {
     expect(EFFECT_LABEL[tried.effect]).toBe(effect);
     expect(tried.why.join('\n')).toContain(why);
   },
-  'Kiroの設定で許可されたコマンド「{}」を、Kiroが確認を求めずに実行する': (w, command) => {
+  'ツールの設定で許可されたコマンド「{}」を、ツールが確認を求めずに実行する': (w, command) => {
     w.options = { env: { KM_FREE: command } };
   },
 
   // 自動承認の相談
-  '自動承認について「{}」とKiroに相談する': async (w, text) => {
+  '自動承認について「{}」とツールに相談する': async (w, text) => {
     const x = await w.tool();
     await x.do('askAdvice', { project: x.project, text });
   },
@@ -2987,7 +2989,7 @@ export const appSteps: Steps<AppWorld> = {
       [kindNamed(b)]: effectNamed(y),
     });
   },
-  '相談のKiroは、どのファイルも変えていない': async (w) => {
+  '相談のツールは、どのファイルも変えていない': async (w) => {
     const x = await w.tool();
     await x.until((v) => v.running === 0, '相談のKiroの終わり');
     const { dir = '' } = (await x.view()).projects.find((p) => p.id === x.project) ?? {};
@@ -3016,7 +3018,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.do('askAdvice', { project: x.project, text });
   },
-  '相談のKiroが、{}案を返す': (w, act) => {
+  '相談のツールが、{}案を返す': (w, act) => {
     const bad = BAD_ADVICE[act];
     if (bad === undefined) throw new Error(`知らない案です: ${act}`);
     w.options = { ...w.options, bad };
@@ -3031,7 +3033,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.do('closeAdvice', { project: x.project });
   },
-  '相談は残っておらず、相談のKiroも動いていない': async (w) => {
+  '相談は残っておらず、相談のツールも動いていない': async (w) => {
     const v = await w.view();
     expect(v.projects.map((p) => p.advice)).toEqual([null]);
     expect(v.running).toBe(0);
@@ -4115,7 +4117,7 @@ export const appSteps: Steps<AppWorld> = {
     await w.restart();
   },
   'アプリが急に落ち、もう一度起動する': async (w) => await w.crash(),
-  '前に動いていたKiroは、1つも残っていない': async (w) => {
+  '前に動いていたツールは、1つも残っていない': async (w) => {
     const x = await w.tool();
     const left = (): number[] => running(x).map((p) => p.pid);
     for (let i = 0; i < 50 && left().length > 1; i++) await sleep(100);

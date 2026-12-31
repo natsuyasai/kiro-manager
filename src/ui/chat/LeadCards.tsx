@@ -210,10 +210,7 @@ export function ProposedCard({
             <dd>コマンド、計画にない作業、元に戻せない変更、マージ。</dd>
           </dl>
           {able.length === 0 ? null : (
-            <Fold
-              open={flows.length > 0}
-              title={`手順ごとに、${several(able.map((s) => toolFor(s).name))}のワークフローを使う`}
-            >
+            <Fold open={flows.length > 0} title="手順ごとに、ワークフローを使う">
               <p className="hint">
                 作業をいくつかの段に分け、段ごとに別のセッションが進めます。始まる前に、段の一覧を確認できます。通常より多く
                 {several(able.map((s) => toolFor(s).unit))}を使います。

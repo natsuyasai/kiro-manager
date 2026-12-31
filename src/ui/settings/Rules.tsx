@@ -382,7 +382,7 @@ function FileRow({ file, onOpen }: { file: RuleFile; onOpen: () => void }): Reac
       {file.pushes ? (
         <>
           <Care>
-            Kiroの設定で、プッシュが許可されています。このアプリに確認が届かないので、プッシュを止められません。止めるには、このファイルの
+            ツールの設定で、プッシュが許可されています。このアプリに確認が届かないので、プッシュを止められません。止めるには、このファイルの
             rules: に次を足してください。
           </Care>
           <pre>{STOP_PUSH}</pre>
@@ -399,8 +399,8 @@ function FileRow({ file, onOpen }: { file: RuleFile; onOpen: () => void }): Reac
   );
 }
 
-/** Kiroの標準の設定。見つけたものと、パスを書いたもの */
-function KiroFiles({ project, mark }: { project: Home; mark: string }): ReactNode {
+/** ツールが自分で持つ許可の設定（今はKiroのpermissions.yaml）。見つけたものと、パスを書いたもの */
+function ToolFiles({ project, mark }: { project: Home; mark: string }): ReactNode {
   const { run, error } = useAction();
   /** 探している間はnull。探せなかった時もnullのままにして、「見つかりませんでした」とは書かない */
   const [files, setFiles] = useState<RuleFile[] | null>(null);
@@ -418,10 +418,12 @@ function KiroFiles({ project, mark }: { project: Home; mark: string }): ReactNod
     };
   }, [run, project, mark, open]);
   return (
-    <section className="stack" aria-label="Kiroのpermissions.yaml">
-      <h3>Kiroのpermissions.yaml</h3>
+    <section className="stack" aria-label="ツールの許可の設定">
+      <h3>ツールの許可の設定</h3>
       <p className="mut">
-        Kiroの標準の設定です。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、このアプリのルールとして、作業用コピーでも使えます。
+        ツールが自分で持つ許可の設定を、このアプリのルールとして取り込めます。今、取り込めるのは、Kiroの
+        permissions.yaml
+        です。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、作業用コピーでも使えます。
       </p>
       <Alert>{error}</Alert>
       {files === null ? (
@@ -575,7 +577,7 @@ export function RuleSection({
       {tried === undefined ? null : (
         <TryRule project={tried.id} name={project === null ? tried.name : null} mark={mark} />
       )}
-      <KiroFiles project={project} mark={set.sources.map((s) => s.stamp).join()} />
+      <ToolFiles project={project} mark={set.sources.map((s) => s.stamp).join()} />
       {editing === undefined ? null : (
         <RuleDialog project={project} rule={editing} onClose={() => setEditing(undefined)} />
       )}

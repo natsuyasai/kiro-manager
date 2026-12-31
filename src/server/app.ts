@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kiroセッション管理  [--practice | --sample] [--root 場所] [--kiro 場所] [--claude 場所] [--port 番号] [--no-open]
+// Agent Projects  [--practice | --sample] [--root 場所] [--kiro 場所] [--claude 場所] [--port 番号] [--no-open]
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -120,7 +120,8 @@ function KitList({
       {all.length > 0 || error !== null ? null : (
         <p>
           まだありません。フォルダの <code>.kiro/prompts</code> に置いた文章と、
-          <code>.kiro/skills</code> に置いたスキルが、ここに出ます。
+          <code>.kiro/skills</code> に置いたスキルが、ここに出ます（.kiro
+          は、Kiroの設定フォルダです）。
         </p>
       )}
       {(['prompt', 'skill'] as const).map((kind) => {

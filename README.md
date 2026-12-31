@@ -1,4 +1,4 @@
-# Kiroセッション管理
+# Agent Projects
 
 [![検査](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml)
 

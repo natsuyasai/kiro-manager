@@ -2263,11 +2263,11 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
 
   // 自動承認の相談
-  'プロジェクト「{}」の設定で、Kiroの案を見ている': async (w, name) => {
+  'プロジェクト「{}」の設定で、ツールの案を見ている': async (w, name) => {
     await openProject(w, name);
     await consult(w);
   },
-  'プロジェクト「{}」の設定で、Kiroの案が読み取れなかった': async (w, name) => {
+  'プロジェクト「{}」の設定で、ツールの案が読み取れなかった': async (w, name) => {
     w.client.badAdvice = true;
     await openProject(w, name);
     await consult(w);
@@ -2537,7 +2537,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '作業「{}」に、まだ読まれていない指示「{}」がある': (w, _title, text) => {
     ordered(w, text, 'sent');
   },
-  '作業「{}」のKiroが、途中の指示を受け取れない': (w, title) =>
+  '作業「{}」のツールが、途中の指示を受け取れない': (w, title) =>
     addTask(w.client, { title, talk: { ...talkOf('読んでいます。'), steers: false } }),
   '作業「{}」のワークフローで、段「{}」が、返事「{}」と進んでいる': (w, title, name, text) => {
     const { marks } = talkOf('');
@@ -2548,13 +2548,13 @@ export const screenSteps: Steps<ScreenWorld> = {
     addTask(w.client, { title, talk: talkOf(lines(Array(300).fill('続きです。').join('／'))) }),
   '作業「{}」の返事が「{}」まで進む': (w, _title, text) =>
     talkTo(w, (talk) => ({ ...talk, text: `${talk.text.split('```')[0]}\n\n${text}` })),
-  '送った指示「{}」を、Kiroが受け取る': (w, text) => ordered(w, text, 'sent'),
-  '送った指示「{}」を、Kiroが読む': (w, text) =>
+  '送った指示「{}」を、ツールが受け取る': (w, text) => ordered(w, text, 'sent'),
+  '送った指示「{}」を、ツールが読む': (w, text) =>
     w.client.change((v) => ({
       ...v,
       msgs: v.msgs.map((m) => (m.text === text ? { ...m, way: 'steer', got: now() } : m)),
     })),
-  '作業「{}」が実行中で、Kiroの返事「{}」と、許可したコマンド「{}」がある': (
+  '作業「{}」が実行中で、ツールの返事「{}」と、許可したコマンド「{}」がある': (
     w,
     title,
     text,
@@ -2626,10 +2626,10 @@ export const screenSteps: Steps<ScreenWorld> = {
         p.id === 'j1' ? { ...p, main: 'running', jobs: [{ id: 'k1', title }] } : p,
       ),
     })),
-  'メインセッションが応答中で、Kiroから{}秒、何も届いていない': (w, n) => silent(w, Number(n)),
-  'メインセッションが「{}」で応答中で、Kiroから{}秒、何も届いていない': (w, name, n) =>
+  'メインセッションが応答中で、ツールから{}秒、何も届いていない': (w, n) => silent(w, Number(n)),
+  'メインセッションが「{}」で応答中で、ツールから{}秒、何も届いていない': (w, name, n) =>
     silent(w, Number(n), { use: { model: modelId(name), name, effort: '' } }),
-  'メインセッションがコマンドを実行中で、Kiroから{}秒、何も届いていない': (w, n) =>
+  'メインセッションがコマンドを実行中で、ツールから{}秒、何も届いていない': (w, n) =>
     silent(w, Number(n), { tools: [{ id: 'c1', title: 'npm test', status: 'in_progress' }] }),
   'メインセッションが、「{}」という理由で停止している': (w, why) =>
     w.client.change((v) => ({
@@ -2652,7 +2652,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() => expect(sent('renewMain')).toEqual([{ project: 'j1', model }])),
   '停止した後に、モデルを「{}」に変える再開が、アプリに伝わる': async (_w, model) =>
     await waitFor(() => expect(sent('resumeMain')).toEqual([{ project: 'j1', model }])),
-  '作業「{}」が実行中で、3分以上Kiroから応答がない': (w, title) =>
+  '作業「{}」が実行中で、3分以上ツールから応答がない': (w, title) =>
     addTask(w.client, { title, act: { live: '', tools: [], quiet: 200, use: null, stepUses: [] } }),
   会話が長い: async (w) => {
     w.client.change((v) => ({ ...v, msgs: talk(60) }));
@@ -3860,7 +3860,7 @@ export const screenSteps: Steps<ScreenWorld> = {
       state: 'done',
       chat: { id: 'old', filled: 10, credits: Number(credits) },
     }),
-  '作業「{}」のKiroが、古い会話を{}回、短くまとめている': (w, title, n) =>
+  '作業「{}」のツールが、古い会話を{}回、短くまとめている': (w, title, n) =>
     addTask(w.client, {
       title,
       act: acting('9b1d44c0-work'),

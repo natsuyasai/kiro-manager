@@ -241,7 +241,7 @@ export const terminalSteps: Steps<AppWorld> = {
     ),
   'プロジェクトのフォルダ名を変更すると、「{}」と断られる': async (w, why) =>
     await refused(w, 'moveProject', { id: (await w.tool()).project, folder: 'betsu' }, why),
-  '終了に時間のかかるKiroが、プロジェクトのフォルダで動いている': async (w) => {
+  '終了に時間のかかるツールが、プロジェクトのフォルダで動いている': async (w) => {
     w.options = { bad: 'stubborn' };
     const x = await w.tool();
     await x.do('say', { project: x.project, text: '1つ目' });
