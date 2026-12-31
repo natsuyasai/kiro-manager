@@ -35,6 +35,9 @@ const KNOWN = [
   'Skill',
 ];
 
+const web = (toolName: string): object => ({ _meta: { kiro: { toolName } } });
+const said = (name: string, input: object): object => toolOf(name, asJson(input), none);
+
 describe('操作の訳し方', () => {
   prop.prop([relPath, fc.constantFrom('Write', 'Edit', 'NotebookEdit')])(
     '書き込むファイルは、相対でも絶対でも、判断に同じ場所で届く',
@@ -65,6 +68,64 @@ describe('操作の訳し方', () => {
       expect(tool['rawInput']).toEqual({ command, dangerouslyDisableSandbox: true });
     },
   );
+  test('決まった道具は、判断が使う形にそのまま訳す', () => {
+    const at = path.join(root, 'src', 'a.ts');
+    const edit = { oldText: 'x', newText: 'y' };
+    expect(said('Read', { file_path: at })).toEqual({
+      title: '読む a.ts',
+      kind: 'read',
+      rawInput: { path: at },
+    });
+    for (const name of ['Glob', 'Grep']) {
+      expect(said(name, { pattern: '*.ts' })).toEqual({
+        title: '探す *.ts',
+        kind: 'search',
+        rawInput: { pattern: '*.ts', path: root },
+      });
+      expect(filesOf(asJson(said(name, { pattern: 'x', path: '../out' })))).toEqual([
+        path.resolve(root, '../out'),
+      ]);
+    }
+    expect(said('Edit', { file_path: at, old_string: 'x', new_string: 'y' })).toEqual({
+      title: '編集 a.ts',
+      kind: 'edit',
+      rawInput: { path: at },
+      content: [{ type: 'diff', path: at, ...edit }],
+    });
+    expect(said('Write', { file_path: at, content: 'y' })).toEqual({
+      title: '編集 a.ts',
+      kind: 'edit',
+      rawInput: { path: at },
+      content: [{ type: 'diff', path: at, oldText: null, newText: 'y' }],
+    });
+    expect(said('NotebookEdit', { notebook_path: at, new_source: 'y' })).toEqual(
+      said('Write', { file_path: at, content: 'y' }),
+    );
+    const url = 'https://example.com/';
+    expect(said('WebFetch', { url })).toEqual({
+      title: 'Webのページを読む',
+      kind: 'fetch',
+      rawInput: { url },
+      ...web('web_fetch'),
+    });
+    expect(said('WebSearch', { query: 'q' })).toEqual({
+      title: 'Webで探す',
+      kind: 'fetch',
+      rawInput: { query: 'q' },
+      ...web('web_search'),
+    });
+    expect(said('Bash', { command: 'ls' })).toEqual({
+      title: 'ls',
+      kind: 'execute',
+      rawInput: { command: 'ls' },
+    });
+  });
+  test('ファイルの場所がない操作は、中のファイルとして扱わない', () => {
+    for (const name of ['Read', 'Write', 'Edit']) {
+      const v = judge(toolOf(name, {}, none), { root, auto: true, edits: 'free', calm: true });
+      expect(v.auto).toBeNull();
+    }
+  });
   test('前のコマンドの cd で変わった場所も、判断に届く', () => {
     const cwd = path.join(root, 'sub');
     const rm = toolOf('Bash', { command: 'ls' }, { ...none, cwd });
@@ -137,6 +198,7 @@ describe('返事の訳し方', () => {
     expect(stopOf({ terminal_reason: 'aborted_tools', stop_reason: 'end_turn' })).toBe('cancelled');
     expect(stopOf({ subtype: 'error_max_turns' })).toBe('max_turn_requests');
     expect(stopOf({ stop_reason: 'max_tokens' })).toBe('max_tokens');
+    expect(stopOf({ stop_reason: 'refusal' })).toBe('refusal');
     expect(stopOf({ stop_reason: 'tool_use' })).toBe('end_turn');
   });
   test('エラーは、利用者が次にすることの分かる理由にする', () => {
@@ -187,6 +249,10 @@ describe('ツールの選び方', () => {
       else expect(found).toContain(tool);
     },
   );
+  test('Kiroにできることは今までどおりで、Claude Codeでは、Kiroだけの機能を出さない', () => {
+    expect(Object.values(TOOLS.kiro.can).every(Boolean)).toBe(true);
+    expect(Object.values(TOOLS.claude.can).some(Boolean)).toBe(false);
+  });
   test('番号と名前', () => {
     expect(TOOL_IDS.map((t) => TOOLS[t].name)).toEqual(['Kiro', 'Claude Code']);
     expect(['kiro', 'claude', 'x', 1, null].map(isTool)).toEqual([true, true, false, false, false]);
