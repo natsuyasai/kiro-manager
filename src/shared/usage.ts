@@ -1,4 +1,6 @@
 // コンテキスト使用量とクレジットの見せ方と、メインセッションを新しくする決まり。
+import { FIRST_TOOL } from './tools.ts';
+import type { ToolId } from './tools.ts';
 import type { ContextKind, CutShort, KiroChat, SandboxState } from './types.ts';
 
 /** メインセッションの使用量がここまで来たら、次の文は新しいセッションに渡す。Kiroは80%で、古い部分を短くまとめ始める */
@@ -29,10 +31,13 @@ export function chatNote({ filled }: KiroChat, state: ChatState, main: boolean):
 
 /** 動いているセッションの、今の様子。クレジットは、このセッションの分だけ */
 export interface ChatNow {
+  tool: ToolId;
   id: string;
   filled: number | null;
   credits: number | null;
   lately: number;
+  /** このセッションの、API料金での目安（米ドル）。知らせないツールではnull */
+  cost: number | null;
   compacted: number;
   parts: KiroChat['parts'];
   sandbox: SandboxState | null;
@@ -56,16 +61,20 @@ export const SANDBOX_LABEL: Record<SandboxState, string> = {
 /** 記録に、今の様子を重ねる。セッションが替わっていれば、前のセッションまでのクレジットに足す */
 export function follow(
   old: KiroChat | undefined,
-  { id, filled, credits, lately, compacted, parts, sandbox }: ChatNow,
+  { tool, id, filled, credits, lately, cost, compacted, parts, sandbox }: ChatNow,
 ): KiroChat {
   const earlier = (old?.id === id ? old.earlier : old?.credits) ?? 0;
   const known = credits !== null || earlier > 0;
+  const spent = (old?.id === id ? old.spent : old?.cost) ?? 0;
   return {
+    ...(tool === FIRST_TOOL ? {} : { tool }),
     id,
     filled,
     ...(known ? { credits: earlier + (credits ?? 0) } : {}),
     ...(earlier > 0 ? { earlier } : {}),
     ...(credits === null ? {} : { lately }),
+    ...(cost !== null || spent > 0 ? { cost: spent + (cost ?? 0) } : {}),
+    ...(spent > 0 ? { spent } : {}),
     ...(compacted > 0 ? { compacted } : {}),
     ...(parts === undefined ? {} : { parts }),
     ...(sandbox === null ? {} : { sandbox }),
@@ -76,6 +85,14 @@ export function follow(
 export const creditText = (credits: number): string =>
   credits > 0 && credits < 0.01 ? '0.01未満' : credits.toFixed(2);
 
+/** 金額の目安。使っているのに$0.00とは書かない */
+export const costText = (usd: number): string =>
+  usd > 0 && usd < 0.01 ? '$0.01未満' : `$${usd.toFixed(2)}`;
+export function totalCost(chats: readonly (KiroChat | undefined)[]): number | null {
+  const known = chats.flatMap((c) => c?.cost ?? []);
+  return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
+}
+
 /** 並んだセッションの合計。1つも届いていなければnull */
 export function totalCredits(chats: readonly (KiroChat | undefined)[]): number | null {
   const known = chats.flatMap((c) => c?.credits ?? []);
@@ -83,8 +100,8 @@ export function totalCredits(chats: readonly (KiroChat | undefined)[]): number |
 }
 
 const CUT_SHORT: Record<CutShort, string> = {
-  max_tokens: '返答が、Kiroの長さの上限に達して、途中で終わりました。',
+  max_tokens: '返答が、長さの上限に達して、途中で終わりました。',
   max_turn_requests: '応答が、1回にできる処理の回数の上限に達して、途中で終わりました。',
-  refusal: '応答を、Kiroが途中で拒否しました。依頼の書き方を変えると、進むことがあります。',
+  refusal: '応答が、途中で拒否されました。依頼の書き方を変えると、進むことがあります。',
 };
 export const cutShortText = (why: CutShort): string => CUT_SHORT[why];

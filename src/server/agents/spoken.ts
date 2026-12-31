@@ -3,7 +3,7 @@ import type { Mark, Thought, ToolView } from '../../shared/types.ts';
 import { commandOf } from '../approvals/policy.ts';
 import { asText } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
-import type { Session } from './acp.ts';
+import type { Session } from './talk.ts';
 import { subTalk } from './subs.ts';
 import type { Sub } from './subs.ts';
 

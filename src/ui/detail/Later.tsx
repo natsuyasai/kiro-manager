@@ -49,7 +49,7 @@ export function LaterSection({ project }: { project: ProjectView }): ReactNode {
         <Field
           label="後でやることを書き留める"
           placeholder="思いついたこと"
-          hint="始めるまで、Kiroには渡しません。"
+          hint="始めるまで、セッションには渡しません。"
           value={text}
           onChange={setText}
           onEnter={() => void add()}

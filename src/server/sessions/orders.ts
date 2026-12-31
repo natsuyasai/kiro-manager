@@ -1,9 +1,9 @@
 // 実行中のセッションに送られた指示。作業を止めずに渡し、Kiroが読むまでは、渡したことにしない。
 import type { Order, OrderWay, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import type { Actor } from '../kiro/actors.ts';
-import type { Session } from '../kiro/acp.ts';
-import { spoken } from '../kiro/spoken.ts';
+import type { Actor } from '../agents/actors.ts';
+import type { Session } from '../agents/talk.ts';
+import { spoken } from '../agents/spoken.ts';
 import type { Parts } from '../parts.ts';
 
 const FROM: Record<Order['who'], string> = { user: '利用者', lead: 'メインセッション' };

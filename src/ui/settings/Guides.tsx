@@ -1,4 +1,4 @@
-// アプリ設定のうち、Kiroへの指示。変えられる部分を書き、送信する全文を確かめる。
+// アプリ設定のうち、セッションへの指示。変えられる部分を書き、送信する全文を確かめる。
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { GUIDE_MAX, lineChanges, pieces, tidy } from '../../shared/guides.ts';
@@ -31,7 +31,7 @@ const FACTS: readonly [string, string][] = [
   ],
   [
     '保存する所',
-    'このPCの、このアプリの記録に保存します。Kiroに送信するので、パスワードなどは書かないでください。',
+    'このPCの、このアプリの記録に保存します。AIに送信するので、パスワードなどは書かないでください。',
   ],
 ];
 
@@ -68,7 +68,7 @@ function Whole({
   const [at, setAt] = useState(0);
   const sample = guide.samples[at] ?? guide.samples[0];
   return (
-    <Fold title="Kiroに送信する全文">
+    <Fold title="送信する全文">
       <div className="stack">
         {guide.samples.length < 2 ? null : (
           <label className="row">
@@ -207,9 +207,9 @@ export function GuideSection({ project }: { project: string }): ReactNode {
     if (next !== null) setViews(next);
   };
   return (
-    <section className="stack" aria-label="Kiroへの指示">
-      <h2>Kiroへの指示</h2>
-      <p>このアプリが、依頼と一緒にKiroに送信する文です。進め方や書き方を変えられます。</p>
+    <section className="stack" aria-label="セッションへの指示">
+      <h2>セッションへの指示</h2>
+      <p>このアプリが、依頼と一緒に送信する文です。進め方や書き方を変えられます。</p>
       <fieldset className="choices line">
         <legend>指示を送信する相手</legend>
         {KINDS.map(([k, name]) => (

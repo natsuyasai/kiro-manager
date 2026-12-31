@@ -4,15 +4,15 @@ import { END_FLOW, flowEnded } from '../../shared/states.ts';
 import type { FlowRun, Task } from '../../shared/types.ts';
 import { Fail, found } from '../common/errors.ts';
 import { random } from '../common/values.ts';
-import { enter, noteUse } from '../kiro/actors.ts';
-import type { Actor } from '../kiro/actors.ts';
-import type { Session } from '../kiro/acp.ts';
-import { again, readReport, reportRule } from '../kiro/blocks.ts';
-import type { ReadReport, Unread } from '../kiro/blocks.ts';
-import { joined, spoken } from '../kiro/spoken.ts';
-import type { Spoken } from '../kiro/spoken.ts';
-import { flowCutNote, flowEndedNote, NOT_APPROVED } from '../kiro/flow-prompts.ts';
-import type { Flows } from '../kiro/flows.ts';
+import { enter, noteUse } from '../agents/actors.ts';
+import type { Actor } from '../agents/actors.ts';
+import type { Session } from '../agents/talk.ts';
+import { again, readReport, reportRule } from '../agents/blocks.ts';
+import type { ReadReport, Unread } from '../agents/blocks.ts';
+import { joined, spoken } from '../agents/spoken.ts';
+import type { Spoken } from '../agents/spoken.ts';
+import { flowCutNote, flowEndedNote, NOT_APPROVED } from '../agents/flow-prompts.ts';
+import type { Flows } from '../agents/kiro/flows.ts';
 
 const LATE_MS = Number(process.env['KM_LATE_MS'] ?? 4000);
 /** 知らせがこれだけ届かなければ、様子をKiroに聞く。終わりの合図を取りこぼした時のため */

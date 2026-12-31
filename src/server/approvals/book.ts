@@ -18,7 +18,7 @@ import { Bad, must } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import { foldPath } from '../common/proc.ts';
 import { now } from '../common/values.ts';
-import { kiroHome } from '../kiro/home.ts';
+import { kiroHome } from '../agents/kiro/home.ts';
 import type { Parts } from '../parts.ts';
 import { badPath, homeDir, plainPath } from '../projects/place.ts';
 import { readKiroRules } from './kiro-file.ts';

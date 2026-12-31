@@ -282,10 +282,10 @@ describe('許可の判断', () => {
     expect(judge(command('npm test; del x'), { root, remember: ['npm test'] }).auto).toBeNull();
   });
   test.each([
-    [file('edit', '.kiro/hooks/a.json'), 'Kiroの設定'],
-    [file('edit', 'sub/.kiro/a'), 'Kiroの設定'],
-    [file('edit', '.git/config'), 'Kiroの設定'],
-    [file('edit', '.GIT/config'), 'Kiroの設定'],
+    [file('edit', '.kiro/hooks/a.json'), 'ツールの設定'],
+    [file('edit', 'sub/.kiro/a'), 'ツールの設定'],
+    [file('edit', '.git/config'), 'ツールの設定'],
+    [file('edit', '.GIT/config'), 'ツールの設定'],
     [file('delete', 'src/a'), '削除しよう'],
     [file('edit', '/etc/x'), '外にあるファイル'],
     [file('read', '/etc/passwd'), '外にあるファイル'],

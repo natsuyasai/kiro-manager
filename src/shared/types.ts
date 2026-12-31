@@ -1,5 +1,6 @@
 // このアプリと画面の両方で使う形。どちらかだけを変えると、型の検査で分かる。
 import type { KitItem } from './kit.ts';
+import type { ToolHere, ToolId } from './tools.ts';
 
 export type TaskState =
   | 'proposed'
@@ -121,6 +122,8 @@ export interface KiroUse {
 
 /** Kiroのセッション1つ分。アプリが止めた後も、最後の様子として残す */
 export interface KiroChat {
+  /** どのツールのセッションか。なければKiro */
+  tool?: ToolId;
   /** Kiroが付けた番号 */
   id: string;
   /** コンテキスト使用量（%）。Kiroがまだ知らせていなければnull。0とは違う */
@@ -131,6 +134,10 @@ export interface KiroChat {
   earlier?: number;
   /** 前回の応答で使ったクレジット */
   lately?: number;
+  /** API料金での目安（米ドル）の合計。金額で知らせるツールだけ。新しいセッションに替わっても、足し続ける */
+  cost?: number;
+  /** costのうち、前のセッションまでの分 */
+  spent?: number;
   /** Kiroが、このセッションの古い会話を短くまとめた回数。なければ0 */
   compacted?: number;
   /** 使用量の内訳。多い順。2.44までの記録と、Kiroが知らせない時はない */
@@ -156,7 +163,7 @@ export interface ChangedFile {
   /** 文字のファイルでなければnull */
   add: number | null;
   del: number | null;
-  /** unknown: Kiroの編集機能を通っていない。コマンドか、利用者か、ほかのプログラムによる変更 */
+  /** unknown: 編集機能を通っていない。コマンドか、利用者か、ほかのプログラムによる変更 */
   origin: 'kiro' | 'unknown';
   undone: boolean;
 }
@@ -266,6 +273,8 @@ export interface Place {
   prepare: string;
   test: string;
   notes: string[];
+  /** この中の作業を進めるツール。2.51までの記録と、選んでいない時はない */
+  tool?: ToolId;
   /** この中の作業が使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
   /** この中の作業を進めるエージェント。空か、2.45までの記録なら、Kiroの標準 */
@@ -586,6 +595,8 @@ export interface Project {
   skipPlan?: boolean;
   /** このプロジェクトだけの、許可のルール。2.18までの記録と、決めていない時はない */
   ruleSet?: RuleSet;
+  /** メインセッションを進めるツール。2.51までの記録と、選んでいない時はない */
+  tool?: ToolId;
   /** メインセッションが使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
   /** メインセッションを進めるエージェント。空か、2.45までの記録なら、Kiroの標準 */
@@ -973,6 +984,8 @@ export interface CodeLook {
 }
 
 export interface ActorView {
+  /** 動いているツール。なければKiro */
+  tool?: ToolId;
   live: string;
   thought?: Thinking;
   /** 今の応答で任せたサブエージェント。メインセッションだけ */
@@ -1179,13 +1192,14 @@ export interface View {
   windows: boolean;
   /** サンプルで最初に送る文の例 */
   examples: string[];
-  version: string;
   settings: Settings;
   /** アプリ全体の、許可のルール */
   ruleSet: RuleSet;
-  /** 選べるモデル。起動してから、まだKiroから受け取っていなければnull */
-  models: ModelItem[] | null;
-  /** Kiroとのやり取りの種類と時刻を残すフォルダ */
+  /** ツールごとの、選べるモデル。まだ受け取っていないツールの分はない */
+  models: Partial<Record<ToolId, ModelItem[]>>;
+  /** このPCで見つかったツール */
+  tools: ToolHere[];
+  /** ツールとのやり取りの種類と時刻を残すフォルダ */
   logDir: string;
   /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト。なければnull */
   riskyDir: string | null;
@@ -1452,7 +1466,7 @@ export interface Ops {
   removePlace: ById;
   /** 変える分だけ */
   setSettings: Partial<Omit<Settings, 'id' | 'theme' | 'pane' | 'tree' | 'pick'>>;
-  /** Kiroへの指示を読む。全文の例には、そのプロジェクトの内容を使う */
+  /** セッションへの指示を読む。全文の例には、そのプロジェクトの内容を使う */
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
   setGuide: { kind: GuideKind; base: string; extra: string };
@@ -1461,7 +1475,9 @@ export interface Ops {
   setNote: { project: string; id: string | null; text: string };
   dropNote: { project: string; id: string };
   /** モデルの一覧をKiroから受け取る */
-  loadModels: Nothing;
+  loadModels: { tool: ToolId };
+  /** 会話を進めるツールを選ぶ。placeがnullなら、メインセッション */
+  setTool: { project: string; place: string | null; tool: ToolId };
   /** placeがnullなら、メインセッション */
   setPick: KiroPick & { project: string; place: string | null };
   /** フォルダの .kiro にある、エージェント、スキル、保存した指示を読む */

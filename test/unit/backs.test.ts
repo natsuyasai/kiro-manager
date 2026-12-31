@@ -1,7 +1,7 @@
 // 裏で動くコマンドの知らせを、今の様子にまとめる
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { Backs, outputIn } from '../../src/server/kiro/backs.ts';
+import { Backs, outputIn } from '../../src/server/agents/backs.ts';
 
 const NONE = new Map();
 const states = ['running', 'completed', 'failed', 'cancelled', 'timed_out', 'detached', 'なぞ'];

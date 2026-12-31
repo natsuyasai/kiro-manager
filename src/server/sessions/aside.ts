@@ -4,9 +4,9 @@ import { withoutBlocks } from '../../shared/replies.ts';
 import type { Core } from '../common/core.ts';
 import { must, reasonOf } from '../common/errors.ts';
 import { mainId, random } from '../common/values.ts';
-import type { Session } from '../kiro/acp.ts';
-import type { Actor } from '../kiro/actors.ts';
-import { Tuner } from '../kiro/offer.ts';
+import type { Session } from '../agents/talk.ts';
+import type { Actor } from '../agents/actors.ts';
+import { Tuner } from '../agents/offer.ts';
 import type { Parts } from '../parts.ts';
 
 const MAX_TEXT = 4000;
@@ -129,7 +129,7 @@ export class Asides {
     going.actor.aside = true;
     try {
       const { pick } = this.#core.projectOf(project);
-      await going.tuner.apply(this.#parts.models.choice(pick));
+      await going.tuner.apply(this.#parts.models.choice(going.actor.tool, pick));
       const r = await going.session.prompt(text);
       const said = withoutBlocks(r.text).slice(0, MAX_ANSWER);
       const answer = said === '' ? '（本文なし）' : said;

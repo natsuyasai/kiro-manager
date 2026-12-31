@@ -29,7 +29,7 @@ const plainTask = task({
   check: check({
     test: null,
     log: [],
-    notes: ['1件は、Kiroの編集機能を通っていない変更です。'],
+    notes: ['1件は、編集機能を通っていない変更です。'],
     files: [
       { file: 'まとめ.md', add: 6, del: 0, origin: 'kiro', undone: false },
       { file: '10月.txt', add: 1, del: 0, origin: 'kiro', undone: false },

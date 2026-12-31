@@ -1,12 +1,12 @@
 // 考えた内容。返事と混ざらず、長くなっても決まった長さに収まること。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { Agent, Session } from '../../src/server/kiro/acp.ts';
-import { joined, spoken } from '../../src/server/kiro/spoken.ts';
+import { Session } from '../../src/server/agents/talk.ts';
+import type { Host } from '../../src/server/agents/talk.ts';
+import { joined, spoken } from '../../src/server/agents/spoken.ts';
 import { entriesOf } from '../../src/shared/talk.ts';
 
-const session = (): Session =>
-  new Session(Object.create(Agent.prototype) as Agent, 's1', () => undefined);
+const session = (): Session => new Session({} as Host, 's1', () => undefined);
 const chunk = (sessionUpdate: string, text: string): object => ({
   sessionUpdate,
   content: { type: 'text', text },

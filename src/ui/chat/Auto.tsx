@@ -21,7 +21,7 @@ export function AutoBand({ projects }: { projects: readonly ProjectView[] }): Re
     <section className="band" aria-label="自動承認がオン">
       <ShieldOff size={16} aria-hidden="true" />
       <p>
-        <b>自動承認がオンです。</b> Kiroの操作を、確認を表示せずに進めています。
+        <b>自動承認がオンです。</b> 操作を、確認を表示せずに進めています。
         {on.some((p) => p.autoKeep === true) ? '起動し直しても、オンのまま残ります。' : ''}
       </p>
       {on.map((p) => (
@@ -74,7 +74,7 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
           onClose={() => setAsking(false)}
           onYes={() => void turn(true)}
         >
-          <p>Kiroが操作の許可を求めた時に、確認を表示せず、自動で「今回だけ許可」を返します。</p>
+          <p>操作の許可を求められた時に、確認を表示せず、自動で「今回だけ許可」を返します。</p>
           <p>
             今の範囲は「{rangeLabel(project)}
             」です。「プロジェクト設定」の「任せ方と許可」で変えられます。

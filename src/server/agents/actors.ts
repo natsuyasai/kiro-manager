@@ -8,18 +8,19 @@ import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
 import type { KiroMemory, CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
+import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
-import { Agent } from './acp.ts';
-import type { OnAsk, Session } from './acp.ts';
+import type { Link, OnAsk } from './link.ts';
+import type { Session } from './talk.ts';
 import type { ChatNow } from '../../shared/usage.ts';
 import { again, readReport } from './blocks.ts';
 import type { ReadReport, Unread } from './blocks.ts';
-import { kiroHome } from './home.ts';
-import { Flows } from './flows.ts';
-import type { FlowsOptions } from './flows.ts';
-import { countMcp } from './mcp.ts';
+import { Flows } from './kiro/flows.ts';
+import type { FlowsOptions } from './kiro/flows.ts';
 import { LISTER } from './models.ts';
+import { MAKERS } from './tools.ts';
 import { joined, spoken } from './spoken.ts';
 import type { Spoken } from './spoken.ts';
 import { Caster, Tuner, nowUsing } from './offer.ts';
@@ -50,7 +51,7 @@ const TEACH_EVERY = 12;
 /** 自動承認の範囲を相談するKiroの名前の初め */
 export const ADVISER = 'advice-';
 /** 作業でもメインセッションでもない、短く使うKiro */
-const isAside = (id: string): boolean => id === LISTER || id.startsWith(ADVISER);
+const isAside = (id: string): boolean => id.startsWith(LISTER) || id.startsWith(ADVISER);
 
 /** 許可のカードに出す、だれからの求めか */
 export const askedBy = (label: string, sub: string): string =>
@@ -58,7 +59,8 @@ export const askedBy = (label: string, sub: string): string =>
 
 export interface Actor {
   id: string;
-  agent: Agent;
+  tool: ToolId;
+  agent: Link;
   session: Session | null;
   /** 応答の前に、選んだモデルとエフォートに合わせる */
   tune: () => Promise<void>;
@@ -116,6 +118,7 @@ type Turn<T> = Spoken & { read: T | Unread; open: number };
 
 /** 会話の始め方 */
 export interface ActorOptions {
+  tool: ToolId;
   onAsk: OnAsk;
   onDone?: (tool: Json) => void;
   onPassed?: (tool: Json) => void;
@@ -167,7 +170,10 @@ function noteChats(actor: Actor): void {
   const steps = agent.steps.map((s) => [flows.idOf(s.id), s] as const).filter(([id]) => id !== '');
   for (const [step, s] of new Map([['', session], ...steps])) {
     const { id, credits, lately, compacted, parts, sandbox } = s;
-    const chat = { id, filled: rounded(s.filled), credits, lately, compacted, parts, sandbox };
+    const { cost } = s;
+    const { tool } = actor;
+    const filled = rounded(s.filled);
+    const chat = { tool, id, filled, credits, lately, cost, compacted, parts, sandbox };
     const mark = JSON.stringify(chat);
     if (actor.noted.get(step) === mark) continue;
     actor.noted.set(step, mark);
@@ -199,23 +205,11 @@ export class Actors {
     this.trace = new Trace(path.join(parts.core.options.data, 'kiro-log'));
   }
 
-  #mcpFiles(cwd: string): string[] {
-    const home = kiroHome();
-    const files = [path.join(cwd, '.kiro', 'settings', 'mcp.json')];
-    if (!this.#core.options.practice) files.push(path.join(home, 'settings', 'mcp.json'));
-    return files.filter((f) => {
-      try {
-        return countMcp(fs.readFileSync(f, 'utf8')) !== 0;
-      } catch {
-        return false;
-      }
-    });
-  }
-
   async startActor(
     id: string,
     cwd: string,
     {
+      tool,
       onAsk,
       onDone = () => undefined,
       onPassed = () => undefined,
@@ -232,39 +226,38 @@ export class Actors {
     }: ActorOptions,
   ): Promise<Actor> {
     if (!isAside(id)) await this.#coolDown(id);
-    const bad = this.#mcpFiles(cwd);
-    if (bad.length > 0) {
-      const where = `次のファイルの登録を無効にしてから、再開してください: ${bad.join('、')}`;
-      throw new Fail('MCPサーバーが有効になっているため、Kiroを起動しませんでした', where);
-    }
-    const agents = path.join(cwd, '.kiro', 'agents');
-    const before = fingerprint(agents);
+    const { practice, data, tools } = this.#core.options;
+    const { name, can } = TOOLS[tool];
+    const maker = MAKERS[tool];
+    const program = tools[tool];
+    if (program === undefined)
+      throw new Fail(
+        `${name}がこのPCに見つからない`,
+        'インストールしてから、このアプリを起動し直してください',
+      );
+    const bad = maker.refuse(cwd, practice);
+    if (bad !== null) throw bad;
+    const agents = path.join(cwd, maker.rewrites);
+    const before = maker.rewrites === '' ? '' : fingerprint(agents);
     // oxlint-disable-next-line prefer-const -- 下のonFlowが、作り終わる前の自分を見る
     let actor: Actor;
-    const kind =
-      id === LISTER
-        ? 'モデルの一覧'
-        : isAside(id)
-          ? '自動承認の相談'
-          : isMain(id)
-            ? 'メインセッション'
-            : '作業';
+    const kind = id.startsWith(LISTER)
+      ? 'モデルの一覧'
+      : isAside(id)
+        ? '自動承認の相談'
+        : isMain(id)
+          ? 'メインセッション'
+          : '作業';
     const trace = this.trace.open(kind);
-    trace.note(`起動 Kiro ${plainVersion(this.#core.options.kiro.version)} アプリ ${VERSION}`);
-    const agent = new Agent({
-      cmd: this.#core.options.kiro.cmd,
-      args: [...this.#core.options.kiro.pre, 'acp', '--agent-engine=v3'],
+    trace.note(`起動 ${name} ${plainVersion(program.version)} アプリ ${VERSION}`);
+    const agent = maker.start({
+      program,
+      data,
+      practice,
       cwd,
       trace,
       hooks: hooks && this.#core.settings().hooks,
-      env: {
-        ...process.env,
-        ...env,
-        KIRO_AGENT_CONFIG_DIR: path.join(this.#core.options.data, 'agents'),
-        ...(this.#core.options.practice
-          ? { KM_PRACTICE: path.join(this.#core.options.data, 'practice-') }
-          : {}),
-      },
+      own: env,
       onAsk,
       onDone,
       onPassed,
@@ -273,7 +266,7 @@ export class Actors {
       backs: this.#core.settings().backs,
       code: this.#core.settings().code,
       picturesIn: (text) => (isMain(id) ? this.#parts.attached.picturesIn(text) : []),
-      onOffer: (offer) => this.#parts.models.note(offer),
+      onOffer: (offer) => this.#parts.models.note(tool, offer),
       onFlow: (kind, params) => {
         actor.flows.take(kind, params, actor.session?.id ?? '');
         noteChats(actor);
@@ -286,6 +279,7 @@ export class Actors {
     });
     actor = {
       id,
+      tool,
       agent,
       session: null,
       tune: async () => await Promise.resolve(),
@@ -332,14 +326,17 @@ export class Actors {
         noteChats(actor);
         this.#core.touch();
       };
-      const session = await agent.open(cwd, onUpdate, { flows: flow !== undefined, goals });
+      const session = await agent.open(cwd, onUpdate, {
+        flows: flow !== undefined && can.flows,
+        goals: goals && can.goals,
+      });
       const tuner = new Tuner(session);
       const caster = new Caster(session);
       actor.session = session;
       noteChats(actor);
       // エージェントを変えるとモデルも変わることがあるので、先に決める
       actor.tune = async () => {
-        await caster.apply(agentName());
+        await caster.apply(can.agents ? agentName() : '');
         await tuner.apply(pick());
       };
       enter(actor, null);
@@ -349,9 +346,8 @@ export class Actors {
       await this.stopActor(id);
       throw e;
     }
-    if (fingerprint(agents) !== before) {
-      actor.note =
-        'Kiroが起動した時に .kiro/agents の形式を書き換えました。コミットに含まれていないか確認してください。';
+    if (maker.rewrites !== '' && fingerprint(agents) !== before) {
+      actor.note = `${name}が起動した時に ${maker.rewrites.replaceAll('\\', '/')} の形式を書き換えました。コミットに含まれていないか確認してください。`;
     }
     return actor;
   }
@@ -412,7 +408,7 @@ export class Actors {
     actor.packing = session.compact();
     this.#core.touch();
     try {
-      must(await actor.packing, 'Kiroが、会話をまとめられませんでした。');
+      must(await actor.packing, `${TOOLS[actor.tool].name}が、会話をまとめられませんでした。`);
     } catch (e) {
       throw e instanceof Fail ? new Bad(`${reasonOf(e)}。`) : e;
     } finally {
@@ -459,7 +455,7 @@ export class Actors {
 
   /** メインセッションの会話を写す。写しからは、何も変えられない */
   async forkMain(actor: Actor, cwd: string, onUpdate: () => void, from: string): Promise<Session> {
-    const session = found(actor.session, 'Kiroとの会話が始まっていません。');
+    const session = found(actor.session, '会話が始まっていません。');
     return await this.#background(actor.agent.fork(session.id, cwd, onUpdate, from));
   }
 
@@ -488,7 +484,7 @@ export class Actors {
     rule: Rule,
     read: (text: string, key: string) => T | Unread,
   ): Promise<Turn<T>> {
-    const session = found(actor.session, 'Kiroとの会話が始まっていません。');
+    const session = found(actor.session, '会話が始まっていません。');
     actor.busy = true;
     actor.fresh = false;
     actor.live = '';

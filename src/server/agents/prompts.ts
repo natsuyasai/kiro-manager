@@ -174,7 +174,7 @@ export function taskParts(o: {
   const lines = [RULES];
   if (mode !== 'read') {
     lines.push(
-      '- このフォルダの中だけを変えてください。ファイルの変更はシェルではなくKiroの編集機能で行ってください。',
+      '- このフォルダの中だけを変えてください。ファイルの変更はシェルではなく編集機能で行ってください。',
     );
   }
   lines.push(

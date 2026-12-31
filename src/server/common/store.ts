@@ -21,7 +21,7 @@ import type { Proc } from './proc.ts';
 
 export type ProcRecord = Proc & { id: string };
 
-/** 利用者が書いた、Kiroへの指示 */
+/** 利用者が書いた、セッションへの指示 */
 export interface GuideRecord {
   id: GuideKind;
   /** 書き換えた基本の指示。nullなら、アプリの初めの内容に従う */

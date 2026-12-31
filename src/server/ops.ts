@@ -1,4 +1,6 @@
 // 画面から届いた操作の引数を、型どおりかどうか確かめてからこのアプリに渡す。
+import { isTool } from '../shared/tools.ts';
+import type { ToolId } from '../shared/tools.ts';
 import type {
   AutoRange,
   GuideKind,
@@ -104,6 +106,11 @@ function target(a: Json): RuleBody['capability'] {
   return v;
 }
 const byId = (a: Json): { id: string } => ({ id: text(a, 'id') });
+function toolIn(a: Json): ToolId {
+  const tool = a['tool'];
+  if (!isTool(tool)) throw new Bad('ツールを選び直してください。');
+  return tool;
+}
 const byProject = (a: Json): { project: string } => ({ project: text(a, 'project') });
 /** taskがnullなら、メインセッション */
 const talkOf = (a: Json): { project: string; task: string | null } => ({
@@ -223,7 +230,12 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     text: text(a, 'text'),
   }),
   dropNote: (a) => ({ ...byProject(a), ...byId(a) }),
-  loadModels: () => ({}),
+  loadModels: (a) => ({ tool: toolIn(a) }),
+  setTool: (a) => ({
+    ...byProject(a),
+    place: a['place'] === null ? null : text(a, 'place'),
+    tool: toolIn(a),
+  }),
   setPick: (a) => ({
     ...byProject(a),
     place: a['place'] === null ? null : text(a, 'place'),

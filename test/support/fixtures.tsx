@@ -227,7 +227,6 @@ export const view = (o: Partial<View> = {}): View => ({
   practice: false,
   sample: false,
   examples: [],
-  version: '3.0.0',
   settings: {
     id: 'settings',
     max: 2,
@@ -243,7 +242,8 @@ export const view = (o: Partial<View> = {}): View => ({
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
   ruleSet: { rules: [], sources: [] },
-  models: null,
+  models: {},
+  tools: [{ id: 'kiro', version: '3.14.0' }],
   logDir: 'C:\\Users\\me\\AppData\\Local\\kiro-manager\\data\\kiro-log',
   riskyDir: null,
   windows: true,

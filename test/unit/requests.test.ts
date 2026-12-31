@@ -2,7 +2,7 @@ import { test as prop } from '@fast-check/vitest';
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { inTurn } from '../../src/server/sessions/queue.ts';
-import { fromUser, isFromUser } from '../../src/server/kiro/lead-prompts.ts';
+import { fromUser, isFromUser } from '../../src/server/agents/lead-prompts.ts';
 import {
   agreementFor,
   askedNow,

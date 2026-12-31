@@ -1,7 +1,7 @@
 // ワークフローの状況の見せ方。分からないことを、進んでいるように見せない。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { Flows, fold, leavesOf, readState, startOf } from '../../src/server/kiro/flows.ts';
+import { Flows, fold, leavesOf, readState, startOf } from '../../src/server/agents/kiro/flows.ts';
 import {
   doingOf,
   flowGoing,

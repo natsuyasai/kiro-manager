@@ -241,7 +241,7 @@ export class Own {
     const notes: string[] = [];
     if (files.some((f) => f.origin === 'unknown' && !f.undone))
       notes.push(
-        'Kiroの編集機能以外による変更があります。コマンド、あなた、またはほかのプログラムが変更した可能性があります。',
+        '編集機能以外による変更があります。コマンド、あなた、またはほかのプログラムが変更した可能性があります。',
       );
     if (keep.mode === 'edits')
       notes.push('大きいフォルダのため、コマンドによる変更は一覧に表示されません。');

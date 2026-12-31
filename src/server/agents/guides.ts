@@ -1,4 +1,4 @@
-// 利用者が書いた、Kiroへの指示。書き換えていない分は、このアプリの今の版の内容に従う。
+// 利用者が書いた、セッションへの指示。書き換えていない分は、このアプリの今の版の内容に従う。
 import { compose, GUIDE_MAX, tidy } from '../../shared/guides.ts';
 import type { GuideText } from '../../shared/guides.ts';
 import type { GuideKind, GuidePart, GuideView, OpResults, Ops } from '../../shared/types.ts';

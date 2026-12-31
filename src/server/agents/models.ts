@@ -1,0 +1,134 @@
+// 選べるモデルの一覧と、選んだものの記録。一覧は、起動している間だけ覚える。
+import fs from 'node:fs';
+import path from 'node:path';
+import { FOLLOW, NO_PICK, pickProblem, standardFor, standardProblem } from '../../shared/models.ts';
+import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
+import type { KiroPick, ModelItem, Ops, Project } from '../../shared/types.ts';
+import type { Core } from '../common/core.ts';
+import { Bad, must, reasonOf } from '../common/errors.ts';
+import type { Parts } from '../parts.ts';
+import { until } from './offer.ts';
+import type { Choice, Offer } from './offer.ts';
+
+/** 一覧を読むためだけに起動するKiroの名前 */
+export const LISTER = 'models';
+
+export class Models {
+  readonly #core: Core;
+  readonly #parts: Parts;
+  readonly #loading = new Map<ToolId, Promise<void>>();
+  /** ツールごとの一覧。まだ受け取っていなければない */
+  readonly items: Partial<Record<ToolId, ModelItem[]>> = {};
+
+  constructor(parts: Parts) {
+    this.#core = parts.core;
+    this.#parts = parts;
+  }
+
+  /** 会話が始まるたびに届く。今のモデルだけの一覧では、全部の一覧を消さない */
+  note(tool: ToolId, { items }: Offer): void {
+    if (items.length === 1 && this.items[tool] !== undefined) return;
+    this.items[tool] = items;
+    this.#core.touch();
+  }
+
+  /** 短くツールを起動して、一覧だけを受け取る。文は送らない */
+  async load({ tool }: Ops['loadModels']): Promise<void> {
+    const going = this.#loading.get(tool) ?? this.#load(tool);
+    this.#loading.set(tool, going);
+    try {
+      await going;
+    } finally {
+      this.#loading.delete(tool);
+    }
+  }
+
+  async #load(tool: ToolId): Promise<void> {
+    // 利用者のフォルダの設定やhooksに触れない、空のフォルダで動かす
+    const dir = path.join(this.#core.options.data, 'models');
+    fs.mkdirSync(dir, { recursive: true });
+    const id = `${LISTER}-${tool}`;
+    try {
+      const { session } = await this.#parts.actors.startActor(id, dir, {
+        tool,
+        // 文を送らないので、許可の求めは来ない
+        onAsk: async () => await Promise.resolve(false),
+        // 利用者のツールの設定のままで読む
+        pick: () => ({ own: { ...NO_PICK, model: FOLLOW }, standard: NO_PICK }),
+        hooks: false,
+      });
+      await until(() => (session?.offer?.items.length ?? 0) > 1);
+      // 会話の中で使う分には、「設定に従う」を表すものも入っている。選ぶ一覧は、知らせの分を使う
+      const items = this.items[tool] ?? [];
+      if (items.length === 0)
+        throw new Bad(`この${TOOLS[tool].name}は、モデルの一覧を送りませんでした`);
+    } catch (e) {
+      throw new Bad(
+        `モデルの一覧を受け取れませんでした（${reasonOf(e)}）。サインインしているかを確認して、もう一度試してください。`,
+      );
+    } finally {
+      await this.#parts.actors.stopActor(id);
+      this.#core.touch();
+    }
+  }
+
+  setStandard({ model, effort }: Ops['setStandard']): void {
+    const pick: KiroPick = { model, effort };
+    const problem = standardProblem(pick, this.items.kiro ?? null);
+    if (problem !== null) throw new Bad(problem);
+    this.#core.store.put('kv', { ...this.#core.settings(), pick });
+    this.#core.touch();
+  }
+
+  /** 個別に選んだものと、今の既定 */
+  choice(tool: ToolId, own: KiroPick | undefined): Choice {
+    return { own: own ?? NO_PICK, standard: standardFor(tool, this.#core.settings().pick) };
+  }
+
+  #save(
+    project: string,
+    place: string | null,
+    change: Pick<Project, 'pick' | 'tool' | 'agent'>,
+  ): void {
+    if (place === null) {
+      this.#core.setProject(this.#core.projectOf(project), change);
+      return;
+    }
+    const at = this.#core.placeOf(place);
+    must(at.project === project, 'ワークスペースを選び直してください。');
+    this.#core.store.put('place', { ...at, ...change });
+    this.#core.touch();
+  }
+
+  setPick({ project, place, model, effort }: Ops['setPick']): void {
+    const p = this.#core.projectOf(project);
+    const pick: KiroPick = { model, effort };
+    const tool = this.#core.toolOf(place === null ? p : this.#core.placeOf(place));
+    const problem = pickProblem(pick, this.items[tool] ?? null);
+    if (problem !== null) throw new Bad(problem);
+    this.#save(project, place, { pick });
+  }
+
+  /** 会話を進めるツールを変える。モデルとエージェントは、ツールごとに違うので、選んでいない状態に戻す */
+  setTool({ project, place, tool }: Ops['setTool']): void {
+    const p = this.#core.projectOf(project);
+    const at = place === null ? p : this.#core.placeOf(place);
+    if (this.#core.toolOf(at) === tool) return;
+    const { name } = TOOLS[tool];
+    must(
+      this.#core.options.tools[tool] !== undefined,
+      `${name}がこのPCに見つかりません。インストールしてから、このアプリを起動し直してください。`,
+    );
+    this.#save(project, place, { tool, pick: NO_PICK, agent: '' });
+    if (place === null) this.#parts.asides.closeAside({ project });
+    const whose = place === null ? 'メインセッション' : `ワークスペース「${at.name}」`;
+    const when =
+      place === null
+        ? '次の応答から、記録を引き継いだ新しいセッションで進めます。'
+        : '次に始める作業と、次の指示から使います。';
+    this.#core.log(project, 'manager', 'main', `${whose}のツールを${name}にしました。${when}`, {
+      quiet: place !== null,
+    });
+  }
+}

@@ -14,8 +14,8 @@ import type {
 import type { Core } from '../common/core.ts';
 import { must, reasonOf } from '../common/errors.ts';
 import { random } from '../common/values.ts';
-import { ADVISER } from '../kiro/actors.ts';
-import { advicePrompt, adviceRule, readAdvice } from '../kiro/advice-prompts.ts';
+import { ADVISER } from '../agents/actors.ts';
+import { advicePrompt, adviceRule, readAdvice } from '../agents/advice-prompts.ts';
 import type { Parts } from '../parts.ts';
 import { judge } from './policy.ts';
 
@@ -47,7 +47,7 @@ export class Advisor {
     must(said !== '', '相談の内容を入力してください。', 'text');
     must(said.length <= MAX_TEXT, `${MAX_TEXT}文字までにしてください。`, 'text');
     const old = this.#all.get(project);
-    must(old?.state !== 'thinking', 'Kiroの返事を待っています。');
+    must(old?.state !== 'thinking', '返事を待っています。');
     const talk: AdviceTalk[] = [...(old?.talk ?? []), { who: 'me' as const, text: said }].slice(
       -MAX_TALK,
     );
@@ -79,13 +79,15 @@ export class Advisor {
     // 利用者のフォルダの設定やhooksに触れない、空のフォルダで動かす
     const dir = path.join(this.#core.options.data, 'advice', asked.id);
     const id = ADVISER + project;
+    const tool = this.#core.toolOf(this.#core.projectOf(project));
     let next: Advice;
     try {
       fs.mkdirSync(dir, { recursive: true });
       const actor = await actors.startActor(id, dir, {
         // 相談だけなので、どの操作も許可しない
         onAsk: async () => await Promise.resolve(false),
-        pick: () => models.choice(this.#core.projectOf(project).pick),
+        tool,
+        pick: () => models.choice(tool, this.#core.projectOf(project).pick),
         hooks: false,
       });
       const { read } = await actors.converse(actor, text, adviceRule, readAdvice);
@@ -98,7 +100,7 @@ export class Advisor {
         next = { ...asked, state: 'failed', plan: null, why };
       }
     } catch (e) {
-      const why = `Kiroの返事を受け取れませんでした（${reasonOf(e)}）。`;
+      const why = `返事を受け取れませんでした（${reasonOf(e)}）。`;
       next = { ...asked, state: 'failed', plan: null, why };
     }
     // やめた相談か、別の相談が始まっていれば、もう残さない

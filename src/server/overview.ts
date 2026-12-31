@@ -23,10 +23,10 @@ import type {
 } from '../shared/types.ts';
 import type { Core } from './common/core.ts';
 import { WIN } from './common/proc.ts';
-import type { Actor } from './kiro/actors.ts';
-import { nowUsing } from './kiro/offer.ts';
-import { jobIn } from './kiro/backs.ts';
-import { clipped, spoken, subsOnly, toolView } from './kiro/spoken.ts';
+import type { Actor } from './agents/actors.ts';
+import { nowUsing } from './agents/offer.ts';
+import { jobIn } from './agents/backs.ts';
+import { clipped, spoken, subsOnly, toolView } from './agents/spoken.ts';
 import { isMain, mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
@@ -143,6 +143,7 @@ export class Overview {
             .map(([key, t]) => toolView(key, t))
         : [];
     return {
+      tool: a.tool,
       live: tailOf(a.live, 6000),
       ...(a.busy && s?.thinking !== undefined ? { thought: s.thinking } : {}),
       ...(subs.length === 0 ? {} : { subs }),
@@ -385,10 +386,13 @@ export class Overview {
       sample: this.#core.options.sample,
       windows: WIN,
       examples: this.#core.options.examples,
-      version: this.#core.options.kiro.version,
       settings: this.#core.settings(),
       ruleSet: this.#parts.book.setOf(null),
       models: this.#parts.models.items,
+      tools: this.#core.here.map((id) => ({
+        id,
+        version: this.#core.options.tools[id]?.version ?? '',
+      })),
       logDir: this.#parts.actors.trace.dir,
       riskyDir: this.riskyDir(),
       projects,

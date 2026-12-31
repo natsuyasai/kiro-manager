@@ -18,6 +18,7 @@ export default defineConfig({
         app: 'src/server/app.ts',
         'pty-host': 'src/server/terminal/host.ts',
         'practice-agent': 'src/practice/agent.ts',
+        'practice-claude': 'src/practice/claude.ts',
       },
       output: { entryFileNames: '[name].js', chunkFileNames: 'shared.js' },
     },

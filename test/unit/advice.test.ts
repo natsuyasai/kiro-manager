@@ -1,7 +1,7 @@
 // 相談のKiroが返した案の読み取り。1つでも決まりに合わなければ、全体を使わない
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { readAdvice } from '../../src/server/kiro/advice-prompts.ts';
+import { readAdvice } from '../../src/server/agents/advice-prompts.ts';
 import { KIND_LIST, KINDS, RANGES } from '../../src/shared/range.ts';
 
 const reply = (json: object): string =>
