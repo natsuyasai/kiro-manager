@@ -9,7 +9,7 @@ import type { TermEvent, TermView } from '../../shared/types.ts';
 import { ClientContext, messageOf, Refused } from '../common/client.ts';
 import type { Client } from '../common/client.ts';
 import { Alert } from '../common/parts.tsx';
-import { termDocument } from './term-document.ts';
+import { withoutInlineCss } from './term-css.ts';
 
 const RETRY_MS = 1000;
 /** 一度に送る長さ。長い貼り付けは、分けて送る */
@@ -80,9 +80,7 @@ export function TermScreen({ term: view, focus }: { term: TermView; focus: boole
   useEffect(() => {
     const at = box.current;
     if (at === null) return undefined;
-    const styles = termDocument();
     const term = new Terminal({
-      documentOverride: styles.document,
       fontFamily: getComputedStyle(at).fontFamily,
       fontSize: 13,
       lineHeight: 1.2,
@@ -95,7 +93,7 @@ export function TermScreen({ term: view, focus }: { term: TermView; focus: boole
     const fit = new FitAddon();
     term.loadAddon(fit);
     answerNothing(term);
-    styles.opening(() => term.open(at));
+    const dropCss = withoutInlineCss(() => term.open(at));
     term.textarea?.setAttribute('aria-label', `${LABEL}: ${name}`);
     term.attachCustomKeyEventHandler((e) => {
       if (!isOurs(e, term)) return true;
@@ -158,7 +156,7 @@ export function TermScreen({ term: view, focus }: { term: TermView; focus: boole
       stop.abort();
       clearTimeout(timer);
       term.dispose();
-      styles.dispose();
+      dropCss();
     };
   }, [client, id, name]);
   return (

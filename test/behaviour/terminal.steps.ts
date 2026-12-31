@@ -153,6 +153,8 @@ export const terminalSteps: Steps<AppWorld> = {
     expect((await w.view()).terms).toHaveLength(Number(count));
   },
   'ターミナルで、次のコマンドを実行できる': async (w) => {
+    // 止めた直後に打った文字は、シェルが読み捨てることがある。人と同じく、入力を待つ形に戻ってから打つ
+    await now(w).viewer.until((t) => /[>$#%]$/.test(t.trimEnd()), 'シェルの入力待ち');
     expect((await lookIn(w)).cwd).not.toBe('');
   },
   '画面を開き直して、同じターミナルを見る': async (w) => {

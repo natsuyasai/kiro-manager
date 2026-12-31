@@ -99,6 +99,16 @@ export const terminalSteps: Steps<ScreenWorld> = {
       await expect(getComputedStyle(span).color).not.toBe(base);
     }
   },
+  'ターミナルは、このアプリが止めているCSSの書き方を使っていない': async () => {
+    const box = document.querySelector('.term-box');
+    await expect(box?.querySelectorAll('style')).toHaveLength(0);
+    // style属性に直接書くと「color:#ff8000;」のまま、要素のstyleに入れると「color: rgb(…);」になる
+    const written = [...(box?.querySelectorAll('.xterm-rows span[style]') ?? [])]
+      .map((e) => e.getAttribute('style') ?? '')
+      .filter((s) => s.includes('color'));
+    await expect(written.length).toBeGreaterThan(0);
+    for (const s of written) await expect(s).toContain('color: rgb');
+  },
   '詳細の広さに合う大きさが、アプリに伝わる': async () =>
     await waitFor(() => {
       const size = sent('resizeTerm').at(-1) as { cols: number; rows: number } | undefined;
