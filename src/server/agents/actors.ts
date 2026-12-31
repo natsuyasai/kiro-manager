@@ -438,6 +438,11 @@ export class Actors {
       throw new Bad('このセッションは、今は動いていません。');
     must(!actor.busy && !actor.flows.active, '応答が終わってから、もう一度押してください。');
     must(actor.packing === null, 'もう、まとめています。');
+    // まとめる時にも、hooksは動く。設定と違う形で始めた会話では、まとめない
+    must(
+      !this.rehooked(actor),
+      'hooksの設定を変えたため、今のセッションでは会話をまとめられません。次の応答から、記録を引き継いだ新しいセッションで進めます。',
+    );
     actor.packing = session.compact();
     this.#core.touch();
     try {
