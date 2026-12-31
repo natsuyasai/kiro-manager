@@ -142,16 +142,20 @@ export class Tasks {
     this.#core.store.put('area', Object.assign(w, { prepared: true }));
   }
 
+  /** 選んだエージェントか、hooksの設定が、この会話を始めた時と違い、同じ会話では変えられない */
+  #recast(old: Actor, t: Task): boolean {
+    const { actors, models } = this.#parts;
+    const { agentName } = models.chosen(old.tool, () => this.#core.placeOf(t.place));
+    return actors.outgrown(old, agentName()) || actors.rehooked(old);
+  }
+
   /** 作業の会話。なければ始めて、これまでの経過を文に足す */
   async #taskActor(t: Task, w: Area, text: string): Promise<{ actor: Actor; text: string }> {
     const old = this.#parts.actors.running.get(t.id);
     const { models } = this.#parts;
     const tool = models.toolToStart(t.project, t.place, t.chat);
     const chosen = models.chosen(tool, () => this.#core.placeOf(t.place));
-    const { actors } = this.#parts;
-    const recast =
-      old !== undefined && (actors.outgrown(old, chosen.agentName()) || actors.rehooked(old));
-    if (old !== undefined && !old.agent.leaving && old.tool === tool && !recast)
+    if (old !== undefined && !old.agent.leaving && old.tool === tool && !this.#recast(old, t))
       return { actor: old, text };
     const fitted = this.#fit(t, tool);
     await this.#parts.actors.stopActor(t.id);
@@ -291,7 +295,9 @@ export class Tasks {
       if (early !== null) throw new Fail(early);
       await this.#prepare(t, w);
       if (t.halt !== null) throw new Fail(t.halt);
-      const { actor, ...first } = await this.#taskActor(t, w, order);
+      const begun = await this.#taskActor(t, w, order);
+      const { ...first } = begun;
+      let { actor } = begun;
       actor.onTurn = () => this.#parts.orders.started(t);
       const goal = t.rounds !== undefined && t.flow?.approved === true ? t.rounds : null;
       let text = goal === null ? first.text : goalOrder(goal, first.text);
@@ -316,6 +322,18 @@ export class Tasks {
         const waiting = this.#parts.orders.waiting(t);
         const orders = waiting ? this.#parts.orders.take(t, cut ? 'cut' : 'after') : [];
         text = !waiting ? READ_BEFORE_CUT : cut ? interrupted(orders) : afterward(orders);
+        // 応答の間に、エージェントかhooksの設定を変えていた。同じ会話には渡せないので、記録を引き継いだ新しい会話で渡す。
+        // 使うツールを変えた時は、今までどおり、この作業が止まるまで同じ会話で進める
+        const { models } = this.#parts;
+        const same = models.toolToStart(t.project, t.place, t.chat) === actor.tool;
+        if (same && this.#recast(actor, t)) {
+          talking = null;
+          ({ actor, text } = await this.#taskActor(t, w, text));
+          actor.onTurn = () => this.#parts.orders.started(t);
+          const { halt: stopped } = this.#core.taskOf(t.id);
+          if (stopped !== null) throw new Fail(stopped);
+          talking = actor;
+        }
         this.#core.log(t.project, 'manager', t.id, text);
         done = await this.#talk(actor, t, text);
       }

@@ -375,6 +375,21 @@ export const toolSteps: Steps<AppWorld> = {
     await open(w, { KM_RUN: command });
     await setFolder(w, '打ち合わせメモ', 'Claude Code');
   },
+  'ワークスペースのClaude Codeが、一度だけ終わらないコマンドを実行し、そのフォルダにエージェント「{}」がある':
+    async (w, name) => {
+      await open(w, {}, 'record,setlog,hang1');
+      await setFolder(w, '打ち合わせメモ', 'Claude Code');
+      const { dir } = await w.folder('打ち合わせメモ');
+      const at = path.join(dir, '.claude', 'agents', `${name}.md`);
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, `---\nname: ${name}\ndescription: ${name}の説明\n---\n進め方\n`);
+    },
+  'ワークスペース「{}」の .claude の設定に、hooksがある': async (w, folder) => {
+    const { dir } = await w.folder(folder);
+    fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+    const text = JSON.stringify({ hooks: SOME_HOOKS });
+    fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), text);
+  },
   'ワークスペースのClaude Codeが、仕事の一部をサブエージェントに任せる': async (w) => {
     await open(w, {}, 'subs');
     await setFolder(w, '打ち合わせメモ', 'Claude Code');
