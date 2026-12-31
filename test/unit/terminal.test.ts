@@ -1,7 +1,7 @@
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { TermScreen } from '../../src/server/terminal/screen.ts';
-import { findShell, shellEnv, whyNot } from '../../src/server/terminal/shells.ts';
+import { findShells, linuxes, shellEnv, whyNot } from '../../src/server/terminal/shells.ts';
 import { termSize, winBuild } from '../../src/shared/term.ts';
 import type { TermEvent, TermView } from '../../src/shared/types.ts';
 import { termNames } from '../../src/ui/detail/term-names.ts';
@@ -12,17 +12,23 @@ const WIN = {
   Path: 'C:\\Windows\\System32;"C:\\Tools\\ps";相対',
 };
 const shellWith = (...files: string[]): string | undefined =>
-  findShell(WIN, true, (f) => files.includes(f))?.file;
+  findShells(WIN, true, (f) => files.includes(f))[0]?.file;
+const names = (env: Record<string, string>): string[] =>
+  findShells(env, false, () => true).map((s) => s.name);
+const bash = (path: string, ...files: string[]): string | undefined =>
+  findShells({ ...WIN, Path: path }, true, (f) => files.includes(f)).find(
+    (s) => s.name === 'Git Bash',
+  )?.file;
 const OLD = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const CMD = 'C:\\Windows\\System32\\cmd.exe';
 
-const of = (id: string, name: string): TermView => ({
+const of = (id: string, name: string, shell = 'pwsh'): TermView => ({
   id,
   name,
   project: 'j1',
   place: null,
   dir: '',
-  shell: '',
+  shell,
   over: null,
 });
 const screen = (): { s: TermScreen; replies: string[]; holds: boolean[] } => {
@@ -62,12 +68,26 @@ describe('起動するシェル', () => {
     expect(shellWith()).toBeUndefined();
   });
   test('Windowsのほかでは、利用者のシェルを使う', () => {
-    expect(findShell({ SHELL: '/bin/zsh' }, false, () => true)).toEqual({
-      name: 'zsh',
-      file: '/bin/zsh',
-      args: [],
-    });
-    expect(findShell({}, false, () => true)?.file).toBe('/bin/sh');
+    expect(names({ SHELL: '/opt/zsh' })).toEqual(['zsh', 'bash', 'fish', 'sh']);
+    expect(names({})[0]).toBe('sh');
+  });
+  test('Git Bashは、PATHのGit、いつもの場所のGitの順に探し、WSLのbashとは間違えない', () => {
+    const [own, usual] = ['D:\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\bin\\bash.exe'];
+    expect(bash('D:\\Git\\cmd', own, usual)).toBe(own);
+    expect(bash('D:\\Git\\cmd\\', own)).toBe(own);
+    expect(bash('C:\\Windows\\System32', usual)).toBe(usual);
+    expect(bash('C:\\Windows\\System32', 'C:\\Windows\\System32\\bash.exe')).toBeUndefined();
+  });
+  test('WSLは、入っているLinuxだけを挙げる', () => {
+    const key = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{1}';
+    const line = (name: string): string =>
+      `\r\n${key}\r\n    DistributionName    REG_SZ    ${name}\r\n`;
+    const all = ['Ubuntu-24.04', 'docker-desktop', 'docker-desktop-data', 'Debian'].map(line);
+    expect(linuxes(`${all.join('')}\r\nEnd of search: 4 match(es) found.\r\n`)).toEqual([
+      'Ubuntu-24.04',
+      'Debian',
+    ]);
+    expect(linuxes('')).toEqual([]);
   });
   test('Linuxで部品がない時は、できることを伝える。ほかの理由とWindowsでは、そのまま', () => {
     const missing = "Cannot find module 'node-pty'";
@@ -98,8 +118,12 @@ describe('ターミナルの大きさと名前', () => {
     expect(winBuild('')).toBeNull();
   });
   test('同じフォルダの2つ目からは、番号を付ける', () => {
-    const names = termNames([of('n1', 'api'), of('n2', 'web'), of('n3', 'api')]);
+    const names = termNames([of('n1', 'api'), of('n2', 'web'), of('n3', 'api')], 'pwsh');
     expect([...names.values()]).toEqual(['api', 'web', 'api（2）']);
+  });
+  test('いつもと違うシェルなら、その名前も付ける', () => {
+    const terms = [of('n1', 'api'), of('n2', 'api', 'cmd'), of('n3', 'api', 'cmd')];
+    expect([...termNames(terms, 'pwsh').values()]).toEqual(['api', 'api cmd', 'api cmd（2）']);
   });
 });
 

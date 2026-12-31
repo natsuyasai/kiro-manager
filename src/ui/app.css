@@ -1896,9 +1896,17 @@ dialog:has(.large-picture) {
   flex: 1 1 200px;
   min-width: 0;
 }
+.term-open label:first-child,
+.term-open > p {
+  flex-basis: 100%;
+}
+.term-open > p {
+  margin-top: -4px;
+}
 .term-open select {
   flex: 1;
   min-width: 0;
+  max-width: none;
 }
 /* 4つのタブを、標準の幅の右ペインで1行に収める */
 .side-tabs {

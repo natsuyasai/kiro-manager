@@ -33,7 +33,11 @@ export function PlacePane({
 }): ReactNode {
   const action = useAction();
   const openTerm = async (): Promise<void> => {
-    const made = await action.run('openTerm', { project: project.id, place: place.id });
+    const made = await action.run('openTerm', {
+      project: project.id,
+      place: place.id,
+      shell: null,
+    });
     if (made !== null) onTerm(made.id);
   };
   return (

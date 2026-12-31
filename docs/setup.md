@@ -111,7 +111,7 @@ flowchart LR
 | 既定のフォルダの初めの値 | `%USERPROFILE%\kiro-projects` | `~/kiro-projects` |
 | 記録の保存先 | `%LOCALAPPDATA%\kiro-manager\v2` | `~/.local/share/kiro-manager/v2` |
 | Kiro CLI | `kiro-cli.exe` | `PATH` にある `kiro-cli`。ない時は `./start.sh --kiro "パス"` |
-| 右のターミナルで動くシェル | PowerShell 7、なければWindows PowerShell | 環境変数 `SHELL` のシェル、なければ `/bin/sh` |
+| 右のターミナルで選べるシェル | PowerShell 7、Windows PowerShell、cmd、Git Bash、WSLのLinux | 環境変数 `SHELL` のシェル、bash、zsh、fish、sh のうち、入っているもの |
 | ブラウザーを開く | 自動 | `xdg-open` で開く。開かない時（WSLなど）は、ターミナルに表示されたURLを開く |
 
 - **ターミナルの部品:** 右の「ターミナル」に使う部品（node-pty）には、Linux用のできあがったものが付いていません。アプリをビルドする時に、この部品もこのPCで作ります。C++のコンパイラー、make、python3 が要ります（Ubuntuなら `sudo apt install build-essential python3`）。ない時も、ほかの機能は使えます。後から入れた時は、もう一度 `./update.sh` を実行すると、ビルドし直します。

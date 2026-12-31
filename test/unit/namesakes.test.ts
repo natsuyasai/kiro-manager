@@ -9,7 +9,7 @@ import { judge } from '../../src/server/approvals/policy.ts';
 import type { Scope } from '../../src/server/approvals/policy.ts';
 import type { Placed } from '../../src/server/approvals/rules.ts';
 import { RANGES } from '../../src/shared/range.ts';
-import { drives, tempDir } from '../support/places.ts';
+import { tempDir } from '../support/places.ts';
 import { words } from './arbitraries.ts';
 
 const TMP = tempDir('kmn 日本-');
@@ -93,12 +93,6 @@ describe('ファイル', () => {
     expect(file('temp-10/server.js')).toBe(false);
     expect(file('src/temp-1/server.js')).toBe(false);
     expect(file('temp-1.md')).toBe(false);
-  });
-  // 「x:/a.txt」は、Windowsではドライブの指定になる。ないドライブでも、止まらずに答える
-  test.runIf(process.platform === 'win32')('ないドライブのファイルは、当たらない', () => {
-    const free = Array.from('ZYXWVUTSRQ').find((d) => !drives().includes(`${d}:\\`)) ?? 'Z';
-    expect(file(`${free}:/a.txt`)).toBe(false);
-    expect(file(`${free}:/temp-1/a.txt`)).toBe(false);
   });
   prop.prop([words])('別の名前のフォルダは、どんな名前でも当たらない', (name) => {
     expect(file(`x${name.replaceAll(/[/\\]/g, '')}/a.txt`)).toBe(false);

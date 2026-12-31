@@ -280,6 +280,7 @@ export const view = (o: Partial<View> = {}): View => ({
   perms: [],
   areas: [area()],
   terms: [],
+  shells: ['PowerShell 7', 'Windows PowerShell', 'cmd', 'Git Bash', 'WSL: Ubuntu'],
   running: 1,
   kept: 3_400_000,
   ...o,
