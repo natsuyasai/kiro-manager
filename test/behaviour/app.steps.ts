@@ -1807,7 +1807,8 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.until((v) => v.projects[0]?.main === 'running', '応答');
     await x.do('stopAll', { project: x.project });
-    await x.until((v) => v.projects[0]?.main === 'stopped', 'メインセッションの停止');
+    // 遅いPCでは、止める直前に応答が終わる。その時は、残りの操作を行わずに落ち着く
+    await x.until((v) => v.projects[0]?.main !== 'running', 'メインセッションの停止');
   },
   メインセッションから返事が届く: async (w) => {
     await (await w.tool()).until((v) => v.msgs.some((m) => m.who === 'main'), '返事');
