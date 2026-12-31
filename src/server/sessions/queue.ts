@@ -1,4 +1,5 @@
 // 順番待ち。同時に動かせる数と、Gitのないワークスペースの決まりが許した時に始める。
+import { isGoing } from '../../shared/plan.ts';
 import { isLive } from '../../shared/states.ts';
 import type { Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
@@ -65,18 +66,20 @@ export class Queue {
   loose(project: string): Task[] {
     return this.#core
       .tasksOf(project)
-      .filter((t) => t.next !== undefined && !isLive(t.state) && !isOver(t) && !this.#planned(t));
+      .filter((t) => t.next !== undefined && !isLive(t.state) && !isOver(t) && !this.planned(t));
   }
 
-  #planned(t: Task): boolean {
-    return t.led === true && t.plan !== undefined;
+  /** 進行中か一時停止の計画に入っている。完了を報告した計画や中止した計画は、もう作業を待たせない */
+  planned(t: Task): boolean {
+    const plan = this.#core.store.get('plan', t.plan ?? '');
+    return t.led === true && plan !== undefined && isGoing(plan);
   }
 
   #mayGo(t: Task): boolean {
     // 検査の途中で始めると、書き換えている間のファイルを検査してしまう
     if (t.checking || isLive(t.state) || isOver(t)) return false;
     if (this.#core.projectOf(t.project).hidden || this.#core.isHeld(t.project)) return false;
-    if (this.#planned(t)) return this.#core.store.get('plan', t.plan ?? '')?.state === 'active';
+    if (this.planned(t)) return this.#core.store.get('plan', t.plan ?? '')?.state === 'active';
     return true;
   }
 

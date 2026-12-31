@@ -307,7 +307,7 @@ export class Manager {
         // 前の版の記録には、終わったのに指示の残った作業がある
         if (t.next !== undefined && (t.state === 'done' || t.state === 'dropped'))
           this.#core.setTask(t, { next: undefined });
-        else if (t.next !== undefined && !(t.led === true && t.plan !== undefined))
+        else if (t.next !== undefined && !this.#parts.queue.planned(t))
           this.#parts.queue.rest(t, why);
       }
       // Kiroはもう動いていない。途中のワークフローも、続きからは動かない
