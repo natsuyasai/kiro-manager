@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { Line, plain, Trace } from '../../src/server/kiro/trace.ts';
+import { Line, plain, Trace } from '../../src/server/agents/trace.ts';
 import { tempDir } from '../support/places.ts';
 
 const SECRET = '秘密 C:\\Users\\me secret-word';

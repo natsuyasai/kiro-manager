@@ -18,9 +18,9 @@ import {
 } from '../../src/shared/models.ts';
 import type { KiroPick, ModelItem } from '../../src/shared/types.ts';
 import type { Parts } from '../../src/server/parts.ts';
-import { Models } from '../../src/server/kiro/models.ts';
-import { nowUsing, readOffer, Tuner } from '../../src/server/kiro/offer.ts';
-import type { Choice, Chooser, Offer, OptionId } from '../../src/server/kiro/offer.ts';
+import { Models } from '../../src/server/agents/models.ts';
+import { nowUsing, readOffer, Tuner } from '../../src/server/agents/offer.ts';
+import type { Choice, Chooser, Offer, OptionId } from '../../src/server/agents/offer.ts';
 
 const item = (id: string, levels: string[] = [], standard = ''): ModelItem => ({
   id,

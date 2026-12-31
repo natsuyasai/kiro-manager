@@ -1,14 +1,14 @@
 // サブエージェント。親と同じ番号で届く知らせが、どんな順でも、相手ごとに分かれること。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { Agent, Session } from '../../src/server/kiro/acp.ts';
-import { spoken, subsOnly } from '../../src/server/kiro/spoken.ts';
+import { Session } from '../../src/server/agents/talk.ts';
+import type { Host } from '../../src/server/agents/talk.ts';
+import { spoken, subsOnly } from '../../src/server/agents/spoken.ts';
 import { subDoing, subLook, subsIn, subsNote } from '../../src/shared/subs.ts';
 import type { SubTool } from '../../src/shared/subs.ts';
 import { entriesOf, pastSubs } from '../../src/shared/talk.ts';
 
-const session = (): Session =>
-  new Session(Object.create(Agent.prototype) as Agent, 's1', () => undefined);
+const session = (): Session => new Session({} as Host, 's1', () => undefined);
 const by = (id: string, kind?: string): object =>
   id === ''
     ? {}

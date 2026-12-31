@@ -8,18 +8,18 @@ import type { Json } from '../common/json.ts';
 import type { ProcRecord } from '../common/store.ts';
 import type { KiroMemory, CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
+import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
-import { Agent } from './acp.ts';
-import type { OnAsk, Session } from './acp.ts';
+import type { Link, OnAsk } from './link.ts';
+import type { Session } from './talk.ts';
 import type { ChatNow } from '../../shared/usage.ts';
 import { again, readReport } from './blocks.ts';
 import type { ReadReport, Unread } from './blocks.ts';
-import { kiroHome } from './home.ts';
-import { Flows } from './flows.ts';
-import type { FlowsOptions } from './flows.ts';
-import { countMcp } from './mcp.ts';
+import { Flows } from './kiro/flows.ts';
+import type { FlowsOptions } from './kiro/flows.ts';
 import { LISTER } from './models.ts';
+import { MAKERS } from './tools.ts';
 import { joined, spoken } from './spoken.ts';
 import type { Spoken } from './spoken.ts';
 import { Caster, Tuner, nowUsing } from './offer.ts';
@@ -58,7 +58,7 @@ export const askedBy = (label: string, sub: string): string =>
 
 export interface Actor {
   id: string;
-  agent: Agent;
+  agent: Link;
   session: Session | null;
   /** 応答の前に、選んだモデルとエフォートに合わせる */
   tune: () => Promise<void>;
@@ -199,19 +199,6 @@ export class Actors {
     this.trace = new Trace(path.join(parts.core.options.data, 'kiro-log'));
   }
 
-  #mcpFiles(cwd: string): string[] {
-    const home = kiroHome();
-    const files = [path.join(cwd, '.kiro', 'settings', 'mcp.json')];
-    if (!this.#core.options.practice) files.push(path.join(home, 'settings', 'mcp.json'));
-    return files.filter((f) => {
-      try {
-        return countMcp(fs.readFileSync(f, 'utf8')) !== 0;
-      } catch {
-        return false;
-      }
-    });
-  }
-
   async startActor(
     id: string,
     cwd: string,
@@ -232,13 +219,14 @@ export class Actors {
     }: ActorOptions,
   ): Promise<Actor> {
     if (!isAside(id)) await this.#coolDown(id);
-    const bad = this.#mcpFiles(cwd);
-    if (bad.length > 0) {
-      const where = `次のファイルの登録を無効にしてから、再開してください: ${bad.join('、')}`;
-      throw new Fail('MCPサーバーが有効になっているため、Kiroを起動しませんでした', where);
-    }
-    const agents = path.join(cwd, '.kiro', 'agents');
-    const before = fingerprint(agents);
+    const { practice, data, tools } = this.#core.options;
+    const { name } = TOOLS[FIRST_TOOL];
+    const maker = MAKERS[FIRST_TOOL];
+    const program = found(tools[FIRST_TOOL], 'ツールが見つかりません。');
+    const bad = maker.refuse(cwd, practice);
+    if (bad !== null) throw bad;
+    const agents = path.join(cwd, maker.rewrites);
+    const before = maker.rewrites === '' ? '' : fingerprint(agents);
     // oxlint-disable-next-line prefer-const -- 下のonFlowが、作り終わる前の自分を見る
     let actor: Actor;
     const kind =
@@ -250,21 +238,15 @@ export class Actors {
             ? 'メインセッション'
             : '作業';
     const trace = this.trace.open(kind);
-    trace.note(`起動 Kiro ${plainVersion(this.#core.options.kiro.version)} アプリ ${VERSION}`);
-    const agent = new Agent({
-      cmd: this.#core.options.kiro.cmd,
-      args: [...this.#core.options.kiro.pre, 'acp', '--agent-engine=v3'],
+    trace.note(`起動 ${name} ${plainVersion(program.version)} アプリ ${VERSION}`);
+    const agent = maker.start({
+      program,
+      data,
+      practice,
       cwd,
       trace,
       hooks: hooks && this.#core.settings().hooks,
-      env: {
-        ...process.env,
-        ...env,
-        KIRO_AGENT_CONFIG_DIR: path.join(this.#core.options.data, 'agents'),
-        ...(this.#core.options.practice
-          ? { KM_PRACTICE: path.join(this.#core.options.data, 'practice-') }
-          : {}),
-      },
+      env: { ...process.env, ...env },
       onAsk,
       onDone,
       onPassed,
@@ -349,9 +331,8 @@ export class Actors {
       await this.stopActor(id);
       throw e;
     }
-    if (fingerprint(agents) !== before) {
-      actor.note =
-        'Kiroが起動した時に .kiro/agents の形式を書き換えました。コミットに含まれていないか確認してください。';
+    if (maker.rewrites !== '' && fingerprint(agents) !== before) {
+      actor.note = `${name}が起動した時に ${maker.rewrites.replaceAll('\\', '/')} の形式を書き換えました。コミットに含まれていないか確認してください。`;
     }
     return actor;
   }

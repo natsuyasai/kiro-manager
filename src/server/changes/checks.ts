@@ -14,7 +14,7 @@ import type {
 } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, messageOf, missingFolder, must } from '../common/errors.ts';
-import { afterCheck } from '../kiro/lead-prompts.ts';
+import { afterCheck } from '../agents/lead-prompts.ts';
 import { killTree } from '../common/proc.ts';
 import { cut, Tail } from '../common/text.ts';
 import { MAX_SHOWN, now } from '../common/values.ts';

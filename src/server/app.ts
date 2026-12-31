@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { messageOf } from './common/errors.ts';
 import { Manager } from './manager.ts';
-import type { Kiro } from './common/core.ts';
+import type { Program } from './common/core.ts';
 import { systemDirs, within } from './projects/place.ts';
 import { dataHome } from './common/home.ts';
 import { WIN } from './common/proc.ts';
@@ -35,7 +35,7 @@ function stop(text: string): never {
 
 const PRACTICE_MARK = '.practice';
 
-function findKiro(practice: boolean): Kiro {
+function findKiro(practice: boolean): Program {
   if (practice) {
     // まとめた後はJavaScript、作っている間はTypeScriptのまま動かす
     const built = path.join(HERE, 'practice-agent.js');
@@ -168,7 +168,7 @@ async function main(): Promise<void> {
   const manager = new Manager({
     store,
     data,
-    kiro,
+    tools: { kiro },
     practice,
     sample,
     examples,

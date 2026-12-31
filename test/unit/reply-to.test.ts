@@ -10,7 +10,7 @@ import {
   turnTarget,
   unpackTarget,
 } from '../../src/shared/reply-to.ts';
-import { fromUser, isFromUser, MAX_QUOTE, quoted } from '../../src/server/kiro/lead-prompts.ts';
+import { fromUser, isFromUser, MAX_QUOTE, quoted } from '../../src/server/agents/lead-prompts.ts';
 import type { Message, ReplyTo, Turn } from '../../src/shared/types.ts';
 
 const AT = '2026-12-28T01:00:00.000Z';

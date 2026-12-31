@@ -11,14 +11,14 @@ import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
 import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
-import { askedBy } from '../kiro/actors.ts';
-import type { Actor } from '../kiro/actors.ts';
-import { managerBrief, managerRule, readManager } from '../kiro/blocks.ts';
-import type { Action } from '../kiro/blocks.ts';
-import { fromUser, handOver, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
-import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
-import { rangeNote } from '../kiro/range-prompts.ts';
-import { subsOnly } from '../kiro/spoken.ts';
+import { askedBy } from '../agents/actors.ts';
+import type { Actor } from '../agents/actors.ts';
+import { managerBrief, managerRule, readManager } from '../agents/blocks.ts';
+import type { Action } from '../agents/blocks.ts';
+import { fromUser, handOver, isFromUser, planNow, whichRequest } from '../agents/lead-prompts.ts';
+import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../agents/prompts.ts';
+import { rangeNote } from '../agents/range-prompts.ts';
+import { subsOnly } from '../agents/spoken.ts';
 import type { Parts } from '../parts.ts';
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */

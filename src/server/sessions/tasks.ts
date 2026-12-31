@@ -11,10 +11,10 @@ import { againText, Fail, found, isPassing, must, reasonOf } from '../common/err
 import { WIN, killTree } from '../common/proc.ts';
 import { cut } from '../common/text.ts';
 import { placesIn } from '../common/values.ts';
-import { askedBy } from '../kiro/actors.ts';
-import type { Actor, ActorOptions } from '../kiro/actors.ts';
-import { readReport, reportRule } from '../kiro/blocks.ts';
-import type { ReadReport, Unread } from '../kiro/blocks.ts';
+import { askedBy } from '../agents/actors.ts';
+import type { Actor, ActorOptions } from '../agents/actors.ts';
+import { readReport, reportRule } from '../agents/blocks.ts';
+import type { ReadReport, Unread } from '../agents/blocks.ts';
 import {
   flowHandover,
   flowIntro,
@@ -22,12 +22,12 @@ import {
   goalOrder,
   NO_FLOW,
   planApproved,
-} from '../kiro/flow-prompts.ts';
-import { rangeNote } from '../kiro/range-prompts.ts';
-import { taskHandover, taskParts } from '../kiro/prompts.ts';
-import { joined, spoken } from '../kiro/spoken.ts';
+} from '../agents/flow-prompts.ts';
+import { rangeNote } from '../agents/range-prompts.ts';
+import { taskHandover, taskParts } from '../agents/prompts.ts';
+import { joined, spoken } from '../agents/spoken.ts';
 import { STOPPED } from '../common/values.ts';
-import type { Spoken } from '../kiro/spoken.ts';
+import type { Spoken } from '../agents/spoken.ts';
 import type { Parts } from '../parts.ts';
 import { talkWithFlow } from './flow-talk.ts';
 import type { Talked } from './flow-talk.ts';

@@ -90,7 +90,7 @@
 | 更新 | `update.cmd` で、GitHubの新しい版に入れ替えること | |
 | 前の版 | 更新する前に使っていた版。`back.cmd` で戻せる | |
 
-Kiroに渡す指示文（`src/server/kiro/prompts.ts` と `src/server/kiro/blocks.ts`）は、Kiroが読む文なので、この表の対象にしていません。アプリ設定の「Kiroに送信する全文」には、そのまま表示します。
+Kiroに渡す指示文（`src/server/agents/prompts.ts` と `src/server/agents/blocks.ts`）は、Kiroが読む文なので、この表の対象にしていません。アプリ設定の「Kiroに送信する全文」には、そのまま表示します。
 
 ## 操作の言葉
 

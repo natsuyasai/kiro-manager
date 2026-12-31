@@ -3,7 +3,7 @@ import { askedNow, REQUEST_LABEL, requestState } from '../../shared/requests.ts'
 import { canReply, messageTarget, turnTarget } from '../../shared/reply-to.ts';
 import type { Target } from '../../shared/reply-to.ts';
 import type { Plan, Project, Question, Turn } from '../../shared/types.ts';
-import { quoted } from '../kiro/lead-prompts.ts';
+import { quoted } from '../agents/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
 
 export interface Replied extends Target {

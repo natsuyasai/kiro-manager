@@ -1,7 +1,8 @@
 // コンテキスト使用量の見せ方。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { Agent, creditsIn, partsIn, Session } from '../../src/server/kiro/acp.ts';
+import { creditsIn, partsIn, Session } from '../../src/server/agents/talk.ts';
+import type { Host } from '../../src/server/agents/talk.ts';
 import {
   chatNote,
   creditText,
@@ -15,8 +16,7 @@ const usage = (usagePercentage: unknown): object => ({
   sessionUpdate: 'session_info_update',
   _meta: { kiro: { kind: 'context_usage', usagePercentage } },
 });
-const session = (): Session =>
-  new Session(Object.create(Agent.prototype) as Agent, 's1', () => undefined);
+const session = (): Session => new Session({} as Host, 's1', () => undefined);
 
 describe('使用量の文', () => {
   prop.prop([fc.double({ min: 0, max: 200, noNaN: true })])(

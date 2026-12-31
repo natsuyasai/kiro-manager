@@ -2,7 +2,7 @@
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { compose, lineChanges, pieces, tidy } from '../../src/shared/guides.ts';
-import { mainParts, taskParts } from '../../src/server/kiro/prompts.ts';
+import { mainParts, taskParts } from '../../src/server/agents/prompts.ts';
 
 const place = { name: 'backend', test: 'npm test' };
 const task = { title: '題名', goal: 'すること', done: '条件', kind: 'work' } as const;

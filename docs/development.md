@@ -68,7 +68,8 @@ lintは「誤り」と「怪しい書き方」の規則をすべてエラーに�
 | `src/server/sessions/` | メインセッションと、作業のセッション |
 | `src/server/approvals/` | 許可の求めと、自動で決める決まり |
 | `src/server/changes/` | 作業用コピー、変更前のバックアップ、検査、承認、元に戻す |
-| `src/server/kiro/` | Kiro CLIとの通信と、渡す文 |
+| `src/server/agents/` | ツールとのつなぎの共通の部分（変換層）と、渡す文 |
+| `src/server/agents/kiro/` | Kiro CLIだけの話し方 |
 | `src/server/terminal/` | 利用者のターミナル。1つごとに小さなプロセス（`host.ts`）が動き、その中でシェルをWindowsの擬似コンソールにつなぐ。今の画面はアプリが覚え、開いた画面へHTTPで流し続ける。記録には残さない |
 | `src/ui/browser/` | 通知、インストール、鍵の受け渡し、アプリが止まっている時の画面 |
 | `src/ui/chat/`、`detail/`、`tree/`、`home/`、`settings/` | 中央の会話、右の詳細、左のツリー、ホーム、設定。部品の隣に、Storybookの例とテスト（`*.stories.tsx`）を置く |

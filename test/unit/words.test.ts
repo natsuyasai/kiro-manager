@@ -8,10 +8,10 @@ const read = (f: string): string => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 /** Kiroが読む文。画面の言葉ではない */
 const HIDDEN = new Set([
-  'src/server/kiro/prompts.ts',
-  'src/server/kiro/blocks.ts',
-  'src/server/kiro/flow-prompts.ts',
-  'src/server/kiro/lead-prompts.ts',
+  'src/server/agents/prompts.ts',
+  'src/server/agents/blocks.ts',
+  'src/server/agents/flow-prompts.ts',
+  'src/server/agents/lead-prompts.ts',
 ]);
 
 const sources = fs

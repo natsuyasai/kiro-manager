@@ -1,5 +1,5 @@
 // MCPサーバーが登録されていないか、動いていないかを見る。
-import { asJson, asText, dig, isJson, parseJson } from '../common/json.ts';
+import { asJson, asText, dig, isJson, parseJson } from '../../common/json.ts';
 
 /** 設定の中で有効になっているMCPサーバーの数。読めない時は-1 */
 export function countMcp(text: string): number {

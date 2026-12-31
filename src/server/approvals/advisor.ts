@@ -14,8 +14,8 @@ import type {
 import type { Core } from '../common/core.ts';
 import { must, reasonOf } from '../common/errors.ts';
 import { random } from '../common/values.ts';
-import { ADVISER } from '../kiro/actors.ts';
-import { advicePrompt, adviceRule, readAdvice } from '../kiro/advice-prompts.ts';
+import { ADVISER } from '../agents/actors.ts';
+import { advicePrompt, adviceRule, readAdvice } from '../agents/advice-prompts.ts';
 import type { Parts } from '../parts.ts';
 import { judge } from './policy.ts';
 

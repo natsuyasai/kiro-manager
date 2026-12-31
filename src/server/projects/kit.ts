@@ -8,8 +8,8 @@ import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import { asJson, asText, isJson } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
-import { kiroHome } from '../kiro/home.ts';
-import { countMcp } from '../kiro/mcp.ts';
+import { kiroHome } from '../agents/kiro/home.ts';
+import { countMcp } from '../agents/kiro/mcp.ts';
 
 /** 1つのファイルと、1つのフォルダで読む上限 */
 const MAX_BYTES = 64 * 1024;

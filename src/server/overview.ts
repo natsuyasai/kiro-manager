@@ -22,10 +22,10 @@ import type {
   View,
 } from '../shared/types.ts';
 import type { Core } from './common/core.ts';
-import type { Actor } from './kiro/actors.ts';
-import { nowUsing } from './kiro/offer.ts';
-import { jobIn } from './kiro/backs.ts';
-import { clipped, spoken, subsOnly, toolView } from './kiro/spoken.ts';
+import type { Actor } from './agents/actors.ts';
+import { nowUsing } from './agents/offer.ts';
+import { jobIn } from './agents/backs.ts';
+import { clipped, spoken, subsOnly, toolView } from './agents/spoken.ts';
 import { isMain, mainId } from './common/values.ts';
 import type { Parts } from './parts.ts';
 
@@ -383,7 +383,7 @@ export class Overview {
       practice: this.#core.options.practice,
       sample: this.#core.options.sample,
       examples: this.#core.options.examples,
-      version: this.#core.options.kiro.version,
+      version: this.#core.options.tools.kiro?.version ?? '',
       settings: this.#core.settings(),
       ruleSet: this.#parts.book.setOf(null),
       models: this.#parts.models.items,
