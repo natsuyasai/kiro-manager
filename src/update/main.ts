@@ -7,12 +7,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { entry, pleaseOf, thenOf } from '../server/common/entry.ts';
 import { messageOf } from '../server/common/errors.ts';
 import { appRunning } from '../server/common/home.ts';
 import { asText, dig, parseJson } from '../server/common/json.ts';
 import { run } from '../server/common/proc.ts';
 import { alone } from './alone.ts';
-import { Builds, mark, readBuild } from './builds.ts';
+import { Builds, hasTerminal, mark, readBuild } from './builds.ts';
 import { checkPnpm, pnpm } from './pnpm.ts';
 import { Repo } from './repo.ts';
 import { Stop } from './stop.ts';
@@ -130,7 +131,11 @@ async function update(): Promise<boolean> {
   const source = await repo.read(to, 'package.json');
   const version = asText(dig(parseJson(source), 'version'));
   const now = readBuild(builds.dist);
-  if (now?.commit === to && (await repo.head()) === to) {
+  const newest = now?.commit === to && (await repo.head()) === to;
+  // 部品をビルドできなかった時は、要るものを入れた後でもう一度開くと、ビルドし直す
+  const bare = newest && !hasTerminal(builds.dist);
+  if (bare) say('ターミナルの部品がまだないので、もう一度ビルドします。');
+  if (newest && !bare) {
     say(`すでに最新です（${version}）。`);
     if (!appRunning()) return true;
     say('アプリはすでに起動しています。先に開いた画面を使ってください。');
@@ -138,6 +143,17 @@ async function update(): Promise<boolean> {
   }
   checkNode(source);
   const made = await prepare(to, source);
+  if (!hasTerminal(made)) {
+    say(
+      'ターミナルの部品をビルドできませんでした。ほかの機能は使えますが、右の「ターミナル」だけは開けません。',
+    );
+    say(
+      '使う時は、C++のコンパイラー、make、python3 を入れてから（Ubuntuなら sudo apt install build-essential python3）、',
+    );
+    say(
+      `もう一度 ${pleaseOf('update')}。使わない時は、${entry('start')} で起動すると、ビルドのやり直しを省けます。`,
+    );
+  }
   await waitForQuit();
   await repo.forward(to);
   await builds.swap(made);
@@ -146,7 +162,7 @@ async function update(): Promise<boolean> {
     return true;
   }
   say(updated(now.version, version));
-  say('新しい版で困った時は、アプリを終了して back.cmd を開くと、前の版に戻せます。');
+  say(`新しい版で困った時は、アプリを終了して ${thenOf('back')}、前の版に戻せます。`);
   return true;
 }
 
@@ -154,14 +170,14 @@ async function back(): Promise<boolean> {
   const old = readBuild(builds.previous);
   if (old === null) {
     throw new Stop('戻せる前の版がありません。', [
-      '戻せるのは、update.cmd で更新する前の1つだけです。',
+      `戻せるのは、${entry('update')} で更新する前の1つだけです。`,
     ]);
   }
   await waitForQuit();
   await builds.back();
   say(old.version === null ? '前の版に戻しました。' : `${old.version} に戻しました。`);
   say('新しい版で作った記録の一部は、前の版の画面に出ないことがあります。');
-  say('もう一度新しい版にする時は、update.cmd を開いてください。');
+  say(`もう一度新しい版にする時は、${pleaseOf('update')}。`);
   return true;
 }
 
@@ -182,7 +198,7 @@ function explain(e: unknown): void {
   if (now === null) say('起動できる版は、まだありません。');
   else {
     const version = now.version === null ? '' : `（${now.version}）`;
-    say(`start.cmd を開くと、今の版${version}をそのまま使えます。`);
+    say(`${thenOf('start')}、今の版${version}をそのまま使えます。`);
   }
 }
 

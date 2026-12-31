@@ -10,6 +10,7 @@ import { VERSION } from '../shared/version.ts';
 import { readHave } from '../shared/wire.ts';
 import { openAt } from './address.ts';
 import type { Address, AddressBook } from './address.ts';
+import { CONSOLE } from './common/entry.ts';
 import { Bad, messageOf } from './common/errors.ts';
 import { asJson, asText, parseJson } from './common/json.ts';
 import type { Manager } from './manager.ts';
@@ -188,7 +189,7 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
       no(
         res,
         401,
-        'この画面には、今の鍵がありません。コンソールウィンドウに表示されたURLを開き直してください。',
+        `この画面には、今の鍵がありません。${CONSOLE}に表示されたURLを開き直してください。`,
       );
       return;
     }

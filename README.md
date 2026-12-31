@@ -2,11 +2,11 @@
 
 [![検査](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/natsuyasai/kiro-manager/actions/workflows/check.yml)
 
-1つの「メインセッション」と話すだけで、仕事を進めるツールです。メインセッションは、自分で成果物を作るか、いろいろなフォルダでKiro CLIのセッションを開始して作業を任せ、質問への回答と結果の確認も受け持ちます。Windows向けで、セッションはそれぞれのフォルダの `.kiro` を読みます。言葉の意味は [用語集](docs/glossary.md) にあります。
+1つの「メインセッション」と話すだけで、仕事を進めるツールです。メインセッションは、自分で成果物を作るか、いろいろなフォルダでKiro CLIのセッションを開始して作業を任せ、質問への回答と結果の確認も受け持ちます。WindowsとLinuxで動き、セッションはそれぞれのフォルダの `.kiro` を読みます。言葉の意味は [用語集](docs/glossary.md) にあります。
 
 > [!IMPORTANT]
 > - **非公式です。** 個人が作ったもので、AWSおよびKiroとは関係がなく、承認も受けていません。
-> - **試作段階です。** 自動テストは、Windowsと本物のChromiumで動かしていますが、相手は模擬のKiroです。本物のKiro CLIでの動作は、自動テストで確かめていません。
+> - **試作段階です。** 自動テストは、WindowsとLinuxのそれぞれで、本物のChromiumを使って動かしていますが、相手は模擬のKiroです。本物のKiro CLIでの動作は、自動テストで確かめていません。
 > - **先にルールを確認してください。** 自作のツールからKiro CLIを動かしてよいかは、Kiroの利用条件と、所属する組織のルールによります。
 
 ```mermaid
@@ -41,6 +41,8 @@ flowchart TB
 | 2. サンプル | `sample.cmd` | 使う（クレジットを消費） | サンプルのフォルダだけ |
 | 3. 本番 | `start.cmd` | 使う（クレジットを消費） | あなたが許可したフォルダ |
 
+Linuxでは、同じ名前の `.sh` をターミナルで実行します（`./update.sh`、`./practice.sh`、`./sample.sh`、`./start.sh`）。くわしくは [Linuxで使う](docs/setup.md#linuxで使う) にあります。
+
 ブラウザーが開かない時は、コンソールウィンドウに表示されたURLを開きます。URLのアドレスは、初めて起動した時に決まり、次からも同じです。後ろの鍵（`#k=`）は、起動するたびに変わります。`kiro-cli.exe` が見つからない時は `start.cmd --kiro "パス"` とします。
 
 ## 毎日の使い方
@@ -70,4 +72,4 @@ flowchart LR
 | 画面の言葉の意味 | [用語集](docs/glossary.md) |
 | コードを直す | [開発](docs/development.md) |
 
-新しい版にする時は、`update.cmd` をダブルクリックします。困った時は `back.cmd` で1つ前に戻せます。
+新しい版にする時は、`update.cmd` をダブルクリックします。困った時は `back.cmd` で1つ前に戻せます。Linuxでは `./update.sh` と `./back.sh` です。

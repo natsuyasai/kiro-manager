@@ -6,6 +6,14 @@ import { git } from '../support/boot.ts';
 import type { Steps } from './steps.ts';
 import type { UpdateWorld } from './update-world.ts';
 
+/** シナリオの文は、Windowsでの呼び方で書いてある。ほかのOSでは、そのOSでの呼び方に読み替える */
+const hereText = (text: string): string =>
+  process.platform === 'win32'
+    ? text
+    : text
+        .replaceAll(/\b(start|update|back)\.cmd を開くと/g, './$1.sh を実行すると')
+        .replaceAll(/\b(start|update|back)\.cmd\b/g, './$1.sh');
+
 const mine = (w: UpdateWorld, file: string): string => path.join(w.mine, file);
 
 /** 新しい版に問題がある。原因を取り除くと、直った版が出る */
@@ -128,6 +136,13 @@ export const updateSteps: Steps<UpdateWorld> = {
     fs.renameSync(mine(w, 'dist'), mine(w, '.update/previous'));
   },
 
+  'このPCでは、ターミナルの部品をビルドできない': (w) => {
+    w.env = { ...w.env, KM_NO_TERMINAL: '1' };
+  },
+  'ビルドに要るものを入れて、もう一度 update.cmd を開く': async (w) => {
+    w.env = { ...w.env, KM_NO_TERMINAL: '' };
+    await w.run('update');
+  },
   'update.cmd を開く': async (w) => {
     await w.run('update');
   },
@@ -146,7 +161,7 @@ export const updateSteps: Steps<UpdateWorld> = {
   },
 
   '「{}」と表示される': async (w, text) => {
-    await w.shows(text);
+    await w.shows(hereText(text));
   },
   '「{}」が起動する': (w, version) => {
     expect(w.output).toContain(`起動した版: ${version}`);

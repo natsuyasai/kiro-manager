@@ -1,6 +1,7 @@
 // 更新のためのGitの操作。手元の変更を消す操作は使わない。
 import fs from 'node:fs';
 import path from 'node:path';
+import { GIT_HELP, pleaseOf } from '../server/common/entry.ts';
 import { run } from '../server/common/proc.ts';
 import type { RunResult } from '../server/common/proc.ts';
 import { Stop } from './stop.ts';
@@ -47,13 +48,13 @@ export class Repo {
   /** 手元が、そのまま新しい版に進められる状態か */
   async check(): Promise<void> {
     if ((await this.#try(['--version'])).code !== 0) {
-      throw new Stop('Gitが見つかりません。', ['Git for Windowsをインストールしてください。']);
+      throw new Stop('Gitが見つかりません。', [GIT_HELP]);
     }
     const top = await this.#try(['rev-parse', '--show-prefix']);
     // 別のリポジトリの中に展開した時は、そのリポジトリの中の位置が返る
     if (!fs.existsSync(path.join(this.#root, '.git')) || top.out.toString().trim() !== '') {
       throw new Stop('git clone で取得したフォルダではないため、更新できません。', [
-        'zipで取得した時は、git clone で別のフォルダに取得し直し、そこの update.cmd を開いてください。',
+        `zipで取得した時は、git clone で別のフォルダに取得し直し、そこの ${pleaseOf('update')}。`,
         '会話と設定はこのフォルダの外にあるので、そのまま使えます。',
       ]);
     }

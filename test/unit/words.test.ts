@@ -114,6 +114,11 @@ describe('画面の言葉', () => {
     'sample.cmd',
     'update.cmd',
     'back.cmd',
+    'start.sh',
+    'practice.sh',
+    'sample.sh',
+    'update.sh',
+    'back.sh',
   ])('%s', (f) => {
     expect(leftovers(read(f), words)).toEqual([]);
   });

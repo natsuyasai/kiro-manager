@@ -1175,6 +1175,8 @@ export interface View {
   temporary: boolean;
   practice: boolean;
   sample: boolean;
+  /** アプリがWindowsで動いている。案内に出す、起動のファイルの名前が変わる */
+  windows: boolean;
   /** サンプルで最初に送る文の例 */
   examples: string[];
   version: string;

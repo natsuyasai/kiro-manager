@@ -3,6 +3,7 @@ import { openIn } from '../../shared/notices.ts';
 import type { Shown, Target } from '../../shared/notices.ts';
 import { VERSION } from '../../shared/version.ts';
 import { dig } from '../../server/common/json.ts';
+import { consoleHere } from '../common/host.ts';
 import type { NotifyEnv } from './notifier.ts';
 import { keyIn, readUrl } from './shell.ts';
 import type { Install, Shell } from './shell.ts';
@@ -165,7 +166,7 @@ export function browserShell(): Shell {
       const kept = await keep(found.key).catch(() => false);
       return kept
         ? null
-        : '今の起動の鍵ではありません。いちばん新しいコンソールウィンドウのURLをコピーしてください。';
+        : `今の起動の鍵ではありません。いちばん新しい${consoleHere()}のURLをコピーしてください。`;
     },
     onKey: (changed) => {
       const heard = (e: StorageEvent): void => {

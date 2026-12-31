@@ -28,7 +28,7 @@ flowchart LR
 
 画面のテストには、初めに `pnpm exec playwright install chromium` が要ります。入っているChromiumを使う時は、環境変数 `KM_CHROME` にパスを書きます。
 
-インストールの時にプログラムを動かしてよいパッケージは、[pnpm-workspace.yaml](../pnpm-workspace.yaml) の `allowBuilds` に書いた esbuild だけです。node-pty には、Windows用のできあがった部品が入っているので、プログラムを動かさずに使います。ほかにもあるパッケージを足すと、`pnpm install` が失敗します。Windowsのほかでターミナルを試す時は、`node_modules/node-pty` で `node-gyp rebuild` をします。前に `npm ci` をしたフォルダでは、`node_modules` を消してから `pnpm install` をします。
+インストールの時にプログラムを動かしてよいパッケージは、[pnpm-workspace.yaml](../pnpm-workspace.yaml) の `allowBuilds` に書いた esbuild だけです。node-pty には、Windows用のできあがった部品が入っているので、プログラムを動かさずに使います。ほかにもあるパッケージを足すと、`pnpm install` が失敗します。Linux用の部品は付いていないので、`pnpm run build` の中の [tools/build-pty.ts](../tools/build-pty.ts) が、なければビルドします（C++のコンパイラー、make、python3 が要ります。できなくても、ビルドは続きます）。前に `npm ci` をしたフォルダでは、`node_modules` を消してから `pnpm install` をします。
 
 ## ふるまいを先に決める
 
@@ -43,13 +43,13 @@ flowchart LR
 | --- | --- | --- |
 | `@画面` | Storybookのplay functionで、実際のブラウザーを動かす | `test/behaviour/screens/` |
 | `@アプリ` | 本物のアプリを起動し、模擬のKiroとつなぐ | `test/behaviour/app.steps.ts` |
-| `@更新` | 練習用のリポジトリをGitHubの代わりにして、`update.cmd` の中身を動かす | `test/behaviour/update.steps.ts` |
+| `@更新` | 練習用のリポジトリをGitHubの代わりにして、`update.cmd`（Linuxでは `update.sh`）を動かす | `test/behaviour/update.steps.ts` |
 
 シナリオの文は、そのままテストの手順として動きます。テストのないシナリオ、相手のシナリオがないテスト、使っていない手順があると、`pnpm test` が失敗します。画面のシナリオを足した時は、`test/behaviour/screens/` の同じ名前のファイルに1行足します。
 
 ## 検査とフォルダ
 
-GitHubにpushするたびに、[.github/workflows/check.yml](../.github/workflows/check.yml) が、GitHubのWindowsで次の検査を並べて動かします。結果は、リポジトリの「Actions」と、READMEの上の印に出ます。
+GitHubにpushするたびに、[.github/workflows/check.yml](../.github/workflows/check.yml) が、GitHubのWindowsとLinux（Ubuntu）のそれぞれで、次の検査を並べて動かします。結果は、リポジトリの「Actions」と、READMEの上の印に出ます。
 
 ```mermaid
 flowchart LR

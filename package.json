@@ -1,13 +1,13 @@
 {
   "name": "kiro-manager",
-  "version": "2.50.0",
+  "version": "2.51.0",
   "private": true,
-  "description": "1つのメインから、いろいろな場所のKiro CLIをまとめて動かす、Windows向けの画面つきツール（非公式）",
+  "description": "1つのメインから、いろいろな場所のKiro CLIをまとめて動かす、WindowsとLinux向けの画面つきツール（非公式）",
   "type": "module",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning dist/app.js",
     "practice": "pnpm run start --practice",
-    "build": "vite build && vite build -c vite.worker.config.ts && vite build -c vite.server.config.ts && node tools/finish-build.ts",
+    "build": "vite build && vite build -c vite.worker.config.ts && vite build -c vite.server.config.ts && node tools/build-pty.ts && node tools/finish-build.ts",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",

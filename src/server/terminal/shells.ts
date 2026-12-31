@@ -44,6 +44,14 @@ export function findShell(
   return all.find((s) => there(s.file)) ?? null;
 }
 
+/** ターミナルを開けなかった理由。Linuxで部品をまだ作っていない時は、できることを添える */
+export function whyNot(why: string, win = WIN): string {
+  const missing = !win && /node-pty|pty\.node|native module/i.test(why);
+  return missing
+    ? 'ターミナルの部品が、まだありません。C++のコンパイラー、make、python3 を入れてから、もう一度 ./update.sh を実行してください'
+    : why;
+}
+
 /** このアプリだけの設定は、渡さない */
 export function shellEnv(env: Env = process.env): Record<string, string> {
   const kept = Object.entries(env).filter(

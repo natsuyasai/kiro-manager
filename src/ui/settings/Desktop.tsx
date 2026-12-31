@@ -3,6 +3,7 @@ import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NotifierContext, useNotifying } from '../browser/notifier.ts';
 import { ShellContext, useInstall } from '../browser/shell.ts';
+import { consoleHere, entry, onWindows } from '../common/host.ts';
 import { Button, Care, Checkbox } from '../common/parts.tsx';
 
 export function InstallSection({ temporary }: { temporary: boolean }): ReactNode {
@@ -15,13 +16,20 @@ export function InstallSection({ temporary }: { temporary: boolean }): ReactNode
         <p>インストールしたウィンドウで開いています。</p>
       ) : temporary ? (
         <Care>
-          今回だけのアドレスで開いているため、インストールできません。コンソールウィンドウの注意を確認してください。
+          今回だけのアドレスで開いているため、インストールできません。{consoleHere()}
+          の注意を確認してください。
         </Care>
       ) : install === 'done' ? (
-        <p>インストールしました。次からは、スタートメニューの「Kiroセッション管理」で開けます。</p>
+        <p>
+          インストールしました。次からは、{onWindows() ? 'スタートメニュー' : 'アプリの一覧'}
+          の「Kiroセッション管理」で開けます。
+        </p>
       ) : (
         <>
-          <p>専用のウィンドウで開き、スタートメニューやタスクバーに置けます。</p>
+          <p>
+            専用のウィンドウで開き、
+            {onWindows() ? 'スタートメニューやタスクバー' : 'アプリの一覧やドック'}に置けます。
+          </p>
           {install === 'ready' ? (
             <div className="actions">
               <Button onClick={() => void shell.askInstall()}>インストール</Button>
@@ -34,7 +42,8 @@ export function InstallSection({ temporary }: { temporary: boolean }): ReactNode
         </>
       )}
       <p className="hint">
-        使う時は、先に start.cmd で起動しておきます。ウィンドウを閉じても、Kiroの作業は続きます。
+        使う時は、先に {entry('start')}{' '}
+        で起動しておきます。ウィンドウを閉じても、Kiroの作業は続きます。
       </p>
     </section>
   );
