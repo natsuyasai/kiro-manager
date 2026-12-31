@@ -34,6 +34,8 @@ Q = [
     # Claude Code、ツールの切り替え、ターミナル
     ('claude', 'claude_before', 'neverHangs', OK),
     *[('claude', 'claude_before', p, NG) for p in 'ownResult handedNotStopped'.split()],
+    ('claude', 'claude_late', 'neverHangs handedNotStopped', OK),
+    ('claude', 'claude_late', 'ownResult', NG),
     ('claude', 'claude_now', 'neverHangs ownResult handedNotStopped', OK),
     *[('tools', 'tools_before', p, NG) for p in 'pickFits flowFits neverSilent'.split()],
     ('tools', 'tools_naive', 'flowFits neverSilent oneTool', OK),

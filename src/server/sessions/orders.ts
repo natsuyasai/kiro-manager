@@ -89,6 +89,8 @@ export class Orders {
     const actor = this.#actorOf(t);
     const session = this.#sessionOf(t, step);
     if (actor === undefined || session === undefined || this.#passing.has(id)) return;
+    // 「すぐに渡す」で止めている間に書かれた指示は、止まった後の文に、まとめて入れる
+    if (actor.cut) return;
     this.#passing.add(id);
     const took = await session.steer(midway(order), () => this.#read(t, id));
     this.#passing.delete(id);

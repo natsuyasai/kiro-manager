@@ -1811,6 +1811,11 @@ export const appSteps: Steps<AppWorld> = {
     const { id } = await w.task(title);
     await (await w.tool()).do('cut', { id });
   },
+  '作業「{}」の今の操作を止め、止まるのを待たずに「{}」と直接送信する': async (w, title, text) => {
+    const { id } = await w.task(title);
+    const x = await w.tool();
+    await Promise.all([x.do('cut', { id }), x.do('tell', { id, text })]);
+  },
   '作業「{}」の操作は、「{}」という理由で止められない': async (w, title, why) => {
     const { id } = await w.task(title);
     await expect((await w.tool()).do('cut', { id })).rejects.toThrow(why);

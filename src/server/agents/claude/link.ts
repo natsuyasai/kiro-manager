@@ -62,6 +62,8 @@ export class ClaudeLink extends Link {
   readonly #dropped = new Map<string, string>();
   /** 取り下げたのに、応答の後で読み始めた指示の応答。だれも待っていないので、終わるまで受け取らない */
   #stray = false;
+  /** 今の応答を止めるよう求めた。終わるまで、途中の指示は受け取らない */
+  #cutting = false;
   /** 途中の文を、もう受け取っている返事の番号 */
   readonly #streamed = new Set<string>();
   readonly #asked = new Map<string, Asked>();
@@ -186,6 +188,7 @@ export class ClaudeLink extends Link {
       return await this.ask(id, this.#user(id, content), '応答');
     } finally {
       this.#turn = '';
+      this.#cutting = false;
       this.#asked.clear();
       this.#streamed.clear();
     }
@@ -198,11 +201,13 @@ export class ClaudeLink extends Link {
       this.#call({ subtype: 'cancel_async_message', message_uuid: uuid }).catch(() => undefined);
     }
     this.#unread.clear();
+    this.#cutting = true;
     this.#call({ subtype: 'interrupt' }).catch(() => undefined);
   }
 
   async steer(_session: string, text: string): Promise<unknown> {
-    if (this.#turn === '') return await Promise.resolve({ queued: false });
+    // 止める求めの後に送った指示は、Claude Codeが止まった後に届き、だれも待っていない応答として動き出す
+    if (this.#turn === '' || this.#cutting) return await Promise.resolve({ queued: false });
     const uuid = randomUUID();
     this.#unread.add(uuid);
     this.write(this.#user(uuid, text));

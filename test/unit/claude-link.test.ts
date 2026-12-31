@@ -82,3 +82,66 @@ test.each([
   expect(asked).toEqual([]);
   await link.stop();
 });
+
+/** 止める求めを受け取ると、応答を終える。その後に届いた文は、どれも新しい応答として読む相手 */
+const IDLE = `
+import { createInterface } from 'node:readline';
+const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+const start = (id) => out({ type: 'command_lifecycle', command_uuid: id, state: 'started' });
+const say = (text) => out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { text } }, parent_tool_use_id: null });
+const end = (more) => out({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', ...more });
+let busy = false;
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.type === 'control_request') {
+    if (m.request.subtype === 'interrupt') { busy = false; end({ terminal_reason: 'aborted_tools' }); }
+    out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { hooks_applied: true, hook_on_failure_supported: true, models: [] } } });
+  }
+  if (m.type !== 'user') return;
+  // 応答の途中に届いた文は、順番待ちにする。この相手は、読む前に止められる
+  if (busy) return;
+  const text = m.message.content[0]?.text ?? m.message.content;
+  start(m.uuid);
+  if (text === 'はじめの文') { busy = true; say('はじめ'); return; }
+  say(text === 'つぎの文' ? 'つぎ' : '行き違い');
+  end({});
+});
+`;
+
+test('「すぐに渡す」を押した後に書いた指示は、途中では渡さず、次の文の答えと取り違えない', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'link-'));
+  const file = path.join(dir, 'idle.mjs');
+  fs.writeFileSync(file, IDLE);
+  const link = new ClaudeLink(
+    {
+      name: 'Claude Code',
+      cwd: dir,
+      cmd: process.execPath,
+      args: [file],
+      env: process.env,
+      hooks: false,
+      onAsk: async () => await Promise.resolve(true),
+      onOffer: nop,
+      onFlow: nop,
+      onDone: nop,
+      onPassed: nop,
+      onDead: nop,
+      onCutShort: nop,
+      trace: new Line(nop),
+    },
+    's1',
+  );
+  await link.boot();
+  const session = await link.open(dir, nop);
+  const first = session.prompt('はじめの文');
+  await expect.poll(() => session.text).toBe('はじめ');
+  const steered = session.steer('途中の指示', nop);
+  session.cancel();
+  // 止まったという知らせが届く前に、もう1つ指示を書く
+  const late = session.steer('後の指示', nop);
+  expect(await steered).toBe(true);
+  expect(await late).toBe(false);
+  expect((await first).cancelled).toBe(true);
+  expect(await session.prompt('つぎの文')).toMatchObject({ cancelled: false, text: 'つぎ' });
+  await link.stop();
+});

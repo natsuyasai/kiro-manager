@@ -328,6 +328,10 @@ export const toolSteps: Steps<AppWorld> = {
     await open(w, { KM_RUN: command });
     await setFolder(w, '打ち合わせメモ', 'Claude Code');
   },
+  'ワークスペースのClaude Codeが、一度だけ終わらないコマンドを実行する': async (w) => {
+    await open(w, {}, 'hang1');
+    await setFolder(w, '打ち合わせメモ', 'Claude Code');
+  },
   'ワークスペースのClaude Codeが、仕事の一部をサブエージェントに任せる': async (w) => {
     await open(w, {}, 'subs');
     await setFolder(w, '打ち合わせメモ', 'Claude Code');
