@@ -29,6 +29,7 @@ interface Seen {
   pid: number;
 }
 const seen = new WeakMap<AppWorld, Seen>();
+const TERM_KEYS = ['dir', 'id', 'name', 'over', 'place', 'project', 'shell'];
 /** シェルごとの、コマンドが動いたフォルダ */
 const ranIn = new WeakMap<AppWorld, Map<string, string>>();
 const now = (w: AppWorld): Seen => {
@@ -45,6 +46,9 @@ const placeOf = async (w: AppWorld, name: string): Promise<{ id: string; dir: st
 async function open(w: AppWorld, place: string | null, shell: string | null = null): Promise<void> {
   const x = await w.tool();
   const { id } = await x.do('openTerm', { project: x.project, place, shell });
+  // 一覧に出るものが、今開いたターミナルそのもので、ほかの情報が混ざっていない
+  const made = (await w.view()).terms.find((t) => t.id === id);
+  expect(Object.keys(made ?? {}).toSorted()).toEqual(TERM_KEYS);
   seen.set(w, { id, viewer: new Viewer(x, id), pid: 0 });
 }
 async function type(w: AppWorld, text: string): Promise<void> {

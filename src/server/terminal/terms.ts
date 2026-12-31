@@ -84,9 +84,8 @@ export class Terms {
     return found(at, 'このワークスペースは、一覧にありません。');
   }
 
-  async openTerm({ project, place, shell: name }: Ops['openTerm']): Promise<{ id: string }> {
-    const at = this.#where(project, place);
-    const { dir } = at;
+  async openTerm({ project, place, shell: chosen }: Ops['openTerm']): Promise<{ id: string }> {
+    const { name, dir } = this.#where(project, place);
     must(!this.#core.closing, 'アプリを終了しています。');
     must(
       this.#all.size < TERM_MAX,
@@ -97,8 +96,8 @@ export class Terms {
       `フォルダが見つかりません: ${dir}`,
     );
     const shell = found(
-      this.#shells.find((s) => name === null || s.name === name),
-      name === null ? '使えるシェルが見つかりません。' : `シェルが見つかりません: ${name}`,
+      this.#shells.find((s) => chosen === null || s.name === chosen),
+      chosen === null ? '使えるシェルが見つかりません。' : `シェルが見つかりません: ${chosen}`,
     );
     void this.#look();
     const id = `n${++this.#last}`;
