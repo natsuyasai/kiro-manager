@@ -22,6 +22,7 @@ import type {
   View,
 } from '../shared/types.ts';
 import type { Core } from './common/core.ts';
+import { WIN } from './common/proc.ts';
 import type { Actor } from './agents/actors.ts';
 import { nowUsing } from './agents/offer.ts';
 import { jobIn } from './agents/backs.ts';
@@ -383,6 +384,7 @@ export class Overview {
       temporary,
       practice: this.#core.options.practice,
       sample: this.#core.options.sample,
+      windows: WIN,
       examples: this.#core.options.examples,
       settings: this.#core.settings(),
       ruleSet: this.#parts.book.setOf(null),

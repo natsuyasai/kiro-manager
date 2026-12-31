@@ -1895,6 +1895,10 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.shell.become('ready');
     await openSettings(w, '通知とインストール');
   },
+  'アプリをLinuxで動かしていて、プロジェクト「{}」を開いている': async (w, name) => {
+    w.client.change((v) => ({ ...v, windows: false }));
+    await open(w, name);
+  },
   '今回だけのアドレスで、アプリ設定を開いている': async (w) => {
     w.client.change((v) => ({ ...v, temporary: true }));
     await openSettings(w, '通知とインストール');

@@ -26,6 +26,10 @@ fs.mkdirSync('dist/pages', { recursive: true });
 fs.writeFileSync('dist/pages/index.html', version);
 fs.writeFileSync('dist/app.js', broken === 'app' ? 'const = 1;' : 'console.log("起動した版: ' + version + '");');
 fs.writeFileSync('dist/package.json', JSON.stringify({ type: 'module', version }));
+if (!process.env.KM_NO_TERMINAL) {
+  fs.mkdirSync('dist/node_modules/node-pty/build/Release', { recursive: true });
+  fs.writeFileSync('dist/node_modules/node-pty/build/Release/pty.node', '');
+}
 `;
 
 /** 本物と同じ版のpnpmを使う */
@@ -104,6 +108,9 @@ export class UpdateWorld {
       'update.cmd',
       'back.cmd',
       'start.cmd',
+      'update.sh',
+      'back.sh',
+      'start.sh',
       'pnpm-workspace.yaml',
     ])
       fs.cpSync(path.join(ROOT, f), path.join(this.theirs, f));
@@ -143,14 +150,15 @@ export class UpdateWorld {
     if (version !== '1.0.0') {
       // 更新用のファイル自身も、新しい版で変わる
       fs.writeFileSync(path.join(this.theirs, '足したファイル.txt'), version);
-      for (const f of ['update.cmd', 'src/update/main.ts'])
+      for (const f of ['update.cmd', 'update.sh', 'src/update/main.ts'])
         fs.writeFileSync(
           path.join(this.theirs, f),
           f.endsWith('.ts')
             ? `// ${version}\n${fs.readFileSync(path.join(ROOT, f), 'utf8')}`
             : fs
                 .readFileSync(path.join(ROOT, f), 'utf8')
-                .replace('chcp', `rem ${version} ${'x'.repeat(300)}\r\nchcp`),
+                .replace('chcp', `rem ${version} ${'x'.repeat(300)}\r\nchcp`)
+                .replace('\nhere=', `\n# ${version} ${'x'.repeat(300)}\nhere=`),
         );
     }
     this.commit(this.theirs, version);
@@ -220,14 +228,12 @@ export class UpdateWorld {
     const stdio = ['ignore', 'pipe', 'pipe'] as const;
     const child = WIN
       ? spawn('cmd.exe', ['/d', '/c', `${file}.cmd`], { cwd: this.mine, env, stdio: [...stdio] })
-      : // Windowsでない時は、同じ順に動かす: 更新して、終了コードが0なら起動する
-        spawn(
-          'sh',
-          ['-c', '"$0" src/update/start.js "$1" && "$0" dist/app.js', process.execPath].concat(
-            file === 'back' ? ['--back'] : ['--'],
-          ),
-          { cwd: this.mine, env, stdio: [...stdio], detached: true },
-        );
+      : spawn(path.join(this.mine, `${file}.sh`), [], {
+          cwd: this.mine,
+          env,
+          stdio: [...stdio],
+          detached: true,
+        });
     for (const s of [child.stdout, child.stderr])
       s.on('data', (d: Buffer) => {
         this.output += d.toString();

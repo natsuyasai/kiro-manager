@@ -3,6 +3,7 @@ import { AppWindow } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ShellContext } from '../browser/shell.ts';
+import { consoleHere, entry } from './host.ts';
 import { Button, Field } from './parts.tsx';
 
 /** cut: つながらない / key: 鍵が違う / old: アプリの版が違う / refused: そのほかの理由で断られた */
@@ -30,7 +31,7 @@ function KeyForm({ onTaken }: { onTaken: () => void }): ReactNode {
       }}
     >
       <Field
-        label="コンソールウィンドウに表示されたURL"
+        label={`${consoleHere()}に表示されたURL`}
         value={url}
         onChange={setUrl}
         placeholder="http://127.0.0.1:…/#k=…"
@@ -50,7 +51,7 @@ export function LostBand({ lost, onRetry }: { lost: Lost; onRetry: () => void })
       <p role="alert">
         <b>{lost.text}</b>{' '}
         {lost.why === 'key'
-          ? 'start.cmd が開いた画面を使うか、URLを貼り付けてください。'
+          ? `${entry('start')} が開いた画面を使うか、URLを貼り付けてください。`
           : lost.why === 'old'
             ? '再読み込みすると、書きかけの文は消えます。残したい文は、先にコピーしてください。'
             : '入力中の文は、この画面に残っています。'}

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { entry, GIT_HELP } from './common/entry.ts';
 import { messageOf } from './common/errors.ts';
 import { Manager } from './manager.ts';
 import type { Program } from './common/core.ts';
@@ -88,10 +89,12 @@ function findTools(practice: boolean): Partial<Record<ToolId, Program>> {
       claude: practiceOf('practice-claude.js', 'claude.ts', '練習用の模擬Claude Code'),
     };
   const [kiro, claude] = [findKiro(), findClaude()];
-  if (kiro === undefined && claude === undefined)
+  if (kiro === undefined && claude === undefined) {
+    const [k, c] = WIN ? ['kiro-cli.exe', 'claude.exe'] : ['kiro-cli', 'claude'];
     return stop(
-      'kiro-cli.exe も claude.exe も見つかりません。start.cmd --kiro "kiro-cli.exeのパス" か、start.cmd --claude "claude.exeのパス" で起動してください。',
+      `${k} も ${c} も見つかりません。${entry('start')} --kiro "${k}のパス" か、${entry('start')} --claude "${c}のパス" で起動してください。`,
     );
+  }
   return {
     ...(kiro === undefined ? {} : { kiro }),
     ...(claude === undefined ? {} : { claude }),
@@ -145,7 +148,11 @@ function openBrowser(url: string): void {
         stdio: 'ignore',
         detached: true,
       })
-    : spawn('xdg-open', [url], { stdio: 'ignore', detached: true });
+    : // macOSには xdg-open がない
+      spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], {
+        stdio: 'ignore',
+        detached: true,
+      });
   // 開けなくても、URLはコンソールに出ている
   p.on('error', () => undefined);
   p.unref();
@@ -157,9 +164,7 @@ function checkTools(): void {
     stop(`Node.js 22.13以上が必要です（今は${process.versions.node}）。`);
   }
   if (spawnSync('git', ['--version'], { windowsHide: true }).status !== 0) {
-    stop(
-      'Gitが見つかりません。Gitのないフォルダでも、差分の表示にGitを使います。Git for Windowsをインストールしてください。',
-    );
+    stop(`Gitが見つかりません。Gitのないフォルダでも、差分の表示にGitを使います。${GIT_HELP}`);
   }
 }
 
@@ -254,13 +259,13 @@ async function main(): Promise<void> {
   画面: ${url}
   既定のフォルダ: ${manager.root}
 
-  このウィンドウを閉じると、動いているセッションも停止します。終了する時は、画面の「アプリを終了」か Ctrl+C を使ってください。
+  この${WIN ? 'ウィンドウ' : 'ターミナル'}を閉じると、動いているセッションも停止します。終了する時は、画面の「アプリを終了」か Ctrl+C を使ってください。
   URLには今回だけ使える鍵が入っています。ほかの人に渡さないでください。
 `);
   if (address.temporary && address.wanted !== null) {
     say(`  注意: いつものアドレス（http://127.0.0.1:${address.wanted}）を、ほかのプログラムが使っているため、今回だけ別のアドレスで開きました。
   インストールしたアプリからは開けません。ほかのプログラムを終了してから起動し直すと、元に戻ります。
-  戻らない時は、start.cmd --port 番号 で、いつものアドレスを変えられます。
+  戻らない時は、${entry('start')} --port 番号 で、いつものアドレスを変えられます。
 `);
   }
   const risky = manager.riskyDir();

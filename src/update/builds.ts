@@ -34,6 +34,15 @@ export function readBuild(dir: string): Build | null {
   return { version: text(version), commit: text(commit) };
 }
 
+/** ターミナルの部品のうち、このPCのための分が入っているか。Linuxでは、ビルドの時にビルドする */
+export function hasTerminal(dir: string): boolean {
+  const part = path.join(dir, 'node_modules', 'node-pty');
+  return [
+    path.join(part, 'prebuilds', `${process.platform}-${process.arch}`),
+    path.join(part, 'build', 'Release', 'pty.node'),
+  ].some((p) => fs.existsSync(p));
+}
+
 /** 最後まで確かめたビルドに、どのコミットのものかを書く。これがないビルドは作り直す */
 export function mark(dir: string, commit: string): void {
   fs.writeFileSync(info(dir), `${JSON.stringify({ ...readInfo(dir), commit })}\n`);

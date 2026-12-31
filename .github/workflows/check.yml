@@ -1,4 +1,4 @@
-# pushのたびに、Windowsと本物のChromiumで、すべての検査を動かす。
+# pushのたびに、WindowsとLinuxのそれぞれで、本物のChromiumを使って、すべての検査を動かす。
 # 本物のKiro CLIは使わない。相手は、いつも練習用の模擬のKiro。
 name: 検査
 
@@ -16,9 +16,13 @@ concurrency:
 
 jobs:
   basic:
-    name: 形式・lint・型・ビルド・単体
-    runs-on: windows-2025
+    name: 形式・lint・型・ビルド・単体（${{ matrix.os == 'windows-2025' && 'Windows' || 'Linux' }}）
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,23 +44,30 @@ jobs:
         if: ${{ !cancelled() }}
 
   app:
-    name: ${{ matrix.name }}
-    runs-on: windows-2025
+    name: ${{ matrix.title }}（${{ matrix.os == 'windows-2025' && 'Windows' || 'Linux' }}）
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-2025, ubuntu-24.04]
+        set: [app1, app2, app3, update]
+        # setごとに、動かすものを足す
         include:
-          - name: アプリのシナリオ 1（模擬のKiro）
+          - set: app1
+            title: アプリのシナリオ 1・模擬のKiro
             files: test/behaviour/app.test.ts
             part: 1/3
-          - name: アプリのシナリオ 2（模擬のKiro）
+          - set: app2
+            title: アプリのシナリオ 2・模擬のKiro
             files: test/behaviour/app.test.ts
             part: 2/3
-          - name: アプリのシナリオ 3と、入口（模擬のKiro）
+          - set: app3
+            title: アプリのシナリオ 3と入口・模擬のKiro
             files: --exclude test/behaviour/update.test.ts
             part: 3/3
-          - name: 更新のシナリオ
+          - set: update
+            title: 更新のシナリオ
             files: test/behaviour/update.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,9 +89,13 @@ jobs:
           KM_PART: ${{ matrix.part || '1/1' }}
 
   screens:
-    name: 画面（本物のChromium）
-    runs-on: windows-2025
+    name: 画面・本物のChromium（${{ matrix.os == 'windows-2025' && 'Windows' || 'Linux' }}）
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,5 +109,6 @@ jobs:
         with:
           cache: true
           require-lockfile: true
-      - run: pnpm exec playwright install chromium
+      # Linuxでは、Chromiumが使うライブラリーも入れる
+      - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - run: pnpm run test:screens

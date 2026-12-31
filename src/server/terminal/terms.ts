@@ -15,7 +15,7 @@ import { WIN } from '../common/proc.ts';
 import type { Parts } from '../parts.ts';
 import type { FromHost, ToHost } from './host.ts';
 import { TermScreen } from './screen.ts';
-import { findLinuxes, findShells, shellEnv } from './shells.ts';
+import { findLinuxes, findShells, shellEnv, whyNot } from './shells.ts';
 import type { Shell } from './shells.ts';
 
 const GONE = 'このターミナルは、もう閉じています。';
@@ -124,7 +124,7 @@ export class Terms {
     try {
       await new Promise<void>((resolve, reject) => {
         const fail = (why: string): void =>
-          reject(new Bad(`ターミナルを開けませんでした（${why}）。`));
+          reject(new Bad(`ターミナルを開けませんでした（${whyNot(why)}）。`));
         host.on('error', (e) => fail(e.message));
         host.on('exit', (code) => {
           fail(`終了コード ${code ?? 'なし'}`);

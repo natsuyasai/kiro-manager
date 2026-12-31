@@ -10,6 +10,7 @@ import { Groups } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
 import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
+import { onWindows } from '../common/host.ts';
 import type { Action } from '../common/client.ts';
 import { StandardSection } from '../common/Models.tsx';
 import { FolderField } from '../common/FolderField.tsx';
@@ -56,10 +57,10 @@ const SHORTCUTS: readonly [string, string][] = [
 ];
 const KEYS: readonly SendKey[] = ['enter', 'ctrl-enter'];
 const COUNTS = Array.from({ length: MAX_AT_ONCE }, (_, i) => i + 1);
-const THEMES: readonly [Theme, string][] = [
+const themes = (): readonly [Theme, string][] => [
   ['light', 'ライト'],
   ['dark', 'ダーク'],
-  ['system', 'Windowsに合わせる'],
+  ['system', onWindows() ? 'Windowsに合わせる' : 'OSに合わせる'],
 ];
 
 /** 1つを選ぶ欄。選ぶと、すぐに変わる */
@@ -165,7 +166,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
         <Pick
           legend="テーマ"
           name="theme"
-          items={THEMES}
+          items={themes()}
           now={s.theme}
           line
           onPick={(theme) => void action.run('setTheme', { theme })}
@@ -215,7 +216,11 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           label="作業用コピーの保存先"
           field="wtRoot"
           now={s.wtRoot}
-          hint="Windowsではパスが長いと失敗することがあるため、短いパスをお勧めします。"
+          hint={
+            onWindows()
+              ? 'Windowsではパスが長いと失敗することがあるため、短いパスをお勧めします。'
+              : 'Gitの作業用コピーを、この中に作成します。'
+          }
         />
       </section>
     </>

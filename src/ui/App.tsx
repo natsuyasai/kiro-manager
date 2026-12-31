@@ -19,6 +19,7 @@ import { Chat } from './chat/Chat.tsx';
 import type { Jump } from './chat/Chat.tsx';
 import { NewProjectDialog, NewSessionDialog } from './tree/Dialogs.tsx';
 import { Finder } from './common/Finder.tsx';
+import { consoleHere, entry, noteHost } from './common/host.ts';
 import { Home } from './home/Home.tsx';
 import type { OpenProject } from './home/Home.tsx';
 import { Alert, Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
@@ -39,7 +40,7 @@ const lostBy = (e: unknown): Lost => {
   if (!(e instanceof Refused))
     return {
       why: 'cut',
-      text: 'アプリとの接続が切れました。コンソールウィンドウが閉じていれば、start.cmd で起動し直してください。',
+      text: `アプリとの接続が切れました。${consoleHere()}が閉じていれば、${entry('start')} で起動し直してください。`,
     };
   if (e.status === 401) return { why: 'key', text: 'この画面には、今の鍵がありません。' };
   if (e.status === 426) return { why: 'old', text: 'アプリが別の版に入れ替わりました。' };
@@ -60,6 +61,7 @@ function useView(
     const loop = async (rev?: number): Promise<void> => {
       try {
         const next = await client.view(project, rev, stop.signal);
+        noteHost(next.windows);
         if (stop.signal.aborted) return;
         setView((old) => share(old, next));
         setLost(null);
@@ -352,7 +354,7 @@ function Over(): ReactNode {
     <main className="page">
       <h1>アプリを終了しました</h1>
       <p>
-        この画面は閉じてかまいません。もう一度使う時は、start.cmd
+        この画面は閉じてかまいません。もう一度使う時は、{entry('start')}
         で起動します。開いたままなら、自動で元の画面に戻ります。
       </p>
     </main>

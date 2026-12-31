@@ -246,6 +246,7 @@ export const view = (o: Partial<View> = {}): View => ({
   tools: [{ id: 'kiro', version: '3.14.0' }],
   logDir: 'C:\\Users\\me\\AppData\\Local\\kiro-manager\\data\\kiro-log',
   riskyDir: null,
+  windows: true,
   projects: [project()],
   shelf: [],
   turns: [],

@@ -1,7 +1,7 @@
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { TermScreen } from '../../src/server/terminal/screen.ts';
-import { findShells, linuxes, shellEnv } from '../../src/server/terminal/shells.ts';
+import { findShells, linuxes, shellEnv, whyNot } from '../../src/server/terminal/shells.ts';
 import { termSize, winBuild } from '../../src/shared/term.ts';
 import type { TermEvent, TermView } from '../../src/shared/types.ts';
 import { termNames } from '../../src/ui/detail/term-names.ts';
@@ -88,6 +88,13 @@ describe('起動するシェル', () => {
       'Debian',
     ]);
     expect(linuxes('')).toEqual([]);
+  });
+  test('Linuxで部品がない時は、できることを伝える。ほかの理由とWindowsでは、そのまま', () => {
+    const missing = "Cannot find module 'node-pty'";
+    expect(whyNot(missing, false)).toContain('./update.sh');
+    expect(whyNot('Failed to load native module: pty.node', false)).toContain('python3');
+    expect(whyNot(missing, true)).toBe(missing);
+    expect(whyNot('終了コード 1', false)).toBe('終了コード 1');
   });
   test('このアプリの設定は渡さず、ほかは渡す', () => {
     expect(shellEnv({ KM_HOME: 'x', PATH: 'y', EMPTY: undefined })).toEqual({

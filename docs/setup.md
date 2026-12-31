@@ -2,7 +2,7 @@
 
 [READMEへ戻る](../README.md)
 
-新しい版への更新、アプリとしてのインストール、デスクトップ通知の使い方です。
+新しい版への更新、アプリとしてのインストール、デスクトップ通知の使い方です。ファイルの名前はWindowsのもので書いています。Linuxでの名前と違いは、[Linuxで使う](#linuxで使う) にまとめました。
 
 ## 新しい版に更新する
 
@@ -94,6 +94,32 @@ flowchart LR
 
 通知には、種類とプロジェクトの表示名だけを出します。作業の名前は、アプリ設定で出すように変えられます。コマンドと会話の文は出しません。確認に答えると、その通知は消えます。
 
+## Linuxで使う
+
+Windowsと同じ機能が使えます。違うのは、起動に使うファイル、使うフォルダ、ターミナルの部品の3つです。
+
+```mermaid
+flowchart LR
+  A["git clone で取得"] --> B["./update.sh<br>パッケージの取得とビルド"] --> C["アプリが起動<br>ブラウザーが開く"]
+  B -.ターミナルの部品を<br>ビルドできない時.-> D["入れ方を表示<br>ほかの機能は使える"]
+  C -.次から.-> E["./start.sh で起動<br>./update.sh で更新"]
+```
+
+| | Windows | Linux |
+| --- | --- | --- |
+| 起動、更新、前の版に戻す | `start.cmd`、`update.cmd`、`back.cmd` を開く | ターミナルで `./start.sh`、`./update.sh`、`./back.sh` を実行 |
+| 練習、サンプル | `practice.cmd`、`sample.cmd` | `./practice.sh`、`./sample.sh` |
+| 既定のフォルダの初めの値 | `%USERPROFILE%\kiro-projects` | `~/kiro-projects` |
+| 記録の保存先 | `%LOCALAPPDATA%\kiro-manager\v2` | `~/.local/share/kiro-manager/v2` |
+| Kiro CLI | `kiro-cli.exe` | `PATH` にある `kiro-cli`。ない時は `./start.sh --kiro "パス"` |
+| 右のターミナルで選べるシェル | PowerShell 7、Windows PowerShell、cmd、Git Bash、WSLのLinux | 環境変数 `SHELL` のシェル、bash、zsh、fish、sh のうち、入っているもの |
+| ブラウザーを開く | 自動 | `xdg-open` で開く。開かない時（WSLなど）は、ターミナルに表示されたURLを開く |
+
+- **ターミナルの部品:** 右の「ターミナル」に使う部品（node-pty）には、Linux用のできあがったものが付いていません。アプリをビルドする時に、この部品もこのPCで作ります。C++のコンパイラー、make、python3 が要ります（Ubuntuなら `sudo apt install build-essential python3`）。ない時も、ほかの機能は使えます。後から入れた時は、もう一度 `./update.sh` を実行すると、ビルドし直します。
+- **Kiroが動かすコマンドの確認:** 許可の判断はWindowsと同じ作りで、知っているコマンドだけを確認なしで通します。`sed`、`find`、`chmod` などは、初めは毎回カードで確認します。よく使うものは、許可のルールに足せます。
+- **確かめた範囲:** 自動テストは、GitHubのLinux（Ubuntu）でも、模擬のKiroを相手に動かしています。本物のKiro CLIとは、Linuxでは試していません。
+- **macOS:** 同じ `.sh` で動く作りにしてありますが、一度も試していません。動作は保証しません。
+
 ## 記録の保存先
 
-`%LOCALAPPDATA%\kiro-manager\v2` に、依頼、返信の原文、許可の履歴、変更前のバックアップが入ります。フォルダの内容も一部含むので、リポジトリには入れないでください。
+`%LOCALAPPDATA%\kiro-manager\v2`（Linuxでは `~/.local/share/kiro-manager/v2`）に、依頼、返信の原文、許可の履歴、変更前のバックアップが入ります。フォルダの内容も一部含むので、リポジトリには入れないでください。
