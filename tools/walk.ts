@@ -47,11 +47,14 @@ await part('main', async () => {
   await shot(p, '3-session');
 });
 await part('ask', async () => {
+  const dir = path.join(x.data, 'places', '打ち合わせメモ');
+  const at = await x.do('addPlace', { project: x.project, dir, name: '打ち合わせメモ', about: '', base: '', prepare: '', test: '' });
+  await x.do('setTool', { project: x.project, place: at.id, tool: 'claude' });
   const ex = (await x.view()).examples;
   await x.do('say', { project: x.project, text: ex[1] ?? ex[0] ?? '' });
   const q = await x.until((v) => v.plans.find((z) => z.state === 'proposed'), 'plan');
   await x.do('approvePlan', { id: q.id, places: q.steps.flatMap((s) => (s.look === null ? [] : [{ dir: s.look.dir, name: s.look.name, base: s.look.git?.base ?? '', about: '', prepare: '', test: s.look.test }])).filter((v, i, all) => all.findIndex((z) => z.dir === v.dir) === i) });
-  await x.until((v) => v.asks.length > 0, 'ask');
+  await x.until((v) => v.asks.length > 0, 'ask'); console.log('TOOLS', JSON.stringify((await x.view()).tasks.map((t) => [t.title, t.act?.tool])));
   await shot(p, '4-ask');
 });
 await part('settings', async () => {
