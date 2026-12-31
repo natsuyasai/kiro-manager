@@ -1348,6 +1348,9 @@ export const appSteps: Steps<AppWorld> = {
   'ツールが計画の前に調査を4つ始めようとし、アプリが1つずつ時間をかけて行う': (w) => {
     w.options = { bad: 'scout4', env: { KM_ACT_MS: '600', KM_SLOW: '3000' } };
   },
+  'ツールが計画の前に調査を4つ始めようとし、アプリが1つずつ、調査より時間をかけて行う': (w) => {
+    w.options = { bad: 'scout4', env: { KM_ACT_MS: '2500' } };
+  },
   'ツールが、{}': (w, act) => {
     const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
     const detour = /^コマンド「(.+)」を実行しようとし、拒否されたら別の方法で進める$/.exec(
@@ -2169,6 +2172,34 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.until((v) => v.tasks.length > 0, '初めの調査');
     await x.do('stopAll', { project: x.project });
+  },
+  '初めの調査が始まったら、「{}」と送ってから、すべて停止する': async (w, text) => {
+    const x = await w.tool();
+    await x.until((v) => v.tasks.length > 0, '初めの調査');
+    await x.do('say', { project: x.project, text });
+    await x.do('stopAll', { project: x.project });
+  },
+  'メインセッションは「{}」という理由で止まっていて、送った文は残っている': async (w, why) => {
+    const [p] = (await w.view()).projects;
+    expect(p).toMatchObject({ main: 'stopped', mainWhy: why });
+    expect(p?.waiting).toBeGreaterThan(0);
+  },
+  '初めの調査が終わったら、すぐにすべて停止する': async (w) => {
+    const x = await w.tool();
+    await x.until((v) => v.tasks[0]?.state === 'done', '初めの調査の完了');
+    await x.do('stopAll', { project: x.project });
+  },
+  'メインセッションの返事が、{}回になる': async (w, n) => {
+    await (
+      await w.tool()
+    ).until((v) => v.msgs.filter((m) => m.who === 'main').length === Number(n), `${n}回の返事`);
+  },
+  'しばらく待っても、メインセッションの返事は、{}回のまま': async (w, n) => {
+    await w.wait();
+    await sleep(2000);
+    const v = await w.view();
+    expect(v.msgs.filter((m) => m.who === 'main')).toHaveLength(Number(n));
+    expect(v.projects[0]?.main).toBe('idle');
   },
   'しばらく待っても、調査は1つだけで、「{}」のまま': async (w, label) => {
     await w.wait();

@@ -68,6 +68,10 @@ export class Lead {
     this.#calm.add(project);
   }
 
+  calmed(project: string): boolean {
+    return this.#calm.has(project);
+  }
+
   /** 利用者が書いたら、数え直す。どの依頼のことか分からなければ、すべての依頼を数え直す */
   heard(p: Project, job?: string): void {
     this.#refusals.delete(p.id);
@@ -128,6 +132,8 @@ export class Lead {
 
   /** メインセッションを動かしてよいか。利用者の文があれば、いつでもよい。なければ、起こした依頼の分から引く */
   mayThink(p: Project, asked: boolean, causes: ReadonlySet<string>): boolean {
+    // すべて停止した後は、その前に届いた文や報告でも動かさない。利用者が次に何かをした時に、まとめて渡す
+    if (this.#calm.has(p.id)) return false;
     if (asked || !this.leads(p)) return true;
     if (causes.size === 0) return this.#spend(p, undefined);
     return [...causes].map((job) => this.#spend(p, job)).includes(true);

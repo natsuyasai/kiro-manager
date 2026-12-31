@@ -433,7 +433,9 @@ export class MainSession {
           'メインセッションの返信を正しく読み取れませんでした。受け取った全文を表示しています。続ける時は、もう一度依頼を送信してください。';
         this.#core.log(id, 'main', 'user', raw, { bad, ...more, ...of });
       }
-      this.#core.setProject(p, { main: 'idle' });
+      // 操作の途中で止められた。その前に届いた利用者の文は、応答の途中で止めた時と同じに、再開するまで残す
+      const unread = this.#halted.delete(id) && lead.calmed(id) && p.inbox.some(isFromUser);
+      this.#core.setProject(p, unread ? { main: 'stopped', mainWhy: STOPPED } : { main: 'idle' });
       // 後で伝えればよいものだけが残っている時は、起こさない。起こすと、同じ失敗を繰り返して止まらなくなる
       if (this.#awake.has(id)) void this.#pump(id);
     } catch (e) {
