@@ -445,6 +445,13 @@ export class Lead {
     return true;
   }
 
+  /** 止めた後に行っても、何も動き出さないか。止めた計画の作業への返事は、再開するまで待つ */
+  keeps(p: Project, a: Action): boolean {
+    if (a.type !== 'send') return false;
+    const t = this.#core.taskOf(a.task);
+    return t.led === true && t.plan !== undefined && this.#parts.plans.rests(p.id, t.job);
+  }
+
   #send(p: Project, t: Task, text: string): boolean {
     const about = { quiet: true, job: t.job };
     if (t.led !== true) {

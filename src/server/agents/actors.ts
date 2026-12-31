@@ -5,6 +5,7 @@ import * as Git from '../changes/git.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, Fail, found, must, reasonOf } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
+import { WIN } from '../common/proc.ts';
 import type { ProcRecord } from '../common/store.ts';
 import type { KiroMemory, CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
@@ -341,7 +342,9 @@ export class Actors {
       };
       enter(actor, null);
       // Windowsでは数秒かかることがある。片付けのための記録なので、文を渡すのを待たせない
-      void this.#remember(actor);
+      const noted = this.#remember(actor);
+      // Linuxでは、すぐに分かるので、残してから話し始める。始めた直後にアプリが落ちても、次に起動した時に片付けられる
+      if (!WIN) await noted;
     } catch (e) {
       await this.stopActor(id);
       throw e;

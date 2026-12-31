@@ -383,15 +383,15 @@ export class MainSession {
           });
           if (actor.session !== null) this.#parts.asides.mark(id, said, actor.session);
         }
+        let undone = 0;
         for (const [i, a] of actions.entries()) {
           if (i > 0 && ACT_MS > 0) await sleep(ACT_MS);
-          // 行っている間に止められたら、残りは始めない。後で続けられるように、行わなかったことだけを伝える
-          if (this.#halted.has(id)) {
-            this.#leftUndone(p, actions.length - i);
-            break;
-          }
-          await lead.act(p, a, talk);
+          // 行っている間に止められたら、残りは始めない。止めた計画の作業への返事だけは、再開した時に渡すために残す
+          if (this.#halted.has(id) && !lead.keeps(p, a)) undone++;
+          else await lead.act(p, a, talk);
         }
+        // 後で続けられるように、行わなかったことを伝える
+        if (undone > 0) this.#leftUndone(p, undone);
         this.#sendBack(p, actions, talk);
         // することだけを書いた返答では、考えた内容を、その記録に付ける
         const [did] = store.all(
@@ -456,7 +456,7 @@ export class MainSession {
   #leftUndone(p: Project, n: number): void {
     this.inform(
       p.id,
-      `利用者が停止したため、前の応答に書かれた操作のうち、終わりの${n}件は行っていません。要るものは、利用者の指示の後で、もう一度書いてください。`,
+      `利用者が停止したため、前の応答に書かれた操作のうち、${n}件は行っていません。要るものは、利用者の指示の後で、もう一度書いてください。`,
       `停止したため、メインセッションの残りの操作${n}件は行いませんでした。`,
       true,
     );
