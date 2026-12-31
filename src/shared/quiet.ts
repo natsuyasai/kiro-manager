@@ -10,7 +10,7 @@ export const QUIET = 60;
 export const QUIET_TOOL = 120;
 
 export const STAGE_TEXT: Record<KiroStage, string> = {
-  boot: 'Kiroの起動',
+  boot: '起動',
   model: 'モデルの指定',
   reply: '応答',
 };
@@ -22,13 +22,13 @@ export const isQuiet = (a: ActorView | null | undefined): a is ActorView =>
   a !== null && a !== undefined && a.quiet >= (working(a) ? QUIET_TOOL : QUIET);
 
 /** 待っている段階と、考えられること */
-export function quietNote(a: ActorView): string {
-  if (a.limited === true) return 'Kiroが、利用の制限を知らせています。';
+export function quietNote(a: ActorView, name = 'Kiro'): string {
+  if (a.limited === true) return `${name}が、利用の制限を知らせています。`;
   if (a.stage === 'boot')
-    return `${STAGE_TEXT.boot}を待っています。文は、まだKiroに渡していません。`;
+    return `${name}の${STAGE_TEXT.boot}を待っています。文は、まだ${name}に渡していません。`;
   if (a.stage === 'model')
-    return `${STAGE_TEXT.model}を待っています。文は、まだKiroに渡していません。`;
+    return `${STAGE_TEXT.model}を待っています。文は、まだ${name}に渡していません。`;
   return working(a)
-    ? 'Kiroの操作が終わるのを待っています。時間のかかるコマンドのこともあります。'
-    : '文はKiroに渡しました。長く考えているだけのこともあります。';
+    ? `${name}の操作が終わるのを待っています。時間のかかるコマンドのこともあります。`
+    : `文は${name}に渡しました。長く考えているだけのこともあります。`;
 }

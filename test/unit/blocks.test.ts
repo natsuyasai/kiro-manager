@@ -8,8 +8,8 @@ import {
   readManager,
   readReport,
   reportRule,
-} from '../../src/server/kiro/blocks.ts';
-import type { Known } from '../../src/server/kiro/blocks.ts';
+} from '../../src/server/agents/blocks.ts';
+import type { Known } from '../../src/server/agents/blocks.ts';
 import { plain } from './arbitraries.ts';
 
 const F = '```';

@@ -285,7 +285,7 @@ const silent = (w: ScreenWorld, quiet: number, o: Partial<ActorView> = {}): void
   };
   w.client.change((v) => ({
     ...v,
-    models: MODELS,
+    models: { kiro: MODELS },
     main,
     projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'running' } : p)),
   }));
@@ -1792,7 +1792,7 @@ export const screenSteps: Steps<ScreenWorld> = {
 
   // モデルとエフォート
   'モデルの一覧があるプロジェクト「{}」を開いている': async (w, name) => {
-    w.client.change((v) => ({ ...v, models: MODELS }));
+    w.client.change((v) => ({ ...v, models: { kiro: MODELS } }));
     await open(w, name);
   },
   'モデルの一覧を読み込めないプロジェクト「{}」を開いている': async (w, name) => {
@@ -1802,7 +1802,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '選んだモデル「{}」が一覧にないプロジェクト「{}」を開いている': async (w, model, name) => {
     w.client.change((v) => ({
       ...v,
-      models: MODELS,
+      models: { kiro: MODELS },
       projects: v.projects.map((p) => ({ ...p, pick: { model, effort: '' } })),
     }));
     await open(w, name);
@@ -1812,11 +1812,11 @@ export const screenSteps: Steps<ScreenWorld> = {
     addTask(w.client, { title, state: 'question', used: { model, name, effort } }, true);
   },
   'モデルの一覧があり、アプリ設定を開いている': async (w) => {
-    w.client.change((v) => ({ ...v, models: MODELS }));
+    w.client.change((v) => ({ ...v, models: { kiro: MODELS } }));
     await openSettings(w, '全般');
   },
   'モデルの一覧にAutoがなく、アプリ設定を開いている': async (w) => {
-    w.client.change((v) => ({ ...v, models: MODELS.filter((m) => m.id !== 'auto') }));
+    w.client.change((v) => ({ ...v, models: { kiro: MODELS.filter((m) => m.id !== 'auto') } }));
     await openSettings(w, '全般');
   },
   '「{}」に「{}」と出ている': async (w, label, text) =>
@@ -1844,14 +1844,14 @@ export const screenSteps: Steps<ScreenWorld> = {
     await expect(list.getAllByRole('combobox')).toHaveLength(names.length * 2);
   },
 
-  // Kiroへの指示
+  // セッションへの指示
   '基本の指示を「{}」に書き換えてあり、アプリ設定を開いている': async (w, text) => {
     w.guides.rewrite(text);
-    await openSettings(w, 'Kiroへの指示');
+    await openSettings(w, 'セッションへの指示');
   },
   '前の版で基本の指示を「{}」に書き換えてあり、アプリ設定を開いている': async (w, text) => {
     w.guides.rewrite(text, true);
-    await openSettings(w, 'Kiroへの指示');
+    await openSettings(w, 'セッションへの指示');
   },
   '「{}」を開く': async (w, name) => await userEvent.click(await w.canvas.findByText(name)),
   '「{}」は、変更できない部分にある': async (_w, text) =>
@@ -2625,7 +2625,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   'メインセッションが、「{}」という理由で停止している': (w, why) =>
     w.client.change((v) => ({
       ...v,
-      models: MODELS,
+      models: { kiro: MODELS },
       projects: v.projects.map((p) =>
         p.id === 'j1' ? { ...p, main: 'stopped', mainWhy: why } : p,
       ),
@@ -3770,6 +3770,24 @@ export const screenSteps: Steps<ScreenWorld> = {
     ),
   '時間のかかるコマンドの設定「オン」が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('setSettings')).toEqual([{ backs: true }])),
+  // 使うツール
+  'KiroとClaude Codeの両方が見つかっている': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      tools: [
+        { id: 'kiro', version: '3.14.0' },
+        { id: 'claude', version: '2.1.358' },
+      ],
+    })),
+  'メインセッションのツールに「claude」を選んである': (w) =>
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, tool: 'claude' } : p)),
+    })),
+  'メインセッションのツール「{}」が、アプリに伝わる': async (_w, tool) =>
+    await waitFor(() => expect(sent('setTool')).toEqual([{ project: 'j1', place: null, tool }])),
+  'ワークスペース「{}」のツール「{}」が、アプリに伝わる': async (_w, _name, tool) =>
+    await waitFor(() => expect(sent('setTool')).toEqual([{ project: 'j1', place: 'l1', tool }])),
   // エージェントとスキル
   'プロジェクトのフォルダとワークスペースに、エージェント、スキル、保存した指示がある': (w) => {
     const root = { place: null, where: 'プロジェクトのフォルダ', about: '', text: '', bad: '' };

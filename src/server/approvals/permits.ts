@@ -16,7 +16,7 @@ import { asJson, asList, asText, dig } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
 import { cut } from '../common/text.ts';
 import { MAX_SHOWN, now, placesIn, random } from '../common/values.ts';
-import { refusedNote } from '../kiro/range-prompts.ts';
+import { refusedNote } from '../agents/range-prompts.ts';
 import type { Parts } from '../parts.ts';
 import { doubtsAbout } from './auto.ts';
 import { learnable, lookAt, rulesFrom } from './learn.ts';
@@ -103,7 +103,7 @@ export class Permits {
     const view: Ask = {
       id,
       ...who,
-      title: (title === '' ? 'Kiroから説明のない操作' : title).slice(0, 300),
+      title: (title === '' ? '説明のない操作' : title).slice(0, 300),
       command,
       cwd: at,
       files: filesOf(tool),

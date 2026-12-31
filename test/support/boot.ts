@@ -29,6 +29,7 @@ export const ROOT = path.resolve(import.meta.dirname, '..', '..');
 export const TMP = tempDir('kmt 日本-');
 const APP = path.join(ROOT, 'src/server/app.ts');
 export const AGENT = path.join(ROOT, 'src/practice/agent.ts');
+const CLAUDE = path.join(ROOT, 'src/practice/claude.ts');
 const PAGES = path.join(TMP, 'pages');
 fs.mkdirSync(PAGES);
 for (const f of ['index.html', 'app.js', 'app.css', 'sw.js', 'offline.js'])
@@ -47,13 +48,13 @@ class Shim {
   static int Main(string[] a) {
     if (a.Length > 0 && a[0] == "--version") { Console.WriteLine("kiro-cli 9.9.9"); return 0; }
     string here = AppDomain.CurrentDomain.BaseDirectory;
-    string[] run = File.ReadAllLines(Path.Combine(here, "kiro-cli.run"));
+    string[] run = File.ReadAllLines(Path.ChangeExtension(System.Reflection.Assembly.GetExecutingAssembly().Location, ".run"));
     var i = new ProcessStartInfo(run[0], "\\"" + run[1] + "\\"") { UseShellExecute = false };
     i.EnvironmentVariables["KM_PRACTICE"] = Path.Combine(here, "p-");
     using (var p = Process.Start(i)) { p.WaitForExit(); return p.ExitCode; }
   }
 }`;
-function winKiro(home: string): string {
+function winShim(home: string, name: string, agent: string): string {
   const made = path.join(TMP, 'shim.exe');
   if (!fs.existsSync(made)) {
     const code = path.join(TMP, 'shim.cs');
@@ -63,24 +64,26 @@ function winKiro(home: string): string {
     const csc = path.join(net, 'v4.0.30319', 'csc.exe');
     execFileSync(csc, ['/nologo', `/out:${made}`, code], { windowsHide: true });
   }
-  const file = path.join(home, 'kiro-cli.exe');
+  const file = path.join(home, `${name}.exe`);
   if (!fs.existsSync(file)) fs.copyFileSync(made, file);
-  fs.writeFileSync(path.join(home, 'kiro-cli.run'), `${process.execPath}\n${AGENT}\n`);
+  fs.writeFileSync(path.join(home, `${name}.run`), `${process.execPath}\n${agent}\n`);
   return file;
 }
 
-/** 本物のKiro CLIのふりをする、模擬の相手の入口を作る */
-export function fakeKiro(home: string): string {
-  if (WIN) return winKiro(home);
-  const file = path.join(home, 'kiro-cli');
+function fake(home: string, name: string, agent: string): string {
+  if (WIN) return winShim(home, name, agent);
+  const file = path.join(home, name);
   const lines = [
     '#!/bin/sh',
-    '[ "$1" = --version ] && { echo kiro-cli 9.9.9; exit; }',
-    `KM_PRACTICE="${home}/p-" exec "${process.execPath}" "${AGENT}"`,
+    `[ "$1" = --version ] && { echo ${name} 9.9.9; exit; }`,
+    `KM_PRACTICE="${home}/p-" exec "${process.execPath}" "${agent}"`,
   ];
   fs.writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o755 });
   return file;
 }
+/** 本物のツールのふりをする、模擬の相手の入口を作る */
+export const fakeKiro = (home: string): string => fake(home, 'kiro-cli', AGENT);
+export const fakeClaude = (home: string): string => fake(home, 'claude', CLAUDE);
 
 export interface BootOptions {
   /** 模擬の相手にさせる失敗 */
@@ -308,7 +311,15 @@ export async function launch(o: BootOptions = {}): Promise<Tool> {
   const args = o.args ?? ['--practice'];
   const home = o.home ?? path.join(TMP, randomBytes(4).toString('hex'));
   fs.mkdirSync(path.join(home, 'here'), { recursive: true });
-  const flags = ['--disable-warning=ExperimentalWarning', o.app ?? APP, ...args, '--no-open'];
+  // このPCに入っている本物のClaude Codeを、見つけて使わないようにする
+  const alone = args.some((a) => a === '--claude' || a === '--practice') ? [] : ['--no-claude'];
+  const flags = [
+    '--disable-warning=ExperimentalWarning',
+    o.app ?? APP,
+    ...args,
+    ...alone,
+    '--no-open',
+  ];
   const p = spawn(process.execPath, flags, {
     cwd: home,
     env: {

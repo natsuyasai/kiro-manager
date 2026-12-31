@@ -1,7 +1,7 @@
 // 作業の会話を1本に並べる決まり。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
-import { clipped, joined } from '../../src/server/kiro/spoken.ts';
+import { clipped, joined } from '../../src/server/agents/spoken.ts';
 import { entriesIn, entriesOf, wayText } from '../../src/shared/talk.ts';
 import type { Entry } from '../../src/shared/talk.ts';
 import type { Mark, Message, TalkView } from '../../src/shared/types.ts';

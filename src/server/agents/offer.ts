@@ -163,7 +163,7 @@ export class Tuner {
       return;
     }
     if (offer === null) throw new Fail('このKiroでは、モデルを選べません', AGAIN);
-    if (!has()) throw new Fail(`選んだモデル「${model}」が、今のKiroの一覧にありません`, AGAIN);
+    if (!has()) throw new Fail(`選んだモデル「${model}」が、今の一覧にありません`, AGAIN);
     this.#own ??= { model: offer.model, effort: offer.effort };
     await this.#model(model);
     if (effort === '') await this.#calm();

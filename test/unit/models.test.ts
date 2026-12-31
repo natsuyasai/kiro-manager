@@ -18,9 +18,9 @@ import {
 } from '../../src/shared/models.ts';
 import type { KiroPick, ModelItem } from '../../src/shared/types.ts';
 import type { Parts } from '../../src/server/parts.ts';
-import { Models } from '../../src/server/kiro/models.ts';
-import { nowUsing, readOffer, Tuner } from '../../src/server/kiro/offer.ts';
-import type { Choice, Chooser, Offer, OptionId } from '../../src/server/kiro/offer.ts';
+import { Models } from '../../src/server/agents/models.ts';
+import { nowUsing, readOffer, Tuner } from '../../src/server/agents/offer.ts';
+import type { Choice, Chooser, Offer, OptionId } from '../../src/server/agents/offer.ts';
 
 const item = (id: string, levels: string[] = [], standard = ''): ModelItem => ({
   id,
@@ -151,7 +151,7 @@ describe('会話を、選んだものに合わせる', () => {
     });
   });
   test.each([
-    ['一覧にないモデル', new FakeChat(), { model: 'z', effort: '' }, '「z」が、今のKiroの一覧'],
+    ['一覧にないモデル', new FakeChat(), { model: 'z', effort: '' }, '「z」が、今の一覧'],
     ['ないエフォート', new FakeChat(), { model: 'a', effort: 'max' }, 'エフォート「max」'],
     ['エフォートのないモデル', new FakeChat(), { model: 'c', effort: 'low' }, '「low」'],
   ])('%sでは、始めない', async (_, chat, pick, why) => {
@@ -216,13 +216,13 @@ const some = (items: ModelItem[]): Offer => ({ model: 'a', items, effort: '', le
 describe('一覧を覚える', () => {
   test('今のモデルだけの一覧が届いても、全部の一覧を消さない', () => {
     const models = new Models({ core: { touch: () => undefined } } as unknown as Parts);
-    models.note(some([A]));
-    expect(models.items).toEqual([A]);
-    models.note(some(ALL));
-    models.note(some([A]));
-    expect(models.items).toEqual(ALL);
-    models.note(some([A, B]));
-    expect(models.items).toEqual([A, B]);
+    models.note('kiro', some([A]));
+    expect(models.items.kiro).toEqual([A]);
+    models.note('kiro', some(ALL));
+    models.note('kiro', some([A]));
+    expect(models.items.kiro).toEqual(ALL);
+    models.note('kiro', some([A, B]));
+    expect(models.items.kiro).toEqual([A, B]);
   });
 });
 

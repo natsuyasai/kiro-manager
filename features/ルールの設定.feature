@@ -1,7 +1,7 @@
 # language: ja
 機能: ルールの設定
   どの操作を許可、確認、拒否するかを、利用者がルールで決める。アプリ全体と、プロジェクトごとに持てる。
-  強さは、拒否、確認、許可の順。プッシュの拒否と、GitとKiroの設定フォルダの確認は、ルールでは外れない。
+  強さは、拒否、確認、許可の順。プッシュの拒否と、Gitとツールの設定フォルダの確認は、ルールでは外れない。
 
   @アプリ
   シナリオ: 許可のルールに合うコマンドは、自動承認がオフでも確認しない
@@ -51,10 +51,10 @@
       | ルール | コマンド                             | 理由                             |
       | node * | node test.mjs && curl -O example.com | ルールに合わないコマンド         |
       | *      | echo $(whoami)                       | ルールで判断できません           |
-      | *      | cat .kiro/settings.json              | KiroかGitの設定フォルダ          |
+      | *      | cat .kiro/settings.json              | ツールかGitの設定フォルダ          |
       | *      | rm -r .                              | ワークスペースの全体か、その外   |
       | pnpm exec * | pnpm exec rm -rf .              | ワークスペースの全体か、その外   |
-      | git config * | git config core.hooksPath hooks | KiroかGitの設定                 |
+      | git config * | git config core.hooksPath hooks | ツールかGitの設定                 |
 
   @アプリ
   シナリオ: プロジェクトのルールは、ほかのプロジェクトには効かない
@@ -101,7 +101,7 @@
       | git reset --hard       | 確認 | 確認「git reset *」        |
       | git push               | 拒否 | 今の設定では常に拒否       |
       | node a.js              | 確認 | 合うルールがありません     |
-      | git config core.hooksPath hooks | 確認 | KiroかGitの設定   |
+      | git config core.hooksPath hooks | 確認 | ツールかGitの設定   |
 
   @アプリ
   シナリオ: Kiroが確認を求めずに実行したコマンドも、履歴に残す

@@ -12,14 +12,15 @@ import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
 import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
-import { askedBy } from '../kiro/actors.ts';
-import type { Actor } from '../kiro/actors.ts';
-import { managerBrief, managerRule, readManager } from '../kiro/blocks.ts';
-import type { Action } from '../kiro/blocks.ts';
-import { fromUser, handOver, isFromUser, planNow, whichRequest } from '../kiro/lead-prompts.ts';
-import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../kiro/prompts.ts';
-import { rangeNote } from '../kiro/range-prompts.ts';
-import { subsOnly } from '../kiro/spoken.ts';
+import { MAKERS } from '../agents/tools.ts';
+import { askedBy } from '../agents/actors.ts';
+import type { Actor } from '../agents/actors.ts';
+import { managerBrief, managerRule, readManager } from '../agents/blocks.ts';
+import type { Action } from '../agents/blocks.ts';
+import { fromUser, handOver, isFromUser, planNow, whichRequest } from '../agents/lead-prompts.ts';
+import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../agents/prompts.ts';
+import { rangeNote } from '../agents/range-prompts.ts';
+import { subsOnly } from '../agents/spoken.ts';
 import type { Parts } from '../parts.ts';
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */
@@ -499,7 +500,8 @@ export class MainSession {
         '会話が長くなったため、記録から新しい会話を始めました。',
         { quiet: true },
       );
-    if (old !== undefined && !old.agent.dead && !long) {
+    const tool = this.#core.toolOf(p);
+    if (old !== undefined && !old.agent.dead && !long && old.tool === tool) {
       if (this.#told.get(old) === mark) return { actor: old, text };
       this.#told.set(old, mark);
       const shown = '変更した指示を、メインセッションに渡しました。';
@@ -511,16 +513,17 @@ export class MainSession {
     const who = { actor: id, project: p.id, label: 'メインセッション' };
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       env: this.#parts.permits.gitEnv(p.id),
-      pick: () => this.#parts.models.choice(this.#core.projectOf(p.id).pick),
+      tool,
+      pick: () => this.#parts.models.choice(tool, this.#core.projectOf(p.id).pick),
       agentName: () => this.#core.projectOf(p.id).agent ?? '',
       onUse: (used) => this.#core.setProject(p, { used }),
       onChat: (chat) => this.#core.setProject(p, { chat: follow(p.chat, chat) }),
       onCutShort: (why) =>
         void this.#core.log(p.id, 'manager', 'main', `メインセッションの${cutShortText(why)}`),
-      onAsk: async (tool, _session, sub) => {
+      onAsk: async (call, _session, sub) => {
         const { own } = this.#parts;
         const talk = this.#turns.get(p.id);
-        const { keep, safe } = own.keepFor(p, talk?.draft ?? talk?.job, tool);
+        const { keep, safe } = own.keepFor(p, talk?.draft ?? talk?.job, call);
         const fences = own.fences(p);
         const busy = own.busy(p);
         // ワークスペースと重なる所では、作業の変更まで元に戻しかねない
@@ -532,12 +535,13 @@ export class MainSession {
           busy,
           noBackup: !safe || busy || fences.length > 0,
           reads: this.readable(p),
+          calm: MAKERS[tool].asksReads,
         } as const;
         return await this.#parts.permits.decide(
           { ...who, label: askedBy(who.label, sub) },
           scope,
           p.dir,
-          tool,
+          call,
           keep,
           (why) => {
             void actor.session?.steer(why, () => undefined);

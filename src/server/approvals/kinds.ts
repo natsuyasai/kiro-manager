@@ -77,7 +77,7 @@ const NET = set(`curl wget iwr irm invoke-webrequest invoke-restmethod ssh scp s
 const ELSEWHERE = set(`ssh terraform tofu pulumi kubectl helm aws gcloud az vercel netlify firebase
   wrangler fly flyctl heroku serverless sls cdk sam ansible ansible-playbook eksctl twine railway`);
 const DOCKERS = set('docker podman nerdctl');
-const KIRO = set('kiro kiro-cli kiro-cli-chat q');
+const TOOLS_THEMSELVES = set('kiro kiro-cli kiro-cli-chat q claude');
 
 const LOST_IN_GIT: readonly RegExp[] = [
   /^branch( .*)? (-[a-z]*[dDmMf][a-z]*|--delete|--move|--force)( |$)/,
@@ -128,7 +128,7 @@ const HIDES =
 const HOME =
   /~(?=$|[\\/])|\$(\{)?HOME\b|\$env:(USERPROFILE|HOME\w*|\w*APPDATA|TEMP|TMP|WINDIR|PROGRAM\w*|SYSTEM\w*)|%(USERPROFILE|HOME\w*|\w*APPDATA|TEMP|TMP|WINDIR|PROGRAM\w*|SYSTEM\w*)%/i;
 const GIT_ENV = /\bGIT_(CONFIG|DIR|EXEC|SSH|WORK_TREE|ALTERNATE)\w*/i;
-const HIDDEN_NAME = /(^|[\s"'=:,;\\/(){}`$&|<>])\.(git|kiro)(?=$|[\s"'=:,;\\/(){}`$&|<>])/i;
+const HIDDEN_NAME = /(^|[\s"'=:,;\\/(){}`$&|<>])\.(git|kiro|claude)(?=$|[\s"'=:,;\\/(){}`$&|<>])/i;
 
 /** ファイルを作るか、書き込むもの */
 const MAKERS =
@@ -157,7 +157,7 @@ const WHY: Record<OpKind, string> = {
   push: '変更を外へ送信するコマンドです',
   publish: '公開、デプロイ、ほかのサーバーの操作をするコマンドです',
   system: 'PCの設定か、ほかのプログラムを変えるコマンドか、中身を隠せる書き方です',
-  guard: 'KiroかGitの設定か、このアプリの記録を使うコマンドです',
+  guard: 'ツールかGitの設定か、このアプリの記録を使うコマンドです',
   flow: 'ワークフローを開始しようとしています',
   extra: '計画にない作業です',
 };
@@ -265,7 +265,7 @@ export function classify(words: readonly string[], copy: boolean, named?: Named)
   // 「sls」と「ni」は、シェルによって別のプログラム。厳しいほうの読み方の種類も挙げる
   const twin = twinOf(name);
   if (twin !== null) out.push(twin.kind);
-  if (KIRO.has(name)) out.push('guard');
+  if (TOOLS_THEMSELVES.has(name)) out.push('guard');
   if (DELETERS.has(name)) out.push('delete');
   if (name === 'find' && args.includes('-delete')) out.push('delete');
   if (name === 'robocopy' && args.some((a) => /^\/(mir|purge|mov|move)$/i.test(a)))

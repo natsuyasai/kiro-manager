@@ -2,14 +2,17 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isLive, isOpen } from '../../shared/states.ts';
+import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
 import type { ContextPart, KiroChat, ProjectView, TaskView, View } from '../../shared/types.ts';
 import {
   chatNote,
+  costText,
   creditText,
   filledText,
   FULL,
   PART_LABEL,
   SANDBOX_LABEL,
+  totalCost,
   totalCredits,
 } from '../../shared/usage.ts';
 import type { ChatState } from '../../shared/usage.ts';
@@ -99,7 +102,16 @@ export function ChatFacts({
       setTold('コピーできませんでした。IDを選択してコピーしてください');
     }
   };
-  const { filled, credits, lately, compacted = 0, parts = [], sandbox } = chat;
+  const {
+    filled,
+    credits,
+    lately,
+    cost,
+    compacted = 0,
+    parts = [],
+    sandbox,
+    tool = FIRST_TOOL,
+  } = chat;
   const note = chatNote(chat, state, main);
   return (
     <div className="chat-facts">
@@ -139,9 +151,15 @@ export function ChatFacts({
           )}
         </p>
       )}
+      {cost === undefined ? null : (
+        <p>
+          <span className="mut">API料金での目安</span>
+          <span className="num">{costText(cost)}</span>
+        </p>
+      )}
       {compacted === 0 ? null : (
         <p className="mut">
-          Kiroが、古い会話を短くまとめました（{compacted}
+          {TOOLS[tool].name}が、古い会話を短くまとめました（{compacted}
           回）。細かい内容を忘れていることがあります。
         </p>
       )}
@@ -195,14 +213,21 @@ export function ChatList({
   const tasks = view.tasks.filter((t) => t.chat !== undefined && isOpen(t.state) && !isOwn(t));
   // 段の分は、作業の分に入っているか分からないので、足さない
   const total = totalCredits([chat, ...view.tasks.map((t) => t.chat)]);
-  if (chat === undefined && tasks.length === 0 && total === null) return null;
+  const cost = totalCost([chat, ...view.tasks.map((t) => t.chat)]);
+  if (chat === undefined && tasks.length === 0 && total === null && cost === null) return null;
   return (
-    <section className="stack" aria-label="Kiroのセッション">
-      <h3>Kiroのセッション</h3>
+    <section className="stack" aria-label="セッション">
+      <h3>セッション</h3>
       {total === null ? null : (
         <p>
           <span className="mut">このプロジェクトで使ったクレジット: </span>
           <b>{creditText(total)}</b>
+        </p>
+      )}
+      {cost === null ? null : (
+        <p>
+          <span className="mut">このプロジェクトで使った、API料金での目安: </span>
+          <b>{costText(cost)}</b>
         </p>
       )}
       <ul className="plain chats">
@@ -226,7 +251,9 @@ export function ChatList({
               act={view.main}
               name="メインセッション"
             />
-            {view.settings.code && view.main?.session === chat.id ? (
+            {view.settings.code &&
+            TOOLS[chat.tool ?? FIRST_TOOL].can.code &&
+            view.main?.session === chat.id ? (
               <CodeIndex target={{ project: project.id, task: null }} name="メインセッション" />
             ) : null}
           </li>

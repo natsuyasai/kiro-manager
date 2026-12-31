@@ -7,22 +7,32 @@ import {
   EFFORTS,
   FOLLOW,
   FOLLOW_TEXT,
+  followText,
   modelLabel,
   modelName,
   NO_PICK,
   pickProblem,
   resolvePick,
+  standardFor,
   standardProblem,
 } from '../../shared/models.ts';
-import type { KiroPick, ModelItem } from '../../shared/types.ts';
+import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
+import type { KiroPick, ModelItem, View } from '../../shared/types.ts';
 import { useAction } from './client.ts';
 import { Alert, Button, Care } from './parts.tsx';
 
-/** 一覧をKiroから受け取るボタン。againなら、もう一度受け取る */
-export function LoadModels({ again = false }: { again?: boolean }): ReactNode {
+/** 一覧をツールから受け取るボタン。againなら、もう一度受け取る */
+export function LoadModels({
+  tool = FIRST_TOOL,
+  again = false,
+}: {
+  tool?: ToolId;
+  again?: boolean;
+}): ReactNode {
   const action = useAction();
   const load = async (): Promise<void> => {
-    await action.run('loadModels', {});
+    await action.run('loadModels', { tool });
   };
   return (
     <>
@@ -30,7 +40,7 @@ export function LoadModels({ again = false }: { again?: boolean }): ReactNode {
         <Button small disabled={action.busy} onClick={() => void load()}>
           {again ? '一覧を読み込み直す' : 'モデルの一覧を読み込む'}
         </Button>
-        <output className="mut">{action.busy ? 'Kiroに確認しています…' : ''}</output>
+        <output className="mut">{action.busy ? `${TOOLS[tool].name}に確認しています…` : ''}</output>
       </div>
       <Alert>{action.error}</Alert>
     </>
@@ -42,9 +52,10 @@ function effortNote(
   pick: KiroPick,
   standard: KiroPick,
   models: readonly ModelItem[] | null,
+  tool: ToolId,
 ): string {
   const model = pick.model === '' ? standard.model : pick.model;
-  if (model === FOLLOW) return FOLLOW_TEXT;
+  if (model === FOLLOW) return followText(tool);
   if (model === AUTO) return 'Autoでは使いません';
   const item = models?.find((m) => m.id === model);
   if (item === undefined) return '既定に従う';
@@ -60,21 +71,22 @@ export interface PickTarget {
   /** メインセッションならnull */
   place: string | null;
   pick: KiroPick | undefined;
+  tool: ToolId;
 }
 
 export function ModelPicker({
-  target: { name, project, place, pick = NO_PICK },
-  models,
-  standard,
+  target: { name, project, place, pick = NO_PICK, tool },
+  view,
 }: {
   target: PickTarget;
-  /** 選んでいない時に使う既定 */
-  standard: KiroPick;
-  models: readonly ModelItem[] | null;
+  view: View;
 }): ReactNode {
   const id = useId();
   const action = useAction();
   const { model, effort } = pick;
+  const models = view.models[tool] ?? null;
+  /** 選んでいない時に使う既定 */
+  const standard = standardFor(tool, view.settings.pick);
   const item = models?.find((m) => m.id === model);
   const levels = item?.levels ?? [];
   const save = async (next: KiroPick): Promise<void> => {
@@ -98,8 +110,10 @@ export function ModelPicker({
               void save({ model: e.target.value, effort: keeps ? effort : '' });
             }}
           >
-            <option value="">既定に従う（今は {modelName(standard.model, models)}）</option>
-            <option value={FOLLOW}>{FOLLOW_TEXT}</option>
+            <option value="">既定に従う（今は {modelName(standard.model, models, tool)}）</option>
+            {standard.model === FOLLOW && model !== FOLLOW ? null : (
+              <option value={FOLLOW}>{followText(tool)}</option>
+            )}
             {model === '' || model === FOLLOW || item !== undefined ? null : (
               <option value={model}>{model}</option>
             )}
@@ -119,7 +133,7 @@ export function ModelPicker({
             disabled={levels.length === 0 || action.busy}
             onChange={(e) => void save({ model, effort: e.target.value })}
           >
-            <option value="">{effortNote(pick, standard, models)}</option>
+            <option value="">{effortNote(pick, standard, models, tool)}</option>
             {effort === '' || levels.includes(effort) ? null : (
               <option value={effort}>{effort}</option>
             )}
@@ -138,25 +152,23 @@ export function ModelPicker({
 }
 
 export const MODEL_HINT =
-  'エフォートは、考える深さです。高いほど時間とクレジットを多く使います。変更は、次の応答から効きます。既定は、アプリ設定で変えられます。';
+  'エフォートは、考える深さです。高いほど時間と利用量を多く使います。変更は、次の応答から効きます。既定は、アプリ設定で変えられます。';
 
 /** 詳細に出す、1つ分の欄 */
 export function ModelSection({
   target,
-  models,
-  standard,
+  view,
   children,
 }: {
   target: PickTarget;
-  models: readonly ModelItem[] | null;
-  standard: KiroPick;
+  view: View;
   children?: ReactNode;
 }): ReactNode {
   return (
     <section className="stack" aria-label="モデルとエフォート">
       <h3>モデルとエフォート</h3>
-      <ModelPicker target={target} models={models} standard={standard} />
-      {models === null ? <LoadModels /> : null}
+      <ModelPicker target={target} view={view} />
+      {view.models[target.tool] === undefined ? <LoadModels tool={target.tool} /> : null}
       {children}
       <p className="hint">{MODEL_HINT}</p>
     </section>

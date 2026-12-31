@@ -8,9 +8,9 @@ import type { Job, Plan, LeadStep, Project, Task } from '../../shared/types.ts';
 import { trustOf } from '../../shared/trust.ts';
 import type { Core } from '../common/core.ts';
 import { Bad } from '../common/errors.ts';
-import type { Action } from '../kiro/blocks.ts';
+import type { Action } from '../agents/blocks.ts';
 import { now } from '../common/values.ts';
-import { nudge, planNow } from '../kiro/lead-prompts.ts';
+import { nudge, planNow } from '../agents/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
 import type { Talk } from './main.ts';
 

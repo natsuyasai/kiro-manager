@@ -7,7 +7,7 @@ import type { Area, CleanupPreview, FileContent, Ops, Project, Task } from '../.
 import type { Core } from '../common/core.ts';
 import { found, missingFolder, must } from '../common/errors.ts';
 import { random } from '../common/values.ts';
-import type { Progress } from '../kiro/prompts.ts';
+import type { Progress } from '../agents/prompts.ts';
 import type { Parts } from '../parts.ts';
 import { realDir } from '../projects/place.ts';
 import * as Git from './git.ts';

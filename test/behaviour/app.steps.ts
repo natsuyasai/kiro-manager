@@ -73,6 +73,7 @@ import { trustNamed } from '../support/trust.ts';
 import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
 import { terminalSteps } from './terminal.steps.ts';
+import { toolSteps } from './tool.steps.ts';
 
 const AGREE = '配送日のAPI契約を決める';
 
@@ -569,7 +570,7 @@ const memoPlan = async (w: AppWorld, name: string, folder: string): Promise<void
   await w.planned();
 };
 
-// Kiroへの指示
+// セッションへの指示
 const guideOf = async (w: AppWorld, kind: GuideKind): Promise<GuideView> => {
   const x = await w.tool();
   return (await x.do('guides', { project: x.project }))[kind];
@@ -797,8 +798,11 @@ const letGo = async (w: AppWorld): Promise<void> =>
 
 export const appSteps: Steps<AppWorld> = {
   ...terminalSteps,
+  ...toolSteps,
   'メインセッションは、「{}」を待っていると分かる': async (w, label) => {
-    const stage = (['boot', 'model', 'reply'] as const).find((s) => STAGE_TEXT[s] === label);
+    const stage = (['boot', 'model', 'reply'] as const).find(
+      (s) => STAGE_TEXT[s] === label.replace(/^Kiroの/, ''),
+    );
     if (stage === undefined) throw new Error(`知らない段階です: ${label}`);
     await waitsAt(w, stage);
   },
@@ -1065,7 +1069,7 @@ export const appSteps: Steps<AppWorld> = {
   Kiroが受け取ったエージェントはない: async (w) => expect(await agentsTold(w)).toEqual([]),
   // モデルとエフォート
   モデルの一覧を読み込む: async (w) => {
-    await (await w.tool()).do('loadModels', {});
+    await (await w.tool()).do('loadModels', { tool: 'kiro' });
   },
   'メインセッションのモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) =>
     await setPick(w, null, model, effort),
@@ -1146,10 +1150,10 @@ export const appSteps: Steps<AppWorld> = {
     expect([v.main?.use, v.projects[0]?.used]).toEqual([null, undefined]);
   },
   'モデルの一覧は、理由を付けて読み込めないと分かる': async (w) => {
-    await expect((await w.tool()).do('loadModels', {})).rejects.toThrow(
+    await expect((await w.tool()).do('loadModels', { tool: 'kiro' })).rejects.toThrow(
       'モデルの一覧を受け取れませんでした',
     );
-    expect((await w.view()).models).toBeNull();
+    expect((await w.view()).models.kiro).toBeUndefined();
   },
   'Kiroは、モデルもエフォートも指定されていない': async (w) =>
     expect((await sets(w)).filter((l) => !l.startsWith('new '))).toEqual([]),
@@ -1634,7 +1638,7 @@ export const appSteps: Steps<AppWorld> = {
     const { text } = (await (await (await w.tool()).fetch(at)).json()) as { text: string };
     expect(text).toMatch(/^[+-]/m);
   },
-  '「{}」は、Kiroの編集機能以外による変更と分かる': async (w, file) => {
+  '「{}」は、編集機能以外による変更と分かる': async (w, file) => {
     const files = (await w.view()).tasks.at(-1)?.check?.files ?? [];
     expect(files.filter((f) => f.origin === 'unknown').map((f) => f.file)).toEqual([file]);
   },
@@ -3794,7 +3798,7 @@ export const appSteps: Steps<AppWorld> = {
     expect((await x.view()).places).toEqual([]);
   },
 
-  // Kiroへの指示
+  // セッションへの指示
   '作業のセッションの基本の指示を「{}」に変える': async (w, base) =>
     await guide(w, 'task', { base }),
   '作業のセッションの追加の指示を「{}」に変える': async (w, extra) =>
@@ -4091,9 +4095,12 @@ export const appSteps: Steps<AppWorld> = {
   },
   '画面が持っていない部分を、持っていることにして、今の状態を受け取る': async (w) => {
     const x = await w.tool();
-    const r = await x.fetch(`/api/state?project=${x.project}`, { headers: { 'x-have': '-' } });
-    const now = (await r.json()) as Wire;
-    await w.receive(haveText(now.sums));
+    // 2つの受け取りの間に、返事の後の知らせで変わった時は、受け取り直す
+    for (let i = 0; i < 40 && (i === 0 || Object.keys(w.wire.parts).length > 0); i++) {
+      const r = await x.fetch(`/api/state?project=${x.project}`, { headers: { 'x-have': '-' } });
+      const now = (await r.json()) as Wire;
+      await w.receive(haveText(now.sums));
+    }
   },
   '届いた分は、持っている分と合わせられない': (w) => {
     expect(w.wire.parts).toEqual({});

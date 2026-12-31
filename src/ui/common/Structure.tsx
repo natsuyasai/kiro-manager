@@ -110,7 +110,7 @@ export function Structure({
       </div>
       <p className="map-arrow">
         <ArrowDown size={16} aria-hidden="true" />
-        ほかのフォルダの作業は、作業ごとに別のKiroをワークスペースで起動
+        ほかのフォルダの作業は、作業ごとに別のセッションをワークスペースで開始
       </p>
       <div className="map-spaces">
         <p>

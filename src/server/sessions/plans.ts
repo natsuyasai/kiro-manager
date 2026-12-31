@@ -17,8 +17,8 @@ import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { unchecked } from '../changes/checks.ts';
 import { now, STOPPED } from '../common/values.ts';
-import type { Action } from '../kiro/blocks.ts';
-import { planApproved, planNow, planResumed } from '../kiro/lead-prompts.ts';
+import type { Action } from '../agents/blocks.ts';
+import { planApproved, planNow, planResumed } from '../agents/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
 
 const PAUSED: Record<PauseReason, string> = {

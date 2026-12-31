@@ -2,6 +2,8 @@
 import { FIRST_PICK } from '../../shared/models.ts';
 import { homeId, homePlace, isHome } from '../../shared/places.ts';
 import { PANE } from '../../shared/states.ts';
+import { TOOL_IDS, toolFor } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import type {
   Area,
   Mark,
@@ -21,7 +23,8 @@ const TOUCH_MS = 80;
 /** 1つのプロジェクトに残す、考えた内容の数。古いものから消す */
 const MAX_THOUGHTS = 200;
 
-export interface Kiro {
+/** 動かすツールのファイルと、先に付ける引数 */
+export interface Program {
   cmd: string;
   pre: string[];
   version: string;
@@ -31,7 +34,8 @@ export interface ManagerOptions {
   store: Store;
   /** 記録を置くフォルダ */
   data: string;
-  kiro: Kiro;
+  /** 見つかったツール */
+  tools: Partial<Record<ToolId, Program>>;
   practice: boolean;
   sample: boolean;
   /** 作業用コピーを置く場所の初めの値 */
@@ -176,6 +180,16 @@ export class Core {
       pick: FIRST_PICK,
       ...this.store.get('kv', 'settings'),
     };
+  }
+
+  /** このPCで見つかったツール */
+  get here(): ToolId[] {
+    return TOOL_IDS.filter((id) => this.options.tools[id] !== undefined);
+  }
+
+  /** プロジェクトのメインセッションか、ワークスペースの作業を進めるツール */
+  toolOf(x: Pick<Project | Place, 'tool'>): ToolId {
+    return toolFor(x.tool, this.here);
   }
 
   /** 作業の場所。登録したワークスペースか、プロジェクトのフォルダそのもの */

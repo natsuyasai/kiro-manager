@@ -5,7 +5,7 @@ import type { Agreement, Area, Ops, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { must } from '../common/errors.ts';
 import { now } from '../common/values.ts';
-import { agreementNote } from '../kiro/prompts.ts';
+import { agreementNote } from '../agents/prompts.ts';
 import type { Parts } from '../parts.ts';
 import * as Git from './git.ts';
 

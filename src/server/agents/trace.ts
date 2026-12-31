@@ -12,9 +12,9 @@ const MAX = 5_000_000;
 /** 同じ種類が続いた時に、まとめて書くまでの長さ */
 const GATHER_MS = 2000;
 
-const HEAD = `# Kiroとのやり取りの記録。時刻はUTC（Kiroのログと同じ）。
+const HEAD = `# ツールとのやり取りの記録。時刻はUTC（Kiroのログと同じ）。
 # 種類、順番、時刻、大きさだけを残しています。文の中身、コマンド、パス、名前、セッションの番号は書いていません。
-# → はKiroへ、← はKiroから。#は求めの番号で、答えにも同じ番号が付きます。
+# → はツールへ、← はツールから。#は求めの番号で、答えにも同じ番号が付きます。
 `;
 
 /** 決まった名前に見えるものだけを書く。中身が紛れ込まないようにする */
@@ -97,10 +97,27 @@ export class Line {
       this.note(`→ ${method}${option === '' ? '' : ` ${option}`}${this.#tag(id)} ${size(bytes)}`);
       return;
     }
+    const type = plain(m['type']);
+    if (type !== '') {
+      const what = plain(dig(m, 'request', 'subtype'));
+      this.note(`→ ${type}${what === '' ? '' : ` ${what}`} ${size(bytes)}`);
+      return;
+    }
     const code = dig(m, 'error', 'code');
     const how =
       typeof code === 'number' ? `誤り ${code}` : plain(dig(m, 'result', 'outcome', 'outcome'));
     this.note(`→ 答え ${this.#theirs.get(id) ?? '#?'} ${how}`);
+  }
+
+  /** 求めと答えの形が違うツールから届いたもの。種類の名前だけを渡す */
+  took(names: readonly string[], bytes: number): void {
+    this.#gather(
+      `← ${names
+        .map(plain)
+        .filter((x) => x !== '')
+        .join(' ')}`,
+      bytes,
+    );
   }
 
   got(m: Json, bytes: number): void {

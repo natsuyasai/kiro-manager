@@ -1,9 +1,9 @@
 // Kiroのワークフローの見張り。承認した1つだけを受け入れ、終わりの合図が来るまで「動いている」とみなす。
-import { flowActive, flowEnded, LEAD_TITLE } from '../../shared/states.ts';
-import type { FlowRun, FlowSign, FlowState, FlowStep, PlanStep } from '../../shared/types.ts';
-import { asJson, asList, asText, dig, isJson } from '../common/json.ts';
-import type { Json } from '../common/json.ts';
-import { now } from '../common/values.ts';
+import { flowActive, flowEnded, LEAD_TITLE } from '../../../shared/states.ts';
+import type { FlowRun, FlowSign, FlowState, FlowStep, PlanStep } from '../../../shared/types.ts';
+import { asJson, asList, asText, dig, isJson } from '../../common/json.ts';
+import type { Json } from '../../common/json.ts';
+import { now } from '../../common/values.ts';
 
 const RUN_STATES: readonly string[] = [
   'running',

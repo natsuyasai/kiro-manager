@@ -31,7 +31,7 @@ export interface Ground {
 type Reason = string | null;
 
 export const OUTSIDE = 'ワークスペースの外を使うか、外かどうか分からないコマンドです';
-export const HIDDEN = 'KiroかGitの設定フォルダを使うコマンドです';
+export const HIDDEN = 'ツールかGitの設定フォルダを使うコマンドです';
 const UNKNOWN = 'このアプリが内容を判断できないコマンドです';
 export const DELETES = 'ファイルやフォルダを削除するコマンドです';
 export const NETWORK = '外部との通信か、パッケージの追加をするコマンドです';
@@ -184,9 +184,9 @@ function isPlainGit(args: readonly string[]): boolean {
   return (known || args.length === 0) && !sets && !odd;
 }
 
-/** .gitと.kiroの中。Windowsは終わりの点と空白を無視する */
+/** .git、.kiro、.claudeの中。Windowsは終わりの点と空白を無視する */
 export const isHidden = (rel: string): boolean =>
-  rel.split('/').some((part) => /^\.(git|kiro)$/i.test(part.replace(/[. ]+$/, '')));
+  rel.split('/').some((part) => /^\.(git|kiro|claude)$/i.test(part.replace(/[. ]+$/, '')));
 
 export const isMove = (c: Command): boolean =>
   /^(cd|set-location)$/.test(plainName(c.words[0]?.text ?? ''));

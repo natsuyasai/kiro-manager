@@ -83,7 +83,7 @@ export const KINDS: Readonly<Record<OpKind, KindInfo>> = {
   guard: {
     name: '設定と記録',
     about:
-      'KiroとGitの設定フォルダと、このアプリの記録です。ここを変えられると、Kiroが自分の許可を広げられます。そのため、許可は選べません。',
+      'ツールとGitの設定フォルダと、このアプリの記録です。ここを変えられると、ツールが自分の許可を広げられます。そのため、許可は選べません。',
     sample: 'cat .kiro/settings.json',
     can: ['ask', 'deny'],
   },
@@ -149,8 +149,7 @@ export const RANGES: Readonly<
   },
   most: {
     name: '禁止した操作のほかは任せる',
-    about:
-      '確認で止まらずに進めます。禁止した操作は拒否し、理由をKiroに伝えて、別の方法で続けさせます。',
+    about: '確認で止まらずに進めます。禁止した操作は拒否し、理由を伝えて、別の方法で続けさせます。',
     range: every('allow', {
       outside: 'deny',
       loss: 'deny',
@@ -213,7 +212,7 @@ export function rangeProblem(range: AutoRange): string | null {
 
 /** 範囲を変えても、利用者が決めること */
 export const ALWAYS_ASKS =
-  '初めて使うフォルダ、Kiroからの質問、元に戻せない変更があるかもしれない結果、マージ。';
+  '初めて使うフォルダ、作業からの質問、元に戻せない変更があるかもしれない結果、マージ。';
 
 /** 種類を見分けられず、禁止していても動くことがあるもの */
 export const BLIND: readonly string[] = [

@@ -9,7 +9,7 @@ import { readKiroRules } from '../../src/server/approvals/kiro-file.ts';
 import { widerForm } from '../../src/server/approvals/learn.ts';
 import { judge } from '../../src/server/approvals/policy.ts';
 import type { Scope } from '../../src/server/approvals/policy.ts';
-import { readAdvice } from '../../src/server/kiro/advice-prompts.ts';
+import { readAdvice } from '../../src/server/agents/advice-prompts.ts';
 import { wrapsAnything } from '../../src/shared/commands.ts';
 import { RANGES } from '../../src/shared/range.ts';
 import { tempDir } from '../support/places.ts';

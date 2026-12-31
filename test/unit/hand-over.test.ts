@@ -6,7 +6,7 @@ import {
   isFromUser,
   MAX_NEWS,
   MAX_NEWS_CHARS,
-} from '../../src/server/kiro/lead-prompts.ts';
+} from '../../src/server/agents/lead-prompts.ts';
 
 const news = fc.string({ maxLength: 40 }).map((s) => `作業の知らせ ${s}`);
 const said = fc.string({ maxLength: 40 }).map((s) => fromUser(s, 'loose', null));

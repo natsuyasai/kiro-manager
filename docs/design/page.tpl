@@ -74,7 +74,7 @@ pre{overflow-x:auto;background:var(--zone);padding:10px;border-radius:6px;font-s
 <h3 style="margin-top:28px">前の版の記録は引き継がず、新しく始める</h3><p>記録の形が大きく変わるためです。前の版の記録、ブランチ、作業フォルダは消さずに残します。</p></section>
 
 <section class="band" id="plain"><h2>Gitのないフォルダでは、開始の前にバックアップを作成する</h2>
-<div class="g top2">{{PLAIN}}<div><h3>自動で許可するのは、元に戻せる編集だけ</h3><p>バックアップ済みのファイルと、新しいファイルの編集だけです。ほかの人やプログラムが途中で変えたファイルは、必ず聞きます。</p><h3>誰が変えたか分からないものは、分けて見せる</h3><p>Kiroの編集機能を通らなかった変更は、コマンドによるものか、あなたが変えたものかを見分けられません。別の一覧にして、初めは戻す対象に入れません。</p><h3>戻す前に、今の中身もバックアップする</h3><p>戻した後で気が変わっても、もう一度戻せます。</p><h3>守れないもの</h3><ul><li>1つ20MBを超えるファイル。名前を先に見せる</li><li>node_modulesなど、作り直せるフォルダ</li><li>フォルダの外で、コマンドがしたこと</li></ul><h3>同時に書くのは1つだけ</h3><p>同じワークスペースと、その上下のフォルダでは、書く作業を同時に動かしません。</p><h3>バックアップしたものは、勝手に消さない</h3><p>削除るまで残し、使っている大きさを設定に出します。</p></div></div></section>
+<div class="g top2">{{PLAIN}}<div><h3>自動で許可するのは、元に戻せる編集だけ</h3><p>バックアップ済みのファイルと、新しいファイルの編集だけです。ほかの人やプログラムが途中で変えたファイルは、必ず聞きます。</p><h3>誰が変えたか分からないものは、分けて見せる</h3><p>編集機能を通らなかった変更は、コマンドによるものか、あなたが変えたものかを見分けられません。別の一覧にして、初めは戻す対象に入れません。</p><h3>戻す前に、今の中身もバックアップする</h3><p>戻した後で気が変わっても、もう一度戻せます。</p><h3>守れないもの</h3><ul><li>1つ20MBを超えるファイル。名前を先に見せる</li><li>node_modulesなど、作り直せるフォルダ</li><li>フォルダの外で、コマンドがしたこと</li></ul><h3>同時に書くのは1つだけ</h3><p>同じワークスペースと、その上下のフォルダでは、書く作業を同時に動かしません。</p><h3>バックアップしたものは、勝手に消さない</h3><p>削除るまで残し、使っている大きさを設定に出します。</p></div></div></section>
 
 <section class="band" id="nomcp"><h2>MCPを使わなくても、ACPと承認の仕組みは使える</h2>
 <div class="g top2"><div><table class="stack"><thead><tr><th>項目</th><th>MCPなしで使えるか</th></tr></thead><tbody>
@@ -115,7 +115,7 @@ pre{overflow-x:auto;background:var(--zone);padding:10px;border-radius:6px;font-s
 <section class="band" id="ui"><h2>中央の会話の中で、許可も承認も終えられる</h2>
 <table class="stack"><thead><tr><th>画面</th><th>できること</th></tr></thead><tbody><tr><td>ホーム</td><td>全プロジェクトの、確認が必要なものを、待ち時間の長い順に並べる。プロジェクトを作る</td></tr><tr><td>プロジェクト</td><td>左のツリーに、プロジェクト、依頼、作業の3段。閉じていても、確認が必要な件数が出る。ツリーの＋から、プロジェクトとセッションをポップアップで追加できる。中央はメインセッションとの会話。許可、質問、結果の確認が、起きた順にカードで並ぶ。答えたカードは1行の記録になる。右は「詳細」。選んだ作業の様子、差分、Kiroとのやり取りが出て、その作業へ直接送信もできる</td></tr><tr><td>プロジェクト設定</td><td>ワークスペース、不要なデータの削除、許可の履歴、プロジェクトの表示名とフォルダ名</td></tr><tr><td>アプリ設定</td><td>送信キー（EnterかCtrl＋Enter）、同時に実行する数、保存先、hooks、Kiroの版とMCPが動いていないことの表示</td></tr></tbody></table>
 <div class="g top2" style="margin-top:28px"><figure><img src="shot-ask.png" alt="左に作業のツリー、中央の会話にコマンドの許可を求めるカード、右に選んだ作業の結果と差分が並ぶ画面" width="1360" height="860"><figcaption>コマンドの許可。答えると、選んだ内容の1行になる</figcaption></figure><figure><img src="shot-result.png" alt="中央の会話に共通仕様の承認カード、右にその差分と許可の履歴が並ぶ画面" width="1360" height="860"><figcaption>共通仕様の承認。長い差分は右の「詳細」で読む</figcaption></figure></div>
-<figure style="margin-top:28px"><img src="shot-plain.png" alt="中央の会話にGitのないフォルダの結果のカード、右に差分と、変更を元に戻す欄が並ぶ画面" width="1360" height="860"><figcaption>Gitなし。Kiroの編集機能を通っていない変更は分けて知らせ、選んだファイルだけ戻せる</figcaption></figure><p class="note" style="margin-top:14px">練習モードの本物の画面です。中身は模擬の相手が演じています。</p></section>
+<figure style="margin-top:28px"><img src="shot-plain.png" alt="中央の会話にGitのないフォルダの結果のカード、右に差分と、変更を元に戻す欄が並ぶ画面" width="1360" height="860"><figcaption>Gitなし。編集機能を通っていない変更は分けて知らせ、選んだファイルだけ戻せる</figcaption></figure><p class="note" style="margin-top:14px">練習モードの本物の画面です。中身は模擬の相手が演じています。</p></section>
 
 <section class="band z1" id="state"><h2>止まっている理由が、いつも1つに決まる</h2>
 <div class="g top2">{{STATE}}<div>{{WT}}<h3 style="margin-top:28px">worktreeで気をつけること</h3><ul><li>Gitに入れていない.kiroのファイルはコピーされないので、このアプリがコピーします。</li><li>「常に許可」はフォルダごとに保存されるため、新しいworktreeでは聞き直される可能性があります {{INF}}。</li></ul></div></div></section>
@@ -127,7 +127,7 @@ pre{overflow-x:auto;background:var(--zone);padding:10px;border-radius:6px;font-s
 <tr><td>終了</td><td>応答を止め、入力を閉じて数秒待つ。残っていれば、そのKiroから生まれたプロセスごと<code>taskkill /T /F</code>で止める</td><td>Windowsでは、Node.jsからの終了が必ず強制になるため {{OK}}</td></tr>
 <tr><td>置き去りの削除</td><td>番号、開始時刻、実行ファイルを台帳に残す。次の起動時に3つとも一致したものだけを止める</td><td>番号は使い回されるので、無関係なプログラムを止めないため</td></tr>
 <tr><td>シェル</td><td>PowerShell 7を入れておくことを勧める。Kiroは7があれば7を使う</td><td>5.1は、ファイルに書く時の文字コードがUTF-8にそろわない</td></tr>
-<tr><td>日本語</td><td>Kiroとの通信はUTF-8で、文字の途中で切れても壊れない読み方にする。ファイルの変更はシェルではなくKiroの編集機能で行うよう指示する。日本語を出すコマンドには、出力をUTF-8にする一文を付けさせる</td><td>日本語版Windowsでは、PowerShellの文字コードがUTF-8でないことがあり、出力が崩れうる。テストと差分はこのアプリが自分で読むので、画面の表示には影響しない</td></tr>
+<tr><td>日本語</td><td>Kiroとの通信はUTF-8で、文字の途中で切れても壊れない読み方にする。ファイルの変更はシェルではなく編集機能で行うよう指示する。日本語を出すコマンドには、出力をUTF-8にする一文を付けさせる</td><td>日本語版Windowsでは、PowerShellの文字コードがUTF-8でないことがあり、出力が崩れうる。テストと差分はこのアプリが自分で読むので、画面の表示には影響しない</td></tr>
 <tr><td>長いコマンド</td><td>裏に回ったコマンドが終わるまで、作業を「完了」にしない</td><td>V3は、60秒を超えたコマンドを初期設定で裏に回す {{OK}}</td></tr>
 <tr><td>worktreeの保存先</td><td>ユーザーフォルダの<code>kw</code>の下に短い名前で置く。設定で変えられる</td><td>約260文字の制限に、フロントの<code>node_modules</code>が触れやすい</td></tr>
 <tr><td>worktreeの準備</td><td>repoごとに準備コマンド（<code>npm ci</code>など）を登録し、作成後にこのアプリが実行する</td><td>Gitに入らない部品や<code>.env</code>は写らない</td></tr>

@@ -29,8 +29,11 @@ export function inside(root: string, file: string): string | null {
     while (!fs.existsSync(at)) {
       // 行き先のないリンクも中とみなさない
       if (linkExists(at)) return null;
+      const up = path.dirname(at);
+      // PCにないドライブ。上をたどっても、あるフォルダに着かない
+      if (up === at) return null;
       rest.unshift(path.basename(at));
-      at = path.dirname(at);
+      at = up;
     }
     const real = path.join(fs.realpathSync.native(at), ...rest);
     const top = fs.realpathSync.native(root);

@@ -2,9 +2,9 @@
 import { test as prop, fc } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { flowTool, judge } from '../../src/server/approvals/policy.ts';
-import { readReport, reportRule } from '../../src/server/kiro/blocks.ts';
-import { flowHandover } from '../../src/server/kiro/flow-prompts.ts';
-import { Flows, fold, leavesOf, readState, startOf } from '../../src/server/kiro/flows.ts';
+import { readReport, reportRule } from '../../src/server/agents/blocks.ts';
+import { flowHandover } from '../../src/server/agents/flow-prompts.ts';
+import { Flows, fold, leavesOf, readState, startOf } from '../../src/server/agents/kiro/flows.ts';
 import { flowActive, flowDone, flowEnded, flowSteps, LEAD_TITLE } from '../../src/shared/states.ts';
 import type { FlowRun, PlanStep } from '../../src/shared/types.ts';
 

@@ -9,10 +9,10 @@ import { AdvicePanel } from './Advice.tsx';
 import { RangeChoice } from './Range.tsx';
 
 const CHOICES: readonly [Trust, string][] = [
-  ['each', '作業の開始、Kiroへの回答、結果の確認のたびに、カードで確認します。'],
+  ['each', '作業の開始、作業への回答、結果の確認のたびに、カードで確認します。'],
   [
     'plan',
-    '計画を1回承認すると、その中の開始、Kiroへの回答、結果の確認は、メインセッションが進めます。',
+    '計画を1回承認すると、その中の開始、作業への回答、結果の確認は、メインセッションが進めます。',
   ],
   ['all', '計画を会話に見せた後、承認を待たずに始めます。'],
 ];
@@ -101,7 +101,7 @@ export function AutoSection({
     <section className="stack" aria-label="自動承認">
       <h2>自動承認</h2>
       <p className="mut">
-        オンの間は、Kiroの操作を確認せずに進めます。オンとオフは、会話の入力欄のそばのスイッチで切り替えます。今は
+        オンの間は、操作を確認せずに進めます。オンとオフは、会話の入力欄のそばのスイッチで切り替えます。今は
         {project.auto ? 'オン' : 'オフ'}です。
       </p>
       <RangeChoice project={project} plain={plain} />

@@ -1,8 +1,8 @@
 // このアプリを作る部分の一覧。部分どうしは、これを通して呼び合う。
 import type { Core } from './common/core.ts';
-import type { Actors } from './kiro/actors.ts';
-import type { Guides } from './kiro/guides.ts';
-import type { Models } from './kiro/models.ts';
+import type { Actors } from './agents/actors.ts';
+import type { Guides } from './agents/guides.ts';
+import type { Models } from './agents/models.ts';
 import type { RuleBook } from './approvals/book.ts';
 import type { Advisor } from './approvals/advisor.ts';
 import type { Permits } from './approvals/permits.ts';

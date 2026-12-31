@@ -1,11 +1,13 @@
 // 詳細の、ワークスペースを選んだ時の中身。
 import type { ReactNode } from 'react';
+import { TOOLS } from '../../shared/tools.ts';
 import type { PlaceView, ProjectView, TaskView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, PathText } from '../common/parts.tsx';
 import { AgentSection } from '../common/Kit.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { MissingPlace } from '../common/MoveDialog.tsx';
+import { toolOf, ToolSection } from '../common/tool.tsx';
 import { gitText } from '../common/Structure.tsx';
 import { TaskGroups } from './Works.tsx';
 
@@ -32,8 +34,14 @@ export function PlacePane({
   onTerm: (id: string) => void;
 }): ReactNode {
   const action = useAction();
+  const tool = toolOf(view, place);
+  const target = { name: place.name, project: place.project, place: place.id, tool };
   const openTerm = async (): Promise<void> => {
-    const made = await action.run('openTerm', { project: project.id, place: place.id });
+    const made = await action.run('openTerm', {
+      project: project.id,
+      place: place.id,
+      shell: null,
+    });
     if (made !== null) onTerm(made.id);
   };
   return (
@@ -100,19 +108,21 @@ export function PlacePane({
           </Button>
         </div>
       </section>
+      <ToolSection key={`tool ${place.id}`} target={target} view={view} />
       <ModelSection
-        key={place.id}
-        target={{ name: place.name, project: place.project, place: place.id, pick: place.pick }}
-        models={view.models}
-        standard={view.settings.pick}
+        key={`${place.id} ${tool}`}
+        target={{ ...target, pick: place.pick }}
+        view={view}
       />
-      <AgentSection
-        key={`agent ${place.id}`}
-        name={place.name}
-        project={place.project}
-        place={place.id}
-        agent={place.agent}
-      />
+      {TOOLS[tool].can.agents ? (
+        <AgentSection
+          key={`agent ${place.id}`}
+          name={place.name}
+          project={place.project}
+          place={place.id}
+          agent={place.agent}
+        />
+      ) : null}
     </>
   );
 }

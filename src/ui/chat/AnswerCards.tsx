@@ -148,7 +148,7 @@ export function ReplyCard({
       {task.state === 'unread' ? (
         <p>
           理由: {task.why}
-          。「詳細を開く」でKiroとのやり取りを読んで、終わっているかどうかを判断してください。
+          。「詳細を開く」でやり取りを読んで、終わっているかどうかを判断してください。
         </p>
       ) : (
         <p className="lines">{task.why === '' ? report?.summary : task.why}</p>
@@ -220,7 +220,7 @@ export function StoppedCard({ task, place, area = null, onDone }: TaskProps): Re
             : 'まだ何も変更していません。'}
         </dd>
         <dt>再開すると</dt>
-        <dd>これまでの記録をKiroに渡し、続きから進めます。</dd>
+        <dd>これまでの記録を渡し、続きから進めます。</dd>
       </dl>
       <Alert>{action.error}</Alert>
       <div className="actions">
@@ -293,11 +293,11 @@ export function MainStoppedCard({ project, view, onDone }: MainProps & { view?: 
           先に、会話の上の「フォルダを付け直す」で、移動先を選んでください。その後で、続きから再開できます。
         </p>
       )}
-      <p className="mut">会話は残っています。再開すると、これまでの記録をKiroに渡して続けます。</p>
+      <p className="mut">会話は残っています。再開すると、これまでの記録を渡して続けます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions">
         {view === undefined || !MODEL_TROUBLE.test(project.mainWhy) ? null : (
-          <ResumeModel view={view} value={model} onChange={setModel} />
+          <ResumeModel view={view} project={project} value={model} onChange={setModel} />
         )}
         <Button
           {...(project.disk.found ? { tone: 'primary' as const } : {})}

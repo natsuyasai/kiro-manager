@@ -14,7 +14,7 @@ import type {
 } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, messageOf, missingFolder, must } from '../common/errors.ts';
-import { afterCheck } from '../kiro/lead-prompts.ts';
+import { afterCheck } from '../agents/lead-prompts.ts';
 import { killTree } from '../common/proc.ts';
 import { cut, Tail } from '../common/text.ts';
 import { MAX_SHOWN, now } from '../common/values.ts';
@@ -222,7 +222,7 @@ export class Checks {
       const unknown = s.files.filter((f) => f.origin === 'unknown' && !f.undone).length;
       if (unknown > 0) {
         notes.push(
-          `${unknown}件は、Kiroの編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
+          `${unknown}件は、編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
         );
       }
       if (keep.lost.length > 0) {

@@ -23,9 +23,9 @@ import { Core } from './common/core.ts';
 import type { ManagerOptions } from './common/core.ts';
 import { killTree, procs, same } from './common/proc.ts';
 import { CLOSED, mainId, now } from './common/values.ts';
-import { Actors } from './kiro/actors.ts';
-import { Guides } from './kiro/guides.ts';
-import { Models } from './kiro/models.ts';
+import { Actors } from './agents/actors.ts';
+import { Guides } from './agents/guides.ts';
+import { Models } from './agents/models.ts';
 import { doOp } from './ops.ts';
 import type { Doable, Doer } from './ops.ts';
 import type { Json } from './common/json.ts';
@@ -164,7 +164,8 @@ const doerOf = (p: Parts): Doer => ({
   setProjectGuide: (a) => p.memory.setProjectGuide(a),
   setNote: (a) => p.memory.setNote(a),
   dropNote: (a) => p.memory.dropNote(a),
-  loadModels: async () => await p.models.load(),
+  loadModels: async (a) => await p.models.load(a),
+  setTool: (a) => p.models.setTool(a),
   setPick: (a) => p.models.setPick(a),
   kit: (a) => p.kit.look(a),
   setAgent: (a) => p.kit.setAgent(a),

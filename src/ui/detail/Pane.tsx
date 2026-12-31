@@ -26,7 +26,7 @@ import {
   StatusChip,
   TaskChip,
 } from '../common/parts.tsx';
-import { changeAhead, NO_PICK, usageText } from '../../shared/models.ts';
+import { changeAhead, NO_PICK, standardFor, usageText } from '../../shared/models.ts';
 import { Reply } from '../common/Reply.tsx';
 import { DropTask } from '../common/DropTask.tsx';
 import { AgentSection } from '../common/Kit.tsx';
@@ -45,6 +45,9 @@ import { MANY, WorkList } from './Works.tsx';
 import type { Many } from './Works.tsx';
 import { grouped, sought, worksOf } from '../common/works.ts';
 import type { Work } from '../common/works.ts';
+import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
+import { toolOf, toolOfTask, ToolSection } from '../common/tool.tsx';
 import { flowGoing, flowShown } from '../../shared/flow-view.ts';
 import { isOwn, MAIN, placeName, spots, stepsOf, turnOf, visible } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
@@ -52,17 +55,21 @@ import type { Selected } from '../common/select.ts';
 /** Kiroが知らせた、実際に使ったモデル */
 function Used({
   use,
+  tool,
   pick = NO_PICK,
   view,
   over = false,
 }: {
   use: KiroUse;
+  tool: ToolId;
   pick: KiroPick | undefined;
   view: View;
   /** もう続きのない作業 */
   over?: boolean;
 }): ReactNode {
-  const next = over ? null : changeAhead(use, pick, view.settings.pick, view.models);
+  const next = over
+    ? null
+    : changeAhead(use, pick, standardFor(tool, view.settings.pick), view.models[tool] ?? null);
   return (
     <>
       <p>
@@ -352,7 +359,13 @@ function Info({ view, task, area }: { view: View; task: TaskView; area: Area | n
       {use === undefined && task.warn === '' ? null : (
         <div className="stack">
           {use === undefined ? null : (
-            <Used use={use} pick={place?.pick} view={view} over={!isOpen(task.state)} />
+            <Used
+              use={use}
+              tool={toolOfTask(view, task)}
+              pick={place?.pick}
+              view={view}
+              over={!isOpen(task.state)}
+            />
           )}
           {task.warn === '' ? null : <Care>{task.warn}</Care>}
         </div>
@@ -539,6 +552,8 @@ function ProjectInfo({
 }): ReactNode {
   const { agreement } = project;
   const places = view.places.filter((p) => p.project === project.id);
+  const tool = toolOf(view, project);
+  const target = { name: 'メインセッション', project: project.id, place: null, tool };
   const use = view.main?.use ?? project.used;
   return (
     <>
@@ -566,24 +581,18 @@ function ProjectInfo({
           onAdd={onAddPlace}
         />
       </Fold>
-      <ModelSection
-        target={{
-          name: 'メインセッション',
-          project: project.id,
-          place: null,
-          pick: project.pick,
-        }}
-        models={view.models}
-        standard={view.settings.pick}
-      >
-        {use === undefined ? null : <Used use={use} pick={project.pick} view={view} />}
+      <ToolSection target={target} view={view} />
+      <ModelSection key={tool} target={{ ...target, pick: project.pick }} view={view}>
+        {use === undefined ? null : <Used use={use} tool={tool} pick={project.pick} view={view} />}
       </ModelSection>
-      <AgentSection
-        name="メインセッション"
-        project={project.id}
-        place={null}
-        agent={project.agent}
-      />
+      {TOOLS[tool].can.agents ? (
+        <AgentSection
+          name="メインセッション"
+          project={project.id}
+          place={null}
+          agent={project.agent}
+        />
+      ) : null}
       {agreement === null ? null : (
         <section className="stack" aria-label="共通仕様">
           <h3>共通仕様</h3>
@@ -739,6 +748,7 @@ export function Pane({
   const [many, setMany] = useState(MANY);
   /** 選んだターミナル */
   const [term, setTerm] = useState<string | null>(null);
+  const [shell, setShell] = useState<string | null>(null);
   const task = view.tasks.find((t) => t.id === now);
   const place = view.places.find((p) => p.id === now);
   const works = worksOf(view, project);
@@ -846,7 +856,14 @@ export function Pane({
         <div className="pane-term">
           {top}
           {tabs}
-          <Terms view={view} project={project} picked={term} onPick={setTerm} />
+          <Terms
+            view={view}
+            project={project}
+            picked={term}
+            shell={shell}
+            onPick={setTerm}
+            onShell={setShell}
+          />
         </div>
       ) : (
         <div className="pane-scroll" key={now}>

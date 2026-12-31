@@ -16,13 +16,14 @@ const HIDE = new Set([
   '.aws',
   '.gnupg',
   '.kiro',
+  '.claude',
   '$recycle.bin',
   'system volume information',
 ]);
 
 const NEAR_SCAN = 200;
 const hasWork = (dir: string): boolean =>
-  ['.git', '.kiro'].some((f) => fs.existsSync(path.join(dir, f)));
+  ['.git', '.kiro', '.claude'].some((f) => fs.existsSync(path.join(dir, f)));
 
 /** 中にあるフォルダのうち、リポジトリか、.kiroのあるもの。読めない所は、ないものとして扱う */
 export function worksIn(dir: string): FolderItem[] {
