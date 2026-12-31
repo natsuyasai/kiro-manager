@@ -18,17 +18,17 @@ module agents {
   var holds: Agent         // その会話が従っている、エージェントの指示
   var cast: Agent          // このアプリが、その会話に指定したと覚えているエージェント
   var handed: bool         // 記録用: 新しい会話に、これまでの記録を渡した
-  var recasts: int         // 記録用: エージェントを変えたために、会話を始め直した数
+  var recast: bool         // 記録用: エージェントを変えたために、会話を始め直したことがある
   var wrong: bool          // 選んだものと違うエージェントの指示で応答した
   var lost: bool           // 記録を渡さずに、会話を始め直した
   var needless: bool       // 始め直さなくてよいのに、始め直した
 
   action init = all { nondet t = Set(Kiro, Claude).oneOf() tool' = t, chosen' = Standard, live' = false, begun' = false,
-    holds' = Standard, cast' = Standard, handed' = false, recasts' = 0, wrong' = false, lost' = false, needless' = false }
+    holds' = Standard, cast' = Standard, handed' = false, recast' = false, wrong' = false, lost' = false, needless' = false }
 
   /** 利用者が、エージェントを選び直す。会話は、そのまま */
   action pick(a: Agent): bool = all { a != chosen, chosen' = a, tool' = tool, live' = live, begun' = begun, holds' = holds,
-    cast' = cast, handed' = handed, recasts' = recasts, wrong' = wrong, lost' = lost, needless' = needless }
+    cast' = cast, handed' = handed, recast' = recast, wrong' = wrong, lost' = lost, needless' = needless }
 
   /** 途中では変えられないツールで、指定したものと、選んだものが違う（outgrown） */
   val outgrown = FIX_ONCE and tool == Claude and live and begun and cast != chosen
@@ -41,7 +41,7 @@ module agents {
     all {
       live' = true, begun' = true, holds' = after, cast' = chosen,
       handed' = (fresh and live),
-      recasts' = if (outgrown) recasts + 1 else recasts,
+      recast' = (recast or outgrown),
       wrong' = (wrong or after != chosen),
       lost' = lost,
       needless' = (needless or (outgrown and cast == chosen)),
@@ -51,18 +51,18 @@ module agents {
 
   /** 会話が終わる。アプリを起動し直した時や、止めた時 */
   action ends = all { live, live' = false, begun' = false, holds' = Standard, cast' = Standard, handed' = false,
-    tool' = tool, chosen' = chosen, recasts' = recasts, wrong' = wrong, lost' = lost, needless' = needless }
+    tool' = tool, chosen' = chosen, recast' = recast, wrong' = wrong, lost' = lost, needless' = needless }
 
   action step = any { nondet a = AGENTS.oneOf() pick(a), turn, ends }
 
   /** S1 応答は、いつも、選んだエージェントの指示で進む */
   val rightAgent = not(wrong)
   /** S2 Kiroでは、エージェントを変えても、会話を始め直さない */
-  val kiroKeepsTalk = (tool == Kiro) implies (recasts == 0)
+  val kiroKeepsTalk = (tool == Kiro) implies not(recast)
   /** S3 エージェントを変えていなければ、始め直さない */
   val neverNeedless = not(needless)
   // 確かめ用: わざと破れるはずの性質。Claude Codeで、始め直しが起きること
-  val sawRecast = recasts == 0
+  val sawRecast = not(recast)
 }
 module agents_before { import agents(FIX_ONCE = false).* }
 module agents_now { import agents(FIX_ONCE = true).* }
