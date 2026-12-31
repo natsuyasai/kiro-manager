@@ -58,6 +58,9 @@ export class Tasks {
       mode: a.mode,
       agreement: this.#parts.agreements.giveAgreement(t, a),
       handed: t.handed === undefined ? null : this.#parts.handed.dirOf(t.id),
+      apart: isHome(t.place)
+        ? this.#parts.own.namesakes(this.#core.projectOf(t.project)).map((s) => s.folder)
+        : [],
       windows: WIN,
     });
     const way = t.rounds === undefined ? flowIntro : goalIntro;
@@ -112,6 +115,7 @@ export class Tasks {
     const old = this.#parts.actors.running.get(t.id);
     if (old !== undefined && !old.agent.dead) return { actor: old, text };
     await this.#parts.actors.stopActor(t.id);
+    this.#parts.own.forget(t.id);
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
     const keep = this.#parts.areas.keepOf(w);
     const reads = [
@@ -144,9 +148,9 @@ export class Tasks {
         // 計画は、もう利用者が承認している。同じことを2回は聞かない
         if (starts && flow?.approved === true) return true;
         const edits = w.mode === 'read' ? 'read' : 'free';
-        const fences = isHome(w.place)
-          ? this.#parts.own.fences(this.#core.projectOf(t.project))
-          : [];
+        const { own } = this.#parts;
+        const home = isHome(w.place) ? this.#core.projectOf(t.project) : null;
+        const fences = home === null ? [] : own.fences(home);
         const step = actor.flows.nameOf(session);
         const label = step === '' ? who.label : `${who.label}、段「${step}」`;
         const yes = await this.#parts.permits.decide(
@@ -157,6 +161,7 @@ export class Tasks {
             edits,
             reads,
             fences,
+            namesakes: home === null ? [] : own.namesakes(home),
             noBackup: fences.length > 0,
             copy: w.mode === 'worktree',
           },
@@ -172,6 +177,7 @@ export class Tasks {
       },
       onPassed: (tool) => this.#parts.permits.passed(who, w.dir, w.cwd, tool),
       onDone: (tool) => {
+        if (isHome(w.place)) this.#parts.own.landed(t.id, this.#core.projectOf(t.project), tool);
         if (keep === null || tool['kind'] !== 'edit') return;
         for (const f of placesIn(w.dir, tool)) keep.edited(f);
       },
@@ -323,6 +329,9 @@ export class Tasks {
     }
     const { report } = r;
     this.#core.setTask(t, { retried: undefined });
+    // ワークスペースに入れるはずだったファイルは、報告と一緒に、メインセッションに任せ直してもらう
+    const stray = this.#parts.own.strayed(this.#core.projectOf(t.project), t.id);
+    if (stray !== '') this.#parts.main.inform(t.project, stray, '', true, { task: t.id });
     const why = report.status === 'blocked' ? report.summary : '';
     const state = stateAfterReport(t.kind, report);
     if (state === 'check') {

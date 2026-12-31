@@ -336,7 +336,8 @@ async function put(t: Talk, file: string, body: string): Promise<boolean> {
     content: [{ type: 'diff', path: p, oldText: null, newText: body }],
   });
   await sleep(SLOW);
-  const allowed = await permit(t.id, id);
+  // 本物は、自分の設定で許可された書き込みについて、許可を求めない
+  const allowed = bad('freewrite') || (await permit(t.id, id));
   if (gone(t)) return await never();
   if (!allowed) {
     progress(t, id, 'failed');
@@ -654,8 +655,23 @@ function begin(r: Request): Json[] {
 const HELP = 'YYYY-MM-DD の形のまま出してください。値がない時は「未定」です。';
 const send = (task: string, text: string): Json => ({ type: 'send', task, text });
 
-/** 自分でプロジェクトのフォルダに書く依頼 */
-async function ownWork(t: Talk, q: string): Promise<string | null> {
+/** ワークスペースと同じ名前の別のフォルダに書こうとして、断られた理由 */
+const STRAY = /ワークスペース「([^」]+)」の本当のフォルダは/;
+/** 断られた理由が、応答の途中で届くのを待つ */
+async function toldWhy(t: Talk): Promise<boolean> {
+  if (bad('nosteer')) return false;
+  for (const end = Date.now() + 3000; t.steers.length === 0 && Date.now() < end;) await sleep(20);
+  const why = t.steers.some((s) => STRAY.test(s.text));
+  await readSteers(t);
+  return why;
+}
+/** そのワークスペースの作業に任せ直す計画 */
+const handOff = (place: string, title = 'レポート'): Json[] => [
+  { type: 'plan', goal: title, steps: [step(place, 'work', title, `${title}.md を作る。`)] },
+];
+
+/** 自分でプロジェクトのフォルダに書く依頼。することか、書いた結果を返す */
+async function ownWork(t: Talk, q: string): Promise<string | Json[] | null> {
   const said = q.slice([...q.matchAll(/利用者から(?:（.*?）)?:\n/g)].at(-1)?.index ?? q.length);
   const file = /お知らせ/.test(said)
     ? 'お知らせ.md'
@@ -663,9 +679,11 @@ async function ownWork(t: Talk, q: string): Promise<string | null> {
       ? 'メモ.md'
       : 'レポート.md';
   if (!/レポート|お知らせの文|メモに追記/.test(said)) return null;
-  const at = /資料の中/.test(said) ? `資料/${file}` : file;
+  const dir = /([^\s「」]+)の中に/.exec(said)?.[1];
+  const at = dir === undefined ? file : `${dir}/${file}`;
   const before = has(t, at) ? read(t, at) : '# まとめ\n';
-  if (!(await put(t, at, `${before}メインセッションの追記\n`))) return '書き込みを拒否されました。';
+  if (!(await put(t, at, `${before}メインセッションの追記\n`)))
+    return dir !== undefined && (await toldWhy(t)) ? handOff(dir) : '書き込みを拒否されました。';
   const run = process.env['KM_MAINRUN'] ?? '';
   if (run !== '' && !(await shell(t, run))) return 'コマンドを拒否されました。';
   return `${at} に書きました。`;
@@ -812,6 +830,12 @@ function toNews(r: Request, news: string): Answer {
     };
   }
   if (bad('mainsilent')) return { actions: [] };
+  const stray = STRAY.exec(news)?.[1];
+  // 作業が断られたのなら、その作業の題名のファイルを、ワークスペースの作業に任せ直す
+  if (stray !== undefined) {
+    const title = /^作業 t\d+「(?:[^」]+\/)?([^」/]+)」/.exec(news)?.[1];
+    return { actions: handOff(stray, title).map((a) => ({ ...a, request: r.id })) };
+  }
   // 調べるだけの依頼なら、分かったことを伝えて終える
   if (/^調査 t\d+（.*が終わりました/.test(news) && bad('mainscout') && r.waits !== '') {
     const text = r.waits;
@@ -893,7 +917,7 @@ function lead(t: Talk, q: string): { words: string; actions: Json[] } {
   learn(t, q);
   const text = q.replace(/\n\n---\n返答のいちばん最後に[\s\S]*$/, '');
   const start =
-    /^(?:［依頼 k\d+］)?(利用者から(（.*?）)?:|利用者が|作業 t|調査 t|共通仕様|今、|計画|新しい依頼|（今の依頼|「)/;
+    /^(?:［依頼 k\d+］)?(利用者から(（.*?）)?:|利用者が|作業 t|調査 t|共通仕様|今、|計画|新しい依頼|（今の依頼|前の応答で|「)/;
   const parts: string[] = [];
   for (const part of text.split('\n\n')) {
     if (start.test(part) || parts.length === 0) parts.push(part);
@@ -1051,7 +1075,7 @@ async function playMain(t: Talk, whole: string): Promise<void> {
   if (/利用者から[^\n]*:\n[^\n]*見張り/.test(q)) await watchFiles(t);
   const done = await ownWork(t, q);
   if (done !== null) {
-    const actions = [{ type: 'finish', summary: done }];
+    const actions = typeof done === 'string' ? [{ type: 'finish', summary: done }] : done;
     const name = {
       type: 'request',
       name: 'own',
@@ -1060,7 +1084,7 @@ async function playMain(t: Talk, whole: string): Promise<void> {
     const loose = /(?:^|\n)利用者から:\n/.test(q);
     const mine = loose ? [name, ...actions.map((a) => ({ ...a, request: 'own' }))] : actions;
     const kept = t.planning ? mine : [];
-    const words = kept.length > 0 ? '' : done;
+    const words = kept.length > 0 || typeof done !== 'string' ? '' : done;
     await say(t.id, words + block('manager', JSON.stringify({ v: 1, key: t.key, actions: kept })));
     return;
   }
@@ -1168,9 +1192,11 @@ async function deliver(t: Talk, q: string): Promise<Report> {
     body += fs.readFileSync(path.join(dir ?? '', name), 'utf8');
   }
   const done = await put(t, file, `# 作業が作った成果物\n\n${body}`);
-  return done
-    ? { status: 'done', summary: `${file} を作りました。` }
-    : { status: 'blocked', summary: '書き込みを断られました。' };
+  if (done) return { status: 'done', summary: `${file} を作りました。` };
+  // 作らなかったものは、メインセッションが、ワークスペースの作業に分ける
+  if (await toldWhy(t))
+    return { status: 'done', summary: `${file} は、ここでは作りませんでした。` };
+  return { status: 'blocked', summary: '書き込みを断られました。' };
 }
 
 function research(t: Talk): Report {
