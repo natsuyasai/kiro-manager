@@ -2557,7 +2557,7 @@ export const appSteps: Steps<AppWorld> = {
       await x.until((v) => act(v)?.packing, 'まとめている途中');
       await x.do('tell', { id, text });
       const place = (await workspaceOf(w, at)).id;
-      // 送った文が、まとめ終わるのを待ち始めてから、変える。まとめるのには、1秒かかる
+      // 送った文が、まとめ終わるのを待ち始めてから、変える。この間、ツールはまだまとめている
       await sleep(300);
       await setAgent(w, place, agent);
       await packed;

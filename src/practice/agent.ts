@@ -11,6 +11,8 @@ import { LineReader } from '../server/common/text.ts';
 const BAD = new Set((process.env['KM_BAD'] ?? '').split(',').filter((x) => x !== ''));
 const bad = (name: string): boolean => BAD.has(name);
 const SLOW = Number(process.env['KM_SLOW'] ?? 250);
+/** 会話をまとめるのにかかる時間 */
+const PACK_MS = Number(process.env['KM_PACK_MS'] ?? 1000);
 /** ワークフローの途中で、続きの合図を待つ長さの上限 */
 const HOLD_MS = Number(process.env['KM_FLOW_QUIET'] ?? 60_000);
 /** 応答のたびに知らせる、コンテキスト使用量。なければ応答のたびに少しずつ増やし、noneなら知らせない */
@@ -1861,7 +1863,7 @@ async function receive(m: Json): Promise<void> {
         update(t.id, { sessionUpdate: 'compaction_update', compactionId, status });
       tell('in_progress');
       // まとめている途中の画面を見られるように、少し待つ
-      await sleep(1000);
+      await sleep(PACK_MS);
       tell('completed');
       info(t.id, { kind: 'context_usage', usagePercentage: 4 });
       ok({ success: true });

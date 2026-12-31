@@ -31,7 +31,8 @@ const both = (home: string): string[] => [
 async function open(w: AppWorld, env: Record<string, string> = {}, bad = 'record'): Promise<void> {
   const home = path.join(TMP, randomBytes(4).toString('hex'));
   fs.mkdirSync(home, { recursive: true });
-  w.options = { home, args: both(home), env, bad };
+  // 先の手順で決めた、ツールへの設定は残す
+  w.options = { home, args: both(home), env: { ...w.options.env, ...env }, bad };
   await w.tool();
 }
 const setApp = async (w: AppWorld, name: string): Promise<void> => {
@@ -113,6 +114,10 @@ const UNREADABLE: Record<string, string> = {
 };
 
 export const toolSteps: Steps<AppWorld> = {
+  // 遅いPCでも、まとめ終わる前に、次の操作が間に合うようにする
+  'ツールは、会話をまとめるのに時間がかかる': (w) => {
+    w.options = { ...w.options, env: { ...w.options.env, KM_PACK_MS: '5000' } };
+  },
   'Claude Codeを使うことにして、サンプルのフォルダを開いている': async (w) => {
     await open(w, {}, 'record,setlog');
     await setApp(w, 'Claude Code');
