@@ -49,17 +49,18 @@ function Choices({
               name={name}
               checked={now === id}
               disabled={disabled || (version === undefined && now !== id)}
+              aria-label={TOOLS[id].name}
               aria-describedby={note}
               onChange={() => onPick(id)}
             />
             <span>
-              {TOOLS[id].name}
+              {TOOLS[id].name}{' '}
               <small id={note} className="mut">
                 {version === undefined
-                  ? '　このPCに見つかりません'
+                  ? '（このPCに見つかりません）'
                   : version === ''
-                    ? '　このPCにあります'
-                    : `　バージョン ${version}`}
+                    ? '（このPCにあります）'
+                    : `（バージョン ${version}）`}
               </small>
             </span>
           </label>

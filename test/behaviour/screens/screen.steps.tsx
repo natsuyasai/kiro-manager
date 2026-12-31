@@ -3801,7 +3801,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     ).toBeDisabled(),
   '窓で「{}」を選ぶ': async (w, name) => {
     const box = within(await w.canvas.findByRole('dialog'));
-    await userEvent.click(box.getByRole('radio', { name: new RegExp(`^${name}`) }));
+    await userEvent.click(box.getByRole('radio', { name }));
   },
   窓でEscを押す: async (w) => {
     await w.canvas.findByRole('dialog');
@@ -3809,7 +3809,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '窓の「{}」は選べず、「{}」と出ている': async (w, name, text) => {
     const box = within(await w.canvas.findByRole('dialog'));
-    const radio = box.getByRole('radio', { name: new RegExp(`^${name}`) });
+    const radio = box.getByRole('radio', { name });
     await expect(radio).toBeDisabled();
     await expect(radio).toHaveAccessibleDescription(expect.stringContaining(text));
   },
