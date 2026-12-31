@@ -259,7 +259,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     place: a['place'] === null ? null : text(a, 'place'),
     agent: text(a, 'agent'),
   }),
-  setStandard: (a) => ({ model: text(a, 'model'), effort: text(a, 'effort') }),
+  setStandard: (a) => ({ tool: toolIn(a), model: text(a, 'model'), effort: text(a, 'effort') }),
   setTheme: (a) => ({ theme: theme(a) }),
   setPane: (a) => ({ width: whole(a, 'width') }),
   setTree: (a) => ({ open: yes(a, 'open') }),

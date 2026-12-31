@@ -1,4 +1,4 @@
-// フォルダの .kiro にある、エージェント、スキル、保存した指示を選ぶ部品。
+// フォルダの、ツールの設定フォルダ（.kiro や .claude）にある、エージェント、スキル、保存した指示を選ぶ部品。
 import { BookOpen } from 'lucide-react';
 import { useContext, useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -7,6 +7,7 @@ import type { KitItem } from '../../shared/kit.ts';
 import { TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import { ClientContext, messageOf, useAction } from './client.ts';
+import { useTool } from './tool.tsx';
 import { Alert, Button, Care, IconButton, Modal } from './parts.tsx';
 
 interface Loaded {
@@ -60,14 +61,14 @@ export function AgentSection({
   tool: ToolId;
 }): ReactNode {
   const id = useId();
-  const { name: toolName, folder } = TOOLS[tool];
+  const { name: toolName, kit, agentOnce } = TOOLS[tool];
   const action = useAction();
   const { items } = useKit(project);
   const all = (items ?? []).filter((i) => i.kind === 'agent' && i.place === place);
   if (items === null || (all.length === 0 && agent === '')) return null;
   const now = all.find((i) => i.name === agent);
   const problem =
-    agent === '' ? '' : (now?.bad ?? `フォルダの ${folder}/agents に、定義がありません。`);
+    agent === '' ? '' : (now?.bad ?? `フォルダの ${kit.agents} に、定義がありません。`);
   const usable = all.filter((i) => i.bad === '' || i.name === agent);
   const blocked = all.filter((i) => !usable.includes(i));
   return (
@@ -98,7 +99,10 @@ export function AgentSection({
       ))}
       <Alert>{action.error}</Alert>
       <p id={`${id}-hint`} className="hint">
-        フォルダの {folder}/agents にある定義で進めます。変更は、次の応答から効きます。
+        フォルダの {kit.agents} にある定義で進めます。変更は、次の応答から効きます。
+        {agentOnce
+          ? `${toolName}では、会話の途中でエージェントを変えられないため、変えた後は、記録を引き継いだ新しいセッションで進めます。`
+          : ''}
       </p>
     </section>
   );
@@ -111,6 +115,7 @@ function KitList({
   project: string;
   onPick: (item: KitItem) => void;
 }): ReactNode {
+  const { name, folder, kit } = useTool();
   const { items, error } = useKit(project);
   const all = (items ?? []).filter((i) => i.kind !== 'agent');
   if (items === null) return <output className="mut">フォルダを確認しています…</output>;
@@ -119,9 +124,9 @@ function KitList({
       <Alert>{error}</Alert>
       {all.length > 0 || error !== null ? null : (
         <p>
-          まだありません。フォルダの <code>.kiro/prompts</code> に置いた文章と、
-          <code>.kiro/skills</code> に置いたスキルが、ここに出ます（.kiro
-          は、Kiroの設定フォルダです）。
+          まだありません。フォルダの <code>{kit.prompts}</code> に置いた文章と、
+          <code>{kit.skills[0]}</code> に置いたスキルが、ここに出ます（{folder} は、{name}
+          の設定フォルダです）。
         </p>
       )}
       {(['prompt', 'skill'] as const).map((kind) => {

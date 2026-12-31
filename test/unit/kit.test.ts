@@ -109,3 +109,34 @@ describe('スキルと保存した指示', () => {
     expect(textOf({ ...item, place: 'l1', where: 'api' })).toContain('ワークスペース「api」');
   });
 });
+
+describe('Claude Codeの置き場所', () => {
+  const files = {
+    '.claude/agents/planner.md': '---\nname: planner\ndescription: 計画する\n---\n進め方',
+    '.claude/agents/old.json': JSON.stringify({ name: 'old' }),
+    '.claude/agents/outside.md': '---\nname: outside\nmcpServers:\n  - x\n---\n',
+    '.claude/commands/review.md': '---\ndescription: 見直し\n---\n変更を見直す $ARGUMENTS',
+    '.claude/skills/deploy/SKILL.md': skill('出す手順'),
+    '.kiro/agents/kiro-only.json': JSON.stringify({ name: 'kiro-only' }),
+    '.kiro/prompts/kiro-only.md': 'Kiroの指示',
+    '.agents/skills/shared/SKILL.md': skill('共有'),
+  };
+  test('Claude Codeでは、.claude の中だけを読み、エージェントはMarkdownだけ', () => {
+    const all = kitIn(folder(files), null, '', 'claude');
+    expect(all.map((i) => [i.kind, i.name, i.bad === ''])).toEqual([
+      ['agent', 'outside', false],
+      ['agent', 'planner', true],
+      ['prompt', 'review', true],
+      ['skill', 's', true],
+    ]);
+    expect(all.find((i) => i.kind === 'prompt')?.text).toBe('変更を見直す $ARGUMENTS');
+  });
+  test('Kiroでは、今までどおり、.kiro と .agents の中だけを読む', () => {
+    const all = kitIn(folder(files), null, '', 'kiro');
+    expect(all.map((i) => [i.kind, i.name])).toEqual([
+      ['agent', 'kiro-only'],
+      ['prompt', 'kiro-only'],
+      ['skill', 's'],
+    ]);
+  });
+});

@@ -40,9 +40,14 @@ export function fitEffort(effort: string, { levels }: ModelItem): string {
   return known.findLast((e) => rank(e) < want) ?? known[0] ?? '';
 }
 
-/** そのツールの既定。アプリ設定の既定はKiroのもの。ほかのツールは、そのツールの設定に従う */
-export const standardFor = (tool: ToolId, standard: KiroPick): KiroPick =>
-  tool === FIRST_TOOL ? standard : { model: FOLLOW, effort: '' };
+/** 既定を選ぶ前の、Kiro以外のツールの既定。そのツールの設定に従う */
+export const OWN_PICK: KiroPick = { model: FOLLOW, effort: '' };
+
+/** そのツールの既定。ツールごとに、アプリ設定で選ぶ。選ぶまでは、KiroはAuto、ほかのツールは、そのツールの設定に従う */
+export const standardFor = (
+  tool: ToolId,
+  { pick, claudePick }: { pick: KiroPick; claudePick?: KiroPick },
+): KiroPick => (tool === FIRST_TOOL ? pick : (claudePick ?? OWN_PICK));
 
 /** 実際にツールへ指定するもの。モデルが空なら、何も指定しない */
 export function resolvePick(pick: KiroPick, standard: KiroPick, items: Items): KiroPick {
@@ -68,13 +73,21 @@ export function pickProblem({ model, effort }: KiroPick, items: Items): string |
   return `エフォート「${effort}」は、${item.name}では使えません。`;
 }
 
-/** 既定にできない理由。エフォートは、モデルになくても持っておける */
-export function standardProblem({ model, effort }: KiroPick, items: Items): string | null {
-  const known = EFFORTS.some((e) => e === effort);
+/**
+ * 既定にできない理由。エフォートは、モデルになくても持っておける。
+ * Kiro以外のツールでは、エフォートを空にして、モデルの標準に任せることもできる
+ */
+export function standardProblem(
+  { model, effort }: KiroPick,
+  items: Items,
+  tool: ToolId = FIRST_TOOL,
+): string | null {
+  const known = EFFORTS.some((e) => e === effort) || (tool !== FIRST_TOOL && effort === '');
   if (!known && items?.some((m) => m.levels.includes(effort)) !== true) {
     return `エフォート「${effort}」は、既定にできません。`;
   }
   if (model === '') return '既定のモデルを選んでください。';
+  if (tool !== FIRST_TOOL && model === AUTO) return 'Autoは、Kiroだけで使えます。';
   return model === AUTO ? null : pickProblem({ model, effort: '' }, items);
 }
 

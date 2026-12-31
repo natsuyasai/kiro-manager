@@ -63,6 +63,18 @@ const modelsNow = (): Json[] =>
     };
   });
 
+/** 会話を進めるエージェントにできるもの。本物と同じく、標準のものと、フォルダの .claude/agents の定義 */
+function agentsNow(): Json[] {
+  const dir = path.join(process.cwd(), '.claude', 'agents');
+  const own = fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => path.parse(f).name)
+    : [];
+  return ['general-purpose', 'Explore', ...own].map((name) => ({ name, description: name }));
+}
+
 const event = (e: Json): void => out({ type: 'stream_event', event: e, parent_tool_use_id: null });
 function say(type: 'text' | 'thinking', text: string): void {
   if (message === '') {
@@ -259,7 +271,12 @@ async function control(r: Json): Promise<Json> {
       options = dig(made, 'result', 'configOptions');
       for (let i = 0; modelsNow().length < 2 && i < 50; i++) await sleep(20);
       const safe = !HOW.has('noguard');
-      return { models: modelsNow(), hooks_applied: safe, hook_on_failure_supported: safe };
+      return {
+        models: modelsNow(),
+        agents: agentsNow(),
+        hooks_applied: safe,
+        hook_on_failure_supported: safe,
+      };
     }
     case 'set_model': {
       model = asText(r['model']);
@@ -268,12 +285,20 @@ async function control(r: Json): Promise<Json> {
       return {};
     }
     case 'apply_flag_settings': {
-      const value = asText(dig(r, 'settings', 'effortLevel'));
-      await ask('session/set_config_option', {
-        sessionId: session,
-        configId: 'effortLevel',
-        value,
-      });
+      const settings = asJson(r['settings']);
+      if ('agent' in settings) {
+        const modeId = asText(settings['agent']);
+        if (modeId !== '' && !agentsNow().some((a) => a['name'] === modeId))
+          throw new Error(`Agent "${modeId}" not found`);
+        // 模擬のKiroの記録に、受け取ったエージェントを残す。標準に戻す時は、何も指定しない
+        if (modeId !== '') await ask('session/set_mode', { sessionId: session, modeId });
+      }
+      if ('effortLevel' in settings)
+        await ask('session/set_config_option', {
+          sessionId: session,
+          configId: 'effortLevel',
+          value: asText(settings['effortLevel']),
+        });
       return {};
     }
     case 'interrupt':
@@ -302,8 +327,14 @@ async function receive(m: Json): Promise<void> {
     hooks.delete(id);
   }
   if (m['type'] === 'control_request') {
-    const response = await control(asJson(m['request']));
-    const answer = { subtype: 'success', request_id: m['request_id'], response };
+    let answer: Json;
+    try {
+      const response = await control(asJson(m['request']));
+      answer = { subtype: 'success', request_id: m['request_id'], response };
+    } catch (e) {
+      const error = e instanceof Error ? e.message : 'error';
+      answer = { subtype: 'error', request_id: m['request_id'], error };
+    }
     process.stdout.write(`${JSON.stringify({ type: 'control_response', response: answer })}\n`);
   }
   if (m['type'] !== 'user') return;

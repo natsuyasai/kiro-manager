@@ -100,6 +100,8 @@ export interface Actor {
   packing: Promise<boolean> | null;
   /** 写した会話での相談が、応答の途中 */
   aside: boolean;
+  /** この会話に指定したエージェント。標準なら空。まだ文を渡していなければnull */
+  cast: string | null;
 }
 
 /** 初めは全文、次からは短い文 */
@@ -316,6 +318,7 @@ export class Actors {
       steers: null,
       packing: null,
       aside: false,
+      cast: null,
     };
     this.running.set(id, actor);
     try {
@@ -337,7 +340,9 @@ export class Actors {
       noteChats(actor);
       // エージェントを変えるとモデルも変わることがあるので、先に決める
       actor.tune = async () => {
-        await caster.apply(can.agents ? agentName() : '');
+        const cast = can.agents ? agentName() : '';
+        await caster.apply(cast);
+        actor.cast = cast;
         await tuner.apply(pick());
       };
       enter(actor, null);
@@ -353,6 +358,15 @@ export class Actors {
       actor.note = `${name}が起動した時に ${maker.rewrites.replaceAll('\\', '/')} の形式を書き換えました。コミットに含まれていないか確認してください。`;
     }
     return actor;
+  }
+
+  /**
+   * 選んだエージェントが、この会話に指定したものと違い、会話の途中では変えられないツールか。
+   * その時は、記録を引き継いだ新しい会話で進める
+   */
+  outgrown(actor: Actor, agent: string): boolean {
+    const { agentOnce, can } = TOOLS[actor.tool];
+    return agentOnce && can.agents && actor.cast !== null && actor.cast !== agent;
   }
 
   /** 後で片付けられるように、起動したプロセスを残す */

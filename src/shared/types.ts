@@ -826,8 +826,10 @@ export interface Settings {
   pane: number;
   /** 左の欄（プロジェクト一覧）を開いている。狭い画面では使わない */
   tree: boolean;
-  /** 選んでいない所で使う、既定のモデルとエフォート */
+  /** 選んでいない所で使う、既定のモデルとエフォート。Kiroのもの */
   pick: KiroPick;
+  /** Claude Codeの既定。選ぶまではなく、Claude Codeの設定に従う */
+  claudePick?: KiroPick;
   /** 使うツール。初期設定で選ぶ。2.55までの記録と、まだ選んでいない間はない */
   tool?: ToolId;
 }
@@ -1498,7 +1500,7 @@ export interface Ops {
   savePlace: PlaceInput & ById;
   removePlace: ById;
   /** 変える分だけ */
-  setSettings: Partial<Omit<Settings, 'id' | 'theme' | 'pane' | 'tree' | 'pick'>>;
+  setSettings: Partial<Omit<Settings, 'id' | 'theme' | 'pane' | 'tree' | 'pick' | 'claudePick'>>;
   /** セッションへの指示を読む。全文の例には、そのプロジェクトの内容を使う */
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
@@ -1524,7 +1526,8 @@ export interface Ops {
   /** 会話を進めるエージェント。placeがnullなら、メインセッション */
   setAgent: { project: string; place: string | null; agent: string };
   /** 既定。モデルがAutoの間も、エフォートは残す */
-  setStandard: KiroPick;
+  /** toolは、どのツールの既定か */
+  setStandard: KiroPick & { tool: ToolId };
   setTheme: { theme: Theme };
   setPane: { width: number };
   setTree: { open: boolean };

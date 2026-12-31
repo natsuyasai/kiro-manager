@@ -32,6 +32,12 @@ export interface ToolInfo {
   rules: string;
   /** 利用量の呼び方 */
   unit: string;
+  /** フォルダの中で、エージェント、保存した指示、スキルを置く所。フォルダから見た場所 */
+  kit: { agents: string; prompts: string; skills: readonly string[] };
+  /** ツールが自分で持つ、許可の設定のファイルの名前 */
+  permits: string;
+  /** エージェントは、会話の初めにしか決められない。変えた時は、記録を引き継いだ新しい会話で進める */
+  agentOnce: boolean;
   can: Abilities;
 }
 
@@ -44,6 +50,13 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     folder: '.kiro',
     rules: '.kiro/steering',
     unit: 'クレジット',
+    kit: {
+      agents: '.kiro/agents',
+      prompts: '.kiro/prompts',
+      skills: ['.kiro/skills', '.agents/skills'],
+    },
+    permits: 'permissions.yaml',
+    agentOnce: false,
     can: {
       flows: true,
       goals: true,
@@ -61,6 +74,9 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     folder: '.claude',
     rules: 'CLAUDE.md',
     unit: '利用量',
+    kit: { agents: '.claude/agents', prompts: '.claude/commands', skills: ['.claude/skills'] },
+    permits: 'settings.json',
+    agentOnce: true,
     can: {
       flows: false,
       goals: false,
@@ -68,7 +84,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       backs: false,
       code: false,
       memory: false,
-      agents: false,
+      agents: true,
       hooks: false,
     },
   },

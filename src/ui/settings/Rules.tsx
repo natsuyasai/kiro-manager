@@ -24,6 +24,7 @@ import type {
 import { useAction } from '../common/client.ts';
 import { appTool } from '../common/tool.tsx';
 import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import {
   Alert,
   Button,
@@ -313,7 +314,7 @@ function ImportDialog({
   };
   return (
     <FormDialog
-      title="permissions.yamlの取り込み"
+      title={`${/\.json$/i.test(file) ? 'settings.json' : 'permissions.yaml'}の取り込み`}
       action={count === 0 ? null : `${count}件を取り込む`}
       busy={busy}
       ready={count > 0}
@@ -401,8 +402,25 @@ function FileRow({ file, onOpen }: { file: RuleFile; onOpen: () => void }): Reac
   );
 }
 
-/** ツールが自分で持つ許可の設定（今はKiroのpermissions.yaml）。見つけたものと、パスを書いたもの */
-function ToolFiles({ project, mark }: { project: Home; mark: string }): ReactNode {
+/** そのツールの許可の設定について、取り込む前に知っておくこと */
+const ABOUT_FILES: Record<ToolId, string> = {
+  kiro: 'Kiroが自分で持つ許可の設定（permissions.yaml）を、このアプリのルールとして取り込めます。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、作業用コピーでも使えます。',
+  claude:
+    'Claude Codeの設定ファイル（settings.json）の permissions にある許可、確認、拒否を、このアプリのルールとして取り込めます。取り込まなくても、Claude Codeは自分の拒否のルールを当てはめ続けます。許可のルールは、取り込むまで、このアプリの確認を省きません。',
+};
+
+/** ツールが自分で持つ許可の設定（Kiroのpermissions.yaml、Claude Codeのsettings.json）。見つけたものと、パスを書いたもの */
+function ToolFiles({
+  project,
+  mark,
+  id,
+}: {
+  project: Home;
+  mark: string;
+  /** アプリで使うツール */
+  id: ToolId;
+}): ReactNode {
+  const tool = TOOLS[id];
   const { run, error } = useAction();
   /** 探している間はnull。探せなかった時もnullのままにして、「見つかりませんでした」とは書かない */
   const [files, setFiles] = useState<RuleFile[] | null>(null);
@@ -420,11 +438,9 @@ function ToolFiles({ project, mark }: { project: Home; mark: string }): ReactNod
     };
   }, [run, project, mark, open]);
   return (
-    <section className="stack" aria-label="Kiroの許可の設定">
-      <h3>Kiroの許可の設定</h3>
-      <p className="mut">
-        Kiroが自分で持つ許可の設定（permissions.yaml）を、このアプリのルールとして取り込めます。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、作業用コピーでも使えます。
-      </p>
+    <section className="stack" aria-label={`${tool.name}の許可の設定`}>
+      <h3>{tool.name}の許可の設定</h3>
+      <p className="mut">{ABOUT_FILES[id]}</p>
       <Alert>{error}</Alert>
       {files === null ? (
         error === null ? (
@@ -560,7 +576,7 @@ export function RuleSection({
         の設定フォルダ（{tool.folder}）を使う時の確認は、ルールでは外れません。
         {tool.can.hooks
           ? `${tool.name}が自分の設定（permissions.yaml）で許可した操作は、このアプリに届かないので、ここのルールは効きません。`
-          : `${tool.name}の設定で許可されている操作にも、このアプリのルールが先に効きます。`}
+          : `${tool.name}の設定（settings.json）で許可されている操作にも、このアプリのルールが先に効きます。${tool.name}の設定で拒否されている操作は、ここで許可しても動きません。`}
       </p>
       {rules.length === 0 ? (
         <p>まだありません。</p>
@@ -582,9 +598,7 @@ export function RuleSection({
       {tried === undefined ? null : (
         <TryRule project={tried.id} name={project === null ? tried.name : null} mark={mark} />
       )}
-      {tool.id === 'kiro' ? (
-        <ToolFiles project={project} mark={set.sources.map((s) => s.stamp).join()} />
-      ) : null}
+      <ToolFiles key={id} id={id} project={project} mark={set.sources.map((s) => s.stamp).join()} />
       {editing === undefined ? null : (
         <RuleDialog project={project} rule={editing} onClose={() => setEditing(undefined)} />
       )}

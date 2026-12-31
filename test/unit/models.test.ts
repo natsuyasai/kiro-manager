@@ -13,6 +13,7 @@ import {
   NO_PICK,
   pickProblem,
   resolvePick,
+  standardFor,
   standardProblem,
   usageText,
 } from '../../src/shared/models.ts';
@@ -287,6 +288,27 @@ describe('既定を使う', () => {
     const own = [item('x', ['none'])];
     expect(standardProblem({ model: 'auto', effort: 'none' }, own)).toBeNull();
   });
+  test('Kiro以外のツールの既定は、選ぶまで、そのツールの設定に従う。選んだ後は、ツールごとに別に持つ', () => {
+    const settings = { pick: FIRST_PICK };
+    expect(standardFor('kiro', settings)).toEqual(FIRST_PICK);
+    expect(standardFor('claude', settings)).toEqual({ model: FOLLOW, effort: '' });
+    const own = { model: 'c', effort: 'high' };
+    expect(standardFor('claude', { ...settings, claudePick: own })).toEqual(own);
+    expect(standardFor('kiro', { ...settings, claudePick: own })).toEqual(FIRST_PICK);
+  });
+  test('Kiro以外のツールの既定では、エフォートを指定しないこともでき、Autoは選べない', () => {
+    expect(standardProblem({ model: FOLLOW, effort: '' }, null, 'claude')).toBeNull();
+    expect(standardProblem({ model: 'c', effort: '' }, ALL, 'claude')).toBeNull();
+    expect(standardProblem({ model: 'c', effort: 'high' }, ALL, 'claude')).toBeNull();
+    expect(standardProblem({ model: 'auto', effort: '' }, ALL, 'claude')).toContain('Kiroだけ');
+    expect(standardProblem({ model: 'z', effort: '' }, ALL, 'claude')).toContain(
+      '一覧にありません',
+    );
+    expect(standardProblem({ model: 'c', effort: 'none' }, ALL, 'claude')).toContain(
+      '既定にできません',
+    );
+  });
+
   test('名前', () => {
     expect(modelName('auto', null)).toBe('Auto');
     expect(modelName(FOLLOW, null)).toBe('Kiroの設定に従う');

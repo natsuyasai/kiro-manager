@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
+import { FOLLOW } from '../../src/shared/models.ts';
+import { FILE_LABEL, ruleName } from '../../src/shared/rules.ts';
 import { FIRST_TOOL, TOOL_IDS, TOOLS } from '../../src/shared/tools.ts';
 import type { ToolId } from '../../src/shared/tools.ts';
-import type { PlaceInput } from '../../src/shared/types.ts';
+import type { PlaceInput, RulePreview } from '../../src/shared/types.ts';
 import { fakeClaude, fakeKiro, TMP } from '../support/boot.ts';
 import type { AppWorld } from './app-world.ts';
 import type { Steps } from './steps.ts';
@@ -62,7 +64,141 @@ const WAYS: Record<string, string> = {
   利用上限に達している: 'limit',
 };
 
+// ── Claude Codeで使える設定 ──
+const quoted = (text: string): string[] =>
+  [...text.matchAll(/「([^」]+)」/g)].map((m) => m[1] ?? '');
+const mainDir = async (w: AppWorld): Promise<string> => (await w.view()).projects[0]?.dir ?? '';
+const settingsFile = async (w: AppWorld): Promise<string> =>
+  path.join(await mainDir(w), '.claude', 'settings.json');
+async function putClaude(w: AppWorld, file: string, text: string): Promise<void> {
+  const at = path.join(await mainDir(w), '.claude', file);
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, text);
+}
+const putSettings = async (w: AppWorld, permissions: unknown): Promise<void> => {
+  const text = JSON.stringify({ permissions }, null, 2);
+  await putClaude(w, 'settings.json', text);
+  w.yaml = text;
+};
+const previewOf = async (w: AppWorld): Promise<RulePreview> => {
+  const x = await w.tool();
+  return await x.do('readRules', { project: x.project, file: await settingsFile(w) });
+};
+const ownRules = async (w: AppWorld): Promise<string[]> => {
+  const x = await w.tool();
+  const p = (await x.view()).projects.find((y) => y.id === x.project);
+  return (p?.ruleSet?.rules ?? []).map(ruleName);
+};
+const pickText = (text: string): string =>
+  text === '指定しない' ? '' : text === 'Claude Codeの設定に従う' ? FOLLOW : text;
+const UNREADABLE: Record<string, string> = {
+  JSONとして読めない: '{"permissions": {"deny": ["Bash(rm *)"]',
+  permissionsがない: '{"model": "opus"}',
+  拒否が文の一覧でない: '{"permissions": {"deny": "Bash(rm *)", "allow": ["Bash(node *)"]}}',
+  拒否のルールの形が読めない: '{"permissions": {"deny": ["Bash(rm *"], "allow": ["Bash(node *)"]}}',
+};
+
 export const toolSteps: Steps<AppWorld> = {
+  'Claude Codeを使うことにして、サンプルのフォルダを開いている': async (w) => {
+    await open(w, {}, 'record,setlog');
+    await setApp(w, 'Claude Code');
+  },
+  'Claude Codeの既定のモデルは、まだ選んでいないと分かる': async (w) =>
+    expect((await w.view()).settings.claudePick).toBeUndefined(),
+  'Claude Codeの既定のモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) => {
+    const pick = { model: pickText(model), effort: pickText(effort) };
+    await (await w.tool()).do('setStandard', { tool: 'claude', ...pick });
+  },
+  'Claude Codeの既定のモデルは「{}」、エフォートは「{}」': async (w, model, effort) =>
+    expect((await w.view()).settings.claudePick).toEqual({
+      model: pickText(model),
+      effort: pickText(effort),
+    }),
+  'Claude Codeの既定のモデルを「{}」にしようとすると、「{}」と断られる': async (w, model, why) => {
+    const x = await w.tool();
+    await expect(x.do('setStandard', { tool: 'claude', model, effort: '' })).rejects.toThrow(why);
+  },
+  'プロジェクトのフォルダのsettings.jsonに、許可{}と拒否{}がある': async (w, yes, no) =>
+    await putSettings(w, { allow: quoted(yes), deny: quoted(no) }),
+  'プロジェクトのフォルダに、読めないsettings.json（{}）がある': async (w, how) => {
+    const text = UNREADABLE[how];
+    if (text === undefined) throw new Error(`決めていない様子です: ${how}`);
+    await putClaude(w, 'settings.json', text);
+  },
+  'settings.jsonが1つ見つかり、「{}」と分かる': async (w, label) => {
+    const x = await w.tool();
+    const { files } = await x.do('findRules', { project: x.project });
+    expect(files.map((f) => [f.file, FILE_LABEL[f.state], f.pushes])).toEqual([
+      [await settingsFile(w), label, false],
+    ]);
+  },
+  '開いているプロジェクトのルールは、まだない': async (w) => expect(await ownRules(w)).toEqual([]),
+  'settings.jsonを、開いているプロジェクトに取り込む': async (w) => {
+    const x = await w.tool();
+    const { stamp, file } = await previewOf(w);
+    const done = await x.do('importRules', { project: x.project, file, stamp });
+    expect(done).toEqual({ changed: false });
+  },
+  'settings.jsonは、元のまま': async (w) =>
+    expect(fs.readFileSync(await settingsFile(w), 'utf8')).toBe(w.yaml),
+  '取り込む前のsettings.jsonに、使えない項目として{}が出る': async (w, names) => {
+    const { unusable, bad } = await previewOf(w);
+    expect(bad).toBe('');
+    const shown = unusable.map((u) => u.text).join('\n');
+    for (const name of quoted(names)) expect(shown).toContain(name);
+  },
+  '取り込む前のsettings.jsonは、「{}」という理由で読めない': async (w, why) => {
+    const read = await previewOf(w);
+    expect(read.bad).toContain(why);
+    expect(read.rules).toEqual([]);
+  },
+  'settings.jsonを取り込もうとしても断られ、ルールはまだない': async (w) => {
+    const x = await w.tool();
+    const { stamp, file } = await previewOf(w);
+    const args = { project: x.project, file, stamp };
+    await expect(x.do('importRules', args)).rejects.toThrow('取り込めません');
+    expect(await ownRules(w)).toEqual([]);
+  },
+  'プロジェクトのフォルダに、Claude Codeのエージェント「{}」がある': async (w, name) =>
+    await putClaude(
+      w,
+      `agents/${name}.md`,
+      `---\nname: ${name}\ndescription: ${name}の説明\n---\n進め方\n`,
+    ),
+  'プロジェクトのフォルダに、Kiroのエージェント「{}」だけがある': async (w, name) => {
+    const at = path.join(await mainDir(w), '.kiro', 'agents', `${name}.json`);
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.writeFileSync(at, JSON.stringify({ name, description: '', prompt: '進め方' }));
+  },
+  'プロジェクトのフォルダに、Claude Codeのコマンド「{}」とスキル「{}」がある': async (
+    w,
+    one,
+    two,
+  ) => {
+    await putClaude(
+      w,
+      `commands/${one}.md`,
+      '---\ndescription: 見直し\n---\n変更を見直してください。\n',
+    );
+    await putClaude(
+      w,
+      `skills/${two}/SKILL.md`,
+      `---\nname: ${two}\ndescription: 出す手順\n---\n手順`,
+    );
+  },
+  '一覧に、プロジェクトのフォルダの、保存した指示「{}」とスキル「{}」がある': async (
+    w,
+    one,
+    two,
+  ) => {
+    const x = await w.tool();
+    const { items } = await x.do('kit', { project: x.project });
+    const same = { place: null, where: 'プロジェクトのフォルダ', bad: '', care: '' };
+    expect(items).toEqual([
+      { ...same, kind: 'prompt', name: one, about: '見直し', text: '変更を見直してください。' },
+      { ...same, kind: 'skill', name: two, about: '出す手順', text: '' },
+    ]);
+  },
   'KiroとClaude Codeの両方を使えるPCで、サンプルのフォルダを開いている': async (w) => {
     await open(w);
   },

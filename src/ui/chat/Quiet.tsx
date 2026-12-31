@@ -18,7 +18,7 @@ function usedName(view: View, project: ProjectView): string {
   const models = view.models[tool] ?? null;
   const { model } = resolvePick(
     project.pick ?? { model: '', effort: '' },
-    standardFor(tool, view.settings.pick),
+    standardFor(tool, view.settings),
     models,
   );
   return model === '' ? (use?.name ?? '') : modelName(model, models, tool);

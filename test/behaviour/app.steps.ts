@@ -811,11 +811,15 @@ const setPick = async (
   await x.do('setPick', { project: x.project, place, ...args });
 };
 /** 模擬のKiroが受け取った指定。「model=…」の形 */
-const sets = async (w: AppWorld): Promise<string[]> =>
-  fs
-    .readFileSync(path.join((await w.tool()).data, 'practice-sets'), 'utf8')
+const sets = async (w: AppWorld): Promise<string[]> => {
+  const { data, home } = await w.tool();
+  // 練習モードでなければ、模擬のツールは、起動したフォルダの隣に書く
+  const kept = path.join(data, 'practice-sets');
+  return fs
+    .readFileSync(fs.existsSync(kept) ? kept : path.join(home, 'p-sets'), 'utf8')
     .trim()
     .split('\n');
+};
 // 裏で動くコマンド
 const backOf = async (w: AppWorld, command: string): Promise<BackView> => {
   const x = await w.tool();
@@ -1168,7 +1172,7 @@ export const appSteps: Steps<AppWorld> = {
     w.options = { bad: 'setlog,noauto' };
   },
   '既定のモデルを「{}」、エフォートを「{}」にする': async (w, model, effort) => {
-    await (await w.tool()).do('setStandard', { model: picked(model), effort });
+    await (await w.tool()).do('setStandard', { tool: 'kiro', model: picked(model), effort });
   },
   '既定のモデルは「{}」、エフォートは「{}」': async (w, model, effort) =>
     expect((await w.view()).settings.pick).toEqual({ model, effort }),

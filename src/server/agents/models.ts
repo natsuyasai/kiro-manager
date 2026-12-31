@@ -80,17 +80,18 @@ export class Models {
     }
   }
 
-  setStandard({ model, effort }: Ops['setStandard']): void {
+  setStandard({ tool, model, effort }: Ops['setStandard']): void {
     const pick: KiroPick = { model, effort };
-    const problem = standardProblem(pick, this.items.kiro ?? null);
+    const problem = standardProblem(pick, this.items[tool] ?? null, tool);
     if (problem !== null) throw new Bad(problem);
-    this.#core.store.put('kv', { ...this.#core.settings(), pick });
+    const change = tool === FIRST_TOOL ? { pick } : { claudePick: pick };
+    this.#core.store.put('kv', { ...this.#core.settings(), ...change });
     this.#core.touch();
   }
 
   /** 個別に選んだものと、今の既定 */
   choice(tool: ToolId, own: KiroPick | undefined): Choice {
-    return { own: own ?? NO_PICK, standard: standardFor(tool, this.#core.settings().pick) };
+    return { own: own ?? NO_PICK, standard: standardFor(tool, this.#core.settings()) };
   }
 
   /** その所で選んだモデル。別のツールの時に選んだものは、使わない */

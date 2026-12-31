@@ -532,7 +532,20 @@ export class MainSession {
       );
     const { models } = this.#parts;
     const tool = models.toolToStart(p.id, null, p.chat);
-    if (old !== undefined && !old.agent.leaving && !long && old.tool === tool) {
+    const chosen = models.chosen(tool, () => this.#core.projectOf(p.id));
+    const recast =
+      old !== undefined &&
+      old.tool === tool &&
+      this.#parts.actors.outgrown(old, chosen.agentName());
+    if (recast && !long)
+      this.#core.log(
+        p.id,
+        'manager',
+        'main',
+        'エージェントを変えたため、記録を引き継いだ新しいセッションで進めます。',
+        { quiet: true },
+      );
+    if (old !== undefined && !old.agent.leaving && !long && old.tool === tool && !recast) {
       const rewritten = this.#rewritten(old, fixedNow);
       this.#toldFixed.set(old, fixedNow);
       const changes = [
@@ -562,7 +575,7 @@ export class MainSession {
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       env: this.#parts.permits.gitEnv(p.id),
       tool,
-      ...models.chosen(tool, () => this.#core.projectOf(p.id)),
+      ...chosen,
       onUse: (used) => this.#core.setProject(p, { used }),
       onChat: (chat) => this.#core.setProject(p, { chat: follow(p.chat, chat) }),
       onCutShort: (why) =>

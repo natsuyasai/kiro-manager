@@ -138,7 +138,10 @@ export class Tasks {
     const old = this.#parts.actors.running.get(t.id);
     const { models } = this.#parts;
     const tool = models.toolToStart(t.project, t.place, t.chat);
-    if (old !== undefined && !old.agent.leaving && old.tool === tool) return { actor: old, text };
+    const chosen = models.chosen(tool, () => this.#core.placeOf(t.place));
+    const recast = old !== undefined && this.#parts.actors.outgrown(old, chosen.agentName());
+    if (old !== undefined && !old.agent.leaving && old.tool === tool && !recast)
+      return { actor: old, text };
     const fitted = this.#fit(t, tool);
     await this.#parts.actors.stopActor(t.id);
     this.#parts.own.forget(t.id);
@@ -151,7 +154,7 @@ export class Tasks {
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
       env: this.#parts.permits.gitEnv(t.project),
       tool,
-      ...models.chosen(tool, () => this.#core.placeOf(t.place)),
+      ...chosen,
       onUse: (used) => this.#core.setTask(t, { used }),
       onChat: (chat, step) =>
         this.#core.setTask(

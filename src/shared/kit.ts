@@ -1,4 +1,4 @@
-// フォルダの .kiro に置かれた、エージェント、スキル、保存した指示。画面とアプリで、同じ決まりを使う。
+// フォルダの、ツールの設定フォルダ（.kiro や .claude）に置かれた、エージェント、スキル、保存した指示。画面とアプリで、同じ決まりを使う。
 
 export type KitKind = 'agent' | 'skill' | 'prompt';
 
@@ -18,7 +18,7 @@ export interface KitItem {
   care: string;
 }
 
-/** 全プロジェクト共通のもの。利用者のKiroの設定のフォルダにある */
+/** 全プロジェクト共通のもの。利用者の、ツールの設定のフォルダにある */
 export const COMMON = '共通';
 
 export const KIT_LABEL: Record<KitKind, string> = {
@@ -27,7 +27,7 @@ export const KIT_LABEL: Record<KitKind, string> = {
   prompt: '保存した指示',
 };
 
-/** 入力欄に入れる文。スキルは、名前を挙げて頼むとKiroが読む */
+/** 入力欄に入れる文。スキルは、名前を挙げて頼むとツールが読む */
 export function textOf({ kind, name, place, where, text }: KitItem): string {
   if (kind === 'prompt') return text;
   const at = place === null ? '' : `（ワークスペース「${where}」にある）`;

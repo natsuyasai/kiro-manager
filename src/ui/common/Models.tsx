@@ -21,9 +21,6 @@ import type { KiroPick, ModelItem, View } from '../../shared/types.ts';
 import { useAction } from './client.ts';
 import { Alert, Button, Care } from './parts.tsx';
 
-/** アプリ設定の既定は、このツールのもの。ほかのツールは、そのツールの設定に従う（standardFor） */
-const FIRST_NAME = TOOLS[FIRST_TOOL].name;
-
 /** 一覧をツールから受け取るボタン。againなら、もう一度受け取る */
 export function LoadModels({
   tool = FIRST_TOOL,
@@ -88,7 +85,7 @@ export function ModelPicker({
   const { model, effort } = pick;
   const models = view.models[tool] ?? null;
   /** 選んでいない時に使う既定 */
-  const standard = standardFor(tool, view.settings.pick);
+  const standard = standardFor(tool, view.settings);
   const item = models?.find((m) => m.id === model);
   const levels = item?.levels ?? [];
   const save = async (next: KiroPick): Promise<void> => {
@@ -181,50 +178,59 @@ export function ModelSection({
 function StandardNote({
   pick,
   models,
+  tool,
 }: {
   pick: KiroPick;
   models: readonly ModelItem[] | null;
+  tool: ToolId;
 }): ReactNode {
   if (models === null) return null;
-  if (pick.model === AUTO) {
+  const { name } = TOOLS[tool];
+  if (pick.model === AUTO && tool === FIRST_TOOL) {
     return models.some((m) => m.id === AUTO) ? null : (
       <Care>
-        Autoが今の{FIRST_NAME}の一覧にないため、{FIRST_NAME}の設定に従います。
+        Autoが今の{name}の一覧にないため、{name}の設定に従います。
       </Care>
     );
   }
-  const problem = standardProblem(pick, models);
+  const problem = standardProblem(pick, models, tool);
   return problem === null ? null : (
     <Care>{problem}このままでは、既定に従う所は、次の応答を始めずに停止します。</Care>
   );
 }
 
 /** エフォートの値が、いつ使われるか */
-function whenUsed(model: string): string {
+function whenUsed({ model, effort }: KiroPick, tool: ToolId): string {
+  if (effort === '') return 'エフォートは指定しません。モデルの標準で動きます。';
   const later =
     'この値は残しておき、エフォートのあるモデルを選んだ所で使います。モデルにない値なら、それより低いものにします。';
   if (model === AUTO) return `Autoではエフォートを使いません。${later}`;
-  if (model === FOLLOW) return `${followText(FIRST_TOOL)}所では使いません。${later}`;
+  if (model === FOLLOW) return `${followText(tool)}所では使いません。${later}`;
   return 'エフォートを選んでいない所で使います。モデルにない値なら、それより低いものにします。';
 }
 
-/** アプリ設定の、選んでいない所で使う既定。選ぶと、すぐに保存する */
+/** アプリ設定の、選んでいない所で使う既定。選ぶと、すぐに保存する。toolは、アプリで使うツール */
 export function StandardSection({
   pick,
   models,
+  tool = FIRST_TOOL,
 }: {
   pick: KiroPick;
   models: readonly ModelItem[] | null;
+  tool?: ToolId;
 }): ReactNode {
   const id = useId();
   const action = useAction();
   const save = async (next: KiroPick): Promise<void> => {
-    await action.run('setStandard', next);
+    await action.run('setStandard', { tool, ...next });
   };
-  const others = models?.filter((m) => m.id !== AUTO) ?? [];
-  const known = [AUTO, FOLLOW, ...others.map((m) => m.id)].includes(pick.model);
+  /** Autoは、Kiroが依頼ごとにモデルを選ぶもの。ほかのツールにはない */
+  const auto = tool === FIRST_TOOL;
+  const others = models?.filter((m) => !auto || m.id !== AUTO) ?? [];
+  const first = auto ? [AUTO, FOLLOW] : [FOLLOW];
+  const known = [...first, ...others.map((m) => m.id)].includes(pick.model);
   const extra = [...new Set([...(models ?? []).flatMap((m) => m.levels), pick.effort])].filter(
-    (level) => !EFFORTS.some((e) => e === level),
+    (level) => level !== '' && !EFFORTS.some((e) => e === level),
   );
   return (
     <section className="stack" aria-label="既定のモデルとエフォート">
@@ -242,8 +248,8 @@ export function StandardSection({
             disabled={action.busy}
             onChange={(e) => void save({ ...pick, model: e.target.value })}
           >
-            <option value={AUTO}>Auto</option>
-            <option value={FOLLOW}>{followText(FIRST_TOOL)}</option>
+            {auto ? <option value={AUTO}>Auto</option> : null}
+            <option value={FOLLOW}>{followText(tool)}</option>
             {known ? null : <option value={pick.model}>{pick.model}</option>}
             {others.map((m) => (
               <option key={m.id} value={m.id}>
@@ -261,6 +267,7 @@ export function StandardSection({
             disabled={action.busy}
             onChange={(e) => void save({ ...pick, effort: e.target.value })}
           >
+            {auto ? null : <option value="">指定しない（モデルの標準）</option>}
             {[...EFFORTS, ...extra].map((level) => (
               <option key={level} value={level}>
                 {effortLabel(level)}
@@ -269,13 +276,15 @@ export function StandardSection({
           </select>
         </div>
       </div>
-      <p className="hint">{whenUsed(pick.model)}</p>
-      <StandardNote pick={pick} models={models} />
+      <p className="hint">{whenUsed(pick, tool)}</p>
+      <StandardNote pick={pick} models={models} tool={tool} />
       <Alert>{action.error}</Alert>
-      <LoadModels again={models !== null} />
+      <LoadModels tool={tool} again={models !== null} />
       <p className="hint">
-        「{followText(FIRST_TOOL)}」にすると、このアプリは何も指定しません。ワークスペースの{' '}
-        {TOOLS[FIRST_TOOL].folder} などに書いたモデルを使う時に選びます。
+        「{followText(tool)}」にすると、このアプリは何も指定しません。
+        {tool === FIRST_TOOL
+          ? `ワークスペースの ${TOOLS[tool].folder} などに書いたモデルを使う時に選びます。`
+          : `${TOOLS[tool].name}の設定ファイル（settings.json の model）などで決めたモデルを使う時に選びます。`}
       </p>
     </section>
   );

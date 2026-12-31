@@ -1,15 +1,17 @@
-// フォルダの .kiro から、エージェント、スキル、保存した指示を読む。読むだけで、書き換えない。
+// フォルダの、ツールの設定フォルダ（.kiro や .claude）から、エージェント、スキル、保存した指示を読む。読むだけで、書き換えない。
 import fs from 'node:fs';
 import path from 'node:path';
 import { COMMON } from '../../shared/kit.ts';
 import { NO_PICK } from '../../shared/models.ts';
-import { pickedFor } from '../../shared/tools.ts';
+import { pickedFor, TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import type { KitItem, KitKind } from '../../shared/kit.ts';
 import type { OpResults, Ops } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import { asJson, asText, isJson } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
+import { claudeHome } from '../agents/claude/home.ts';
 import { kiroHome } from '../agents/kiro/home.ts';
 import { countMcp } from '../agents/kiro/mcp.ts';
 
@@ -116,9 +118,9 @@ function agentOf(file: string): Found {
   });
 }
 
-const agentsIn = (dir: string): Found[] =>
+const agentsIn = (dir: string, files: RegExp): Found[] =>
   entries(dir)
-    .filter((e) => e.isFile() && /\.(json|md)$/.test(e.name))
+    .filter((e) => e.isFile() && files.test(e.name))
     .map((e) => agentOf(path.join(dir, e.name)));
 
 function skillsIn(dir: string): Found[] {
@@ -145,19 +147,36 @@ function promptsIn(dir: string): Found[] {
 const once = (all: Found[]): Found[] =>
   [...new Map(all.toReversed().map((f) => [f.name, f])).values()].toReversed();
 
-/** 1つのフォルダの分 */
-export function kitIn(dir: string, place: string | null, where: string): KitItem[] {
-  const kiro = path.join(dir, '.kiro');
+/** 1つのフォルダの分。置く所は、ツールごとに違う */
+export function kitIn(
+  dir: string,
+  place: string | null,
+  where: string,
+  tool: ToolId = 'kiro',
+): KitItem[] {
+  const { kit } = TOOLS[tool];
   const named = (kind: KitKind, all: Found[]): KitItem[] =>
     once(all).map((f) => ({ kind, place, where, ...f }));
+  // Claude Codeのエージェントは、Markdownだけ
+  const agents = agentsIn(path.join(dir, kit.agents), tool === 'kiro' ? /\.(json|md)$/ : /\.md$/);
   return [
-    ...named('agent', agentsIn(path.join(kiro, 'agents'))),
-    ...named('prompt', promptsIn(path.join(kiro, 'prompts'))),
-    ...named('skill', [
-      ...skillsIn(path.join(kiro, 'skills')),
-      ...skillsIn(path.join(dir, '.agents', 'skills')),
-    ]),
+    ...named('agent', agents),
+    ...named('prompt', promptsIn(path.join(dir, kit.prompts))),
+    ...named(
+      'skill',
+      kit.skills.flatMap((s) => skillsIn(path.join(dir, s))),
+    ),
   ];
+}
+
+/** 全プロジェクト共通の、保存した指示とスキル。利用者のツールの設定のフォルダにある */
+function commonIn(tool: ToolId): Found[][] {
+  if (tool === 'kiro') {
+    const home = kiroHome();
+    return [promptsIn(path.join(home, 'prompts')), skillsIn(path.join(home, 'skills'))];
+  }
+  const home = claudeHome();
+  return [promptsIn(path.join(home, 'commands')), skillsIn(path.join(home, 'skills'))];
 }
 
 export class Kit {
@@ -170,18 +189,17 @@ export class Kit {
   look({ project }: Ops['kit']): OpResults['kit'] {
     const p = this.#core.projectOf(project);
     const places = this.#core.store.all('place').filter((x) => x.project === p.id);
-    const home = kiroHome();
-    // 全プロジェクト共通のエージェントは、このアプリが起動するKiroには渡していない
-    const common = this.#core.options.practice
-      ? []
-      : [
-          ...promptsIn(path.join(home, 'prompts')).map((f) => ({ kind: 'prompt' as const, ...f })),
-          ...skillsIn(path.join(home, 'skills')).map((f) => ({ kind: 'skill' as const, ...f })),
-        ].map((f) => ({ ...f, place: null, where: COMMON }));
+    const tool = this.#core.toolOf(p);
+    // 全プロジェクト共通のエージェントは、ここでは選ばせない。練習では、利用者の本物の設定を読まない
+    const [prompts = [], skills = []] = this.#core.options.practice ? [] : commonIn(tool);
+    const common = [
+      ...prompts.map((f) => ({ kind: 'prompt' as const, ...f })),
+      ...skills.map((f) => ({ kind: 'skill' as const, ...f })),
+    ].map((f) => ({ ...f, place: null, where: COMMON }));
     return {
       items: [
-        ...kitIn(p.dir, null, 'プロジェクトのフォルダ'),
-        ...places.flatMap((x) => kitIn(x.dir, x.id, x.name)),
+        ...kitIn(p.dir, null, 'プロジェクトのフォルダ', tool),
+        ...places.flatMap((x) => kitIn(x.dir, x.id, x.name, this.#core.toolOf(x))),
         ...common,
       ],
     };
@@ -192,15 +210,17 @@ export class Kit {
     const p = this.#core.projectOf(project);
     const at = place === null ? null : this.#core.placeOf(place);
     must(at === null || at.project === p.id, 'ワークスペースを選び直してください。');
+    const tool = this.#core.toolOf(at ?? p);
     if (agent !== '') {
-      const all = kitIn((at ?? p).dir, place, '').filter((i) => i.kind === 'agent');
+      const all = kitIn((at ?? p).dir, place, '', tool).filter((i) => i.kind === 'agent');
       const item = all.find((i) => i.name === agent);
       if (item === undefined)
-        throw new Bad(`エージェント「${agent}」が、フォルダの .kiro/agents にありません。`);
+        throw new Bad(
+          `エージェント「${agent}」が、フォルダの ${TOOLS[tool].kit.agents} にありません。`,
+        );
       must(item.bad === '', item.bad);
     }
     // エージェントは、今のツールのもの。別のツールで選んだモデルは、消す
-    const tool = this.#core.toolOf(at ?? p);
     const change = { agent, tool, ...(pickedFor(at ?? p, tool) ? {} : { pick: NO_PICK }) };
     if (at === null) this.#core.setProject(p, change);
     else {

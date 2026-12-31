@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
+import { standardFor } from '../../shared/models.ts';
 import { TOOLS } from '../../shared/tools.ts';
 import type { Ops, SendKey, Theme, View } from '../../shared/types.ts';
 import { AppToolSection } from './AppTool.tsx';
@@ -205,10 +206,13 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           ))}
         </dl>
       </section>
-      {/* アプリ設定の既定は、Kiroのもの。ほかのツールは、そのツールの設定に従う（standardFor） */}
-      {appTool(view) === 'kiro' ? (
-        <StandardSection pick={s.pick} models={view.models.kiro ?? null} />
-      ) : null}
+      {/* 既定は、ツールごとに持つ。今使うツールの分だけを出す */}
+      <StandardSection
+        key={appTool(view)}
+        tool={appTool(view)}
+        pick={standardFor(appTool(view), s)}
+        models={view.models[appTool(view)] ?? null}
+      />
       <section className="stack" aria-label="保存先">
         <h2>保存先</h2>
         <FolderSetting

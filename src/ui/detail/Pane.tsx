@@ -69,7 +69,7 @@ function Used({
 }): ReactNode {
   const next = over
     ? null
-    : changeAhead(use, pick, standardFor(tool, view.settings.pick), view.models[tool] ?? null);
+    : changeAhead(use, pick, standardFor(tool, view.settings), view.models[tool] ?? null);
   return (
     <>
       <p>

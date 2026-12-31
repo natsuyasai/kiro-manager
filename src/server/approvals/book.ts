@@ -1,4 +1,4 @@
-// 利用者が決めた、許可のルールの保存と、permissions.yamlからの取り込み。
+// 利用者が決めた、許可のルールの保存と、ツールの許可の設定（Kiroのpermissions.yaml、Claude Codeのsettings.json）からの取り込み。
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,11 +16,13 @@ import type {
 import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
-import { foldPath } from '../common/proc.ts';
+import { foldPath, WIN } from '../common/proc.ts';
 import { now } from '../common/values.ts';
+import { claudeHome } from '../agents/claude/home.ts';
 import { kiroHome } from '../agents/kiro/home.ts';
 import type { Parts } from '../parts.ts';
 import { badPath, homeDir, plainPath } from '../projects/place.ts';
+import { readClaudeRules } from './claude-file.ts';
 import { readKiroRules } from './kiro-file.ts';
 import { AUTO, judge } from './policy.ts';
 import type { Verdict } from './policy.ts';
@@ -94,6 +96,21 @@ export function letsPush(text: string): boolean {
       !literally(rules, 'deny', c) &&
       !literally(rules, 'ask', c),
   );
+}
+
+/** Claude Codeの設定ファイルか。名前で見分ける */
+const isClaudeFile = (file: string): boolean => /\.json$/i.test(file);
+
+type Parsed =
+  | { ok: true; rules: RuleBody[]; unusable: RulePreview['unusable'] }
+  | { ok: false; why: string };
+
+/** ファイルの種類に合わせて読む */
+function parse(file: string, text: string): Parsed {
+  if (!isClaudeFile(file)) return readKiroRules(text);
+  const dir = path.dirname(file);
+  const user = foldPath(dir) === foldPath(claudeHome());
+  return readClaudeRules(text, { where: user ? 'user' : 'folder', dir, windows: WIN });
 }
 
 const trim = (list: readonly string[]): string[] => [...new Set(list.map((p) => p.trim()))];
@@ -197,8 +214,23 @@ export class RuleBook {
     this.#save(project, { rules, sources });
   }
 
-  /** Kiroがいつも読む所にあるファイル */
-  #known(): string[] {
+  /** Claude Codeがいつも読む所にあるファイル。利用者全体の設定と、プロジェクトとワークスペースのフォルダの設定 */
+  #claudeFiles(project: Home): string[] {
+    const real = !this.#core.options.practice || process.env['CLAUDE_CONFIG_DIR'] !== undefined;
+    const dirs =
+      project === null
+        ? []
+        : [this.#core.projectOf(project), ...this.#core.placesOf(project)]
+            .slice(0, MAX_WORKSPACES)
+            .map((x) => path.join(x.dir, '.claude'));
+    return [...(real ? [claudeHome()] : []), ...dirs]
+      .flatMap((d) => ['settings.json', 'settings.local.json'].map((f) => path.join(d, f)))
+      .filter((f) => fs.existsSync(f));
+  }
+
+  /** 今使うツールが、いつも読む所にあるファイル */
+  #known(project: Home): string[] {
+    if (this.#core.toolOf({}) === 'claude') return this.#claudeFiles(project);
     // 練習では、利用者の本物の設定を読まない
     if (this.#core.options.practice && process.env['KIRO_HOME'] === undefined) return [];
     const home = kiroHome();
@@ -217,7 +249,7 @@ export class RuleBook {
 
   findRules({ project }: Ops['findRules']): OpResults['findRules'] {
     const { sources } = this.setOf(project);
-    const known = this.#known();
+    const known = this.#known(project);
     const more = sources
       .map((s) => s.file)
       .filter((f) => !known.some((k) => foldPath(k) === foldPath(f)));
@@ -229,7 +261,8 @@ export class RuleBook {
         return {
           file,
           state: text === null ? 'gone' : old === undefined ? 'new' : same ? 'same' : 'changed',
-          pushes: text !== null && known.includes(file) && letsPush(text),
+          // Claude Codeの操作は、設定で許可されていても、先にこのアプリが判断する
+          pushes: text !== null && known.includes(file) && !isClaudeFile(file) && letsPush(text),
         };
       }),
     };
@@ -239,7 +272,11 @@ export class RuleBook {
     const plain = plainPath(typed);
     const bad = badPath(plain);
     if (bad !== null) throw new Bad(bad, 'file');
-    must(/\.ya?ml$/i.test(plain), 'YAMLのファイル（.yaml か .yml）を指定してください。', 'file');
+    must(
+      /\.(ya?ml|json)$/i.test(plain),
+      'Kiroのpermissions.yaml（.yaml か .yml）か、Claude Codeのsettings.json（.json）を指定してください。',
+      'file',
+    );
     const file = path.resolve(plain);
     const text = readText(file);
     if (text === null)
@@ -252,7 +289,7 @@ export class RuleBook {
 
   readRules({ project, file: typed }: Ops['readRules']): RulePreview {
     const { file, text } = this.#read(typed);
-    const read = readKiroRules(text);
+    const read = parse(file, text);
     const mine = (r: { source?: string }): boolean => r.source === file;
     return {
       file,
@@ -268,7 +305,7 @@ export class RuleBook {
   importRules({ project, file: typed, stamp }: Ops['importRules']): OpResults['importRules'] {
     const { file, text } = this.#read(typed);
     if (stampOf(text) !== stamp) return { changed: true };
-    const read = readKiroRules(text);
+    const read = parse(file, text);
     if (!read.ok) throw new Bad(`取り込めません。${read.why}。`, 'file');
     const { rules, sources } = this.setOf(project);
     this.#save(project, {

@@ -134,6 +134,12 @@ export function modelsIn(models: unknown): (ModelItem & { real: string })[] {
   });
 }
 
+/** 初めの返事にある、エージェントの名前 */
+export const agentsIn = (agents: unknown): string[] =>
+  asList(agents)
+    .map((a) => asText(dig(a, 'name')))
+    .filter((name) => name !== '');
+
 /** Claude Codeが返したエラーを、画面に出す理由に直す */
 export function failureOf(kind: string, text: string): Fail {
   const detail = text.slice(0, 300);

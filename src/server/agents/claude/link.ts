@@ -14,6 +14,7 @@ import {
   failureOf,
   guarded,
   handedBack,
+  agentsIn,
   isDelegate,
   modelsIn,
   OWN,
@@ -29,8 +30,10 @@ const REFUSED = '管理アプリが、この操作を許可しませんでした
 const CALL_NAME: Record<string, string> = {
   initialize: 'Claude Codeの起動',
   set_model: 'モデルの指定',
-  apply_flag_settings: 'エフォートの指定',
+  apply_flag_settings: 'エフォートかエージェントの指定',
 };
+const ONCE =
+  '「エージェント」で選び直してから、再開してください。Claude Codeでは、会話の途中でエージェントを変えられません';
 
 /** 許可の求め1回分。同じ操作について、2度聞かれることがある */
 interface Asked {
@@ -41,6 +44,10 @@ export class ClaudeLink extends Link {
   readonly #id: string;
   #session: Session | null = null;
   #models: (ModelItem & { real: string })[] = [];
+  /** 会話を進めるエージェントにできるもの。Claude Codeが、フォルダと利用者の設定から読んだ名前 */
+  #agents: string[] = [];
+  /** 文を1度でも渡した。その後は、エージェントを変えても、初めの指示が残る */
+  #begun = false;
   /** 指定したもの。指定していなければ、利用者の設定 */
   #model = OWN;
   #effort = '';
@@ -88,12 +95,15 @@ export class ClaudeLink extends Link {
         'Claude Codeを新しい版に更新してから、再開してください',
       );
     this.#models = modelsIn(dig(r, 'models'));
+    this.#agents = agentsIn(dig(r, 'agents'));
   }
 
   async open(_cwd: string, onUpdate: OnUpdate): Promise<Session> {
     const session = new Session(this, this.#id, onUpdate);
     this.#session = session;
     this.sessions.set(session.id, session);
+    // 標準は、何も指定しないこと
+    session.agents = { first: '', ids: this.#agents };
     this.#offer();
     // ほかのツールと同じ形にそろえる
     return await Promise.resolve(session);
@@ -154,7 +164,20 @@ export class ClaudeLink extends Link {
     return r;
   }
 
+  /**
+   * 会話を進めるエージェントを決める。初めの文を渡す前だけ。
+   * 後から変えると、モデルだけが変わり、初めのエージェントの指示が残る（本物で確かめた）
+   */
+  override async become(_session: string, agent: string): Promise<void> {
+    if (this.#begun) throw new Fail('エージェントを、会話の途中で変えようとした', ONCE);
+    await this.#call({
+      subtype: 'apply_flag_settings',
+      settings: { agent: agent === '' ? null : agent },
+    });
+  }
+
   async #turnOf(content: unknown): Promise<unknown> {
+    this.#begun = true;
     const id = randomUUID();
     this.#turn = id;
     this.#trouble = '';

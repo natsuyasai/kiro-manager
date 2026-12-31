@@ -305,9 +305,10 @@ describe('ツールの選び方', () => {
       else expect(found).toContain(tool);
     },
   );
-  test('Kiroにできることは今までどおりで、Claude Codeでは、Kiroだけの機能を出さない', () => {
+  test('Kiroにできることは今までどおりで、Claude Codeでは、同じことができるものだけを出す', () => {
     expect(Object.values(TOOLS.kiro.can).every(Boolean)).toBe(true);
-    expect(Object.values(TOOLS.claude.can).some(Boolean)).toBe(false);
+    const able = Object.entries(TOOLS.claude.can).filter(([, can]) => can === true);
+    expect(able.map(([key]) => key)).toEqual(['agents']);
   });
   test('番号と名前', () => {
     expect(TOOL_IDS.map((t) => TOOLS[t].name)).toEqual(['Kiro', 'Claude Code']);
