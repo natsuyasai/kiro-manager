@@ -30,7 +30,10 @@ export function inside(root: string, file: string): string | null {
       // 行き先のないリンクも中とみなさない
       if (linkExists(at)) return null;
       rest.unshift(path.basename(at));
-      at = path.dirname(at);
+      const up = path.dirname(at);
+      // Windowsの、ないドライブ（X:\ など）。上がなく、いつまでも見つからない
+      if (up === at) return null;
+      at = up;
     }
     const real = path.join(fs.realpathSync.native(at), ...rest);
     const top = fs.realpathSync.native(root);
