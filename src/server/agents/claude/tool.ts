@@ -31,10 +31,14 @@ const QUIET = {
   CLAUDE_CODE_DISABLE_CRON: '1',
 };
 
-export function argsFor(session: string, own: Record<string, string>): string[] {
+/**
+ * hooks: フォルダと利用者の設定、プラグインのhooksを動かす。アプリ設定で選んだ時だけ。
+ * hooksは、確認なしでコマンドを動かし、このアプリが許可した操作を別の内容に変えられる（本物の2.1.358で確かめた）。
+ * このアプリが拒否した操作は、hooksが許可しても動かない
+ */
+export function argsFor(session: string, own: Record<string, string>, hooks = false): string[] {
   const settings = {
-    // これがないと、フォルダのhooksやプラグインが、このアプリの拒否を越えて操作を通せる
-    disableAllHooks: true,
+    disableAllHooks: !hooks,
     // スキルの文に書かれたコマンドは、許可を求めずに動く
     disableSkillShellExecution: true,
     // フォルダの設定の環境変数より強くする
@@ -72,7 +76,7 @@ export const claude: Maker = {
         ...o,
         name: 'Claude Code',
         cmd: program.cmd,
-        args: [...program.pre, ...argsFor(session, own)],
+        args: [...program.pre, ...argsFor(session, own, o.hooks)],
         env: {
           ...process.env,
           ...own,

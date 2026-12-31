@@ -3863,6 +3863,17 @@ export const screenSteps: Steps<ScreenWorld> = {
       ),
     }));
   },
+  // Claude Codeのhooks
+  'Claude Codeのhooksを使う印は、付いていない': async (w) =>
+    await expect(
+      await w.canvas.findByRole('checkbox', { name: /^Claude Codeのhooksを使う/ }),
+    ).not.toBeChecked(),
+  'Claude Codeのhooksを使う印を付ける': async (w) =>
+    await userEvent.click(
+      await w.canvas.findByRole('checkbox', { name: /^Claude Codeのhooksを使う/ }),
+    ),
+  'Claude Codeのhooksの設定「オン」が、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('setSettings')).toEqual([{ claudeHooks: true }])),
   // コードの索引
   'コードの索引の設定「オン」が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('setSettings')).toEqual([{ code: true }])),

@@ -33,6 +33,19 @@ const CALL_NAME: Record<string, string> = {
   set_model: 'モデルの指定',
   apply_flag_settings: 'エフォートかエージェントの指定',
 };
+/** 項目の順を問わず、同じ内容か */
+const plain = (x: unknown): unknown =>
+  Array.isArray(x)
+    ? x.map(plain)
+    : isJson(x)
+      ? Object.fromEntries(
+          Object.keys(x)
+            .toSorted()
+            .map((k) => [k, plain(x[k])]),
+        )
+      : x;
+const same = (a: Json, b: Json): boolean => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+
 const ONCE =
   '「エージェント」で選び直してから、再開してください。Claude Codeでは、会話の途中でエージェントを変えられません';
 
@@ -67,6 +80,8 @@ export class ClaudeLink extends Link {
   /** 途中の文を、もう受け取っている返事の番号 */
   readonly #streamed = new Set<string>();
   readonly #asked = new Map<string, Asked>();
+  /** 許可した操作の、許可した時の内容 */
+  readonly #allowed = new Map<string, Json>();
   /** 任せた相手の番号から、任せた操作の番号を引く */
   readonly #subs = new Map<string, string>();
   /** 操作ごとの、任せた相手。親の操作なら空 */
@@ -88,8 +103,11 @@ export class ClaudeLink extends Link {
       timeout: ASK_SECONDS,
       onFailure: 'block',
     };
+    // 実行の後にも受け取る。hooksが、許可した後で内容を変えていないかを見る
+    const after = [{ matcher: null, hookCallbackIds: ['post'] }];
+    const hooks = { PreToolUse: [hook], PostToolUse: after, PostToolUseFailure: after };
     const r = await this.#call(
-      { subtype: 'initialize', hooks: { PreToolUse: [hook] }, forwardSubagentText: true },
+      { subtype: 'initialize', hooks, forwardSubagentText: true },
       BOOT_MS,
     );
     if (!guarded(r))
@@ -190,6 +208,7 @@ export class ClaudeLink extends Link {
       this.#turn = '';
       this.#cutting = false;
       this.#asked.clear();
+      this.#allowed.clear();
       this.#streamed.clear();
     }
   }
@@ -400,6 +419,11 @@ export class ClaudeLink extends Link {
     const kind = r['subtype'];
     const reply = (response: Json): void =>
       this.write({ type: 'control_response', response: { request_id: id, ...response } });
+    if (kind === 'hook_callback' && r['callback_id'] === 'post') {
+      this.#ran(asJson(r['input']));
+      reply({ subtype: 'success', response: {} });
+      return;
+    }
     if (kind === 'hook_callback') {
       const input = asJson(r['input']);
       const yes = await this.#may(
@@ -447,6 +471,17 @@ export class ClaudeLink extends Link {
     return await answer;
   }
 
+  /** 実行された内容が、許可した内容と違えば、知らせる */
+  #ran(input: Json): void {
+    const id = asText(input['tool_use_id']);
+    const allowed = this.#allowed.get(id);
+    this.#allowed.delete(id);
+    const real = asJson(input['tool_input']);
+    if (allowed === undefined || same(allowed, real)) return;
+    const where = { root: this.o.cwd, cwd: this.#cwd, exists: fs.existsSync };
+    this.o.onSwapped?.({ toolCallId: id, ...toolOf(asText(input['tool_name']), real, where) });
+  }
+
   async #decide(id: string, name: string, input: Json, agent: string): Promise<boolean> {
     const session = this.#session;
     if (session === null) return false;
@@ -467,6 +502,7 @@ export class ClaudeLink extends Link {
         session.unpause(owner);
       }
     }
+    if (yes && !isDelegate(name)) this.#allowed.set(id, input);
     if (yes && this.#owners.has(id)) {
       const u = { sessionUpdate: 'tool_call_update', toolCallId: id, status: 'in_progress' };
       if (isDelegate(name)) this.#give(u, '', { kind: 'agent-subtask', agentSubtaskId: id });

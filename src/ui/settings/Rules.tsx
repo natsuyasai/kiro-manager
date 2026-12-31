@@ -578,7 +578,7 @@ export function RuleSection({
       <p className="mut">
         プッシュの拒否は、ルールではなく、プロジェクト設定の「自動承認」で変えます。Gitと{tool.name}
         の設定フォルダ（{tool.folder}）を使う時の確認は、ルールでは外れません。
-        {tool.can.hooks
+        {tool.permits === 'permissions.yaml'
           ? `${tool.name}が自分の設定（permissions.yaml）で許可した操作は、このアプリに届かないので、ここのルールは効きません。`
           : `${tool.name}の設定（settings.json）で許可されている操作にも、このアプリのルールが先に効きます。${tool.name}の設定で拒否されている操作は、ここで許可しても動きません。`}
       </p>

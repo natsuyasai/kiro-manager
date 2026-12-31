@@ -305,7 +305,7 @@ export function pathNotes(asked: string, dir: string): string[] {
   return notes;
 }
 
-/** フォルダのClaude Codeの設定に、道具の許可とは別に動くコマンドがあるか。hooksは、このアプリがいつも止める */
+/** フォルダのClaude Codeの設定に、道具の許可とは別に、いつも動くコマンドがあるか */
 function runsAlone(dir: string): boolean {
   return ['settings.json', 'settings.local.json'].some((f) => {
     try {
@@ -313,6 +313,18 @@ function runsAlone(dir: string): boolean {
         asJson(parseJson(fs.readFileSync(path.join(dir, '.claude', f), 'utf8'))),
       );
       return all.some((k) => /^(apiKeyHelper|aws\w+|gcp\w+|otelHeadersHelper)$/.test(k));
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** フォルダのClaude Codeの設定に、hooksがある */
+function claudeHooks(dir: string): boolean {
+  return ['settings.json', 'settings.local.json'].some((f) => {
+    try {
+      const all = asJson(parseJson(fs.readFileSync(path.join(dir, '.claude', f), 'utf8')));
+      return Object.keys(asJson(all['hooks'])).length > 0;
     } catch {
       return false;
     }
@@ -336,6 +348,10 @@ export function toolNotes(dir: string): string[] {
   if (has(kiro.folder, 'hooks'))
     notes.push(
       `${kiro.folder} にhooksがあります。設定でhooksがオンの間は、${kiro.name}が確認なしで実行します。`,
+    );
+  if (claudeHooks(dir))
+    notes.push(
+      `${claude.folder} の設定にhooksがあります。設定でhooksがオンの間は、${claude.name}が確認なしで実行します。`,
     );
   if (runsAlone(dir))
     notes.push(

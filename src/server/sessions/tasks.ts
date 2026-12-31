@@ -148,7 +148,9 @@ export class Tasks {
     const { models } = this.#parts;
     const tool = models.toolToStart(t.project, t.place, t.chat);
     const chosen = models.chosen(tool, () => this.#core.placeOf(t.place));
-    const recast = old !== undefined && this.#parts.actors.outgrown(old, chosen.agentName());
+    const { actors } = this.#parts;
+    const recast =
+      old !== undefined && (actors.outgrown(old, chosen.agentName()) || actors.rehooked(old));
     if (old !== undefined && !old.agent.leaving && old.tool === tool && !recast)
       return { actor: old, text };
     const fitted = this.#fit(t, tool);
@@ -215,6 +217,7 @@ export class Tasks {
         return yes;
       },
       onPassed: (call) => this.#parts.permits.passed(who, w.dir, w.cwd, call, TOOLS[tool].name),
+      onSwapped: (call) => this.#parts.permits.swapped(who, call, TOOLS[tool].name),
       onDone: (tool) => {
         if (isHome(w.place)) this.#parts.own.landed(t.id, this.#core.projectOf(t.project), tool);
         if (keep === null || tool['kind'] !== 'edit') return;

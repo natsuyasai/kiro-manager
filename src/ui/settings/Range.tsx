@@ -105,7 +105,9 @@ export function Blind(): ReactNode {
         次の操作は、このアプリから見えません。拒否する種類でも動くことがあります。
       </Care>
       <ul className="notes">
-        {BLIND.filter((b) => tool.can.hooks || !b.includes('permissions.yaml')).map((b) => (
+        {BLIND.filter(
+          (b) => tool.permits === 'permissions.yaml' || !b.includes('permissions.yaml'),
+        ).map((b) => (
           <li key={b}>
             {b
               .replace('ツール', tool.name)

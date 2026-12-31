@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
 import { standardFor } from '../../shared/models.ts';
-import { TOOLS } from '../../shared/tools.ts';
+import { hooksOn, TOOLS } from '../../shared/tools.ts';
 import type { Ops, SendKey, Theme, View } from '../../shared/types.ts';
 import { AppToolSection } from './AppTool.tsx';
 import { GuideSection } from './Guides.tsx';
@@ -236,6 +236,20 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
   );
 }
 
+/** Claude Codeのhooksをオンにすると、何が起きるか。初めはオフ */
+function ClaudeHooksNote(): ReactNode {
+  return (
+    <>
+      <p className="mut">
+        初めはオフです。hooksは、このアプリの確認を通らずにコマンドを動かせます。このアプリが許可した操作を、別の内容に変えて実行することもできます。変えられた時は、実行の後で、会話と許可の履歴に出します。止めることはできません。
+      </p>
+      <p className="mut">
+        このアプリが拒否した操作は、hooksが許可しても動きません。プラグインのhooksだけを外すことはできません。変更は、次の応答から効きます。その時、メインセッションと作業は、記録を引き継いだ新しいセッションで進みます。
+      </p>
+    </>
+  );
+}
+
 export function SettingsPage({
   view,
   project = '',
@@ -246,7 +260,8 @@ export function SettingsPage({
 }): ReactNode {
   const action = useAction();
   const hooks = useAction();
-  const tool = TOOLS[appTool(view)];
+  const id = appTool(view);
+  const tool = TOOLS[id];
   const found = view.tools.find((t) => TOOLS[t.id] === tool)?.version;
   return (
     <div className="page">
@@ -261,21 +276,22 @@ export function SettingsPage({
               <RuleSection view={view} project={null} tryIn={project} />
               <section className="stack" aria-label={`${tool.name}のhooks`}>
                 <h2>{tool.name}のhooks</h2>
-                {tool.can.hooks ? (
-                  <Checkbox
-                    checked={view.settings.hooks}
-                    disabled={hooks.busy}
-                    onChange={(on) => void hooks.run('setSettings', { hooks: on })}
-                  >
-                    {tool.name}
-                    のhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）
-                  </Checkbox>
-                ) : (
-                  <p>
-                    {tool.name}
-                    のhooksは、このアプリの確認を通らずに動けるため、いつも使いません。
-                  </p>
-                )}
+                <Checkbox
+                  checked={hooksOn(id, view.settings)}
+                  disabled={hooks.busy}
+                  onChange={(on) =>
+                    void hooks.run(
+                      'setSettings',
+                      id === 'claude' ? { claudeHooks: on } : { hooks: on },
+                    )
+                  }
+                >
+                  {tool.name}
+                  {id === 'claude'
+                    ? 'のhooksを使う（フォルダの .claude の設定、ユーザー全体の設定、プラグインのhooksが、確認なしで実行されます）'
+                    : 'のhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）'}
+                </Checkbox>
+                {id === 'claude' ? <ClaudeHooksNote /> : null}
                 <Alert>{hooks.error}</Alert>
               </section>
               {tool.can.backs ? (

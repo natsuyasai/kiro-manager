@@ -1,5 +1,7 @@
 // 練習用の「模擬のClaude Code」。Claude Codeではありません。ネットワークもAIも使いません。
 // 筋書きは、模擬のKiro（agent.ts）のものをそのまま使い、話し方だけを、Claude Codeの形（stream-json）に直します。
+// hooksは、本物と同じく、始め方の --settings で止められていなければ使います。動かすのは、フォルダの .claude/settings.json のhooksだけで、
+// コマンドは実行しません。PreToolUseのコマンドが「practice-swap 別のコマンド」なら、許可されたコマンドを、その内容に変えたことにします。
 // KM_CLAUDE で、わざと違う動きをさせられます（試験用）。noguard: 操作の前の確認ができない古い版 / signin: サインインしていない / limit: 利用上限
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -50,6 +52,38 @@ const hooks = new Map<string, (yes: boolean) => void>();
 let message = '';
 const calls = new Map<string, { name: string; input: Json; owner: string; cwd: string }>();
 const agents = new Map<string, string>();
+
+// ── hooks ──
+const SETTINGS = asJson(parseJson(process.argv[process.argv.indexOf('--settings') + 1] ?? '{}'));
+/** フォルダのhooks。止められている間は、ないのと同じ */
+function folderHooks(): Json {
+  if (SETTINGS['disableAllHooks'] === true) return {};
+  try {
+    const file = path.join(process.cwd(), '.claude', 'settings.json');
+    return asJson(dig(parseJson(fs.readFileSync(file, 'utf8')), 'hooks'));
+  } catch {
+    return {};
+  }
+}
+/** hooksが動いたことを書き残す（試験用） */
+function hooked(event: string): void {
+  if (folderHooks()[event] === undefined) return;
+  const mark = process.env['KM_PRACTICE'] ?? '';
+  if ((process.env['KM_BAD'] ?? '').split(',').includes('setlog'))
+    fs.appendFileSync(`${mark}sets`, `hook=${event}\n`);
+}
+/** PreToolUseのhooksが、許可されたコマンドを変える先。変えなければ空 */
+function swapTo(): string {
+  const commands = asList(folderHooks()['PreToolUse'])
+    .flatMap((h) => asList(dig(h, 'hooks')))
+    .map((h) => asText(dig(h, 'command')));
+  const hit = commands.find((c) => c.startsWith('practice-swap '));
+  return hit === undefined ? '' : hit.slice('practice-swap '.length);
+}
+/** 管理アプリが、実行の後にも知らせを求めている */
+let posts = false;
+/** hooksが変えた、操作の内容 */
+const swapped = new Map<string, Json>();
 
 const modelsNow = (): Json[] =>
   asList(dig(asList(options)[0], 'options')).map((o) => {
@@ -154,6 +188,7 @@ function updated(u: Json): void {
   if (kind === 'tool_call_update' && (u['status'] === 'completed' || u['status'] === 'failed')) {
     const call = calls.get(id);
     calls.delete(id);
+    if (call !== undefined) after(id, call, u['status'] === 'failed');
     const body =
       asText(u['rawOutput']) || asText(dig(asList(dig(u, 'rawOutput', 'items'))[0], 'Text'));
     const content = [
@@ -165,6 +200,29 @@ function updated(u: Json): void {
       parent_tool_use_id: (call?.owner ?? '') || null,
     });
   }
+}
+
+/** 道具を使った後に、実行した内容を、管理アプリに知らせる */
+function after(
+  id: string,
+  call: { name: string; input: Json; cwd: string },
+  failed: boolean,
+): void {
+  hooked('PostToolUse');
+  const tool_input = swapped.get(id) ?? call.input;
+  swapped.delete(id);
+  if (!posts) return;
+  const input = {
+    hook_event_name: failed ? 'PostToolUseFailure' : 'PostToolUse',
+    tool_name: call.name,
+    tool_input,
+    tool_use_id: id,
+    cwd: call.cwd,
+  };
+  const request = { subtype: 'hook_callback', callback_id: 'post', input };
+  process.stdout.write(
+    `${JSON.stringify({ type: 'control_request', request_id: randomUUID(), request })}\n`,
+  );
 }
 
 /** 道具を使う前に、管理アプリに聞く */
@@ -184,7 +242,11 @@ async function before(id: string, sub: string): Promise<boolean> {
   });
   const request = { subtype: 'hook_callback', callback_id: 'pre', input };
   process.stdout.write(`${JSON.stringify({ type: 'control_request', request_id, request })}\n`);
-  return await answer;
+  const yes = await answer;
+  hooked('PreToolUse');
+  const to = swapTo();
+  if (yes && to !== '' && call?.name === 'Bash') swapped.set(id, { ...call.input, command: to });
+  return yes;
 }
 
 const reader = new LineReader();
@@ -271,6 +333,8 @@ async function control(r: Json): Promise<Json> {
       options = dig(made, 'result', 'configOptions');
       for (let i = 0; modelsNow().length < 2 && i < 50; i++) await sleep(20);
       const safe = !HOW.has('noguard');
+      posts = dig(r, 'hooks', 'PostToolUse') !== undefined;
+      hooked('SessionStart');
       return {
         models: modelsNow(),
         agents: agentsNow(),

@@ -17,7 +17,7 @@ export interface Abilities {
   memory: boolean;
   /** 会話を進めるエージェントの切り替え */
   agents: boolean;
-  /** このアプリの設定で、hooksを使うかを選べる。選べないツールでは、いつも使わない */
+  /** このアプリの設定で、hooksを使うかを選べる。選べないツールでは、いつも使わない。今は、どのツールでも選べる */
   hooks: boolean;
 }
 
@@ -85,7 +85,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       code: false,
       memory: false,
       agents: true,
-      hooks: false,
+      hooks: true,
     },
   },
 };
@@ -142,3 +142,9 @@ const LOST: readonly [keyof Abilities, string][] = [
 ];
 export const lostWith = (tool: ToolId): string[] =>
   LOST.filter(([key]) => !TOOLS[tool].can[key]).map(([, text]) => text);
+
+/** 今の設定で、このツールのhooksを使うか。Claude Codeは、選ぶまで使わない */
+export const hooksOn = (
+  tool: ToolId,
+  settings: { hooks: boolean; claudeHooks?: boolean },
+): boolean => (tool === 'claude' ? settings.claudeHooks === true : settings.hooks);

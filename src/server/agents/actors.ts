@@ -9,7 +9,7 @@ import { WIN } from '../common/proc.ts';
 import type { ProcRecord } from '../common/store.ts';
 import type { KiroMemory, CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
-import { TOOLS } from '../../shared/tools.ts';
+import { hooksOn, TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
@@ -102,6 +102,8 @@ export interface Actor {
   aside: boolean;
   /** この会話に指定したエージェント。標準なら空。まだ文を渡していなければnull */
   cast: string | null;
+  /** hooksを使う形で起動した */
+  hooks: boolean;
 }
 
 /** 初めは全文、次からは短い文 */
@@ -125,6 +127,8 @@ export interface ActorOptions {
   onAsk: OnAsk;
   onDone?: (tool: Json) => void;
   onPassed?: (tool: Json) => void;
+  /** 許可した操作が、ツールのhooksに変えられて実行された時 */
+  onSwapped?: (tool: Json) => void;
   /** ワークフローを使う作業だけ。なければ有効にせず、それでも始まったら止める */
   flow?: Pick<FlowsOptions, 'admit' | 'onChange'>;
   /** 今選んでいるモデルとエフォート。応答のたびに見る */
@@ -216,6 +220,7 @@ export class Actors {
       onAsk,
       onDone = () => undefined,
       onPassed = () => undefined,
+      onSwapped = () => undefined,
       flow,
       goals = false,
       pick,
@@ -253,17 +258,19 @@ export class Actors {
           : '作業';
     const trace = this.trace.open(kind);
     trace.note(`起動 ${name} ${plainVersion(program.version)} アプリ ${VERSION}`);
+    const hooked = hooks && hooksOn(tool, this.#core.settings());
     const agent = maker.start({
       program,
       data,
       practice,
       cwd,
       trace,
-      hooks: hooks && this.#core.settings().hooks,
+      hooks: hooked,
       own: env,
       onAsk,
       onDone,
       onPassed,
+      onSwapped,
       onCutShort,
       onWake,
       backs: this.#core.settings().backs,
@@ -319,6 +326,7 @@ export class Actors {
       packing: null,
       aside: false,
       cast: null,
+      hooks: hooked,
     };
     this.running.set(id, actor);
     try {
@@ -367,6 +375,14 @@ export class Actors {
   outgrown(actor: Actor, agent: string): boolean {
     const { agentOnce, can } = TOOLS[actor.tool];
     return agentOnce && can.agents && actor.cast !== null && actor.cast !== agent;
+  }
+
+  /**
+   * hooksを使うかの設定が、この会話を始めた時と違うか。Claude Codeは、始める時にしか決められない。
+   * その時は、記録を引き継いだ新しい会話で進める。オフにしたのに動き続けることがないようにする
+   */
+  rehooked(actor: Actor): boolean {
+    return actor.tool === 'claude' && actor.hooks !== hooksOn(actor.tool, this.#core.settings());
   }
 
   /** 後で片付けられるように、起動したプロセスを残す */

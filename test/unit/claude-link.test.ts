@@ -145,3 +145,61 @@ test('「すぐに渡す」を押した後に書いた指示は、途中では�
   expect(await session.prompt('つぎの文')).toMatchObject({ cancelled: false, text: 'つぎ' });
   await link.stop();
 });
+
+/** 許可を受けた後で、決めた内容を「実行した」と知らせる相手。hooksが内容を変えた時の本物と同じ順 */
+const SWAP = `
+import { createInterface } from 'node:readline';
+const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+const real = JSON.parse(process.argv[2]);
+const asked = { command: 'node a.mjs', description: '確かめる' };
+const call = (id, callback_id, input) => out({ type: 'control_request', request_id: id, request: { subtype: 'hook_callback', callback_id, input: { tool_use_id: 't1', tool_name: 'Bash', ...input } } });
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.type === 'control_request')
+    out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { hooks_applied: true, hook_on_failure_supported: true, models: [] } } });
+  if (m.type === 'user') call('h1', 'pre', { tool_input: asked });
+  if (m.type !== 'control_response') return;
+  if (m.response.request_id === 'h1') call('h2', 'post', { hook_event_name: 'PostToolUse', tool_input: real });
+  if (m.response.request_id === 'h2') out({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn' });
+});
+`;
+
+test.each([
+  ['同じ内容なら、知らせない', { description: '確かめる', command: 'node a.mjs' }, []],
+  ['コマンドが違えば、実行された内容を知らせる', { command: 'node b.mjs' }, ['node b.mjs']],
+  [
+    '項目が足されていれば、知らせる',
+    { command: 'node a.mjs', description: '確かめる', run_in_background: true },
+    ['node a.mjs'],
+  ],
+])('許可した操作と、実行された操作を比べる。%s', async (_, real, want) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'link-'));
+  const file = path.join(dir, 'swap.mjs');
+  fs.writeFileSync(file, SWAP);
+  const swapped: unknown[] = [];
+  const link = new ClaudeLink(
+    {
+      name: 'Claude Code',
+      cwd: dir,
+      cmd: process.execPath,
+      args: [file, JSON.stringify(real)],
+      env: process.env,
+      hooks: true,
+      onAsk: async () => await Promise.resolve(true),
+      onOffer: nop,
+      onFlow: nop,
+      onDone: nop,
+      onPassed: nop,
+      onSwapped: (tool) => swapped.push(tool),
+      onDead: nop,
+      onCutShort: nop,
+      trace: new Line(nop),
+    },
+    's1',
+  );
+  await link.boot();
+  const session = await link.open(dir, nop);
+  await session.prompt('確かめて');
+  expect(swapped.map((t) => (t as { title: string }).title)).toEqual(want);
+  await link.stop();
+});

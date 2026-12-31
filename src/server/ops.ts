@@ -222,6 +222,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   setSettings: (a) => ({
     ...(a['max'] === undefined ? {} : { max: whole(a, 'max') }),
     ...(a['hooks'] === undefined ? {} : { hooks: yes(a, 'hooks') }),
+    ...(a['claudeHooks'] === undefined ? {} : { claudeHooks: yes(a, 'claudeHooks') }),
     ...(a['backs'] === undefined ? {} : { backs: yes(a, 'backs') }),
     ...(a['code'] === undefined ? {} : { code: yes(a, 'code') }),
     ...(a['wtRoot'] === undefined ? {} : { wtRoot: text(a, 'wtRoot') }),

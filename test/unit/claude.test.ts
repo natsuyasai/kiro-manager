@@ -20,7 +20,7 @@ import { filesOf, isCommand, judge } from '../../src/server/approvals/policy.ts'
 import type { Placed } from '../../src/server/approvals/rules.ts';
 import { asJson, parseJson } from '../../src/server/common/json.ts';
 import { WIN } from '../../src/server/common/proc.ts';
-import { FIRST_TOOL, isTool, TOOL_IDS, toolFor, TOOLS } from '../../src/shared/tools.ts';
+import { FIRST_TOOL, hooksOn, isTool, TOOL_IDS, toolFor, TOOLS } from '../../src/shared/tools.ts';
 import { costText, totalCost } from '../../src/shared/usage.ts';
 import { relPath } from './arbitraries.ts';
 
@@ -295,6 +295,20 @@ test('始め方。hooksとMCPを使わせず、許可を飛ばす指定は渡さ
   expect(args.join(' ')).not.toMatch(/--mcp-config|dangerously|bypass|--allowedTools/);
 });
 
+test('始め方。hooksは、選んだ時だけ動かす。スキルの文のコマンドと、MCPは、その時も使わせない', () => {
+  const args = argsFor('s1', {}, true);
+  const settings = asJson(parseJson(args[args.indexOf('--settings') + 1] ?? ''));
+  expect(settings).toMatchObject({ disableAllHooks: false, disableSkillShellExecution: true });
+  expect(args).toContain('--strict-mcp-config');
+});
+
+test('hooksを使うかは、ツールごとに別に持つ。Claude Codeは、選ぶまで使わない', () => {
+  expect(hooksOn('kiro', { hooks: true })).toBe(true);
+  expect(hooksOn('claude', { hooks: true })).toBe(false);
+  expect(hooksOn('claude', { hooks: false, claudeHooks: true })).toBe(true);
+  expect(hooksOn('kiro', { hooks: false, claudeHooks: true })).toBe(false);
+});
+
 describe('ツールの選び方', () => {
   const here = fc.subarray([...TOOL_IDS]);
   prop.prop([fc.option(fc.constantFrom(...TOOL_IDS), { nil: undefined }), here])(
@@ -309,7 +323,7 @@ describe('ツールの選び方', () => {
   test('Kiroにできることは今までどおりで、Claude Codeでは、同じことができるものだけを出す', () => {
     expect(Object.values(TOOLS.kiro.can).every(Boolean)).toBe(true);
     const able = Object.entries(TOOLS.claude.can).filter(([, can]) => can === true);
-    expect(able.map(([key]) => key)).toEqual(['agents']);
+    expect(able.map(([key]) => key)).toEqual(['agents', 'hooks']);
   });
   test('番号と名前', () => {
     expect(TOOL_IDS.map((t) => TOOLS[t].name)).toEqual(['Kiro', 'Claude Code']);

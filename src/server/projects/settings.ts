@@ -51,7 +51,7 @@ export class SettingsKeeper {
     this.#save(next);
   }
 
-  #save({ max, hooks, backs, code, wtRoot, root, sendKey }: Settings): void {
+  #save({ max, hooks, claudeHooks, backs, code, wtRoot, root, sendKey }: Settings): void {
     must(
       Number.isInteger(max) && max >= 1 && max <= MAX_AT_ONCE,
       `同時に実行する作業の数は、1から${MAX_AT_ONCE}までです。`,
@@ -70,6 +70,7 @@ export class SettingsKeeper {
       ...this.#core.settings(),
       max,
       hooks,
+      ...(claudeHooks === undefined ? {} : { claudeHooks }),
       backs,
       code,
       sendKey,

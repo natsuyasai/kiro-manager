@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { FOLLOW } from '../../src/shared/models.ts';
 import { FILE_LABEL, ruleName } from '../../src/shared/rules.ts';
-import { FIRST_TOOL, TOOL_IDS, TOOLS } from '../../src/shared/tools.ts';
+import { FIRST_TOOL, hooksOn, TOOL_IDS, TOOLS } from '../../src/shared/tools.ts';
 import type { ToolId } from '../../src/shared/tools.ts';
 import type { PlaceInput, RulePreview } from '../../src/shared/types.ts';
 import { fakeClaude, fakeKiro, TMP } from '../support/boot.ts';
@@ -91,6 +91,10 @@ const ownRules = async (w: AppWorld): Promise<string[]> => {
 };
 const pickText = (text: string): string =>
   text === '指定しない' ? '' : text === 'Claude Codeの設定に従う' ? FOLLOW : text;
+/** 何かが動くと分かるだけのhooks */
+const SOME_HOOKS = {
+  SessionStart: [{ hooks: [{ type: 'command', command: 'echo start' }] }],
+};
 const UNREADABLE: Record<string, string> = {
   JSONとして読めない: '{"permissions": {"deny": ["Bash(rm *)"]',
   permissionsがない: '{"model": "opus"}',
@@ -208,6 +212,49 @@ export const toolSteps: Steps<AppWorld> = {
     expect((await w.view()).settings.tool).toBe(idOf(name)),
   '使うツールは、まだ選んでいないと分かる': async (w) =>
     expect((await w.view()).settings.tool).toBeUndefined(),
+  // Claude Codeのhooks
+  'プロジェクトのフォルダの .claude の設定に、hooksがある': async (w) =>
+    await putClaude(w, 'settings.json', JSON.stringify({ hooks: SOME_HOOKS })),
+  'フォルダ「{}」の .claude の設定に、hooksがある': (w, folder) => {
+    fs.mkdirSync(path.join(w.at(folder), '.claude'), { recursive: true });
+    const text = JSON.stringify({ hooks: SOME_HOOKS });
+    fs.writeFileSync(path.join(w.at(folder), '.claude', 'settings.json'), text);
+  },
+  'フォルダ「{}」の .claude の設定に、許可されたコマンドを「{}」に変えるhooksがある': async (
+    w,
+    folder,
+    command,
+  ) => {
+    const { dir } = await w.folder(folder);
+    fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+    const swap = [{ type: 'command', command: `practice-swap ${command}` }];
+    const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: swap }] };
+    fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks }));
+  },
+  'Claude Codeのhooksを{}にする': async (w, on) => {
+    await (await w.tool()).do('setSettings', { claudeHooks: on === 'オン' });
+  },
+  'Kiroのhooksを{}にする': async (w, on) => {
+    await (await w.tool()).do('setSettings', { hooks: on === 'オン' });
+  },
+  'Claude Codeのhooksは、{}と分かる': async (w, on) =>
+    expect(hooksOn('claude', (await w.view()).settings)).toBe(on === 'オン'),
+  'Kiroのhooksは、{}と分かる': async (w, on) =>
+    expect(hooksOn('kiro', (await w.view()).settings)).toBe(on === 'オン'),
+  'フォルダのhooksが動き始めたのは、{}回': async (w, times) => {
+    const { home } = await w.tool();
+    const lines = fs.readFileSync(path.join(home, 'p-sets'), 'utf8').split('\n');
+    expect(lines.filter((l) => l === 'hook=SessionStart')).toHaveLength(Number(times));
+  },
+  '作業「{}」が終わっても、許可の履歴に「{}」は残らない': async (w, title, what) => {
+    const x = await w.tool();
+    await x.until(
+      (v) =>
+        !['preparing', 'running'].includes(v.tasks.find((t) => t.title === title)?.state ?? ''),
+      `${title}の終わり`,
+    );
+    expect((await x.view()).perms.filter((p) => p.what === what)).toEqual([]);
+  },
   '会話に「{}」という記録はない': async (w, text) => {
     const x = await w.tool();
     const said = (await x.view()).msgs.filter((m) => m.project === x.project);

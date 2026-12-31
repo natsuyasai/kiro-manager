@@ -811,7 +811,10 @@ export interface Settings {
   id: 'settings';
   /** 同時に動かす作業の数 */
   max: number;
+  /** Kiroのhooksを使う */
   hooks: boolean;
+  /** Claude Codeのhooksを使う。初めはオフ。Kiroのものとは別に持つ */
+  claudeHooks?: boolean;
   /** 時間のかかるコマンドを、Kiroの判断で裏で続けてよい。初めはオフ */
   backs: boolean;
   /** Kiroのコードの索引を使う。初めはオフ */

@@ -535,16 +535,16 @@ export class MainSession {
     const { models } = this.#parts;
     const tool = models.toolToStart(p.id, null, p.chat);
     const chosen = models.chosen(tool, () => this.#core.projectOf(p.id));
-    const recast =
-      old !== undefined &&
-      old.tool === tool &&
-      this.#parts.actors.outgrown(old, chosen.agentName());
+    const { actors } = this.#parts;
+    const same = old !== undefined && old.tool === tool;
+    const rehooked = same && actors.rehooked(old);
+    const recast = (same && actors.outgrown(old, chosen.agentName())) || rehooked;
     if (recast && !long)
       this.#core.log(
         p.id,
         'manager',
         'main',
-        'エージェントを変えたため、記録を引き継いだ新しいセッションで進めます。',
+        `${rehooked ? 'hooksの設定' : 'エージェント'}を変えたため、記録を引き継いだ新しいセッションで進めます。`,
         { quiet: true },
       );
     if (old !== undefined && !old.agent.leaving && !long && old.tool === tool && !recast) {
@@ -617,6 +617,7 @@ export class MainSession {
         this.#core.log(p.id, 'main', 'user', said);
       },
       onPassed: (call) => this.#parts.permits.passed(who, p.dir, p.dir, call, TOOLS[tool].name),
+      onSwapped: (call) => this.#parts.permits.swapped(who, call, TOOLS[tool].name),
       onDone: (tool) => {
         this.#parts.own.wrote(p, tool);
         this.#parts.own.landed(id, p, tool);

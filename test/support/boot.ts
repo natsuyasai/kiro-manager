@@ -43,13 +43,29 @@ export const PLAIN: PlaceInput = { name: '', base: '', about: '', prepare: '', t
 
 /** Windowsの入口。このアプリはexeだけを起動するので、隣のファイルに書いたものを動かすexeを作る */
 const SHIM = `
-using System; using System.Diagnostics; using System.IO;
+using System; using System.Diagnostics; using System.IO; using System.Text;
 class Shim {
+  // Windowsの決まりどおりに、1つの引数として囲む
+  static string Q(string s) {
+    var b = new StringBuilder("\\"");
+    int n = 0;
+    foreach (char c in s) {
+      if (c == '\\\\') { n++; continue; }
+      if (c == '"') { b.Append('\\\\', n * 2 + 1); } else { b.Append('\\\\', n); }
+      b.Append(c);
+      n = 0;
+    }
+    b.Append('\\\\', n * 2);
+    return b.Append('"').ToString();
+  }
   static int Main(string[] a) {
     if (a.Length > 0 && a[0] == "--version") { Console.WriteLine("kiro-cli 9.9.9"); return 0; }
     string here = AppDomain.CurrentDomain.BaseDirectory;
     string[] run = File.ReadAllLines(Path.ChangeExtension(System.Reflection.Assembly.GetExecutingAssembly().Location, ".run"));
-    var i = new ProcessStartInfo(run[0], "\\"" + run[1] + "\\"") { UseShellExecute = false };
+    // 受け取った引数も、そのまま渡す
+    var all = new StringBuilder(Q(run[1]));
+    foreach (string x in a) all.Append(' ').Append(Q(x));
+    var i = new ProcessStartInfo(run[0], all.ToString()) { UseShellExecute = false };
     i.EnvironmentVariables["KM_PRACTICE"] = Path.Combine(here, "p-");
     using (var p = Process.Start(i)) { p.WaitForExit(); return p.ExitCode; }
   }
@@ -76,7 +92,7 @@ function fake(home: string, name: string, agent: string): string {
   const lines = [
     '#!/bin/sh',
     `[ "$1" = --version ] && { echo ${name} 9.9.9; exit; }`,
-    `KM_PRACTICE="${home}/p-" exec "${process.execPath}" "${agent}"`,
+    `KM_PRACTICE="${home}/p-" exec "${process.execPath}" "${agent}" "$@"`,
   ];
   fs.writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o755 });
   return file;

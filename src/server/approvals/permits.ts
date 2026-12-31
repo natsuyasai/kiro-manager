@@ -257,6 +257,23 @@ export class Permits {
     this.#core.log(who.project, 'manager', 'main', text);
   }
 
+  /**
+   * 許可した操作が、ツールのhooksに別の内容へ変えられて、実行された。toolは、実行された内容。
+   * 止められなかったことを、会話と許可の履歴に残す
+   */
+  swapped(who: Who, tool: Json, name: string): void {
+    const what = commandOf(tool) ?? asText(tool['title']);
+    this.#record(
+      who,
+      what,
+      filesOf(tool),
+      true,
+      `${name}のhooks（確認した内容から変えられました）`,
+    );
+    const text = `${name}のhooksが、確認した操作を別の内容に変えて、「${cut(what, 200)}」を実行しました。このアプリは、変えられた後の内容を確認していません。hooksの内容を確かめてください。使わない時は、アプリ設定の「${name}のhooks」でオフにできます。`;
+    this.#core.log(who.project, 'manager', 'main', text);
+  }
+
   /** 足す前に、書き直した文を調べる。何も変えない */
   lookLearn({ id, patterns, app }: Ops['lookLearn']): OpResults['lookLearn'] {
     const { view, again } = found(this.asks.get(id), 'この確認は、もう終わっています。');
