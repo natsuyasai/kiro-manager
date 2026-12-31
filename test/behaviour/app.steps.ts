@@ -2200,8 +2200,11 @@ export const appSteps: Steps<AppWorld> = {
   '初めの調査が始まったら、「{}」と送ってから、すべて停止する': async (w, text) => {
     const x = await w.tool();
     await x.until((v) => v.tasks.length > 0, '初めの調査');
-    await x.do('say', { project: x.project, text });
+    // 遅いPCでは、文の返事を待つ間に、次の操作が進む。待たずに、続けて停止を送る
+    const said = x.do('say', { project: x.project, text });
+    await sleep(30);
     await x.do('stopAll', { project: x.project });
+    await said;
   },
   'メインセッションは「{}」という理由で止まっていて、送った文は残っている': async (w, why) => {
     const [p] = (await w.view()).projects;
