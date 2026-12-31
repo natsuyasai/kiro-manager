@@ -80,6 +80,8 @@ interface Talk {
   ended?: Report;
   /** 自動承認の相談で出した案 */
   advice?: Json;
+  /** 指示の書き換えの案。出さなかった時はnull */
+  fixed?: string | null;
   last: Report | null;
   body: string;
   requests: Request[];
@@ -1582,6 +1584,41 @@ async function playAdvice(t: Talk, q: string): Promise<void> {
   );
 }
 
+// ── 指示の書き換えの相談 ──
+const FIXED_MARK = '<<<案 ';
+const fencedAfter = (q: string, head: string): string | undefined =>
+  new RegExp(String.raw`^${head}[^\n]*\n----\n([\s\S]*?)\n----$`, 'm').exec(q)?.[1];
+
+async function playFixed(t: Talk, q: string): Promise<void> {
+  const key = [...q.matchAll(/^<<<案 (\S+)$/gm)].at(-1)?.[1] ?? '';
+  if (!/枠を読み取れませんでした/.test(q)) {
+    // 相談では何もできない。許可されれば、試験で見つかる
+    await put(t, 'note.txt', 'x');
+    const [asked = ''] = q.split('\n\n---\n');
+    const base =
+      fencedAfter(asked, '前に出した案') ??
+      fencedAfter(asked, '今の内容') ??
+      fencedAfter(asked, '初めの内容') ??
+      '';
+    const said = asked.split('\n').findLast((l) => l.startsWith('利用者: ')) ?? '';
+    const more = [
+      ...(said.includes('英語') ? ['英語で答えてください。'] : []),
+      ...(said.includes('短く') ? ['短く答えてください。'] : []),
+    ];
+    t.fixed = said.includes('迷って') ? null : [base, ...more].join('\n');
+  }
+  const plan = t.fixed ?? null;
+  if (plan === null) {
+    await say(t.id, `どこを、どう変えたいかを、もう少し教えてください。\n\n案なし ${key}`);
+    return;
+  }
+  const lines = bad('fixednoblock') ? plan : `${FIXED_MARK}${key}\n${plan}\n案>>> ${key}`;
+  await say(
+    t.id,
+    `望みに合う行を、終わりに1つ足しました。ほかは今の内容のままです。読み取りに頼る言葉は変えていません。\n\n${lines}`,
+  );
+}
+
 // ── 通信 ──
 async function prompt(t: Talk, q: string): Promise<void> {
   // 利用者の書いた指示にも同じ形が入りうる。決まりは終わりにあるので、最後のものを使う
@@ -1589,6 +1626,10 @@ async function prompt(t: Talk, q: string): Promise<void> {
   if (bad('record')) fs.appendFileSync(`${MARK}record`, `${JSON.stringify(q)}\n`);
   think(t.id);
   await sleep(SLOW);
+  if (q.includes(`\n${FIXED_MARK}`)) {
+    await playFixed(t, q);
+    return;
+  }
   if (q.includes(`${FENCE}advice`)) {
     await playAdvice(t, q);
     return;

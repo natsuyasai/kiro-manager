@@ -4,6 +4,8 @@ import type { ReactElement } from 'react';
 import { fn } from 'storybook/test';
 import type {
   Advice,
+  FixedTalk,
+  FixedView,
   DeletePreview,
   Area,
   Ask,
@@ -29,7 +31,10 @@ import type {
   View,
 } from '../../src/shared/types.ts';
 import { loosened, rangeOf } from '../../src/shared/range.ts';
+import { FIXED, fixedFor } from '../../src/shared/fixed.ts';
+import type { FixedId } from '../../src/shared/fixed.ts';
 import { GUIDE_MAX } from '../../src/shared/guides.ts';
+import { TOOLS } from '../../src/shared/tools.ts';
 import { dig } from '../../src/server/common/json.ts';
 import { ClientContext, Refused } from '../../src/ui/common/client.ts';
 import type { Client, Past } from '../../src/ui/common/client.ts';
@@ -343,6 +348,29 @@ export class FakeGuides {
     this.saved.main = { base, from: old ? OLD : this.#first.main, extra: '' };
   }
 
+  /** 書き換えた、アプリが入れる部分 */
+  readonly fixed = new Map<FixedId, { text: string; from: string }>();
+  readonly #firstFixed = (id: FixedId): string =>
+    id.endsWith('-role') ? `${FIXED[id].kind}として働く。` : `${FIXED[id].name}の初めの内容。`;
+
+  rewriteFixed(id: FixedId, text: string, old = false): void {
+    this.fixed.set(id, { text, from: old ? OLD : this.#firstFixed(id) });
+  }
+
+  #fixed(kind: GuideKind): FixedView[] {
+    return fixedFor(kind, TOOLS.kiro.can).map((id) => {
+      const own = this.fixed.get(id);
+      const first = this.#firstFixed(id);
+      return {
+        id,
+        text: own?.text ?? first,
+        first,
+        own: own !== undefined,
+        before: own !== undefined && own.from !== first ? own.from : null,
+      };
+    });
+  }
+
   #view(kind: GuideKind): GuideView {
     const { base, from, extra } = this.saved[kind];
     const first = this.#first[kind];
@@ -365,6 +393,7 @@ export class FakeGuides {
               { name: 'Gitあり', parts: [...parts, { text: 'コミットする。' }] },
               { name: '調査だけ', parts: [...parts, { text: '何も変えない。' }] },
             ],
+      fixed: this.#fixed(kind),
     };
   }
 
@@ -375,6 +404,11 @@ export class FakeGuides {
         if (text.length > GUIDE_MAX) refuse('4,000文字までにしてください。', field);
       const first = this.#first[kind];
       this.saved[kind] = { base: base === first ? null : base, from: first, extra };
+      return {};
+    },
+    setFixed: ({ id, text }) => {
+      if (text === null) this.fixed.delete(id);
+      else this.fixed.set(id, { text, from: this.#firstFixed(id) });
       return {};
     },
   };
@@ -451,6 +485,37 @@ export class FakeClient implements Client {
             projects: v.projects.map((p) =>
               p.id === of ? { ...p, advice: adviceOf(text, plan) } : p,
             ),
+          }));
+          return {};
+        },
+        askFixed: ({ project: of, id, now, text }) => {
+          const fixedTalk: FixedTalk = {
+            id: 'x2',
+            item: id,
+            state: this.badAdvice ? 'failed' : 'ready',
+            talk: [
+              { who: 'me', text },
+              ...(this.badAdvice
+                ? []
+                : [{ who: 'kiro' as const, text: '終わりに1行足しました。' }]),
+            ],
+            why: this.badAdvice ? '案を読み取れませんでした（枠がない）。何も変えていません。' : '',
+            plan: this.badAdvice ? null : `${now}\n英語で答えてください。`,
+          };
+          this.change((v) => ({
+            ...v,
+            projects: v.projects.map((p) => (p.id === of ? { ...p, fixedTalk } : p)),
+          }));
+          return {};
+        },
+        closeFixed: ({ project: of }) => {
+          this.change((v) => ({
+            ...v,
+            projects: v.projects.map((p) => {
+              if (p.id !== of) return p;
+              const { fixedTalk: _gone, ...rest } = p;
+              return rest;
+            }),
           }));
           return {};
         },

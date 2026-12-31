@@ -6,7 +6,7 @@ export const GUIDE_MAX = 4000;
 
 export type GuideText = Record<GuideSlot, string>;
 
-/** 渡す文の一部。slotがnullなら、アプリが入れる変えられない部分 */
+/** 渡す文の一部。slotがnullなら、アプリが入れる部分（変更は非推奨） */
 export interface GuidePiece {
   slot: GuideSlot | null;
   text: string;

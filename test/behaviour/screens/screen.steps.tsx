@@ -1,6 +1,8 @@
 // @画面 のシナリオの手順。人が見るものと押すものだけを使って動かし、確かめる。
 import { homeId } from '../../../src/shared/places.ts';
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
+import { FIXED, FIXED_IDS } from '../../../src/shared/fixed.ts';
+import type { FixedId } from '../../../src/shared/fixed.ts';
 import { newNotices, seenIn } from '../../../src/shared/notices.ts';
 import type { Shown } from '../../../src/shared/notices.ts';
 import { GOOD_KEY, ORIGIN } from '../../support/browser.ts';
@@ -589,6 +591,17 @@ const aWhile = async (): Promise<void> => {
 };
 
 /** 送信する全文のうち、その文のある部分 */
+/** アプリ設定の「セッションへの指示」で、アプリが入れる部分を開く */
+const openFixed = async (w: ScreenWorld): Promise<void> => {
+  await openSettings(w, 'セッションへの指示');
+  await userEvent.click(await w.canvas.findByText('アプリが入れる部分（変更は非推奨）'));
+  await w.canvas.findByLabelText('書き換える部分');
+};
+const fixedId = (name: string): FixedId => {
+  const id = FIXED_IDS.find((i) => FIXED[i].kind === 'main' && FIXED[i].name === name);
+  if (id === undefined) throw new Error(`アプリが入れる部分にありません: ${name}`);
+  return id;
+};
 const partOf = (text: string): HTMLElement => {
   const part = [...document.querySelectorAll<HTMLElement>('.whole > li')].find((e) =>
     e.textContent.includes(text),
@@ -1859,10 +1872,66 @@ export const screenSteps: Steps<ScreenWorld> = {
     await openSettings(w, 'セッションへの指示');
   },
   '「{}」を開く': async (w, name) => await userEvent.click(await w.canvas.findByText(name)),
-  '「{}」は、変更できない部分にある': async (_w, text) =>
-    await expect(partOf(text)).toHaveTextContent('変更できません'),
-  '「{}」は、変更できる部分にある': async (_w, text) =>
-    await expect(partOf(text)).not.toHaveTextContent('変更できません'),
+  '「{}」は、変更が非推奨の部分にある': async (_w, text) =>
+    await expect(partOf(text)).toHaveTextContent('変更は非推奨'),
+  '「{}」は、ふつうに変更できる部分にある': async (_w, text) =>
+    await expect(partOf(text)).not.toHaveTextContent('変更は非推奨'),
+
+  // アプリが入れる部分
+  'アプリ設定の「セッションへの指示」で、アプリが入れる部分を開いている': async (w) =>
+    await openFixed(w),
+  '役割の説明を「{}」に書き換えてあり、アプリが入れる部分を開いている': async (w, text) => {
+    w.guides.rewriteFixed('main-role', text);
+    await openFixed(w);
+  },
+  '前の版で役割の説明を「{}」に書き換えてあり、アプリが入れる部分を開いている': async (w, text) => {
+    w.guides.rewriteFixed('main-role', text, true);
+    await openFixed(w);
+  },
+  '変えた時に起こることとして「{}」と表示される': async (_w, text) =>
+    await waitFor(() => expect(one('[data-risk]')).toHaveTextContent(text), SLOW),
+  '書き換える部分を「{}」にする': async (w, name) =>
+    await userEvent.selectOptions(await w.canvas.findByLabelText('書き換える部分'), name),
+  '「{}」の文「{}」が、アプリに伝わる': async (_w, name, text) =>
+    await waitFor(() => expect(sent('setFixed')).toEqual([{ id: fixedId(name), text }])),
+  '「{}」を初めの内容に戻すことが、アプリに伝わる': async (_w, name) =>
+    await waitFor(() => expect(sent('setFixed')).toEqual([{ id: fixedId(name), text: null }])),
+  '「{}」は、書き換えていると分かる': async (w, name) => {
+    const select = await w.canvas.findByLabelText('書き換える部分');
+    await waitFor(
+      () =>
+        expect(within(select).getByRole('option', { selected: true })).toHaveTextContent(
+          `${name}（書き換えています）`,
+        ),
+      SLOW,
+    );
+  },
+
+  // 指示の書き換えの相談
+  '案で増える行として「{}」と表示される': async (w, text) => {
+    const plan = within(await w.canvas.findByRole('region', { name: 'Kiroの案' }, SLOW));
+    await expect(plan.getByRole('list', { name: '増える行' })).toHaveTextContent(text);
+  },
+  '書き換えは、まだアプリに伝わっていない': async () => await expect(sent('setFixed')).toEqual([]),
+  'アプリ設定の「セッションへの指示」で、ツールの書き換えの案が読み取れなかった': async (w) => {
+    w.client.badAdvice = true;
+    await openFixed(w);
+    await press(w, 'Kiroに相談して案を作る');
+    await userEvent.type(await w.canvas.findByLabelText('どう変えたいか'), '英語で答えさせたい');
+    await press(w, '相談する');
+  },
+  'プロジェクトがない状態で、アプリ設定の「セッションへの指示」のアプリが入れる部分を開いている':
+    async (w) => {
+      w.client.change((v) => ({
+        ...v,
+        msgs: [],
+        places: [],
+        treePlaces: [],
+        areas: [],
+        projects: [],
+      }));
+      await openFixed(w);
+    },
   'メインセッションの指示として、基本「{}」、追加「短く答える。」が、アプリに伝わる': async (
     _w,
     base,

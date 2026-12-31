@@ -12,6 +12,7 @@ const HIDDEN = new Set([
   'src/server/agents/blocks.ts',
   'src/server/agents/flow-prompts.ts',
   'src/server/agents/lead-prompts.ts',
+  'src/server/agents/fixed-prompts.ts',
 ]);
 
 const sources = fs

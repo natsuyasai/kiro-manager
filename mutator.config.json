@@ -2,6 +2,7 @@
   "include": [
     "src/shared/commands.ts",
     "src/shared/diff.ts",
+    "src/shared/fixed.ts",
     "src/shared/flow-view.ts",
     "src/shared/guides.ts",
     "src/shared/keys.ts",
@@ -17,6 +18,8 @@
     "src/shared/wire.ts",
     "src/server/approvals/auto.ts",
     "src/server/agents/blocks.ts",
+    "src/server/agents/fixed-prompts.ts",
+    "src/server/agents/fixed.ts",
     "src/server/common/errors.ts",
     "src/server/approvals/inside.ts",
     "src/server/common/json.ts",

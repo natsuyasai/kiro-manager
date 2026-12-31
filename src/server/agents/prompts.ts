@@ -1,6 +1,9 @@
 // Kiroに渡す文。どの会話も、記録だけを頼りに始められるように書く。
-// 利用者が設定で変えられるのは FIRST だけ。アプリが読み取る枠、操作の名前、入れる値、安全の決まりに触れる文は、
-// 変えられない側に書く。安全の制限そのものは、文ではなく approvals/ と sessions/starts.ts が守る。
+// 利用者が設定でふつうに変えるのは FIRST。アプリが読み取る枠、操作の名前、安全の決まりに触れる文は、
+// アプリが入れる側に書く。こちらも設定で書き換えられるが、変更は非推奨（shared/fixed.ts、agents/fixed.ts）。
+// 安全の制限そのものは、文ではなく approvals/ と sessions/starts.ts が守るので、文を変えてもゆるまない。
+import { HOLES, hole, render } from '../../shared/fixed.ts';
+import type { Fixed } from '../../shared/fixed.ts';
 import { STATE_LABEL } from '../../shared/states.ts';
 import type {
   Agreement,
@@ -41,6 +44,16 @@ const OWN: GuidePart[] = [
 ];
 const RULES = 'このアプリの決まり（上の指示と食い違う時は、こちらに従ってください）:';
 
+export const MAIN_ROLE =
+  'あなたは「メインセッション」です。利用者の頼みを受けて、自分で進めるか、作業に分けて別のセッションに任せ、結果をまとめます。';
+
+/** メインセッションに渡す、アプリの決まり。maxには、数か、入れ替える言葉を入れる */
+export const mainRules = (lead: boolean, max: number | string): string =>
+  `${RULES}\n${lead ? leadGuide(max) : eachGuide(max)}`;
+
+/** 空にした項目は、渡さない */
+const filled = (text: string): { text: string }[] => (text === '' ? [] : [{ text }]);
+
 export interface PlaceOutline {
   place: Place;
   /** .kiroの中の文書の一覧 */
@@ -55,33 +68,38 @@ export function mainParts(
   places: readonly PlaceOutline[],
   max: number,
   lead: boolean,
+  fixed?: Fixed,
 ): GuidePart[] {
   const list = places.map(({ place, docs }) => {
     const about = place.about === '' ? '' : `: ${place.about}`;
     const git = place.git === null ? 'Gitなし' : `Gitあり、元のブランチ ${place.git.base}`;
     return `- ${place.name}${about}（${slashes(place.dir)}、${git}）\n${orNone(docs, '  （.kiroの文書はなし）')}`;
   });
+  const role = fixed?.('main-role') ?? MAIN_ROLE;
+  const rules =
+    fixed === undefined
+      ? mainRules(lead, max)
+      : render(fixed(lead ? 'main-rules-lead' : 'main-rules-each'), { [HOLES.max]: String(max) });
   return [
     {
-      text: `あなたは「メインセッション」です。利用者の頼みを受けて、自分で進めるか、作業に分けて別のセッションに任せ、結果をまとめます。
-
-プロジェクト: ${project.name}
+      text: `${role === '' ? '' : `${role}\n\n`}プロジェクト: ${project.name}
 
 使えるワークスペース（作業をするフォルダ。利用者が名前だけを書いた時は、この中から選びます）:
 ${orNone(list, NO_PLACE)}`,
     },
     ...projectParts(project, true),
     ...OWN,
-    {
-      text: `${RULES}
-${lead ? leadGuide(max) : eachGuide(max)}`,
-    },
+    ...filled(rules),
   ];
 }
 
 /** 続いている会話に、変わった指示を渡す。会話の初めに渡した文の、代わりになるように書く */
 export const mainChange = (own: string): string =>
   `利用者が、このアプリの設定で、あなたへの指示を変えました。会話の初めに渡した「進め方」「利用者からの追加の指示」「このプロジェクトの指示」「プロジェクトの記憶」は取り消します。${own === '' ? '代わりの指示はありません。' : '代わりに、次に従ってください。'}「このアプリの決まり」は変わりません。${own === '' ? '' : `\n\n${own}`}`;
+
+/** 利用者が、役割の説明か、アプリの決まりを書き換えた時。続いている会話に、代わりの文を渡す */
+export const mainFixedChange = (fixed: string): string =>
+  `利用者が、このアプリの設定で、会話の初めに渡した役割の説明と「このアプリの決まり」を書き換えました。初めに渡したものは取り消します。${fixed === '' ? '代わりの文はありません。' : `代わりに、次に従ってください。\n\n${fixed}`}`;
 
 /** 利用者が書いた部分だけ */
 export const OWN_PARTS: readonly GuidePart[] = OWN;
@@ -142,6 +160,25 @@ const FINISH: Record<Area['mode'], string> = {
   read: '- 調べるだけの作業です。ファイルを作ること、変えること、消すことはしないでください。\n- 分かったことは、枠の前の本文に書いてください。',
 };
 
+const SCOPE =
+  '- このフォルダの中だけを変えてください。ファイルの変更はシェルではなく編集機能で行ってください。';
+const REFUSED =
+  '- 操作を拒否されたら、別の方法で同じことをしようとせず、続行できないと報告してください。';
+
+export const TASK_ROLE = `あなたは、「${hole(HOLES.place)}」での作業を1つ受け持ちます。${hole(HOLES.folder)}`;
+
+/** 作業に渡すアプリの決まりの、初めの内容。場合によって入る行は、入れ替える言葉にしておく */
+export const taskRules = (mode: Area['mode']): string =>
+  [
+    RULES,
+    ...(mode === 'read' ? [] : [SCOPE]),
+    FINISH[mode],
+    REFUSED,
+    ...(mode === 'read' ? [] : [hole(HOLES.apart)]),
+    hole(HOLES.utf8),
+    hole(HOLES.test),
+  ].join('\n');
+
 export function taskParts(o: {
   task: Pick<Task, 'title' | 'goal' | 'done' | 'kind' | 'handed'>;
   project: Pick<Project, 'name' | 'guide' | 'memory'>;
@@ -153,11 +190,15 @@ export function taskParts(o: {
   /** プロジェクトのフォルダの作業で、作ってはいけない、ワークスペースと同じ名前のフォルダ */
   apart?: readonly string[];
   windows: boolean;
+  fixed?: Fixed;
 }): GuidePart[] {
   const { task, place, mode } = o;
+  const role = render(o.fixed?.('task-role') ?? TASK_ROLE, {
+    [HOLES.place]: place.name,
+    [HOLES.folder]: FOLDER[mode],
+  });
   const about = [
-    `あなたは、「${place.name}」での作業を1つ受け持ちます。${FOLDER[mode]}`,
-    '',
+    ...(role === '' ? [] : [role, '']),
     `プロジェクト: ${o.project.name}`,
     `作業: ${task.title}`,
     `すること: ${task.goal}`,
@@ -171,30 +212,20 @@ export function taskParts(o: {
   if (task.kind === 'agree') {
     about.push('この作業では、決める内容を書いたファイルだけを変え、実装はしないでください。');
   }
-  const lines = [RULES];
-  if (mode !== 'read') {
-    lines.push(
-      '- このフォルダの中だけを変えてください。ファイルの変更はシェルではなく編集機能で行ってください。',
-    );
-  }
-  lines.push(
-    FINISH[mode],
-    '- 操作を拒否されたら、別の方法で同じことをしようとせず、続行できないと報告してください。',
-  );
-  if (mode !== 'read' && o.apart !== undefined && o.apart.length > 0)
-    lines.push(
-      `- このフォルダの中に、${o.apart.map((n) => `「${n}」`).join('')}という名前のフォルダを作らないでください。同じ名前のワークスペースが、別の所にあります。そこに入れるファイルなら、作らずに、ワークスペースの作業に分けるよう報告してください。`,
-    );
-  if (o.windows) lines.push(`- ${UTF8}`);
-  if (task.kind === 'work' && place.test !== '') {
-    lines.push(`- テストは「${place.test}」です。報告の後に、管理アプリも同じテストを実行します。`);
-  }
-  return [
-    { text: about.join('\n') },
-    ...projectParts(o.project, false),
-    ...OWN,
-    { text: lines.join('\n') },
-  ];
+  const apart =
+    o.apart !== undefined && o.apart.length > 0
+      ? `- このフォルダの中に、${o.apart.map((n) => `「${n}」`).join('')}という名前のフォルダを作らないでください。同じ名前のワークスペースが、別の所にあります。そこに入れるファイルなら、作らずに、ワークスペースの作業に分けるよう報告してください。`
+      : '';
+  const test =
+    task.kind === 'work' && place.test !== ''
+      ? `- テストは「${place.test}」です。報告の後に、管理アプリも同じテストを実行します。`
+      : '';
+  const rules = render(o.fixed?.(`task-rules-${mode}`) ?? taskRules(mode), {
+    [HOLES.apart]: apart,
+    [HOLES.utf8]: o.windows ? `- ${UTF8}` : '',
+    [HOLES.test]: test,
+  });
+  return [{ text: about.join('\n') }, ...projectParts(o.project, false), ...OWN, ...filled(rules)];
 }
 
 export interface Progress {

@@ -2,12 +2,13 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { GUIDE_MAX, lineChanges, pieces, tidy } from '../../shared/guides.ts';
-import type { GuideKind, GuideSlot, GuideView } from '../../shared/types.ts';
+import type { FixedTalk, GuideKind, GuideSlot, GuideView } from '../../shared/types.ts';
 import type { ToolInfo } from '../../shared/tools.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Care, Field, Fold } from '../common/parts.tsx';
 import { useTool } from '../common/tool.tsx';
+import { FIXED_TITLE, FixedParts } from './FixedParts.tsx';
 
 type Views = Record<GuideKind, GuideView>;
 
@@ -20,12 +21,12 @@ const STARTS: Record<GuideKind, string> = {
   task: '保存しました。次に開始する作業と、再開する作業から使います。',
 };
 const NAMES: Record<GuideSlot, string> = { base: '基本の指示', extra: '追加の指示' };
-const FIXED = 'アプリが入れる部分（変更できません）';
+const FIXED = FIXED_TITLE;
 
 const facts = (tool: ToolInfo): readonly [string, string][] => [
   [
     '制限はゆるまない',
-    'コマンドの確認、プッシュの拒否、同時に実行する数などの制限は、このアプリが守ります。指示を消しても、なくなりません。',
+    'コマンドの確認、プッシュの拒否、同時に実行する数などの制限は、このアプリが守ります。指示を消しても、アプリが入れる部分を書き換えても、なくなりません。',
   ],
   [
     'フォルダごとの決まり',
@@ -103,10 +104,14 @@ function Whole({
 function Editor({
   kind,
   guide,
+  project,
+  talk,
   onSaved,
 }: {
   kind: GuideKind;
   guide: GuideView;
+  project: string;
+  talk: FixedTalk | undefined;
   onSaved: () => Promise<void>;
 }): ReactNode {
   const action = useAction();
@@ -124,72 +129,82 @@ function Editor({
   };
   const news = guide.before === null ? null : lineChanges(guide.before, guide.first);
   return (
-    <form
-      className="stack"
-      aria-label={`${KINDS.find(([k]) => k === kind)?.[1] ?? ''}への指示`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      {news === null ? null : (
-        <div className="stack">
-          <Care>
-            初めの内容が、書き換えた後に新しくなりました。今は、書き換えた内容を使っています。
-          </Care>
-          <Fold title="新しくなった所">
-            <Lines name="増えた行" lines={news.added} />
-            <Lines name="なくなった行" lines={news.gone} />
-          </Fold>
+    <>
+      <form
+        className="stack"
+        aria-label={`${KINDS.find(([k]) => k === kind)?.[1] ?? ''}への指示`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        {news === null ? null : (
+          <div className="stack">
+            <Care>
+              初めの内容が、書き換えた後に新しくなりました。今は、書き換えた内容を使っています。
+            </Care>
+            <Fold title="新しくなった所">
+              <Lines name="増えた行" lines={news.added} />
+              <Lines name="なくなった行" lines={news.gone} />
+            </Fold>
+            <div className="actions">
+              <Button disabled={action.busy} onClick={() => void save()}>
+                自分の内容のまま使う
+              </Button>
+            </div>
+          </div>
+        )}
+        <Field
+          label={NAMES.base}
+          rows={8}
+          value={base}
+          onChange={setBase}
+          hint={
+            tidy(base) === guide.first
+              ? '初めの内容です。書き換えなければ、アプリの更新に合わせて新しくなります。'
+              : tidy(base) === ''
+                ? '空です。この部分は送信しません。'
+                : '書き換えた内容です。アプリを更新しても、このまま使います。'
+          }
+          error={action.errorOf('base')}
+        />
+        {tidy(base) === guide.first ? null : (
           <div className="actions">
-            <Button disabled={action.busy} onClick={() => void save()}>
-              自分の内容のまま使う
+            <Button small onClick={() => setBase(guide.first)}>
+              基本の指示を初めの内容に戻す
             </Button>
           </div>
-        </div>
-      )}
-      <Field
-        label={NAMES.base}
-        rows={8}
-        value={base}
-        onChange={setBase}
-        hint={
-          tidy(base) === guide.first
-            ? '初めの内容です。書き換えなければ、アプリの更新に合わせて新しくなります。'
-            : tidy(base) === ''
-              ? '空です。この部分は送信しません。'
-              : '書き換えた内容です。アプリを更新しても、このまま使います。'
-        }
-        error={action.errorOf('base')}
-      />
-      {tidy(base) === guide.first ? null : (
+        )}
+        <Field
+          label={NAMES.extra}
+          rows={4}
+          value={extra}
+          onChange={setExtra}
+          hint={`足したいことだけなら、こちらに書きます。基本の指示は、アプリの更新に合わせて新しくなり続けます。どちらも${GUIDE_MAX.toLocaleString('en-US')}文字までです。`}
+          error={action.errorOf('extra')}
+        />
+        <Alert>{action.general(['base', 'extra'])}</Alert>
+        <Whole guide={guide} base={base} extra={extra} />
         <div className="actions">
-          <Button small onClick={() => setBase(guide.first)}>
-            基本の指示を初めの内容に戻す
+          <Button type="submit" tone="primary" disabled={action.busy || !changed}>
+            指示を保存
           </Button>
+          <output>{changed ? '保存していない変更があります。' : saved ? STARTS[kind] : ''}</output>
         </div>
-      )}
-      <Field
-        label={NAMES.extra}
-        rows={4}
-        value={extra}
-        onChange={setExtra}
-        hint={`足したいことだけなら、こちらに書きます。基本の指示は、アプリの更新に合わせて新しくなり続けます。どちらも${GUIDE_MAX.toLocaleString('en-US')}文字までです。`}
-        error={action.errorOf('extra')}
-      />
-      <Alert>{action.general(['base', 'extra'])}</Alert>
-      <Whole guide={guide} base={base} extra={extra} />
-      <div className="actions">
-        <Button type="submit" tone="primary" disabled={action.busy || !changed}>
-          指示を保存
-        </Button>
-        <output>{changed ? '保存していない変更があります。' : saved ? STARTS[kind] : ''}</output>
-      </div>
-    </form>
+      </form>
+      <FixedParts kind={kind} items={guide.fixed} project={project} talk={talk} onSaved={onSaved} />
+    </>
   );
 }
 
-export function GuideSection({ project }: { project: string }): ReactNode {
+export function GuideSection({
+  project,
+  talk,
+}: {
+  project: string;
+  /** 開いているプロジェクトでの、書き換えの相談 */
+  talk?: FixedTalk | undefined;
+}): ReactNode {
   const tool = useTool();
   const { run, error } = useAction();
   const [views, setViews] = useState<Views | null>(null);
@@ -212,7 +227,9 @@ export function GuideSection({ project }: { project: string }): ReactNode {
   return (
     <section className="stack" aria-label="セッションへの指示">
       <h2>セッションへの指示</h2>
-      <p>このアプリが、依頼と一緒に送信する文です。進め方や書き方を変えられます。</p>
+      <p>
+        このアプリが、依頼と一緒に送信する文です。進め方や書き方を変えられます。アプリが動くために入れている文も書き換えられますが、変更は非推奨です。
+      </p>
       <fieldset className="choices line">
         <legend>指示を送信する相手</legend>
         {KINDS.map(([k, name]) => (
@@ -224,7 +241,14 @@ export function GuideSection({ project }: { project: string }): ReactNode {
       </fieldset>
       <Alert>{error}</Alert>
       {views === null ? null : (
-        <Editor key={kind} kind={kind} guide={views[kind]} onSaved={reload} />
+        <Editor
+          key={kind}
+          kind={kind}
+          guide={views[kind]}
+          project={project}
+          talk={talk}
+          onSaved={reload}
+        />
       )}
       <dl>
         {facts(tool).map(([name, text]) => (

@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { expect } from 'vitest';
+import { FIXED, FIXED_IDS } from '../../src/shared/fixed.ts';
+import type { FixedId } from '../../src/shared/fixed.ts';
 import { compose } from '../../src/shared/guides.ts';
 import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
 import { FOLLOW, followText } from '../../src/shared/models.ts';
@@ -45,6 +47,8 @@ import type {
   AutoRange,
   DeletePreview,
   GuideKind,
+  FixedTalk,
+  FixedView,
   GuideView,
   Found,
   Job,
@@ -188,6 +192,7 @@ const ACTS: Record<string, string> = {
   応答が終わった後に報告を送る: 'late',
   報告を書いている途中で応答が終わる: 'lateacross',
   プッシュしようとする: 'push',
+  相談の案をはさむ行を書き忘れる: 'fixednoblock',
   'プッシュするスクリプトを動かそうとし、拒否されたら別の方法で進める': 'pushscript,detour',
   ワークスペースの外にファイルを書こうとする: 'outside',
   ツールの設定を変えようとする: 'kirodir',
@@ -585,6 +590,88 @@ const guide = async (
   const { base, extra } = await guideOf(w, kind);
   await (await w.tool()).do('setGuide', { kind, base, extra, ...change });
 };
+const KIND_OF: Record<string, GuideKind> = { メインセッション: 'main', 作業のセッション: 'task' };
+/** 画面での名前から、アプリが入れる部分を探す */
+function fixedNamed(who: string, name: string): FixedId {
+  const id = FIXED_IDS.find((i) => FIXED[i].kind === KIND_OF[who] && FIXED[i].name === name);
+  if (id === undefined) throw new Error(`アプリが入れる部分にありません: ${who}の「${name}」`);
+  return id;
+}
+const fixedOf = async (w: AppWorld, id: FixedId): Promise<FixedView> => {
+  const all = (await guideOf(w, FIXED[id].kind)).fixed;
+  const view = all.find((f) => f.id === id);
+  if (view === undefined) throw new Error(`一覧にありません: ${id}`);
+  return view;
+};
+const setFixed = async (w: AppWorld, id: FixedId, text: string | null): Promise<void> => {
+  await (await w.tool()).do('setFixed', { id, text });
+};
+/** 書き換えの相談の返事。考えている間は待つ */
+async function talked(w: AppWorld): Promise<FixedTalk> {
+  const x = await w.tool();
+  const read = (v: View): FixedTalk | undefined => {
+    const t = v.projects.find((p) => p.id === x.project)?.fixedTalk;
+    return t?.state === 'thinking' ? undefined : t;
+  };
+  return await x.until((v) => read(v) ?? null, '書き換えの相談の返事');
+}
+const askFixed = async (w: AppWorld, id: FixedId, now: string, text: string): Promise<void> => {
+  const x = await w.tool();
+  await x.do('askFixed', { project: x.project, id, now, text });
+};
+/** アプリが入れる部分の手順。メインセッションと作業のセッションで、同じ文を使う */
+const fixedSteps = (who: string): Steps<AppWorld> => ({
+  [`${who}の「{}」を「{}」に書き換える`]: async (w, name, text) =>
+    await setFixed(w, fixedNamed(who, name), text),
+  [`${who}の「{}」は「{}」になっている`]: async (w, name, text) =>
+    expect(await fixedOf(w, fixedNamed(who, name))).toMatchObject({ text, own: true }),
+  [`${who}の「{}」を、初めの内容に戻す`]: async (w, name) =>
+    await setFixed(w, fixedNamed(who, name), null),
+  [`${who}の「{}」は、アプリの初めの内容に従う`]: async (w, name) => {
+    const f = await fixedOf(w, fixedNamed(who, name));
+    expect(f).toMatchObject({ text: f.first, own: false, before: null });
+    expect(f.first).not.toBe('');
+  },
+  [`${who}の「{}」を、初めの内容が違う前の版で書き換えたことにして、起動し直す`]: async (
+    w,
+    name,
+  ) => {
+    await setFixed(w, fixedNamed(who, name), '前の版で書き換えた文。');
+    await ledger(w, (db) => {
+      db.exec(
+        "UPDATE doc SET json=json_set(json,'$.from','前の版の初めの内容。') WHERE kind='fixed'",
+      );
+    });
+    await w.restart();
+  },
+  [`${who}の「{}」は、初めの内容が、書き換えた後に変わったと分かる`]: async (w, name) =>
+    expect(await fixedOf(w, fixedNamed(who, name))).toMatchObject({
+      text: '前の版で書き換えた文。',
+      before: '前の版の初めの内容。',
+    }),
+  [`${who}の「{}」は、{}文字まで保存できる`]: async (w, name, max) => {
+    const id = fixedNamed(who, name);
+    const most = '長'.repeat(Number(max));
+    await setFixed(w, id, most);
+    await expect(setFixed(w, id, `${most}い`)).rejects.toThrow('[text]');
+    expect((await fixedOf(w, id)).text).toBe(most);
+  },
+  [`${who}のアプリが入れる部分に、「{}」はない`]: async (w, name) =>
+    expect(
+      (await guideOf(w, KIND_OF[who] ?? 'main')).fixed.map((f) => FIXED[f.id].name),
+    ).not.toContain(name),
+  [`${who}のアプリが入れる部分に、「{}」がある`]: async (w, name) =>
+    expect((await guideOf(w, KIND_OF[who] ?? 'main')).fixed.map((f) => FIXED[f.id].name)).toContain(
+      name,
+    ),
+  [`${who}の「{}」の書き換えについて「{}」とツールに相談する`]: async (w, name, text) => {
+    const id = fixedNamed(who, name);
+    await askFixed(w, id, (await fixedOf(w, id)).text, text);
+  },
+  [`${who}の「{}」を「{}」にして、「{}」とツールに相談する`]: async (w, name, now, text) =>
+    await askFixed(w, fixedNamed(who, name), now, text),
+});
+
 /** 作業に最後に渡した指示の全文 */
 const given = async (w: AppWorld, title: string): Promise<string> => {
   const { id } = await w.task(title);
@@ -3898,6 +3985,58 @@ export const appSteps: Steps<AppWorld> = {
     expect((await guideOf(w, 'task')).before).toBe('前の版の指示。'),
   作業のセッションの初めの内容が変わったという知らせはない: async (w) =>
     expect((await guideOf(w, 'task')).before).toBeNull(),
+  // アプリが入れる部分
+  ...fixedSteps('作業のセッション'),
+  'メインセッションの「{}」を「{}」に書き換える': async (w, name, text) =>
+    await setFixed(w, fixedNamed('メインセッション', name), text),
+  'メインセッションの返答の書き方の終わりに「{}」と足す': async (w, more) => {
+    for (const id of ['main-reply-lead', 'main-reply-each'] as const)
+      await setFixed(w, id, `${(await fixedOf(w, id)).text}\n${more}`);
+  },
+
+  // 指示の書き換えの相談
+  '書き換えの案が届き、案に「{}」とある': async (w, text) => {
+    const t = await talked(w);
+    expect(t.state).toBe('ready');
+    expect(t.plan).toContain(text);
+  },
+  '書き換えの案に「{}」とある': async (w, text) => expect((await talked(w)).plan).toContain(text),
+  '相談の返事が届き、書き換えの案はない': async (w) => {
+    const t = await talked(w);
+    expect({ state: t.state, plan: t.plan }).toEqual({ state: 'ready', plan: null });
+    expect(t.talk.at(-1)).toMatchObject({ who: 'kiro' });
+    expect(t.talk.at(-1)?.text).not.toContain('案なし');
+  },
+  '書き換えの案が届いたら、続けて「{}」と話す': async (w, text) => {
+    const t = await talked(w);
+    await askFixed(w, t.item, (await fixedOf(w, t.item)).text, text);
+  },
+  '書き換えの相談は「{}」で終わり、使える案はない': async (w, why) => {
+    const { state, plan, why: got } = await talked(w);
+    expect({ state, plan }).toEqual({ state: 'failed', plan: null });
+    expect(got).toContain(why);
+  },
+  '書き換えの案が届いたら、相談を終える': async (w) => {
+    await talked(w);
+    const x = await w.tool();
+    await x.do('closeFixed', { project: x.project });
+  },
+  '書き換えの相談は残っておらず、相談のツールも動いていない': async (w) => {
+    const x = await w.tool();
+    const v = await x.until((n) => (n.running === 0 ? n : null), '相談のツールの終わり');
+    expect(v.projects.map((p) => p.fixedTalk)).toEqual([undefined]);
+  },
+  '相談のツールが受け取った文に「{}」とある': async (w, text) => {
+    await talked(w);
+    const { data, home } = await w.tool();
+    const kept = path.join(data, 'practice-record');
+    const file = fs.existsSync(kept) ? kept : path.join(home, 'p-record');
+    const all = fs.readFileSync(file, 'utf8').trim().split('\n');
+    const asked = all.map((l) => JSON.parse(l) as string).filter((q) => q.includes('<<<案 '));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain(text);
+  },
+
   '作業のセッションの基本の指示と追加の指示は、{}文字まで保存できる': async (w, max) => {
     const most = '長'.repeat(Number(max));
     for (const field of ['base', 'extra'] as const) {

@@ -7,7 +7,7 @@ import { random } from '../common/values.ts';
 import { enter, noteUse } from '../agents/actors.ts';
 import type { Actor } from '../agents/actors.ts';
 import type { Session } from '../agents/talk.ts';
-import { again, readReport, reportRule } from '../agents/blocks.ts';
+import { again, readReport } from '../agents/blocks.ts';
 import type { ReadReport, Unread } from '../agents/blocks.ts';
 import { joined, spoken } from '../agents/spoken.ts';
 import type { Spoken } from '../agents/spoken.ts';
@@ -141,7 +141,13 @@ async function reply(actor: Actor, run: FlowRun, text: string): Promise<string |
   return null;
 }
 
-export async function talkWithFlow(actor: Actor, task: Task, order: string): Promise<Talked> {
+/** ruleは、合言葉を入れた、報告の書き方 */
+export async function talkWithFlow(
+  actor: Actor,
+  task: Task,
+  order: string,
+  rule: (key: string) => string,
+): Promise<Talked> {
   const { agent, flows } = actor;
   const session = found(actor.session, '会話が始まっていません。');
   const said: Spoken[] = [];
@@ -173,7 +179,7 @@ export async function talkWithFlow(actor: Actor, task: Task, order: string): Pro
         await free(actor, session);
         actor.key = random();
         actor.live = '';
-        const going = session.prompt(ask + reportRule(actor.key, true));
+        const going = session.prompt(ask + rule(actor.key));
         actor.onTurn?.();
         const r = await going;
         if (r.cancelled && !actor.cut) throw new Fail('応答が取り消された');

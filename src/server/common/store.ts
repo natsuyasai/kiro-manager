@@ -15,6 +15,7 @@ import type {
   Task,
   Thought,
 } from '../../shared/types.ts';
+import type { FixedId } from '../../shared/fixed.ts';
 import { Bad, messageOf } from './errors.ts';
 import { asJson, asText } from './json.ts';
 import type { Proc } from './proc.ts';
@@ -31,6 +32,14 @@ export interface GuideRecord {
   extra: string;
 }
 
+/** 利用者が書き換えた、アプリが入れる指示。書き換えていない項目は、記録がない */
+export interface FixedRecord {
+  id: FixedId;
+  text: string;
+  /** 書き換えた時の、初めの内容 */
+  from: string;
+}
+
 export interface Docs {
   task: Task;
   plan: Plan;
@@ -43,6 +52,7 @@ export interface Docs {
   proc: ProcRecord;
   kv: Settings;
   guide: GuideRecord;
+  fixed: FixedRecord;
   /** アプリ全体の、許可のルール。1つだけ */
   rules: RuleSet & { id: 'app' };
 }
@@ -77,6 +87,7 @@ export class Store {
     proc: new Map(),
     kv: new Map(),
     guide: new Map(),
+    fixed: new Map(),
     rules: new Map(),
   };
 

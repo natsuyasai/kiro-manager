@@ -318,7 +318,14 @@ export function SettingsPage({
               </section>
             </>,
           ],
-          ['セッションへの指示', <GuideSection key="guides" project={project} />],
+          [
+            'セッションへの指示',
+            <GuideSection
+              key="guides"
+              project={project}
+              talk={view.projects.find((p) => p.id === project)?.fixedTalk}
+            />,
+          ],
           [
             '通知とインストール',
             <>

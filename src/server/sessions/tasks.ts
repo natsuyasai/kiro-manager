@@ -16,16 +16,10 @@ import { placesIn } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
 import type { Actor, ActorOptions } from '../agents/actors.ts';
-import { readReport, reportRule } from '../agents/blocks.ts';
+import { readReport } from '../agents/blocks.ts';
+import { reportRuleOf, wayOf } from '../agents/fixed.ts';
 import type { ReadReport, Unread } from '../agents/blocks.ts';
-import {
-  flowHandover,
-  flowIntro,
-  goalIntro,
-  goalOrder,
-  NO_FLOW,
-  planApproved,
-} from '../agents/flow-prompts.ts';
+import { flowHandover, goalOrder, NO_FLOW, planApproved } from '../agents/flow-prompts.ts';
 import { rangeNote } from '../agents/range-prompts.ts';
 import { taskHandover, taskParts } from '../agents/prompts.ts';
 import { joined, spoken } from '../agents/spoken.ts';
@@ -61,6 +55,7 @@ export class Tasks {
   }
 
   async #taskText(t: Task, a: Area): Promise<string> {
+    const { fixed } = this.#parts.guides;
     const parts = taskParts({
       task: t,
       project: this.#core.projectOf(t.project),
@@ -72,9 +67,10 @@ export class Tasks {
         ? this.#parts.own.namesakes(this.#core.projectOf(t.project)).map((s) => s.folder)
         : [],
       windows: WIN,
+      fixed,
     });
-    const way = t.rounds === undefined ? flowIntro : goalIntro;
-    const flows = t.flow === undefined ? [] : [{ text: way().trim() }];
+    const way = wayOf(fixed, t.rounds !== undefined);
+    const flows = t.flow === undefined || way === '' ? [] : [{ text: way }];
     const past = t.flow === undefined ? '' : flowHandover(t.flow);
     const range = this.#parts.permits.range(t.project);
     const note = range === null ? '' : rangeNote(range);
@@ -236,12 +232,16 @@ export class Tasks {
   }
 
   async #talk(actor: Actor, t: Task, text: string): Promise<Talked> {
+    const { fixed } = this.#parts.guides;
     const done =
       t.flow === undefined
-        ? await this.#parts.actors.converse(actor, text, { full: reportRule }, (said, key) =>
-            readReport(said, key),
+        ? await this.#parts.actors.converse(
+            actor,
+            text,
+            { full: (key) => reportRuleOf(fixed, key) },
+            (said, key) => readReport(said, key),
           )
-        : await talkWithFlow(actor, t, text);
+        : await talkWithFlow(actor, t, text, (key) => reportRuleOf(fixed, key, true));
     this.#parts.orders.keepSteps(t, actor);
     // 止め終わる前に報告が届いても、停止を優先する
     const { halt } = this.#core.taskOf(t.id);

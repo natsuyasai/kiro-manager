@@ -1,5 +1,6 @@
 // このアプリと画面の両方で使う形。どちらかだけを変えると、型の検査で分かる。
 import type { KitItem } from './kit.ts';
+import type { FixedId } from './fixed.ts';
 import type { ToolHere, ToolId } from './tools.ts';
 
 export type TaskState =
@@ -850,6 +851,32 @@ export interface GuideView {
   before: string | null;
   /** 渡す全文の例。場合ごとに1つ */
   samples: { name: string; parts: GuidePart[] }[];
+  /** アプリが入れる部分（変更は非推奨）。使うツールで送信するものだけ */
+  fixed: FixedView[];
+}
+
+/** アプリが入れる部分の1つ */
+export interface FixedView {
+  id: FixedId;
+  /** 今の文 */
+  text: string;
+  /** 今の版の、初めの内容 */
+  first: string;
+  /** 書き換えている */
+  own: boolean;
+  /** 書き換えた時の初めの内容。その後の版で変わっていなければnull */
+  before: string | null;
+}
+/** アプリが入れる部分の書き換えの相談。planは、まだ欄に入れていない案 */
+export interface FixedTalk {
+  id: string;
+  /** 相談している項目 */
+  item: FixedId;
+  state: 'thinking' | 'ready' | 'failed';
+  talk: AdviceTalk[];
+  /** 続けられなかった理由 */
+  why: string;
+  plan: string | null;
 }
 
 /** 確認のカードから足す、許可のルールの案。つないだコマンドは、1つずつに分ける */
@@ -1133,6 +1160,8 @@ export type ProjectView = Omit<Project, 'inbox'> & {
   auto: boolean;
   /** 自動承認の範囲の相談。していなければnull */
   advice: Advice | null;
+  /** アプリが入れる指示の書き換えの相談。していなければない */
+  fixedTalk?: FixedTalk;
   /** メインセッションの会話から分けた相談。なければない */
   aside?: Aside;
   /** そこから分けて相談できる、メインセッションの返事の番号。今の会話の分だけ */
@@ -1474,6 +1503,12 @@ export interface Ops {
   guides: ByProject;
   /** baseが初めの内容と同じなら、書き換えなかったことにし、次の版の内容に従う */
   setGuide: { kind: GuideKind; base: string; extra: string };
+  /** アプリが入れる部分を書き換える。textがnullか、初めの内容と同じなら、初めの内容に戻す */
+  setFixed: { id: FixedId; text: string | null };
+  /** 書き換え方をツールに相談する。nowは、欄に書いてある今の文。続けて話すこともできる */
+  askFixed: { project: string; id: FixedId; now: string; text: string };
+  /** 相談を終え、案を捨てる */
+  closeFixed: { project: string };
   setProjectGuide: { project: string; text: string };
   /** idがなければ、新しく足す */
   setNote: { project: string; id: string | null; text: string };

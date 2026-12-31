@@ -12,6 +12,7 @@ import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
 import type {
   ActorView,
   Disk,
+  FixedTalk,
   FlowSign,
   Message,
   Part,
@@ -370,6 +371,11 @@ export class Overview {
     return pickedFor(x, this.#core.toolOf(x)) ? x : { ...x, pick: NO_PICK, agent: '' };
   }
 
+  #fixedTalk(project: string): { fixedTalk?: FixedTalk } {
+    const fixedTalk = this.#parts.guides.talkOf(project);
+    return fixedTalk === undefined ? {} : { fixedTalk };
+  }
+
   view(project: string, temporary: boolean): View {
     const turns = this.#turns();
     const asks = [...this.#parts.permits.asks.values()].map((a) => a.view);
@@ -384,6 +390,7 @@ export class Overview {
         disk: this.#disk(p.dir),
         auto: this.#parts.permits.autoOn.has(p.id),
         advice: this.#parts.advisor.of(p.id) ?? null,
+        ...this.#fixedTalk(p.id),
         ...this.#parts.asides.of(p.id),
       }));
     return {

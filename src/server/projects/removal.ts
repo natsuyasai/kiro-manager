@@ -291,6 +291,7 @@ export class Removal {
     this.#parts.permits.forget(p.id);
     await this.#parts.terms.closeAll(p.id);
     await this.#parts.advisor.closeAdvice({ project: p.id });
+    await this.#parts.guides.closeFixed({ project: p.id });
     this.#parts.asides.closeAside({ project: p.id });
     this.#core.setProject(p, { autoLast: false });
     // 削除をやめた時に、1枚のカードから続きを再開できるようにする

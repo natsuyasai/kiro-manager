@@ -1,4 +1,6 @@
 // 画面から届いた操作の引数を、型どおりかどうか確かめてからこのアプリに渡す。
+import { isFixedId } from '../shared/fixed.ts';
+import type { FixedId } from '../shared/fixed.ts';
 import { isTool } from '../shared/tools.ts';
 import type { ToolId } from '../shared/tools.ts';
 import type {
@@ -65,6 +67,11 @@ function theme(a: Json): Theme {
 function guideKind(a: Json): GuideKind {
   const v = text(a, 'kind');
   if (v !== 'main' && v !== 'task') throw wrong('kind');
+  return v;
+}
+function fixedId(a: Json): FixedId {
+  const v = a['id'];
+  if (!isFixedId(v)) throw wrong('id');
   return v;
 }
 function sessionKind(a: Json): NewSession['kind'] {
@@ -223,6 +230,14 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   }),
   guides: byProject,
   setGuide: (a) => ({ kind: guideKind(a), base: text(a, 'base'), extra: text(a, 'extra') }),
+  setFixed: (a) => ({ id: fixedId(a), text: a['text'] === null ? null : text(a, 'text') }),
+  askFixed: (a) => ({
+    ...byProject(a),
+    id: fixedId(a),
+    now: text(a, 'now'),
+    text: text(a, 'text'),
+  }),
+  closeFixed: byProject,
   setProjectGuide: (a) => ({ ...byProject(a), text: text(a, 'text') }),
   setNote: (a) => ({
     ...byProject(a),

@@ -16,10 +16,19 @@ import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
 import type { Actor } from '../agents/actors.ts';
-import { managerBrief, managerRule, readManager } from '../agents/blocks.ts';
+import { managerBrief, readManager } from '../agents/blocks.ts';
+import { managerKind, managerRuleOf } from '../agents/fixed.ts';
+import { HOLES, render } from '../../shared/fixed.ts';
+import type { FixedId } from '../../shared/fixed.ts';
 import type { Action } from '../agents/blocks.ts';
 import { fromUser, handOver, isFromUser, planNow, whichRequest } from '../agents/lead-prompts.ts';
-import { mainChange, mainHandover, mainParts, OWN_PARTS } from '../agents/prompts.ts';
+import {
+  mainChange,
+  mainFixedChange,
+  mainHandover,
+  mainParts,
+  OWN_PARTS,
+} from '../agents/prompts.ts';
 import { rangeNote } from '../agents/range-prompts.ts';
 import { subsOnly } from '../agents/spoken.ts';
 import type { Parts } from '../parts.ts';
@@ -96,6 +105,8 @@ export class MainSession {
 
   /** それぞれの会話に、最後に渡した利用者の指示 */
   readonly #told = new WeakMap<Actor, string>();
+  /** 会話に渡してある、役割の説明とアプリの決まり */
+  readonly #toldFixed = new WeakMap<Actor, { role: string; id: FixedId; rules: string }>();
 
   /** 今の応答 */
   readonly #turns = new Map<string, Talk>();
@@ -124,10 +135,23 @@ export class MainSession {
     this.#parts = parts;
   }
 
+  /** 会話を始めた後に、利用者が、役割の説明かアプリの決まりを書き換えたか。任せ方が変わっただけなら、渡し直さない */
+  #rewritten(actor: Actor, now: { role: string; id: FixedId; rules: string }): boolean {
+    const told = this.#toldFixed.get(actor);
+    if (told === undefined) return false;
+    return told.role !== now.role || (told.id === now.id && told.rules !== now.rules);
+  }
+
   /** 会話の初めに渡す文の部分 */
   parts(p: Project): GuidePart[] {
     const places = this.#core.placesOf(p.id).map((place) => ({ place, docs: listDocs(place.dir) }));
-    return mainParts(p, places, this.#core.settings().max, this.#parts.lead.leads(p));
+    return mainParts(
+      p,
+      places,
+      this.#core.settings().max,
+      this.#parts.lead.leads(p),
+      this.#parts.guides.fixed,
+    );
   }
 
   #intro(p: Project): string {
@@ -348,10 +372,11 @@ export class MainSession {
         requests: requestsIn(p).map((j) => j.id),
         notes: notesOf(p).map((n) => n.id),
       };
+      const { fixed } = this.#parts.guides;
       const rule = {
-        full: (key: string) => managerRule(key, known.lead),
+        full: (key: string) => managerRuleOf(fixed, key, known.lead),
         brief: (key: string) => managerBrief(key, known.lead),
-        kind: known.lead ? 'lead' : 'each',
+        kind: managerKind(fixed, known.lead),
       };
       const { read, raw, marks, thought } = await this.#parts.actors.converse(
         actor,
@@ -492,6 +517,10 @@ export class MainSession {
       .join('\n\n');
     // メインセッションが自分で残した記憶は、もう知っている。利用者が変えた時だけ渡し直す
     const mark = `${this.#parts.guides.fill('main', OWN_PARTS)}\n${this.#parts.memory.edits(p.id)}\n${limits}`;
+    // 役割の説明と、アプリの決まり。初めと終わりの、アプリが入れる部分
+    const { fixed } = this.#parts.guides;
+    const rulesId: FixedId = this.#parts.lead.leads(p) ? 'main-rules-lead' : 'main-rules-each';
+    const fixedNow = { role: fixed('main-role'), id: rulesId, rules: fixed(rulesId) };
     const long = (old?.session?.filled ?? 0) >= FULL;
     if (long)
       this.#core.log(
@@ -504,11 +533,28 @@ export class MainSession {
     const { models } = this.#parts;
     const tool = models.toolToStart(p.id, null, p.chat);
     if (old !== undefined && !old.agent.leaving && !long && old.tool === tool) {
-      if (this.#told.get(old) === mark) return { actor: old, text };
+      const rewritten = this.#rewritten(old, fixedNow);
+      this.#toldFixed.set(old, fixedNow);
+      const changes = [
+        ...(this.#told.get(old) === mark ? [] : [mainChange(own)]),
+        ...(rewritten
+          ? [
+              mainFixedChange(
+                [
+                  fixedNow.role,
+                  render(fixedNow.rules, { [HOLES.max]: String(this.#core.settings().max) }),
+                ]
+                  .filter((x) => x !== '')
+                  .join('\n\n'),
+              ),
+            ]
+          : []),
+      ];
+      if (changes.length === 0) return { actor: old, text };
       this.#told.set(old, mark);
       const shown = '変更した指示を、メインセッションに渡しました。';
       this.#core.log(p.id, 'manager', 'main', shown);
-      return { actor: old, text: `${mainChange(own)}\n\n${text}` };
+      return { actor: old, text: `${changes.join('\n\n')}\n\n${text}` };
     }
     await this.#parts.actors.stopActor(id);
     this.#parts.own.forget(id);
@@ -565,6 +611,7 @@ export class MainSession {
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);
     this.#told.set(actor, mark);
+    this.#toldFixed.set(actor, fixedNow);
     models.keepTool(p.id, null, tool);
     this.#core.setProject(p, { started: true });
     return { actor, text: [head, limits, text].filter((x) => x !== '').join('\n\n') };
