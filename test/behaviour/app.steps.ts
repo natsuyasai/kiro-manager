@@ -3749,6 +3749,21 @@ export const appSteps: Steps<AppWorld> = {
     await expect(tried).rejects.toThrow(why);
     expect((await x.view()).settings.wtRoot).toBe(settings.wtRoot);
   },
+  'アプリを終了して、既定のフォルダに「{}」を指定して起動する': async (w, folder) => {
+    const { home } = await w.tool();
+    await w.restart({ args: ['--kiro', fakeKiro(home), '--root', w.at(folder)] });
+  },
+  '既定のフォルダの中の「{}」は、「{}」という理由でプロジェクトにできない': async (
+    w,
+    folder,
+    why,
+  ) => {
+    const x = await w.tool();
+    const { settings, projects } = await x.view();
+    await expect(x.do('newProject', { name: folder, folder })).rejects.toThrow(why);
+    expect((await x.view()).projects).toHaveLength(projects.length);
+    expect(fs.existsSync(path.join(settings.root, folder))).toBe(false);
+  },
   'アプリを終了して、既定のフォルダを指定せずに起動する': async (w) => {
     const { home } = await w.tool();
     await w.restart({ args: ['--kiro', fakeKiro(home)] });

@@ -16,6 +16,7 @@ import { Bad, found, messageOf, must } from '../common/errors.ts';
 import { mainId, now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import {
+  apartRefusal,
   badPath,
   foldDir,
   hasToolFolder,
@@ -254,7 +255,8 @@ export class Projects {
   #inRoot(folder: string): Target {
     const { root } = this.#core.settings();
     this.#checkFolder(root, folder);
-    const why = overlap(path.join(realAhead(root), folder), this.others());
+    const g = this.#parts.places.grounds(this.others());
+    const why = apartRefusal(path.join(realAhead(root), folder), g);
     if (why !== null) throw new Bad(why, 'folder');
     return this.#folderIn(folder);
   }

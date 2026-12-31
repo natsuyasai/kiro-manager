@@ -100,13 +100,25 @@ export function refusal(dir: string, g: Grounds, p: Flavor = path): string | nul
 /** プロジェクトのフォルダに使えない理由。g.projectsは、一覧にあるほかのプロジェクト */
 export function projectRefusal(dir: string, g: Grounds, p: Flavor = path): string | null {
   return (
-    commonRefusal(dir, g, p) ??
-    (within(dir, g.root, p) ? ROOT : null) ??
-    overlap(dir, g.projects, p) ??
+    commonRefusal(dir, g, p) ?? (within(dir, g.root, p) ? ROOT : null) ?? apartRefusal(dir, g, p)
+  );
+}
+
+/**
+ * ほかのプロジェクトやワークスペースと重なっていて、プロジェクトのフォルダに使えない理由。
+ * 既定のフォルダは起動の時にも指定できるので、その中に作る時にも確かめる
+ */
+export function apartRefusal(
+  dir: string,
+  { projects, places }: Pick<Grounds, 'projects' | 'places'>,
+  p: Flavor = path,
+): string | null {
+  return (
+    overlap(dir, projects, p) ??
     // ワークスペースの作業が、このプロジェクトの成果物まで変えたり、バックアップしたりする
     insidePlace(
       dir,
-      g.places.filter((x) => !within(dir, x.dir, p)),
+      places.filter((x) => !within(dir, x.dir, p)),
       p,
     )
   );
