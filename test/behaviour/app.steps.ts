@@ -4019,9 +4019,12 @@ export const appSteps: Steps<AppWorld> = {
   },
   '画面が持っていない部分を、持っていることにして、今の状態を受け取る': async (w) => {
     const x = await w.tool();
-    const r = await x.fetch(`/api/state?project=${x.project}`, { headers: { 'x-have': '-' } });
-    const now = (await r.json()) as Wire;
-    await w.receive(haveText(now.sums));
+    // 2つの受け取りの間に、返事の後の知らせで変わった時は、受け取り直す
+    for (let i = 0; i < 40 && (i === 0 || Object.keys(w.wire.parts).length > 0); i++) {
+      const r = await x.fetch(`/api/state?project=${x.project}`, { headers: { 'x-have': '-' } });
+      const now = (await r.json()) as Wire;
+      await w.receive(haveText(now.sums));
+    }
   },
   '届いた分は、持っている分と合わせられない': (w) => {
     expect(w.wire.parts).toEqual({});
