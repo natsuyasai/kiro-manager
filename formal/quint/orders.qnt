@@ -53,7 +53,11 @@ module orders {
   action passes(i: int): bool = all { turn, at.get(i) == Held, not(inKiro.get(i)), not(gone.get(i)),
     inKiro' = inKiro.set(i, true), at' = at, gone' = gone, seen' = seen, turn' = turn, keep }
 
-  action step = any { turnEnds, hands, breaks,
+  /** 持っている指示を渡さずに、次の応答が始まる。報告を読めずに聞き直す時と、準備の間に書かれた指示がある時（actors.ts、tasks.ts） */
+  action reasks = all { not(turn), not(over),
+    turn' = true, at' = at, inKiro' = inKiro, gone' = gone, seen' = seen, keep }
+
+  action step = any { turnEnds, hands, breaks, reasks,
     nondet i = IDS.oneOf() any { writes(i), reads(i), told(i), passes(i) } }
 
   /** O1 作業が終わった時、送った指示は、どれも1回は読まれている */
