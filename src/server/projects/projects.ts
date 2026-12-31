@@ -22,7 +22,6 @@ import {
   hasToolFolder,
   toolNotes,
   lookGit,
-  overlap,
   pathNotes,
   plainPath,
   projectRefusal,
@@ -343,7 +342,8 @@ export class Projects {
     const p = this.#core.projectOf(id);
     must(p.hidden && p.deleting === undefined, 'このプロジェクトは、一覧にあります。');
     const others = this.others(id);
-    const why = overlap(p.dir, others);
+    // 外している間に、このフォルダを含むワークスペースが追加されたかもしれない
+    const why = apartRefusal(p.dir, this.#parts.places.grounds(others));
     must(why === null, why ?? '');
     const taken = new Set(others.map((x) => foldName(x.name)));
     let { name } = p;

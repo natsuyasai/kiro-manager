@@ -15,18 +15,20 @@ pred overlaps[a, b: Dir] { within[a, b] or within[b, a] }
 abstract sig Fix {}
 one sig FixPlaces extends Fix {}                  -- 登録済みのワークスペースとも比べる
 one sig FixInRoot extends Fix {}                  -- 今の仕様: 既定のフォルダの中に作る時にも、ワークスペースと比べる
+one sig FixShow extends Fix {}                    -- 今の仕様: 一覧に戻す時にも、ワークスペースと比べる
 one sig FixBad extends Fix {}                     -- 今の仕様: 書き方で断る保存先（//から始まるパス）は、保存しない
 one sig FixCase extends Fix {}                    -- 今の仕様: 場所は、そのPCの区別のしかたで比べる（place.ts foldDir）
 
 one sig App { var root: one Dir, var store: one Dir, fix: set Fix }   -- 既定のフォルダ、作業用コピーの保存先
 var sig ProjectDir in Dir {}                      -- プロジェクトのフォルダになっているもの
 var sig PlaceDir in Dir {}                        -- ワークスペースとして登録したもの
+var sig Shelf in Dir {}                           -- 前の版で一覧から外したプロジェクトのフォルダ。重なりを調べる相手に入らない
 var lone sig ByStart {}                           -- 今の既定のフォルダは、起動の時に --root で指定したもの
 
 pred holdsPlace[d: Dir] { some p: PlaceDir | within[p, d] and p != d }   -- 登録済みのワークスペースの中か
 pred fixed { FixPlaces in App.fix }
 
-pred stay { root' = root and store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and ByStart' = ByStart }
+pred stay { root' = root and store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and ByStart' = ByStart and Shelf' = Shelf }
 -- 新しいプロジェクト。フォルダを指定する時（projects.ts #given）と、既定のフォルダの中に作る時（#inRoot）で、確かめることが違う
 pred addProject[d: Dir] {
   no p: ProjectDir | overlaps[p, d]
@@ -35,7 +37,8 @@ pred addProject[d: Dir] {
     else (not within[d, App.root] and not overlaps[App.store, d] and (fixed implies not holdsPlace[d]))
   -- 直す前は、大文字と小文字だけが違うフォルダのプロジェクトがあると、新しく作らずに、そのプロジェクトを開いていた（#recorded）
   (FixCase not in App.fix and some d.twin & ProjectDir) => ProjectDir' = ProjectDir else ProjectDir' = ProjectDir + d
-  root' = root and store' = store and PlaceDir' = PlaceDir and ByStart' = ByStart
+  -- 外してあったフォルダなら、その記録の続きになり、一覧に戻る（#open）
+  root' = root and store' = store and PlaceDir' = PlaceDir and ByStart' = ByStart and Shelf' = Shelf - d
 }
 -- ワークスペースの登録
 pred addPlace[d: Dir] {
@@ -43,38 +46,50 @@ pred addPlace[d: Dir] {
   not overlaps[App.store, d]
   no p: ProjectDir | within[d, p] and d != p
   PlaceDir' = PlaceDir + d
-  root' = root and store' = store and ProjectDir' = ProjectDir and ByStart' = ByStart
+  root' = root and store' = store and ProjectDir' = ProjectDir and ByStart' = ByStart and Shelf' = Shelf
 }
 -- 既定のフォルダを変える
 pred setRoot[d: Dir] {
   not within[App.store, d]
-  no p: ProjectDir | within[p, d]
+  no p: ProjectDir + Shelf | within[p, d]                 -- 設定は、一覧から外したプロジェクトとも比べる（settings.ts）
   not overlaps[d, App.store]
   fixed implies no p: PlaceDir | within[p, d]
   root' = App -> d and no ByStart'
-  store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir
+  store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and Shelf' = Shelf
 }
 -- 起動の時に --root で指定した既定のフォルダ。保存先と重ならないことだけを確かめる（app.ts、settings.ts setRoot）
 pred startRoot[d: Dir] {
   not overlaps[d, App.store]
   root' = App -> d and some ByStart'
-  store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir
+  store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and Shelf' = Shelf
 }
 -- 作業用コピーの保存先を変える
 pred setStore[d: Dir] {
   not overlaps[d, App.root]
   -- 直す前は、//から始まる書き方だと、プロジェクトやワークスペースと比べずに保存していた（settings.ts）。Linuxでは、同じフォルダを指す
   FixBad in App.fix implies {
-    no p: ProjectDir | overlaps[p, d]
+    no p: ProjectDir + Shelf | overlaps[p, d]
     fixed implies no p: PlaceDir | overlaps[p, d]
   }
   store' = App -> d
-  root' = root and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and ByStart' = ByStart
+  root' = root and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and ByStart' = ByStart and Shelf' = Shelf
+}
+-- 前の版で、プロジェクトを一覧から外した
+pred shelve[d: Dir] {
+  d in ProjectDir and ProjectDir' = ProjectDir - d and Shelf' = Shelf + d
+  root' = root and store' = store and PlaceDir' = PlaceDir and ByStart' = ByStart
+}
+-- 一覧に戻す（projects.ts showProject）
+pred show[d: Dir] {
+  d in Shelf and no p: ProjectDir | overlaps[p, d]
+  FixShow in App.fix and fixed implies not holdsPlace[d]
+  ProjectDir' = ProjectDir + d and Shelf' = Shelf - d
+  root' = root and store' = store and PlaceDir' = PlaceDir and ByStart' = ByStart
 }
 fact trace {
-  no ProjectDir and no PlaceDir and no ByStart
+  no ProjectDir and no PlaceDir and no ByStart and no Shelf
   not overlaps[App.root, App.store]
-  always (stay or some d: Dir | addProject[d] or addPlace[d] or setRoot[d] or startRoot[d] or setStore[d])
+  always (stay or some d: Dir | addProject[d] or addPlace[d] or setRoot[d] or startRoot[d] or setStore[d] or shelve[d] or show[d])
 }
 
 -- F1 プロジェクトどうしは重ならない
@@ -98,6 +113,7 @@ assert rootNotInsideBefore { FixPlaces not in App.fix implies always rootFree }
 assert rootFreeStart { App.fix = Fix implies always no w: PlaceDir | within[w, App.root] }
 assert inRootBefore { App.fix = Fix - FixInRoot implies always noSwallow }
 assert storeApartBefore { FixPlaces not in App.fix implies always storeFree }
+assert showBefore { App.fix = Fix - FixShow implies always noSwallow }
 assert storeBadBefore { App.fix = FixPlaces + FixCase implies always (storeFree and storeClear) }
 assert asAskedBefore { App.fix = FixPlaces + FixBad implies always asAsked }
 assert allNow { App.fix = Fix implies always (apart and noSwallow and rootFree and storeFree and storeClear and asAsked) }
@@ -108,6 +124,7 @@ check rootNotInsideBefore for 6 but 7 steps
 check storeApartBefore for 6 but 7 steps
 check rootFreeStart for 6 but 7 steps
 check inRootBefore for 6 but 7 steps
+check showBefore for 6 but 7 steps
 check storeBadBefore for 6 but 7 steps
 check asAskedBefore for 6 but 7 steps
 check allNow for 6 but 7 steps

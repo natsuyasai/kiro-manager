@@ -3625,6 +3625,10 @@ export const appSteps: Steps<AppWorld> = {
   '一覧にない「{}」を、一覧に戻す': async (w, name) => {
     await (await w.tool()).do('showProject', { id: (await shelved(w, name)).id });
   },
+  '一覧にない「{}」は、「{}」という理由で、一覧に戻せない': async (w, name, why) => {
+    const { id } = await shelved(w, name);
+    await expect((await w.tool()).do('showProject', { id })).rejects.toThrow(why);
+  },
   'プロジェクト「{}」は、前の版で一覧から外してある': async (w, name) => {
     await editProject(w, name, { hidden: true });
   },
