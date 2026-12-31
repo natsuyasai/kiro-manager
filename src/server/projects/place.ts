@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { foldName } from '../../shared/names.ts';
 import { TOOL_IDS, TOOLS } from '../../shared/tools.ts';
 import type { GitPlace, Look } from '../../shared/types.ts';
 import { splitZero, tryGit } from '../changes/git.ts';
@@ -30,6 +31,12 @@ export interface Neighbor {
   name: string;
   dir: string;
 }
+
+/**
+ * フォルダの場所を、同じ場所かどうか比べられる形にする。大文字と小文字を区別しないWindowsでは、名前と同じ比べ方。
+ * 区別するPCでは、大文字と小文字だけが違うフォルダは、別のフォルダ
+ */
+export const foldDir = (dir: string): string => (WIN ? foldName(dir) : dir);
 
 /** whereがtopと同じか、その中にある */
 export function within(top: string, where: string, p: Flavor = path): boolean {

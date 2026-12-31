@@ -17,6 +17,7 @@ import { mainId, now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import {
   badPath,
+  foldDir,
   hasToolFolder,
   toolNotes,
   lookGit,
@@ -90,7 +91,7 @@ export class Projects {
     // 既定のフォルダごと動かされていて、初めの値の場所にプロジェクトがあれば、そちらを使う
     const beside = gone.some(
       (p) =>
-        foldName(path.dirname(p.dir)) === foldName(old.root) &&
+        foldDir(path.dirname(p.dir)) === foldDir(old.root) &&
         realDir(path.join(first, folderOf(p.dir))) !== null,
     );
     if (!fs.existsSync(old.root) && beside) this.#parts.settings.setRoot(first);
@@ -98,7 +99,7 @@ export class Projects {
     for (const p of gone) {
       const dir = realDir(path.join(root, folderOf(p.dir)));
       if (dir === null || path.dirname(dir) !== realDir(root)) continue;
-      if (all.some((x) => foldName(x.dir) === foldName(dir))) continue;
+      if (all.some((x) => foldDir(x.dir) === foldDir(dir))) continue;
       await this.#parts.moves.follow(p, dir);
       // 名前で見つけただけなので、このアプリが作ったフォルダとは言い切れない
       this.#core.setProject(p, { made: false });
@@ -121,7 +122,7 @@ export class Projects {
   /** rootのすぐ下のフォルダ名として使えるか */
   #checkFolder(root: string, folder: string, except = ''): void {
     const beside = this.others(except).filter(
-      (p) => foldName(path.dirname(p.dir)) === foldName(realOr(root)),
+      (p) => foldDir(path.dirname(p.dir)) === foldDir(realOr(root)),
     );
     const problem = folderProblem(
       folder,
@@ -207,7 +208,7 @@ export class Projects {
   }
 
   #recorded(dir: string): Project | undefined {
-    const same = (p: Project): boolean => foldName(p.dir) === foldName(dir);
+    const same = (p: Project): boolean => foldDir(p.dir) === foldDir(dir);
     return this.#core.store.all('project', (p) => p.deleting === undefined && same(p))[0];
   }
 
@@ -307,7 +308,7 @@ export class Projects {
       'このフォルダの中で、ターミナルを開いています。閉じてから、フォルダ名を変更してください。',
     );
     const dir = path.join(path.dirname(p.dir), folder);
-    const same = foldName(dir) === foldName(p.dir);
+    const same = foldDir(dir) === foldDir(p.dir);
     must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');
     // 待つ間に、フォルダの中で新しいことが始まらないようにする。中のワークスペースは、ほかのプロジェクトのこともある
     const held = new Set([id, ...this.#parts.moves.owners(p.dir)]);

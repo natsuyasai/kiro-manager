@@ -5,20 +5,23 @@
 -- 登録や設定の順番で結果が変わらないかを見るため、Alloy 6 の時間を使う。
 module folders
 
-sig Dir { up: lone Dir }                         -- upは、1つ上のフォルダ
+sig Dir { up: lone Dir, twin: lone Dir }         -- upは、1つ上のフォルダ。twinは、大文字と小文字だけが違う隣のフォルダ
 fact tree { no d: Dir | d in d.^up }
+-- 大文字と小文字を区別するPC（Linux）だけにある組。区別しないPC（Windows）では、同じフォルダなので、組はない
+fact twins { twin = ~twin and no iden & twin and all d: Dir | some d.twin implies d.twin.up = d.up }
 pred within[top, d: Dir] { top in d.*up }         -- dはtopと同じか、その中
 pred overlaps[a, b: Dir] { within[a, b] or within[b, a] }
 
 abstract sig Fix {}
-one sig FixPlaces extends Fix {}                  -- 今の仕様: 登録済みのワークスペースとも比べる
+one sig FixPlaces extends Fix {}                  -- 登録済みのワークスペースとも比べる
+one sig FixCase extends Fix {}                    -- 今の仕様: 場所は、そのPCの区別のしかたで比べる（place.ts foldDir）
 
-one sig App { var root: one Dir, var store: one Dir, fix: lone Fix }   -- 既定のフォルダ、作業用コピーの保存先
+one sig App { var root: one Dir, var store: one Dir, fix: set Fix }   -- 既定のフォルダ、作業用コピーの保存先
 var sig ProjectDir in Dir {}                      -- プロジェクトのフォルダになっているもの
 var sig PlaceDir in Dir {}                        -- ワークスペースとして登録したもの
 
 pred holdsPlace[d: Dir] { some p: PlaceDir | within[p, d] and p != d }   -- 登録済みのワークスペースの中か
-pred fixed { some App.fix }
+pred fixed { FixPlaces in App.fix }
 
 pred stay { root' = root and store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir }
 -- 新しいプロジェクト
@@ -27,7 +30,8 @@ pred addProject[d: Dir] {
   not within[d, App.root]
   not overlaps[App.store, d]
   fixed implies not holdsPlace[d]
-  ProjectDir' = ProjectDir + d
+  -- 直す前は、大文字と小文字だけが違うフォルダのプロジェクトがあると、新しく作らずに、そのプロジェクトを開いていた（#recorded）
+  (FixCase not in App.fix and some d.twin & ProjectDir) => ProjectDir' = ProjectDir else ProjectDir' = ProjectDir + d
   root' = root and store' = store and PlaceDir' = PlaceDir
 }
 -- ワークスペースの登録
@@ -70,15 +74,20 @@ pred rootFree { no w: PlaceDir | within[w, App.root] }
 -- F4 作業用コピーの保存先は、ワークスペースと重ならない
 pred storeFree { no w: PlaceDir | overlaps[w, App.store] }
 
+-- F5 プロジェクトは、指定したフォルダにできる
+pred asAsked { all d: Dir | addProject[d] implies d in ProjectDir' }
+
 assert projectsApart { always apart }
-assert neverSwallowBefore { no App.fix implies always noSwallow }
-assert rootNotInsideBefore { no App.fix implies always rootFree }
-assert storeApartBefore { no App.fix implies always storeFree }
-assert allNow { fixed implies always (apart and noSwallow and rootFree and storeFree) }
+assert neverSwallowBefore { FixPlaces not in App.fix implies always noSwallow }
+assert rootNotInsideBefore { FixPlaces not in App.fix implies always rootFree }
+assert storeApartBefore { FixPlaces not in App.fix implies always storeFree }
+assert asAskedBefore { App.fix = FixPlaces implies always asAsked }
+assert allNow { App.fix = Fix implies always (apart and noSwallow and rootFree and storeFree and asAsked) }
 
 check projectsApart for 6 but 7 steps
 check neverSwallowBefore for 6 but 7 steps
 check rootNotInsideBefore for 6 but 7 steps
 check storeApartBefore for 6 but 7 steps
+check asAskedBefore for 6 but 7 steps
 check allNow for 6 but 7 steps
 run used { eventually (#ProjectDir = 2 and some PlaceDir) } for 6 but 7 steps

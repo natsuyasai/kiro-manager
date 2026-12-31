@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { expect, test, vi } from 'vitest';
 import { httpClient } from '../../src/ui/common/client.ts';
+import { WIN } from '../../src/server/common/proc.ts';
 import { fakeKiro, PLAIN, TMP, withTool } from '../support/boot.ts';
 
 test('外へのリンクになっている名前は、プロジェクトにしない', async () => {
@@ -164,5 +165,32 @@ test('画面の通信は、変わった部分だけを受け取って合わせ�
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+// 大文字と小文字を区別するPCでは、大文字と小文字だけが違うフォルダは、別のフォルダ
+test.runIf(!WIN)('大文字と小文字だけが違うフォルダは、別のプロジェクトになる', async () => {
+  await withTool({}, async (x) => {
+    const [small, large] = ['proj', 'Proj'].map((d) => path.join(x.home, 'w', d));
+    fs.mkdirSync(path.join(x.home, 'w'));
+    const first = await x.do('newProject', { name: '小文字', folder: '', dir: small ?? '' });
+    const second = await x.do('newProject', { name: '大文字', folder: '', dir: large ?? '' });
+    expect(second.id).not.toBe(first.id);
+    const { projects } = await x.view();
+    expect(projects.find((p) => p.id === first.id)).toMatchObject({ name: '小文字', dir: small });
+    expect(projects.find((p) => p.id === second.id)).toMatchObject({ name: '大文字', dir: large });
+  });
+});
+
+test.runIf(!WIN)('大文字と小文字だけが違うフォルダは、別のワークスペースになる', async () => {
+  await withTool({}, async (x) => {
+    const project = (await x.view()).projects[0]?.id ?? '';
+    x.project = project;
+    const [small, large] = ['api', 'Api'].map((d) => path.join(x.home, 'w', d));
+    for (const dir of [small, large]) fs.mkdirSync(dir ?? '', { recursive: true });
+    await x.do('addPlace', { project, dir: large ?? '', ...PLAIN, name: '大文字' });
+    await x.do('addPlace', { project, dir: small ?? '', ...PLAIN, name: '小文字' });
+    const { places } = await x.view();
+    expect(places.map((p) => p.dir)).toEqual(expect.arrayContaining([large, small]));
   });
 });

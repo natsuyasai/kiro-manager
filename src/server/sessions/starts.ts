@@ -1,12 +1,12 @@
 // 作業の提案と開始。同じフォルダを同時に変えないことも、ここで守る。
-import { foldName, jobTitle } from '../../shared/names.ts';
+import { jobTitle } from '../../shared/names.ts';
 import { isLive, isOpen, ROUNDS } from '../../shared/states.ts';
 import type { Agreement, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
-import { within } from '../projects/place.ts';
+import { foldDir, within } from '../projects/place.ts';
 
 const mergesWith = (t: Task): string => `続きの作業「${t.title}」と一緒にマージします`;
 
@@ -81,7 +81,7 @@ export class Starts {
       const { dir, ...input } = found(o.folder, 'ワークスペースを選んでください。');
       // 前の送信で追加だけ済んでいれば、それを使う
       place =
-        this.#core.placesOf(p.id).find((x) => foldName(x.dir) === foldName(dir)) ??
+        this.#core.placesOf(p.id).find((x) => foldDir(x.dir) === foldDir(dir)) ??
         (await this.#parts.places.allowPlace(p.id, dir, input));
     }
     const title = jobTitle(goal);
@@ -128,7 +128,7 @@ export class Starts {
       // 同じ場所の別の案を先に許可していれば、それを使う
       const known = this.#core
         .placesOf(t.project)
-        .find((p) => foldName(p.dir) === foldName(seen.dir));
+        .find((p) => foldDir(p.dir) === foldDir(seen.dir));
       where =
         known?.id ??
         (

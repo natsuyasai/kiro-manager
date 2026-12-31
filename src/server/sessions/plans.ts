@@ -1,5 +1,5 @@
 // 計画。メインセッションの案を記録し、利用者が承認した分だけを任せる。どこまで任せたかは、ここの記録だけで決まる。
-import { foldName } from '../../shared/names.ts';
+import { foldDir } from '../projects/place.ts';
 import { isGoing, isGoOn, isHalted, isYes, turnsFor } from '../../shared/plan.ts';
 import { partsOf, TRUST, trustOf } from '../../shared/trust.ts';
 import { isLive, isOpen } from '../../shared/states.ts';
@@ -100,7 +100,7 @@ export class Plans {
   #needsFolder(plan: Plan): boolean {
     const places = this.#core.placesOf(plan.project);
     return plan.steps.some(
-      ({ look }) => look !== null && !places.some((x) => foldName(x.dir) === foldName(look.dir)),
+      ({ look }) => look !== null && !places.some((x) => foldDir(x.dir) === foldDir(look.dir)),
     );
   }
 
@@ -112,15 +112,15 @@ export class Plans {
         'この計画は、もう承認を待っていません。新しい計画があれば、そちらを確認してください。',
       );
     still();
-    const known = new Map(this.#core.placesOf(plan.project).map((x) => [foldName(x.dir), x.id]));
+    const known = new Map(this.#core.placesOf(plan.project).map((x) => [foldDir(x.dir), x.id]));
     for (const { look } of plan.steps) {
-      if (look === null || known.has(foldName(look.dir))) continue;
+      if (look === null || known.has(foldDir(look.dir))) continue;
       const input = found(
-        places.find((x) => foldName(x.dir) === foldName(look.dir)),
+        places.find((x) => foldDir(x.dir) === foldDir(look.dir)),
         '初めて使うフォルダの設定がありません。画面を再読み込みしてください。',
       );
       const made = await this.#parts.places.allowPlace(plan.project, look.dir, input);
-      known.set(foldName(look.dir), made.id);
+      known.set(foldDir(look.dir), made.id);
     }
     // フォルダを調べている間に、入れ替わったかもしれない
     still();
@@ -129,7 +129,7 @@ export class Plans {
       plan.steps.map((s) => ({
         ...s,
         look: null,
-        place: s.look === null ? s.place : (known.get(foldName(s.look.dir)) ?? null),
+        place: s.look === null ? s.place : (known.get(foldDir(s.look.dir)) ?? null),
         flow: s.kind !== 'agree' && (flows === undefined ? s.flow === true : flows.includes(s.id)),
       })),
       'ボタン',
@@ -199,7 +199,7 @@ export class Plans {
     for (const plan of this.proposed(place.project))
       this.set(plan, {
         steps: plan.steps.map((s) =>
-          s.look !== null && foldName(s.look.dir) === foldName(place.dir)
+          s.look !== null && foldDir(s.look.dir) === foldDir(place.dir)
             ? { ...s, look: null, place: place.id }
             : s,
         ),
@@ -377,7 +377,7 @@ export class Plans {
     if (this.#needsFolder(plan)) return 'folder';
     const places = this.#core.placesOf(p.id);
     const steps = plan.steps.map((s) => {
-      const at = places.find((x) => foldName(x.dir) === foldName(s.look?.dir ?? ''));
+      const at = places.find((x) => foldDir(x.dir) === foldDir(s.look?.dir ?? ''));
       return s.look === null ? s : { ...s, look: null, place: at?.id ?? null };
     });
     this.#approve(plan, steps, '会話の返事');

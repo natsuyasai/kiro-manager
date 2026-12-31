@@ -9,7 +9,7 @@ import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
 import { worksIn } from './browse.ts';
-import { homeDir, look, realDir, refusal, systemDirs, within } from './place.ts';
+import { foldDir, homeDir, look, realDir, refusal, systemDirs, within } from './place.ts';
 import type { Grounds } from './place.ts';
 
 const MAX_NEAR = 8;
@@ -73,13 +73,13 @@ export class Places {
     if (stray !== undefined)
       return `プロジェクトのフォルダの中の、同じ名前の別のフォルダです。ワークスペース「${stray.place}」は ${stray.dir} にあります。placeには「${stray.place}」と書いてください。`;
     // プロジェクトのフォルダは、メインセッションが初めから使える所。登録や許可は要らない
-    if (asked === HOME_NAME || foldName(realOr(path.resolve(asked))) === foldName(realOr(p.dir))) {
-      const same = places.find((x) => foldName(realOr(x.dir)) === foldName(realOr(p.dir)));
+    if (asked === HOME_NAME || foldDir(realOr(path.resolve(asked))) === foldDir(realOr(p.dir))) {
+      const same = places.find((x) => foldDir(realOr(x.dir)) === foldDir(realOr(p.dir)));
       return { place: same?.id ?? homeId(p.id), look: null };
     }
     const seen = await this.lookAt(p, asked);
     if (typeof seen === 'string') return seen;
-    const same = places.find((x) => foldName(x.dir) === foldName(seen.dir));
+    const same = places.find((x) => foldDir(x.dir) === foldDir(seen.dir));
     return same === undefined ? { place: null, look: seen } : { place: same.id, look: null };
   }
 
@@ -89,10 +89,10 @@ export class Places {
     const all = this.#core.store.all('project', (x) => !x.hidden || x.id === p.id);
     const g = this.grounds(all);
     const used = new Set(
-      [...this.#core.placesOf(project), ...all].map((x) => foldName(realOr(x.dir))),
+      [...this.#core.placesOf(project), ...all].map((x) => foldDir(realOr(x.dir))),
     );
     const items = [...worksIn(p.dir), ...worksIn(path.dirname(p.dir))].filter(
-      ({ dir }) => !used.has(foldName(realOr(dir))) && refusal(realOr(dir), g) === null,
+      ({ dir }) => !used.has(foldDir(realOr(dir))) && refusal(realOr(dir), g) === null,
     );
     return { items: items.slice(0, MAX_NEAR) };
   }
@@ -131,7 +131,7 @@ export class Places {
   async allowPlace(project: string, dir: string, input: PlaceInput): Promise<Place> {
     const seen = await this.look({ project, dir });
     const { base, ...rest } = await this.#placeInput(project, input, seen.git);
-    const twin = this.#core.placesOf(project).some((p) => foldName(p.dir) === foldName(seen.dir));
+    const twin = this.#core.placesOf(project).some((p) => foldDir(p.dir) === foldDir(seen.dir));
     must(!twin, 'このフォルダは、すでに追加されています。', 'dir');
     const place = this.#core.store.put('place', {
       id: `l${this.#core.store.next('place')}`,
@@ -145,7 +145,7 @@ export class Places {
     // 同じフォルダを待っていたカードでは、もう聞かない。開始の許可は、今までどおり待つ
     this.#parts.plans.allowed(place);
     for (const t of this.#core.tasksOf(project))
-      if (t.state === 'proposed' && t.look !== null && foldName(t.look.dir) === foldName(seen.dir))
+      if (t.state === 'proposed' && t.look !== null && foldDir(t.look.dir) === foldDir(seen.dir))
         this.#core.setTask(t, { place: place.id, look: null });
     this.#core.touch();
     return place;
