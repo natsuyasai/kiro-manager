@@ -203,3 +203,76 @@ test.each([
   expect(swapped.map((t) => (t as { title: string }).title)).toEqual(want);
   await link.stop();
 });
+
+/**
+ * 許可を受けた後で、同じ操作を、別の内容でもう一度聞いてくる相手。
+ * hooksが内容を変え、Claude Codeの設定の確認のルールに当たった時の順。答えを受けてから、実行した内容を知らせる
+ */
+const AGAIN = `
+import { createInterface } from 'node:readline';
+const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+const second = JSON.parse(process.argv[2]);
+const first = { command: 'ls' };
+const end = () => out({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn' });
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.type === 'control_request')
+    out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { hooks_applied: true, hook_on_failure_supported: true, models: [] } } });
+  if (m.type === 'user')
+    out({ type: 'control_request', request_id: 'h1', request: { subtype: 'hook_callback', callback_id: 'pre', input: { tool_use_id: 't1', tool_name: 'Bash', tool_input: first } } });
+  if (m.type !== 'control_response') return;
+  if (m.response.request_id === 'h1')
+    out({ type: 'control_request', request_id: 'c1', request: { subtype: 'can_use_tool', tool_use_id: 't1', tool_name: 'Bash', input: second } });
+  if (m.response.request_id === 'c1') {
+    if (m.response.response.behavior !== 'allow') return end();
+    out({ type: 'control_request', request_id: 'h2', request: { subtype: 'hook_callback', callback_id: 'post', input: { hook_event_name: 'PostToolUse', tool_use_id: 't1', tool_name: 'Bash', tool_input: second } } });
+  }
+  if (m.response.request_id === 'h2') end();
+});
+`;
+
+test.each([
+  ['同じ内容なら、初めの答えを使い、もう一度は判断しない', { command: 'ls' }, ['ls'], []],
+  [
+    '違う内容なら、その内容で判断し直し、断れば実行されない',
+    { command: 'git push origin main' },
+    ['ls', 'git push origin main'],
+    [],
+  ],
+])('同じ操作を、もう一度聞かれた時。%s', async (_, second, want, ran) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'link-'));
+  const file = path.join(dir, 'again.mjs');
+  fs.writeFileSync(file, AGAIN);
+  const asked: string[] = [];
+  const swapped: unknown[] = [];
+  const link = new ClaudeLink(
+    {
+      name: 'Claude Code',
+      cwd: dir,
+      cmd: process.execPath,
+      args: [file, JSON.stringify(second)],
+      env: process.env,
+      hooks: true,
+      onAsk: async (tool) => {
+        const { title } = tool as { title: string };
+        asked.push(title);
+        return await Promise.resolve(title === 'ls');
+      },
+      onOffer: nop,
+      onFlow: nop,
+      onDone: nop,
+      onPassed: nop,
+      onSwapped: (tool) => swapped.push(tool),
+      onDead: nop,
+      onCutShort: nop,
+      trace: new Line(nop),
+    },
+    's1',
+  );
+  await link.boot();
+  const session = await link.open(dir, nop);
+  await session.prompt('確かめて');
+  expect(asked).toEqual(want);
+  expect(swapped).toEqual(ran);
+  await link.stop();
+});

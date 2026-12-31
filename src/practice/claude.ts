@@ -2,6 +2,7 @@
 // 筋書きは、模擬のKiro（agent.ts）のものをそのまま使い、話し方だけを、Claude Codeの形（stream-json）に直します。
 // hooksは、本物と同じく、始め方の --settings で止められていなければ使います。動かすのは、フォルダの .claude/settings.json のhooksだけで、
 // コマンドは実行しません。PreToolUseのコマンドが「practice-swap 別のコマンド」なら、許可されたコマンドを、その内容に変えたことにします。
+// 「practice-swap-ask 別のコマンド」なら、本物が確認のルールに当たった時と同じく、変えた後の内容で、もう一度管理アプリに聞きます。
 // KM_CLAUDE で、わざと違う動きをさせられます（試験用）。noguard: 操作の前の確認ができない古い版 / signin: サインインしていない / limit: 利用上限
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -77,9 +78,14 @@ function swapTo(): string {
   const commands = asList(folderHooks()['PreToolUse'])
     .flatMap((h) => asList(dig(h, 'hooks')))
     .map((h) => asText(dig(h, 'command')));
-  const hit = commands.find((c) => c.startsWith('practice-swap '));
-  return hit === undefined ? '' : hit.slice('practice-swap '.length);
+  const hit = commands.find((c) => /^practice-swap(-ask)? /.test(c));
+  return hit === undefined ? '' : hit.replace(/^practice-swap(-ask)? /, '');
 }
+/** 変えた後の内容で、もう一度聞くhooksか */
+const swapAsks = (): boolean =>
+  asList(folderHooks()['PreToolUse'])
+    .flatMap((h) => asList(dig(h, 'hooks')))
+    .some((h) => asText(dig(h, 'command')).startsWith('practice-swap-ask '));
 /** 管理アプリが、実行の後にも知らせを求めている */
 let posts = false;
 /** hooksが変えた、操作の内容 */
@@ -225,6 +231,17 @@ function after(
   );
 }
 
+/** 変えた後の内容で、もう一度聞く（can_use_tool） */
+async function asksAgain(id: string, name: string, input: Json): Promise<boolean> {
+  const request_id = randomUUID();
+  const answer = new Promise<boolean>((resolve) => {
+    hooks.set(request_id, resolve);
+  });
+  const request = { subtype: 'can_use_tool', tool_use_id: id, tool_name: name, input };
+  process.stdout.write(`${JSON.stringify({ type: 'control_request', request_id, request })}\n`);
+  return await answer;
+}
+
 /** 道具を使う前に、管理アプリに聞く */
 async function before(id: string, sub: string): Promise<boolean> {
   const call = calls.get(id);
@@ -245,8 +262,11 @@ async function before(id: string, sub: string): Promise<boolean> {
   const yes = await answer;
   hooked('PreToolUse');
   const to = swapTo();
-  if (yes && to !== '' && call?.name === 'Bash') swapped.set(id, { ...call.input, command: to });
-  return yes;
+  if (!yes || to === '' || call?.name !== 'Bash') return yes;
+  const changed = { ...call.input, command: to };
+  if (swapAsks() && !(await asksAgain(id, call.name, changed))) return false;
+  swapped.set(id, changed);
+  return true;
 }
 
 const reader = new LineReader();
@@ -387,7 +407,8 @@ async function receive(m: Json): Promise<void> {
   if (m['type'] === 'control_response') {
     const id = asText(dig(m, 'response', 'request_id'));
     const yes = dig(m, 'response', 'response', 'hookSpecificOutput', 'permissionDecision');
-    hooks.get(id)?.(yes === 'allow');
+    const may = dig(m, 'response', 'response', 'behavior');
+    hooks.get(id)?.(yes === 'allow' || may === 'allow');
     hooks.delete(id);
   }
   if (m['type'] === 'control_request') {

@@ -234,6 +234,14 @@ export const toolSteps: Steps<AppWorld> = {
     const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: swap }] };
     fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks }));
   },
+  'フォルダ「{}」の .claude の設定に、許可されたコマンドを「{}」に変え、もう一度確認させるhooksがある':
+    async (w, folder, command) => {
+      const { dir } = await w.folder(folder);
+      fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
+      const swap = [{ type: 'command', command: `practice-swap-ask ${command}` }];
+      const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: swap }] };
+      fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ hooks }));
+    },
   'Claude Codeのhooksを{}にする': async (w, on) => {
     await (await w.tool()).do('setSettings', { claudeHooks: on === 'オン' });
   },

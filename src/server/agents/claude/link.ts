@@ -52,6 +52,8 @@ const ONCE =
 /** 許可の求め1回分。同じ操作について、2度聞かれることがある */
 interface Asked {
   answer: Promise<boolean>;
+  /** 判断した時の内容 */
+  input: Json;
 }
 
 export class ClaudeLink extends Link {
@@ -464,10 +466,11 @@ export class ClaudeLink extends Link {
     // どの操作のことか分からない求めと、応答の外の求めは、通さない
     if (id === '' || name === '' || this.#turn === '' || this.#stray) return false;
     const old = this.#asked.get(id);
-    if (old !== undefined) return await old.answer;
+    // 2度目が、hooksに変えられた別の内容なら、初めの答えは使わない。その内容で判断し直す
+    if (old !== undefined && same(old.input, input)) return await old.answer;
     if (cwd !== '') this.#cwd = cwd;
     const answer = this.#decide(id, name, input, agent);
-    this.#asked.set(id, { answer });
+    this.#asked.set(id, { answer, input });
     return await answer;
   }
 
