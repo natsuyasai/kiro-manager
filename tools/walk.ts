@@ -39,7 +39,7 @@ await part('open', async () => {
   await p.getByRole('button', { name: 'アプリ設定', exact: true }).click(); await wait(600);
   await p.getByRole('tab', { name: 'セッションへの指示' }).click(); await wait(800);
   await shot(p, '1-closed');
-  await p.getByText('アプリが入れる部分（変更は非推奨）').click(); await wait(600);
+  await p.getByText('アプリが入れる部分を書き換える（変更は非推奨）').click(); await wait(600);
   await shot(p, '2-open');
 });
 await part('consult', async () => {
@@ -66,7 +66,7 @@ await part('lost', async () => {
 });
 await part('task', async () => {
   await p.getByRole('radio', { name: '作業のセッション' }).click(); await wait(600);
-  await p.getByText('アプリが入れる部分（変更は非推奨）').click(); await wait(600);
+  await p.getByText('アプリが入れる部分を書き換える（変更は非推奨）').click(); await wait(600);
   const n = await p.getByLabel('書き換える部分').locator('option').allTextContents();
   console.log(`CHECK task options ${JSON.stringify(n)}`);
   await p.getByLabel('書き換える部分').selectOption({ index: 1 });
