@@ -6,6 +6,7 @@ import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Care, Field, IconButton, Modal } from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
+import { useTool } from '../common/tool.tsx';
 
 /** 会話から分けた相談の窓。閉じても、終わらせるまでは続きから話せる */
 export function AsideDialog({
@@ -21,6 +22,7 @@ export function AsideDialog({
   onClose: () => void;
 }): ReactNode {
   const action = useAction();
+  const { name, unit } = useTool();
   const [text, setText, sent] = useDraft(`aside:${project.id}`);
   const { id, aside = null } = project;
   const talk = aside?.talk ?? [];
@@ -39,7 +41,8 @@ export function AsideDialog({
     <Modal title="今の会話から分けて相談" onClose={onClose}>
       <p className="mut">
         {at === '' ? '今までの会話' : '選んだ返事までの会話'}
-        をコピーして、別に相談します。元の会話には伝わりません。ファイルの変更やコマンドの実行は、すべて拒否します。返事のたびにクレジットを使います。
+        をコピーして、別に相談します。元の会話には伝わりません。ファイルの変更やコマンドの実行は、すべて拒否します。返事のたびに
+        {unit}を使います。
       </p>
       {at === '' || aside === null || talk.length === 0 ? null : (
         <Care>
@@ -50,7 +53,7 @@ export function AsideDialog({
         <ol className="plain aside-talk" aria-label="分けた相談">
           {talk.map((t, i) => (
             <li key={i} className={t.who}>
-              <span className="sub-label">{t.who === 'me' ? '自分' : 'Kiro'}</span>
+              <span className="sub-label">{t.who === 'me' ? '自分' : name}</span>
               {t.who === 'me' ? <p className="lines">{t.text}</p> : <Reply top={3}>{t.text}</Reply>}
             </li>
           ))}
@@ -69,7 +72,7 @@ export function AsideDialog({
           </Button>
         </div>
       ) : null}
-      <output className="mut">{thinking ? 'Kiroが考えています…' : ''}</output>
+      <output className="mut">{thinking ? `${name}が考えています…` : ''}</output>
       {aside?.state === 'failed' ? <Alert>{aside.why}</Alert> : null}
       {over ? (
         <Care>

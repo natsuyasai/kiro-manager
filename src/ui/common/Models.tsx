@@ -6,7 +6,6 @@ import {
   effortLabel,
   EFFORTS,
   FOLLOW,
-  FOLLOW_TEXT,
   followText,
   modelLabel,
   modelName,
@@ -16,11 +15,17 @@ import {
   standardFor,
   standardProblem,
 } from '../../shared/models.ts';
-import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
+import { FIRST_TOOL, TOOL_IDS, TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { KiroPick, ModelItem, View } from '../../shared/types.ts';
 import { useAction } from './client.ts';
 import { Alert, Button, Care } from './parts.tsx';
+
+/** アプリ設定の既定は、このツールのもの。ほかのツールは、そのツールの設定に従う（standardFor） */
+const FIRST_NAME = TOOLS[FIRST_TOOL].name;
+const otherNames = TOOL_IDS.filter((id) => id !== FIRST_TOOL)
+  .map((id) => TOOLS[id].name)
+  .join('、');
 
 /** 一覧をツールから受け取るボタン。againなら、もう一度受け取る */
 export function LoadModels({
@@ -186,7 +191,9 @@ function StandardNote({
   if (models === null) return null;
   if (pick.model === AUTO) {
     return models.some((m) => m.id === AUTO) ? null : (
-      <Care>Autoが今のKiroの一覧にないため、Kiroの設定に従います。</Care>
+      <Care>
+        Autoが今の{FIRST_NAME}の一覧にないため、{FIRST_NAME}の設定に従います。
+      </Care>
     );
   }
   const problem = standardProblem(pick, models);
@@ -200,7 +207,7 @@ function whenUsed(model: string): string {
   const later =
     'この値は残しておき、エフォートのあるモデルを選んだ所で使います。モデルにない値なら、それより低いものにします。';
   if (model === AUTO) return `Autoではエフォートを使いません。${later}`;
-  if (model === FOLLOW) return `Kiroの設定に従う所では使いません。${later}`;
+  if (model === FOLLOW) return `${followText(FIRST_TOOL)}所では使いません。${later}`;
   return 'エフォートを選んでいない所で使います。モデルにない値なら、それより低いものにします。';
 }
 
@@ -227,6 +234,8 @@ export function StandardSection({
       <h2>既定のモデルとエフォート</h2>
       <p className="mut">
         メインセッションやワークスペースで選んでいない時に使います。全プロジェクトで共通です。
+        {FIRST_NAME}で進める所の既定です。{otherNames}
+        で進める所は、選んでいなければ、そのツールの設定に従います。
       </p>
       <div className="model-pick">
         <div>
@@ -239,7 +248,7 @@ export function StandardSection({
             onChange={(e) => void save({ ...pick, model: e.target.value })}
           >
             <option value={AUTO}>Auto</option>
-            <option value={FOLLOW}>{FOLLOW_TEXT}</option>
+            <option value={FOLLOW}>{followText(FIRST_TOOL)}</option>
             {known ? null : <option value={pick.model}>{pick.model}</option>}
             {others.map((m) => (
               <option key={m.id} value={m.id}>
@@ -270,8 +279,8 @@ export function StandardSection({
       <Alert>{action.error}</Alert>
       <LoadModels again={models !== null} />
       <p className="hint">
-        「{FOLLOW_TEXT}」にすると、このアプリは何も指定しません。ワークスペースの .kiro
-        などに書いたモデルを使う時に選びます。
+        「{followText(FIRST_TOOL)}」にすると、このアプリは何も指定しません。ワークスペースの{' '}
+        {TOOLS[FIRST_TOOL].folder} などに書いたモデルを使う時に選びます。
       </p>
     </section>
   );

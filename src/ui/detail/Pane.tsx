@@ -47,7 +47,7 @@ import { grouped, sought, worksOf } from '../common/works.ts';
 import type { Work } from '../common/works.ts';
 import { TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
-import { toolOf, toolOfTask, ToolSection } from '../common/tool.tsx';
+import { toolOf, toolOfTask, ToolScope, ToolSection } from '../common/tool.tsx';
 import { flowGoing, flowShown } from '../../shared/flow-view.ts';
 import { isOwn, MAIN, placeName, spots, stepsOf, turnOf, visible } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
@@ -320,15 +320,17 @@ function TaskPane({
       ) : (
         <div className="pane-scroll">
           {tab === 'flow' && flow !== null ? (
-            <FlowMap
-              task={task}
-              flow={flow}
-              talks={new Set(steps.map((s) => s.id))}
-              onTalk={(id) => {
-                setChosen(id);
-                setTab('talk');
-              }}
-            />
+            <ToolScope tool={toolOfTask(view, task)}>
+              <FlowMap
+                task={task}
+                flow={flow}
+                talks={new Set(steps.map((s) => s.id))}
+                onTalk={(id) => {
+                  setChosen(id);
+                  setTab('talk');
+                }}
+              />
+            </ToolScope>
           ) : (
             <Info view={view} task={task} area={area} />
           )}
@@ -591,6 +593,7 @@ function ProjectInfo({
           project={project.id}
           place={null}
           agent={project.agent}
+          tool={tool}
         />
       ) : null}
       {agreement === null ? null : (

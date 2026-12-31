@@ -7,7 +7,6 @@ import type { KiroPick, KiroUse, ModelItem } from './types.ts';
 export const NO_PICK: KiroPick = { model: '', effort: '' };
 /** モデルの代わりに選ぶ、「Kiroの設定に従う」 */
 export const FOLLOW = '@kiro';
-export const FOLLOW_TEXT = 'Kiroの設定に従う';
 export const followText = (tool: ToolId): string => `${TOOLS[tool].name}の設定に従う`;
 /** 依頼ごとに、Kiroがモデルを選ぶ。Kiroの一覧での番号 */
 export const AUTO = 'auto';

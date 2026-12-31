@@ -38,7 +38,7 @@ const EXAMPLE = ['frontend', 'backend'].map((name) => ({
   name,
   dir: `C:\\work\\shop\\${name}`,
   git: { top: '', sub: '', base: 'main' },
-  disk: { found: true, kiro: true },
+  disk: { found: true, kiro: true, claude: false },
 }));
 
 /** 初めての時の案内。手順と、できあがる構成の例 */
@@ -95,7 +95,7 @@ function Guide({
           {project === undefined ? (
             <Structure
               dir={String.raw`C:\work\shop`}
-              disk={{ found: true, kiro: false }}
+              disk={{ found: true, kiro: false, claude: false }}
               places={EXAMPLE}
             />
           ) : (

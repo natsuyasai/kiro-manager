@@ -1,6 +1,7 @@
 import { LogOut, PanelLeft, Workflow } from 'lucide-react';
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { APP_NAME } from '../shared/app.ts';
 import { pressing } from '../shared/requests.ts';
 import { PANE } from '../shared/states.ts';
 import { newsOf, rowsOf } from '../shared/tree.ts';
@@ -27,6 +28,7 @@ import { Pane } from './detail/Pane.tsx';
 import type { Side } from './detail/Pane.tsx';
 import { NOTES, ProjectSettings } from './settings/Places.tsx';
 import { MAIN, openNow, requestSpot, settingUp, turnOf } from './common/select.ts';
+import { toolOf, ToolScope } from './common/tool.tsx';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
 import { GroupsContext } from './settings/Groups.tsx';
@@ -205,28 +207,30 @@ function ProjectPage({
   );
   return (
     <>
-      <Chat
-        view={view}
-        project={project}
-        composing={composing}
-        onComposed={onComposed}
-        jump={jump}
-        paned={paned}
-        covered={covered}
-        onPane={() => onPaned(!paned)}
-        onOpen={open}
-        onAnswered={refresh}
-        onAddPlace={onAddPlace}
-        onMore={overview}
-        seek={seek}
-        onSought={onSought}
-        onStructure={() => {
-          onPick(MAIN);
-          onPaned(true);
-          setSide('info');
-          setMapped((n) => n + 1);
-        }}
-      />
+      <ToolScope tool={view.main?.tool ?? toolOf(view, project)}>
+        <Chat
+          view={view}
+          project={project}
+          composing={composing}
+          onComposed={onComposed}
+          jump={jump}
+          paned={paned}
+          covered={covered}
+          onPane={() => onPaned(!paned)}
+          onOpen={open}
+          onAnswered={refresh}
+          onAddPlace={onAddPlace}
+          onMore={overview}
+          seek={seek}
+          onSought={onSought}
+          onStructure={() => {
+            onPick(MAIN);
+            onPaned(true);
+            setSide('info');
+            setMapped((n) => n + 1);
+          }}
+        />
+      </ToolScope>
       {paned ? (
         <Pane
           view={view}
@@ -333,7 +337,7 @@ function useListKey(onFlip: () => void): void {
 /** 新しく確認が必要になったら、題名と読み上げで伝える */
 function Announcer({ count }: { count: number }): ReactNode {
   useEffect(() => {
-    document.title = `${count > 0 ? `（${count}）` : ''}Kiroセッション管理`;
+    document.title = `${count > 0 ? `（${count}）` : ''}${APP_NAME}`;
   }, [count]);
   return <output className="sr">{count > 0 ? `確認が必要なものが${count}件あります` : ''}</output>;
 }
@@ -566,10 +570,10 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               )}
               <span className="brand">
                 <Workflow size={20} aria-hidden="true" />
-                <span className="name">Kiroセッション管理</span>
+                <span className="name">{APP_NAME}</span>
               </span>
               {view?.practice === true ? (
-                <span className="badge">練習モード: Kiroは使いません</span>
+                <span className="badge">練習モード: 本物のツールは使いません</span>
               ) : view?.sample === true ? (
                 <span className="badge">サンプルモード</span>
               ) : null}

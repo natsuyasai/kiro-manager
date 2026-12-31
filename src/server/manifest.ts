@@ -1,4 +1,6 @@
 // ブラウザーがアプリとしてインストールする時に読む、名前とアイコン。
+import { APP_NAME } from '../shared/app.ts';
+import { TOOL_IDS, TOOLS } from '../shared/tools.ts';
 import type { Mode } from './address.ts';
 
 const KIND: Record<Mode, string> = { data: '', sample: '（サンプル）', practice: '（練習）' };
@@ -11,12 +13,12 @@ const png = (src: string, size: number, purpose: string): object => ({
 });
 
 export function manifestOf(mode: Mode): object {
-  const name = `Kiroセッション管理${KIND[mode]}`;
+  const name = `${APP_NAME}${KIND[mode]}`;
   return {
     id: '/',
     name,
     short_name: name,
-    description: 'いろいろなフォルダのKiro CLIのセッションを、1つの画面で管理します（非公式）',
+    description: `いろいろなフォルダの${TOOL_IDS.map((id) => TOOLS[id].name).join('や')}のセッションを、1つの画面で管理します（非公式）`,
     lang: 'ja',
     start_url: '/',
     scope: '/',

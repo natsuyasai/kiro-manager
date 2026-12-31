@@ -17,7 +17,8 @@ import { mainId, now } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import {
   badPath,
-  kiroNotes,
+  hasToolFolder,
+  toolNotes,
   lookGit,
   overlap,
   pathNotes,
@@ -201,7 +202,7 @@ export class Projects {
     const { git } = await lookGit(dir);
     const straight =
       'Gitのリポジトリです。メインセッションは、作業用コピーではなく、このフォルダで直接開始します。';
-    const kiro = fs.existsSync(path.join(dir, '.kiro')) ? kiroNotes(dir) : [];
+    const kiro = hasToolFolder(dir) ? toolNotes(dir) : [];
     return { dir, isNew, notes: [first, ...at, ...(git === null ? [] : [straight]), ...kiro] };
   }
 

@@ -73,7 +73,7 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
             </dd>
           </dl>
           <Care>
-            思い違いのまま進み、クレジットを使うことがあります。Gitのないワークスペースと、プロジェクトのフォルダは、ファイルが直接変わります。
+            思い違いのまま進み、利用量を使うことがあります。Gitのないワークスペースと、プロジェクトのフォルダは、ファイルが直接変わります。
           </Care>
           <Alert>{action.error}</Alert>
         </ConfirmDialog>

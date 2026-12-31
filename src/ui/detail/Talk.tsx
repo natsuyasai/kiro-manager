@@ -22,7 +22,7 @@ import { OlderNote, useOlder } from './older.tsx';
 const NEAR = 40;
 
 function Order({ m, live }: { m: Message; live: boolean }): ReactNode {
-  const way = wayText(m, live);
+  const way = wayText(m, live, useToolName());
   return (
     <li className={isUnread(m) ? 'me unread' : 'me'}>
       {m.who === 'lead' ? (

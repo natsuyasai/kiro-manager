@@ -3,7 +3,7 @@ import { createContext, use, useId } from 'react';
 import type { ReactNode } from 'react';
 import { homeId } from '../../shared/places.ts';
 import { FIRST_TOOL, TOOL_IDS, toolFor, TOOLS } from '../../shared/tools.ts';
-import type { Abilities, ToolId } from '../../shared/tools.ts';
+import type { Abilities, ToolId, ToolInfo } from '../../shared/tools.ts';
 import type { Place, Project, Task, TaskView, View } from '../../shared/types.ts';
 import { useAction } from './client.ts';
 import { Alert, Care } from './parts.tsx';
@@ -14,7 +14,8 @@ const ToolContext = createContext<ToolId>(FIRST_TOOL);
 export const ToolScope = ({ tool, children }: { tool: ToolId; children: ReactNode }): ReactNode => (
   <ToolContext value={tool}>{children}</ToolContext>
 );
-export const useToolName = (): string => TOOLS[use(ToolContext)].name;
+export const useTool = (): ToolInfo => TOOLS[use(ToolContext)];
+export const useToolName = (): string => useTool().name;
 
 export const toolOf = (view: View, x: Pick<Project | Place, 'tool'> | undefined): ToolId =>
   toolFor(

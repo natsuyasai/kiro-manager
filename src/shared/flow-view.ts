@@ -123,7 +123,7 @@ const limitOf = (steps: readonly StepTalk[]): number =>
 export interface Silence {
   /** 最後の知らせからの長さ。ミリ秒 */
   ms: number;
-  /** その間に、Kiroに様子を聞いた答えの説明。聞いていなければ空 */
+  /** その間に、ツールに様子を聞いた答えの説明。聞いていなければ空 */
   answer: string;
 }
 
@@ -147,8 +147,8 @@ export function silenceOf(
     ms,
     answer:
       asked.state === null
-        ? 'Kiroに様子を聞きましたが、答えを受け取れませんでした。'
-        : `Kiroに様子を聞くと、「${FLOW_LABEL[asked.state]}」と答えています。長く考えているだけのこともあります。`,
+        ? '様子を聞きましたが、答えを受け取れませんでした。'
+        : `様子を聞くと、「${FLOW_LABEL[asked.state]}」と答えています。長く考えているだけのこともあります。`,
   };
 }
 

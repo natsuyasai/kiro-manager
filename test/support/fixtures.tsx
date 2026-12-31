@@ -48,7 +48,7 @@ export const place = (o: Partial<PlaceView> = {}): PlaceView => ({
   prepare: 'npm ci',
   test: 'npm test',
   notes: [],
-  disk: { found: true, kiro: true },
+  disk: { found: true, kiro: true, claude: false },
   ...o,
 });
 
@@ -62,7 +62,7 @@ export const plainPlace = (o: Partial<PlaceView> = {}): PlaceView =>
     about: '',
     prepare: '',
     test: '',
-    disk: { found: true, kiro: false },
+    disk: { found: true, kiro: false, claude: false },
     ...o,
   });
 
@@ -189,7 +189,7 @@ export const project = (o: Partial<ProjectView> = {}): ProjectView => ({
   fresh: 0,
   auto: false,
   advice: null,
-  disk: { found: true, kiro: false },
+  disk: { found: true, kiro: false, claude: false },
   ...o,
 });
 

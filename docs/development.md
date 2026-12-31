@@ -44,7 +44,7 @@ flowchart LR
 | シナリオの印 | 動かし方 | 手順を書く所 |
 | --- | --- | --- |
 | `@画面` | Storybookのplay functionで、実際のブラウザーを動かす | `test/behaviour/screens/` |
-| `@アプリ` | 本物のアプリを起動し、模擬のKiroとつなぐ | `test/behaviour/app.steps.ts` |
+| `@アプリ` | 本物のアプリを起動し、模擬のツール（KiroかClaude Code）とつなぐ | `test/behaviour/app.steps.ts` |
 | `@更新` | 練習用のリポジトリをGitHubの代わりにして、`update.cmd`（Linuxでは `update.sh`）を動かす | `test/behaviour/update.steps.ts` |
 
 シナリオの文は、そのままテストの手順として動きます。テストのないシナリオ、相手のシナリオがないテスト、使っていない手順があると、`pnpm test` が失敗します。画面のシナリオを足した時は、`test/behaviour/screens/` の同じ名前のファイルに1行足します。
@@ -74,7 +74,7 @@ GitHubにpushするたびに、[.github/workflows/check.yml](../.github/workflow
 ```mermaid
 flowchart LR
   P[push] --> A[形式、lint、型、ビルド、単体]
-  P --> B[アプリのシナリオ<br>模擬のKiro]
+  P --> B[アプリのシナリオ<br>模擬のツール]
   P --> C[画面のシナリオ<br>本物のChromium]
   P --> D[更新のシナリオ]
 ```
@@ -95,9 +95,9 @@ lintは「誤り」と「怪しい書き方」の規則をすべてエラーに�
 | `src/ui/browser/` | 通知、インストール、鍵の受け渡し、アプリが止まっている時の画面 |
 | `src/ui/chat/`、`detail/`、`tree/`、`home/`、`settings/` | 中央の会話、右の詳細、左のツリー、ホーム、設定。部品の隣に、Storybookの例とテスト（`*.stories.tsx`）を置く |
 | `src/shared/` | 画面と管理アプリの両方で使う型と決まり |
-| `src/shared/wire.ts`、`src/server/pack.ts` | 画面へ渡す状態の渡し方。状態を項目ごとの部分に分け、画面が持っている分と中身が違う部分だけを渡す。作業のうち、Kiroが話している間だけ変わる分（`lives`）は、作業の記録と別の部分にしている |
+| `src/shared/wire.ts`、`src/server/pack.ts` | 画面へ渡す状態の渡し方。状態を項目ごとの部分に分け、画面が持っている分と中身が違う部分だけを渡す。作業のうち、ツールが話している間だけ変わる分（`lives`）は、作業の記録と別の部分にしている |
 | `src/update/` | `update.cmd` と `back.cmd` の中身 |
-| `src/practice/` | 練習用の模擬の相手。Kiroではありません |
+| `src/practice/` | 練習用の模擬の相手（模擬のKiroと、模擬のClaude Code）。本物のツールではありません |
 | [`formal/`](../formal/README.md) | 仕様のモデル（Quint、Alloy）。順番と組み合わせを、決めた範囲ですべて調べる。`pnpm run check` には含まれない |
 | `checks/` | Kiro CLIの動きを1項目ずつ確かめるプログラム。1つのファイルで動くよう、JavaScriptのままです |
 | `test/` | `behaviour/` がシナリオの動かし方、`unit/` が単体と性質のテスト、`e2e/` が入口の守りなどの細かいテスト |

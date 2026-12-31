@@ -2,22 +2,27 @@
 import { ArrowDown, Folder, MessagesSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { isLive, isOpen, needsUser, withMain } from '../../shared/states.ts';
+import { TOOL_IDS, TOOLS } from '../../shared/tools.ts';
 import type { Disk, Place, PlaceView, ProjectView, TaskView } from '../../shared/types.ts';
 import { Button, PathText, StatusChip, TaskChip } from './parts.tsx';
 
 export const gitText = (p: Pick<Place, 'git'>): string =>
   p.git === null ? 'Gitなし' : `Gitあり（${p.git.base}）`;
 
-/** 変更する作業のKiroが、どこで起動するか */
+/** 変更する作業のセッションが、どこで起動するか */
 const startsIn = (p: Pick<Place, 'git'>): string =>
   p.git === null ? 'このフォルダで起動' : '作業ごとの作業用コピーで起動';
 
 function Facts({ disk, git }: { disk: Disk; git?: string }): ReactNode {
   if (!disk.found) return <StatusChip tone="ng">フォルダが見つかりません</StatusChip>;
+  const held = TOOL_IDS.filter((id) => disk[id]).map((id) => TOOLS[id].folder);
   return (
     <span className="facts">
       {git === undefined ? null : <span>{git}</span>}
-      <span>{disk.kiro ? '.kiroあり' : '.kiroなし'}</span>
+      {held.length === 0 ? <span>ツールの設定なし</span> : null}
+      {held.map((folder) => (
+        <span key={folder}>{folder}あり</span>
+      ))}
     </span>
   );
 }

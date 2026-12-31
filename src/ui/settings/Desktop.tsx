@@ -1,6 +1,7 @@
 // アプリ設定のうち、ブラウザーごとに決まるもの。インストールと、デスクトップ通知。
 import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
+import { APP_NAME } from '../../shared/app.ts';
 import { NotifierContext, useNotifying } from '../browser/notifier.ts';
 import { ShellContext, useInstall } from '../browser/shell.ts';
 import { consoleHere, entry, onWindows } from '../common/host.ts';
@@ -22,7 +23,7 @@ export function InstallSection({ temporary }: { temporary: boolean }): ReactNode
       ) : install === 'done' ? (
         <p>
           インストールしました。次からは、{onWindows() ? 'スタートメニュー' : 'アプリの一覧'}
-          の「Kiroセッション管理」で開けます。
+          の「{APP_NAME}」で開けます。
         </p>
       ) : (
         <>

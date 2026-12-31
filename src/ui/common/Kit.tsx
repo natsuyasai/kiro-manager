@@ -4,6 +4,8 @@ import { useContext, useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { KIT_LABEL, textOf } from '../../shared/kit.ts';
 import type { KitItem } from '../../shared/kit.ts';
+import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import { ClientContext, messageOf, useAction } from './client.ts';
 import { Alert, Button, Care, IconButton, Modal } from './parts.tsx';
 
@@ -46,6 +48,7 @@ export function AgentSection({
   project,
   place,
   agent = '',
+  tool,
 }: {
   /** 「メインセッション」か、ワークスペースの名前 */
   name: string;
@@ -53,15 +56,18 @@ export function AgentSection({
   /** メインセッションならnull */
   place: string | null;
   agent: string | undefined;
+  /** そこで使うツール。標準の名前と、定義を置くフォルダが決まる */
+  tool: ToolId;
 }): ReactNode {
   const id = useId();
+  const { name: toolName, folder } = TOOLS[tool];
   const action = useAction();
   const { items } = useKit(project);
   const all = (items ?? []).filter((i) => i.kind === 'agent' && i.place === place);
   if (items === null || (all.length === 0 && agent === '')) return null;
   const now = all.find((i) => i.name === agent);
   const problem =
-    agent === '' ? '' : (now?.bad ?? 'フォルダの .kiro/agents に、定義がありません。');
+    agent === '' ? '' : (now?.bad ?? `フォルダの ${folder}/agents に、定義がありません。`);
   const usable = all.filter((i) => i.bad === '' || i.name === agent);
   const blocked = all.filter((i) => !usable.includes(i));
   return (
@@ -74,7 +80,7 @@ export function AgentSection({
         disabled={action.busy}
         onChange={(e) => void action.run('setAgent', { project, place, agent: e.target.value })}
       >
-        <option value="">Kiroの標準</option>
+        <option value="">{toolName}の標準</option>
         {agent !== '' && now === undefined ? <option value={agent}>{agent}</option> : null}
         {usable.map((i) => (
           <option key={i.name} value={i.name}>
@@ -92,7 +98,7 @@ export function AgentSection({
       ))}
       <Alert>{action.error}</Alert>
       <p id={`${id}-hint`} className="hint">
-        フォルダの .kiro/agents にある定義で進めます。変更は、次の応答から効きます。
+        フォルダの {folder}/agents にある定義で進めます。変更は、次の応答から効きます。
       </p>
     </section>
   );

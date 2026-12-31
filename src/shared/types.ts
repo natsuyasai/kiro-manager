@@ -1096,6 +1096,8 @@ export interface Disk {
   found: boolean;
   /** .kiroがある */
   kiro: boolean;
+  /** .claudeがある */
+  claude: boolean;
 }
 
 /** ツリーとホームに出すワークスペース。開いていないプロジェクトの分も届く */

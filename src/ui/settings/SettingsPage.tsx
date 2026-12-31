@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
-import { TOOLS } from '../../shared/tools.ts';
+import { TOOLS, toolsWith } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { Ops, SendKey, Theme, View } from '../../shared/types.ts';
 import { GuideSection } from './Guides.tsx';
@@ -253,15 +253,20 @@ export function SettingsPage({
             '許可とルール',
             <>
               <RuleSection view={view} project={null} tryIn={project} />
-              <section className="stack" aria-label="Kiroのhooks">
-                <h2>Kiroのhooks</h2>
+              <section className="stack" aria-label="ツールのhooks">
+                <h2>ツールのhooks</h2>
                 <Checkbox
                   checked={view.settings.hooks}
                   disabled={hooks.busy}
                   onChange={(on) => void hooks.run('setSettings', { hooks: on })}
                 >
-                  Kiroのhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）
+                  {toolsWith('hooks')}
+                  のhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）
                 </Checkbox>
+                <p className="hint">
+                  {toolsWith('hooks', false)}
+                  のhooksは、このアプリの確認を通らずに動けるため、いつも使いません。
+                </p>
                 <Alert>{hooks.error}</Alert>
               </section>
               <section className="stack" aria-label="時間のかかるコマンド">
@@ -271,10 +276,11 @@ export function SettingsPage({
                   disabled={hooks.busy}
                   onChange={(on) => void hooks.run('setSettings', { backs: on })}
                 >
-                  Kiroの判断で、裏で続けてよい（開発用サーバーなど。実行の許可は、今までどおり確認します）
+                  ツールの判断で、裏で続けてよい（開発用サーバーなど。実行の許可は、今までどおり確認します）
                 </Checkbox>
                 <p className="hint">
-                  オフの間は、「詳細」の「裏で続ける」を押したコマンドだけが裏に回ります。変更は、次に起動するセッションから効きます。
+                  オフの間は、「詳細」の「裏で続ける」を押したコマンドだけが裏に回ります。変更は、次に起動するセッションから効きます。裏で続けられるのは、
+                  {toolsWith('backs')}で進めるセッションだけです。
                 </p>
               </section>
               <section className="stack" aria-label="コードの索引">
@@ -284,10 +290,11 @@ export function SettingsPage({
                   disabled={hooks.busy}
                   onChange={(on) => void hooks.run('setSettings', { code: on })}
                 >
-                  Kiroのコードの索引を使う（関数や型の名前から、定義や使われている所を探せるようになります）
+                  コードの索引を使う（関数や型の名前から、定義や使われている所を探せるようになります）
                 </Checkbox>
                 <p className="hint">
-                  ワークスペースの中を探す操作は、確認なしで実行されます。変更は、次に起動するセッションから効きます。
+                  ワークスペースの中を探す操作は、確認なしで実行されます。変更は、次に起動するセッションから効きます。使えるのは、
+                  {toolsWith('code')}で進めるセッションだけです。
                 </p>
               </section>
               <section className="stack" aria-label="確認と許可の進め方">

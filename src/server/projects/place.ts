@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { TOOL_IDS, TOOLS } from '../../shared/tools.ts';
 import type { GitPlace, Look } from '../../shared/types.ts';
 import { splitZero, tryGit } from '../changes/git.ts';
 import { asJson, dig, isText, parseJson } from '../common/json.ts';
@@ -299,21 +300,29 @@ function runsAlone(dir: string): boolean {
   });
 }
 
+/** フォルダに、どれかのツールの設定フォルダがある */
+export const hasToolFolder = (dir: string): boolean =>
+  TOOL_IDS.some((id) => fs.existsSync(path.join(dir, TOOLS[id].folder)));
+
 /** ツールが起動した時に読み込むもの */
-export function kiroNotes(dir: string): string[] {
+export function toolNotes(dir: string): string[] {
   const has = (...f: string[]): boolean => fs.existsSync(path.join(dir, ...f));
-  const claude = has('.claude') ? ['.claude があります。Claude Codeが読み込みます。'] : [];
-  if (runsAlone(dir))
-    claude.push(
-      '.claude の設定に、確認なしで実行されるコマンドがあります。Claude Codeで進める時は、内容を先に確かめてください。',
+  const { kiro, claude } = TOOLS;
+  const held = TOOL_IDS.map((id) => TOOLS[id]).filter((t) => has(t.folder));
+  const notes = held.map((t) => `${t.folder} があります。${t.name}が読み込みます。`);
+  if (held.length === 0)
+    notes.push(
+      `ツールの設定フォルダ（${TOOL_IDS.map((id) => TOOLS[id].folder).join('、')}）はありません。`,
     );
-  if (!has('.kiro')) return ['.kiro はありません。', ...claude];
-  const hooks = '.kiro にhooksがあります。設定でhooksがオンの間は、Kiroが確認なしで実行します。';
-  return [
-    '.kiro があります。Kiroが読み込みます。',
-    ...(has('.kiro', 'hooks') ? [hooks] : []),
-    ...claude,
-  ];
+  if (has(kiro.folder, 'hooks'))
+    notes.push(
+      `${kiro.folder} にhooksがあります。設定でhooksがオンの間は、${kiro.name}が確認なしで実行します。`,
+    );
+  if (runsAlone(dir))
+    notes.push(
+      `${claude.folder} の設定に、確認なしで実行されるコマンドがあります。${claude.name}で進める時は、内容を先に確かめてください。`,
+    );
+  return notes;
 }
 
 async function notesOf(asked: string, dir: string, git: GitPlace | null): Promise<string[]> {
@@ -332,7 +341,8 @@ async function notesOf(asked: string, dir: string, git: GitPlace | null): Promis
     }
   }
   // Gitに入れていないファイルは、作業用コピーを作る時に写す（addWorktree）。残るのは、入れてあるファイルの変更だけ
-  if (git !== null && fs.existsSync(path.join(dir, '.kiro'))) {
+  for (const { folder } of TOOL_IDS.map((id) => TOOLS[id])) {
+    if (git === null || !fs.existsSync(path.join(dir, folder))) continue;
     const args = [
       '--literal-pathspecs',
       'status',
@@ -340,14 +350,14 @@ async function notesOf(asked: string, dir: string, git: GitPlace | null): Promis
       '-z',
       '--untracked-files=no',
       '--',
-      '.kiro',
+      folder,
     ];
     if (splitZero((await tryGit(dir, args)).out.toString()).length > 0)
       notes.push(
-        '.kiro のファイルに、コミットしていない変更があります。作業用コピーでは、コミット済みの内容を使います。変更を使う時は、先にコミットしてください。',
+        `${folder} のファイルに、コミットしていない変更があります。作業用コピーでは、コミット済みの内容を使います。変更を使う時は、先にコミットしてください。`,
       );
   }
-  return [...notes, ...kiroNotes(dir)];
+  return [...notes, ...toolNotes(dir)];
 }
 
 /** 場所を調べる。断る時は理由の文を返す */

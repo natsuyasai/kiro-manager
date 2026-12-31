@@ -260,7 +260,7 @@ class Acting extends FakeClient {
       });
     } else if (op === 'relink') {
       const { project: of, place: at, dir } = args;
-      const disk = { found: true, kiro: true };
+      const disk = { found: true, kiro: true, claude: false };
       if (at === null) this.#project(of, { dir, disk });
       else
         this.change((v) => ({

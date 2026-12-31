@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { expect } from 'vitest';
 import { compose } from '../../src/shared/guides.ts';
 import { FROM_LABEL, notesOf } from '../../src/shared/memory.ts';
-import { FOLLOW, FOLLOW_TEXT } from '../../src/shared/models.ts';
+import { FOLLOW, followText } from '../../src/shared/models.ts';
 import { EFFECT_LABEL, FILE_LABEL, ruleName, TARGET_LABEL } from '../../src/shared/rules.ts';
 import { flowRows } from '../../src/shared/flow-view.ts';
 import { FLOW_LABEL, isLive, LEAD_TITLE, STATE_LABEL } from '../../src/shared/states.ts';
@@ -15,6 +15,7 @@ import { SUB_LABEL, subLook } from '../../src/shared/subs.ts';
 import type { SubTool } from '../../src/shared/subs.ts';
 import { entriesOf, pastSubs } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
+import { FIRST_TOOL } from '../../src/shared/tools.ts';
 import { filledText, PART_LABEL, SANDBOX_LABEL } from '../../src/shared/usage.ts';
 import { TRUST, trustOf } from '../../src/shared/trust.ts';
 import { haveText } from '../../src/shared/wire.ts';
@@ -711,7 +712,7 @@ const noteOf = async (w: AppWorld, text: string): Promise<Note> => {
 
 // モデルとエフォート
 const picked = (text: string): string =>
-  text === '指定しない' ? '' : text === FOLLOW_TEXT ? FOLLOW : text;
+  text === '指定しない' ? '' : text === followText(FIRST_TOOL) ? FOLLOW : text;
 const setPick = async (
   w: AppWorld,
   place: string | null,
@@ -978,7 +979,7 @@ export const appSteps: Steps<AppWorld> = {
   },
   '裏で「{}」が動いている': async (w, command) =>
     expect((await backOf(w, command)).state).toBe('running'),
-  '時間のかかるコマンドを、Kiroの判断で裏で続けてよいことにする': async (w) => {
+  '時間のかかるコマンドを、ツールの判断で裏で続けてよいことにする': async (w) => {
     await (await w.tool()).do('setSettings', { backs: true });
   },
   '「{}」の許可を求められる': async (w, command) => {

@@ -300,7 +300,7 @@ export class Actors {
         onAsked: () => this.#core.touch(),
         refuse: (run) => {
           agent.cancelFlow(run).catch(() => {
-            const why = '承認していないワークフローを停止できないため、Kiroを停止した';
+            const why = `承認していないワークフローを停止できないため、${name}を停止した`;
             agent.abort(new Fail(why));
           });
         },
@@ -467,7 +467,7 @@ export class Actors {
     const back = found(session.backs.get(job), 'このコマンドは、もうありません。');
     if (back.state !== 'running') return;
     const done = await this.#background(session.stopBack(job));
-    must(done, 'Kiroが、コマンドを止めたと確かめられませんでした。');
+    must(done, 'ツールが、コマンドを止めたと確かめられませんでした。');
   }
 
   async moveBack(id: string, tool: string): Promise<void> {
@@ -477,7 +477,7 @@ export class Actors {
       'このコマンドは、もう終わっています。',
     );
     const done = await this.#background(session.moveBack(tool));
-    must(done, 'Kiroが、このコマンドを裏に回せませんでした。');
+    must(done, 'ツールが、このコマンドを裏に回せませんでした。');
   }
 
   /** 1回の応答。枠を読めなければ、1回だけ理由を示して聞き直す */

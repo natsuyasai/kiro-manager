@@ -35,7 +35,7 @@ import { KitButton } from '../common/Kit.tsx';
 import { TOOLS } from '../../shared/tools.ts';
 import { AsideButton, AsideDialog } from './Aside.tsx';
 import { AttachButton, Attachments, filesPasted, useAttaching, useDropping } from './Attach.tsx';
-import { canAt, toolOf } from '../common/tool.tsx';
+import { toolAt, toolOf } from '../common/tool.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
@@ -100,7 +100,7 @@ function TaskCard({
         <StartCard
           key={task.id}
           {...shared}
-          can={canAt(view, task)}
+          tool={toolAt(view, task)}
           place={place}
           auto={project.auto}
         />

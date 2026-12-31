@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { GUIDE_MAX, lineChanges, pieces, tidy } from '../../shared/guides.ts';
+import { perTool } from '../../shared/tools.ts';
 import type { GuideKind, GuideSlot, GuideView } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
@@ -27,7 +28,7 @@ const FACTS: readonly [string, string][] = [
   ],
   [
     'フォルダごとの決まり',
-    'ここに書いた指示は、どのプロジェクトでも使います。1つのワークスペースだけの決まりは、そのフォルダの .kiro/steering に書きます。',
+    `ここに書いた指示は、どのプロジェクトでも使います。1つのワークスペースだけの決まりは、そのフォルダの、ツールが読む決まりのファイルに書きます（${perTool((t) => t.rules)}）。`,
   ],
   [
     '保存する所',

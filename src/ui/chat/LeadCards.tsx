@@ -32,7 +32,9 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
-import { canAt } from '../common/tool.tsx';
+import { toolAt } from '../common/tool.tsx';
+import { TOOLS } from '../../shared/tools.ts';
+import type { ToolInfo } from '../../shared/tools.ts';
 import { openRequests, spots } from '../common/select.ts';
 import type { Request } from '../common/select.ts';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
@@ -42,6 +44,9 @@ const KIND: Record<TaskKind, string> = {
   work: 'ファイルを変更',
   research: '調べるだけ',
 };
+
+/** 同じ言葉を1つにして並べる。「Kiro」「KiroとClaude Code」 */
+const several = (words: readonly string[]): string => [...new Set(words)].join('と');
 
 const placeOf = (s: LeadStep, places: readonly Place[]): Place | undefined =>
   places.find((p) => p.id === s.place);
@@ -153,10 +158,10 @@ export function ProposedCard({
   const plain = plan.steps.some(
     (s) => s.kind !== 'research' && (placeOf(s, spots(view)) ?? s.look)?.git === null,
   );
+  const toolFor = (s: Pick<LeadStep, 'place'>): ToolInfo =>
+    TOOLS[toolAt(view, { place: s.place, project: plan.project })];
   /** ワークフローを使えるツールで進める手順 */
-  const able = plan.steps.filter(
-    (s) => s.kind !== 'agree' && canAt(view, { place: s.place, project: plan.project }).flows,
-  );
+  const able = plan.steps.filter((s) => s.kind !== 'agree' && toolFor(s).can.flows);
   const approve = async (): Promise<void> => {
     if ((await action.run('approvePlan', { id: plan.id, places, flows: [...flows] })) !== null)
       onDone();
@@ -205,9 +210,13 @@ export function ProposedCard({
             <dd>コマンド、計画にない作業、元に戻せない変更、マージ。</dd>
           </dl>
           {able.length === 0 ? null : (
-            <Fold open={flows.length > 0} title="手順ごとに、Kiroのワークフローを使う">
+            <Fold
+              open={flows.length > 0}
+              title={`手順ごとに、${several(able.map((s) => toolFor(s).name))}のワークフローを使う`}
+            >
               <p className="hint">
-                作業をいくつかの段に分け、段ごとに別のKiroが進めます。始まる前に、段の一覧を確認できます。通常より多くクレジットを使います。
+                作業をいくつかの段に分け、段ごとに別のセッションが進めます。始まる前に、段の一覧を確認できます。通常より多く
+                {several(able.map((s) => toolFor(s).unit))}を使います。
               </p>
               {able.map((s) => (
                 <Checkbox

@@ -1,4 +1,4 @@
-// Kiroが黙っている時に、いつ、何と知らせるか。
+// ツールが黙っている時に、いつ、何と知らせるか。
 import type { ActorView, KiroStage } from './types.ts';
 
 /**
@@ -22,7 +22,7 @@ export const isQuiet = (a: ActorView | null | undefined): a is ActorView =>
   a !== null && a !== undefined && a.quiet >= (working(a) ? QUIET_TOOL : QUIET);
 
 /** 待っている段階と、考えられること */
-export function quietNote(a: ActorView, name = 'Kiro'): string {
+export function quietNote(a: ActorView, name = 'ツール'): string {
   if (a.limited === true) return `${name}が、利用の制限を知らせています。`;
   if (a.stage === 'boot')
     return `${name}の${STAGE_TEXT.boot}を待っています。文は、まだ${name}に渡していません。`;

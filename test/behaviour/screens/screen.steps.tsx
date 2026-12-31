@@ -2195,14 +2195,14 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.client.change((v) => ({
       ...v,
       places: v.places.map((p) =>
-        p.name === name ? { ...p, disk: { found: false, kiro: false } } : p,
+        p.name === name ? { ...p, disk: { found: false, kiro: false, claude: false } } : p,
       ),
     })),
   'プロジェクトのフォルダが、見つからなくなっている': (w) =>
     w.client.change((v) => ({
       ...v,
       projects: v.projects.map((p) =>
-        p.id === 'j1' ? { ...p, disk: { found: false, kiro: false } } : p,
+        p.id === 'j1' ? { ...p, disk: { found: false, kiro: false, claude: false } } : p,
       ),
     })),
   '見つからないフォルダとして、「{}」と出ている': async (w, text) =>

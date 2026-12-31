@@ -8,6 +8,7 @@ import { questionsOf, requestsIn } from '../../shared/requests.ts';
 import { withoutBlocks } from '../../shared/replies.ts';
 import { cutShortText, follow, FULL } from '../../shared/usage.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
@@ -554,7 +555,7 @@ export class MainSession {
         if (p.main !== 'idle' || said === '') return;
         this.#core.log(p.id, 'main', 'user', said);
       },
-      onPassed: (tool) => this.#parts.permits.passed(who, p.dir, p.dir, tool),
+      onPassed: (call) => this.#parts.permits.passed(who, p.dir, p.dir, call, TOOLS[tool].name),
       onDone: (tool) => {
         this.#parts.own.wrote(p, tool);
         this.#parts.own.landed(id, p, tool);

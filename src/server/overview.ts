@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isGoing, stepsOver } from '../shared/plan.ts';
 import { tailOf } from '../shared/replies.ts';
+import { TOOLS } from '../shared/tools.ts';
+import type { ToolId } from '../shared/tools.ts';
 import { inPart, inTalk } from '../shared/talk.ts';
 import { askedNow, finishesOf, outcomes, requestState } from '../shared/requests.ts';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
@@ -203,7 +205,8 @@ export class Overview {
   #disk(dir: string): Disk {
     const old = this.#disks.get(dir);
     if (old !== undefined && Date.now() - old.at < DISK_MS) return old.disk;
-    const disk = { found: fs.existsSync(dir), kiro: fs.existsSync(path.join(dir, '.kiro')) };
+    const has = (id: ToolId): boolean => fs.existsSync(path.join(dir, TOOLS[id].folder));
+    const disk = { found: fs.existsSync(dir), kiro: has('kiro'), claude: has('claude') };
     this.#disks.set(dir, { at: Date.now(), disk });
     return disk;
   }

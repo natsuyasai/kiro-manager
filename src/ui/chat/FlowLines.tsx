@@ -5,12 +5,14 @@ import { flowShown, silenceOf } from '../../shared/flow-view.ts';
 import type { ProjectView, TaskView, View } from '../../shared/types.ts';
 import { doneText, FlowBar, nowText } from '../common/Flow.tsx';
 import { duration, useNow } from '../common/parts.tsx';
+import { toolOfTask, ToolScope, useToolName } from '../common/tool.tsx';
 
 /** 一度に見せる数。会話に高さを譲る */
 const MAX = 2;
 
 function Line({ task, onOpen }: { task: TaskView; onOpen: (task: string) => void }): ReactNode {
   const now = useNow();
+  const name = useToolName();
   const shown = flowShown(task);
   const at = nowText(task);
   if (shown === null || at === null) return null;
@@ -31,7 +33,7 @@ function Line({ task, onOpen }: { task: TaskView; onOpen: (task: string) => void
         <FlowBar run={run} talks={talks} />
         {silence === null ? <span className="over mut">{doneText(run)}</span> : null}
         <span className="at">
-          {silence === null ? at.text : `${duration(silence.ms)}、Kiroから知らせがありません`}
+          {silence === null ? at.text : `${duration(silence.ms)}、${name}から知らせがありません`}
         </span>
         <span className="far" />
         {waits ? null : <span className="mut">{duration(now - Date.parse(run.at))}</span>}
@@ -58,7 +60,9 @@ export function FlowLines({
   return (
     <ul className="plain flow-lines" aria-label="動いているワークフロー">
       {going.slice(0, MAX).map((t) => (
-        <Line key={t.id} task={t} onOpen={onOpen} />
+        <ToolScope key={t.id} tool={toolOfTask(view, t)}>
+          <Line task={t} onOpen={onOpen} />
+        </ToolScope>
       ))}
       {going.length > MAX ? (
         <li>

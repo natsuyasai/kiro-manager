@@ -71,8 +71,8 @@ export function PlacePane({
           </dd>
           <dt>Git</dt>
           <dd>{gitText(place)}</dd>
-          <dt>.kiro</dt>
-          <dd>{place.disk.kiro ? 'あり。このワークスペースの作業で使います' : 'なし'}</dd>
+          <dt>{TOOLS[tool].folder}</dt>
+          <dd>{place.disk[tool] ? 'あり。このワークスペースの作業で使います' : 'なし'}</dd>
           <dt>起動する所</dt>
           <dd>
             {place.git === null
@@ -121,6 +121,7 @@ export function PlacePane({
           project={place.project}
           place={place.id}
           agent={place.agent}
+          tool={tool}
         />
       ) : null}
     </>

@@ -44,16 +44,16 @@ export interface ChatNow {
 }
 
 export const PART_LABEL: Record<ContextKind, string> = {
-  files: 'steeringなど、初めに読む文書',
+  files: '初めに読む文書（Kiroのsteeringなど）',
   tools: '道具の説明',
   memory: '記憶',
-  replies: 'Kiroの返事と操作',
+  replies: '返事と操作',
   sent: '渡した文',
   read: '読んだファイル',
 };
 
 export const SANDBOX_LABEL: Record<SandboxState, string> = {
-  active: '有効。コマンドは、Kiroの隔離の中で動きます',
+  active: '有効。コマンドは、ツールの隔離の中で動きます',
   disabled: '使っていません',
   unavailable: '設定されていますが、このPCでは動かせません',
 };

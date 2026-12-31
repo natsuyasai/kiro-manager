@@ -117,9 +117,9 @@ export class Caster {
   async apply(wanted: string): Promise<void> {
     if (wanted === this.#now) return;
     const { agents } = this.#chat;
-    if (agents === null) throw new Fail('このKiroでは、エージェントを選べません', OTHER_AGENT);
+    if (agents === null) throw new Fail('このツールでは、エージェントを選べません', OTHER_AGENT);
     if (wanted !== '' && !agents.ids.includes(wanted)) {
-      const why = `選んだエージェント「${wanted}」が、今のKiroの一覧にありません`;
+      const why = `選んだエージェント「${wanted}」が、今の一覧にありません`;
       throw new Fail(why, OTHER_AGENT);
     }
     await this.#chat.become(wanted === '' ? agents.first : wanted);
@@ -162,7 +162,7 @@ export class Tuner {
       await this.#release();
       return;
     }
-    if (offer === null) throw new Fail('このKiroでは、モデルを選べません', AGAIN);
+    if (offer === null) throw new Fail('このツールでは、モデルを選べません', AGAIN);
     if (!has()) throw new Fail(`選んだモデル「${model}」が、今の一覧にありません`, AGAIN);
     this.#own ??= { model: offer.model, effort: offer.effort };
     await this.#model(model);
@@ -175,7 +175,7 @@ export class Tuner {
     if (this.#chat.offer?.model !== model) {
       await this.#chat.choose('model', model);
       const done = await until(() => this.#chat.offer?.model === model);
-      if (!done) throw new Fail('Kiroが、選んだモデルに切り替わりませんでした', AGAIN);
+      if (!done) throw new Fail('ツールが、選んだモデルに切り替わりませんでした', AGAIN);
     }
     if (!this.#forced) this.#natural.set(model, this.#chat.offer?.effort ?? '');
   }
@@ -189,7 +189,7 @@ export class Tuner {
     this.#forced = true;
     await this.#chat.choose('effortLevel', effort);
     const done = await until(() => this.#chat.offer?.effort === effort);
-    if (!done) throw new Fail('Kiroが、選んだエフォートに切り替わりませんでした', AGAIN);
+    if (!done) throw new Fail('ツールが、選んだエフォートに切り替わりませんでした', AGAIN);
   }
 
   /** 前に指定したエフォートが残っていれば、指定する前の値か、モデルの標準に戻す */

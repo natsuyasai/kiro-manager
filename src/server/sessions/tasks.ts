@@ -206,7 +206,7 @@ export class Tasks {
         }
         return yes;
       },
-      onPassed: (tool) => this.#parts.permits.passed(who, w.dir, w.cwd, tool),
+      onPassed: (call) => this.#parts.permits.passed(who, w.dir, w.cwd, call, TOOLS[tool].name),
       onDone: (tool) => {
         if (isHome(w.place)) this.#parts.own.landed(t.id, this.#core.projectOf(t.project), tool);
         if (keep === null || tool['kind'] !== 'edit') return;

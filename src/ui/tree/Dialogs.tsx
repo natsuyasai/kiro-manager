@@ -20,7 +20,6 @@ import { FlowChoice } from '../chat/FlowCard.tsx';
 import type { Way } from '../chat/FlowCard.tsx';
 import { useAction } from '../common/client.ts';
 import { FolderField, FolderPicker } from '../common/FolderField.tsx';
-import { TOOLS } from '../../shared/tools.ts';
 import { toolOf } from '../common/tool.tsx';
 import { Alert, Button, Care, Field, FormDialog, PathText } from '../common/parts.tsx';
 import { Structure } from '../common/Structure.tsx';
@@ -371,7 +370,7 @@ export function NewSessionDialog({
         onSend={submit}
         sendMode="ctrl-enter"
       />
-      <FlowChoice can={TOOLS[toolOf(view, place ?? undefined)].can} way={way} onChange={setWay} />
+      <FlowChoice tool={toolOf(view, place ?? undefined)} way={way} onChange={setWay} />
       <Alert>{action.general(['goal', 'name', 'base'])}</Alert>
     </FormDialog>
   );

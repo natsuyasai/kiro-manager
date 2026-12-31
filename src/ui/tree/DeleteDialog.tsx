@@ -113,7 +113,7 @@ function Stays({ preview: p, folder }: { preview: DeletePreview; folder: boolean
             {p.folder.why === '' ? null : <span className="mut"> {p.folder.why}</span>}
           </li>
         )}
-        <li>Kiroが自分で保存している履歴（このアプリは触りません）</li>
+        <li>ツールが自分で保存している履歴（このアプリは触りません）</li>
       </ul>
     </section>
   );

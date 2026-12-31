@@ -146,8 +146,8 @@ function NoteRow({
   );
 }
 
-/** Kiroが自分で覚えていること。このアプリの記憶とは別で、ここでは見るだけ */
-function OwnMemories({ project }: { project: string }): ReactNode {
+/** ツールが自分で覚えていること。このアプリの記憶とは別で、ここでは見るだけ。nameは、ツールの名前 */
+function OwnMemories({ project, name }: { project: string; name: string }): ReactNode {
   const action = useAction();
   const [items, setItems] = useState<KiroMemory[] | null>(null);
   const look = async (): Promise<void> => {
@@ -156,14 +156,15 @@ function OwnMemories({ project }: { project: string }): ReactNode {
   };
   return (
     <>
-      <h3>Kiroが自分で覚えていること</h3>
+      <h3>{name}が自分で覚えていること</h3>
       <p className="mut">
-        上の「記憶」とは別に、Kiroが会話から残したものです。ここでは見るだけです。メインセッションが動いている時に確認できます。
+        上の「記憶」とは別に、{name}
+        が会話から残したものです。ここでは見るだけです。メインセッションが動いている時に確認できます。
       </p>
       {items === null ? null : items.length === 0 ? (
-        <p>Kiroは、まだ何も覚えていません。</p>
+        <p>{name}は、まだ何も覚えていません。</p>
       ) : (
-        <ul className="plain" aria-label="Kiroが自分で覚えていること">
+        <ul className="plain" aria-label={`${name}が自分で覚えていること`}>
           {items.map((m) => (
             <li key={m.id} className="box">
               <p>
@@ -180,7 +181,7 @@ function OwnMemories({ project }: { project: string }): ReactNode {
       <Alert>{action.error}</Alert>
       <div className="actions">
         <Button disabled={action.busy} onClick={() => void look()}>
-          {items === null ? 'Kiroに確認する' : '確認し直す'}
+          {items === null ? `${name}に確認する` : '確認し直す'}
         </Button>
       </div>
     </>
@@ -191,6 +192,7 @@ export function ProjectMemory({ view, project }: { view: View; project: ProjectV
   /** 直している記憶。新しく足す時はnull */
   const [editing, setEditing] = useState<Note | null | undefined>(undefined);
   const notes = notesOf(project);
+  const tool = TOOLS[toolOf(view, project)];
   return (
     <section className="stack" aria-label="指示と記憶">
       <h2>指示と記憶</h2>
@@ -214,8 +216,8 @@ export function ProjectMemory({ view, project }: { view: View; project: ProjectV
       <div className="actions">
         <Button onClick={() => setEditing(null)}>記憶を追加</Button>
       </div>
-      {TOOLS[toolOf(view, project)].can.memory ? (
-        <OwnMemories key={`own ${project.id}`} project={project.id} />
+      {tool.can.memory ? (
+        <OwnMemories key={`own ${project.id}`} project={project.id} name={tool.name} />
       ) : null}
       {editing === undefined ? null : (
         <NoteDialog project={project.id} note={editing} onClose={() => setEditing(undefined)} />

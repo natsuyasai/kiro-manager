@@ -26,7 +26,8 @@ import { mainId } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import {
   badPath,
-  kiroNotes,
+  hasToolFolder,
+  toolNotes,
   lookGit,
   pathNotes,
   plainPath,
@@ -309,7 +310,7 @@ export class Moves {
       notes.push(
         'Gitのリポジトリではなくなっているため、これからは、このフォルダを直接変更します。',
       );
-    const kiro = fs.existsSync(path.join(dir, '.kiro')) ? kiroNotes(dir) : [];
+    const kiro = hasToolFolder(dir) ? toolNotes(dir) : [];
     notes.push(...(look?.notes ?? [...pathNotes(plainPath(asked), dir), ...kiro]));
     return [...notes, ...this.#permitNotes(c), ...this.#planNotes(p, only)];
   }

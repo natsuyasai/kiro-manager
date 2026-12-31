@@ -87,7 +87,7 @@ function Back({ target, back }: { target: BackTarget; back: BackView }): ReactNo
   );
 }
 
-/** 応答を待たせているコマンド。裏に回すと、Kiroは終わるのを待たずに続ける */
+/** 応答を待たせているコマンド。裏に回すと、ツールは終わるのを待たずに続ける */
 function Front({ target, tool }: { target: BackTarget; tool: ToolView }): ReactNode {
   const action = useAction();
   return (
@@ -110,8 +110,16 @@ function Front({ target, tool }: { target: BackTarget; tool: ToolView }): ReactN
   );
 }
 
-/** コードの索引の様子。聞いた時だけ、Kiroに確かめる */
-export function CodeIndex({ target, name }: { target: BackTarget; name: string }): ReactNode {
+/** コードの索引の様子。聞いた時だけ、ツールに確かめる。toolは、そのツールの名前 */
+export function CodeIndex({
+  target,
+  name,
+  tool,
+}: {
+  target: BackTarget;
+  name: string;
+  tool: string;
+}): ReactNode {
   const action = useAction();
   const [look, setLook] = useState<CodeLook | null>(null);
   const ask = async (): Promise<void> => {
@@ -128,7 +136,7 @@ export function CodeIndex({ target, name }: { target: BackTarget; name: string }
         >
           コードの索引の様子を見る
         </Button>
-        <output className="mut">{action.busy ? 'Kiroに確認しています…' : ''}</output>
+        <output className="mut">{action.busy ? `${tool}に確認しています…` : ''}</output>
       </div>
       {look === null ? null : look.ok ? (
         <>
@@ -146,7 +154,7 @@ export function CodeIndex({ target, name }: { target: BackTarget; name: string }
           )}
         </>
       ) : (
-        <Care>コードの索引を使えません。{look.why === '' ? '' : `Kiroの返事: ${look.why}`}</Care>
+        <Care>コードの索引を使えません。{look.why === '' ? '' : `${tool}の返事: ${look.why}`}</Care>
       )}
       <Alert>{action.error}</Alert>
     </div>

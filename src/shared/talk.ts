@@ -121,15 +121,17 @@ export function inPart(m: Message, part: Part): boolean {
   return (m.files ?? []).length > 0;
 }
 
-/** 送った指示が、今どうなっているか */
-export function wayText(m: Message, live: boolean): string {
+/** 送った指示が、今どうなっているか。nameは、読むツールの名前 */
+export function wayText(m: Message, live: boolean, name = 'ツール'): string {
   const { way } = m;
   if (way === undefined) return '';
   switch (way) {
     case 'wait':
     case 'sent':
       if (!live) return 'まだ渡していません。再開すると渡します';
-      return way === 'sent' ? '今の操作が終わると、Kiroが読みます' : '今の応答が終わったら渡します';
+      return way === 'sent'
+        ? `今の操作が終わると、${name}が読みます`
+        : '今の応答が終わったら渡します';
     case 'steer':
       return '応答の途中で届きました';
     case 'after':

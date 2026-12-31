@@ -143,7 +143,7 @@ async function reply(actor: Actor, run: FlowRun, text: string): Promise<string |
 
 export async function talkWithFlow(actor: Actor, task: Task, order: string): Promise<Talked> {
   const { agent, flows } = actor;
-  const session = found(actor.session, 'Kiroとの会話が始まっていません。');
+  const session = found(actor.session, '会話が始まっていません。');
   const said: Spoken[] = [];
   const end = (read: ReadReport | Unread): Talked => ({
     read,

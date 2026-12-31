@@ -17,7 +17,7 @@ export const silent = (name: string): string => `${name}${SILENT}`;
 export const isPassing = (e: unknown): boolean =>
   e instanceof Fail && (e.kind.endsWith(FELL) || e.kind.endsWith(SILENT));
 const RETRY = 'ため、1回だけ自動で再開します。';
-export const AGAIN = `Kiro${FELL}${RETRY}`;
+export const AGAIN = `ツール${FELL}${RETRY}`;
 export function againText(e: unknown): string {
   if (!isPassing(e) || !(e instanceof Fail)) return AGAIN;
   return e.kind.endsWith(SILENT)

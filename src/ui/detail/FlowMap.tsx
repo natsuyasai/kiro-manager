@@ -25,6 +25,7 @@ import type { FlowRun, FlowSign, FlowState, FlowStep, TaskView } from '../../sha
 import { doneText } from '../common/Flow.tsx';
 import { Care, duration, Prose, StatusChip, useNow } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
+import { useToolName } from '../common/tool.tsx';
 
 const ICON: Record<StepLook, typeof Check> = {
   pending: Circle,
@@ -72,6 +73,7 @@ function Step({
   onTalk,
   silent,
 }: Props & { step: FlowStep; now: number; silent: boolean }): ReactNode {
+  const name = useToolName();
   const talk = task.talk?.steps.find((s) => s.id === step.id);
   const muted = mutedFor(step, talk, now);
   const look = lookOf(run.state, step, talk, silent || muted !== null);
@@ -86,7 +88,7 @@ function Step({
     muted === null || silent ? '' : `最後の知らせ ${duration(muted)}前`,
     step.round === undefined ? '' : `${step.round}回目`,
     step.loop === true ? '繰り返す段' : '',
-    step.lead === true ? 'Kiroが、計画の段を並べる段' : '',
+    step.lead === true ? `${name}が、計画の段を並べる段` : '',
     step.extra === true ? '計画にない段' : '',
     use === undefined ? '' : usageText(use),
   ].filter((f) => f !== '');
@@ -140,10 +142,11 @@ function Sign({
   run: FlowRun;
   now: number;
 }): ReactNode {
+  const name = useToolName();
   if (silence !== null)
     return (
       <Care>
-        {duration(silence.ms)}、Kiroから知らせがありません。{silence.answer}
+        {duration(silence.ms)}、{name}から知らせがありません。{silence.answer}
         続くようなら、停止してから再開してください。
       </Care>
     );
@@ -155,6 +158,7 @@ export function FlowMap(props: Props): ReactNode {
   const { task, flow } = props;
   const { run, waits } = flow;
   const now = useNow();
+  const name = useToolName();
   const over = flowEnded(run.state);
   const took = over ? between(run.at, run.ended) : between(run.at, now);
   const sign = task.talk?.flow;
@@ -174,7 +178,7 @@ export function FlowMap(props: Props): ReactNode {
       </div>
       {waits ? (
         <p className="mut">
-          計画は承認済みです。Kiroから始まりの知らせが届くと、ここが動き始めます。
+          計画は承認済みです。{name}から始まりの知らせが届くと、ここが動き始めます。
         </p>
       ) : (
         <Sign silence={silence} sign={sign} run={run} now={now} />
@@ -187,7 +191,7 @@ export function FlowMap(props: Props): ReactNode {
         </div>
       ) : null}
       {run.steps.length === 0 ? (
-        <p className="mut">段の一覧は、まだKiroから届いていません。</p>
+        <p className="mut">段の一覧は、まだ{name}から届いていません。</p>
       ) : (
         <ol className="plain flow-map" aria-label="ワークフローの段">
           {flowRows(run.steps).map((row) =>

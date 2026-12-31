@@ -92,7 +92,7 @@ export class Asides {
     must(said !== '', '相談の内容を入力してください。', 'text');
     must(said.length <= MAX_TEXT, `${MAX_TEXT}文字までにしてください。`, 'text');
     const old = this.#all.get(project);
-    must(old?.view.state !== 'thinking', 'Kiroの返事を待っています。');
+    must(old?.view.state !== 'thinking', '返事を待っています。');
     must(
       old === undefined || !old.actor.agent.dead,
       '元の会話が新しくなったため、この相談は続けられません。閉じてから、始め直してください。',
@@ -136,7 +136,7 @@ export class Asides {
       const talk = [...going.view.talk, { who: 'kiro' as const, text: answer }];
       this.#put(going, { state: 'ready', talk });
     } catch (e) {
-      const why = `Kiroの返事を受け取れませんでした（${reasonOf(e)}）。`;
+      const why = `返事を受け取れませんでした（${reasonOf(e)}）。`;
       this.#put(going, { state: 'failed', why });
     } finally {
       going.actor.aside = false;

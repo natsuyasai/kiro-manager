@@ -89,7 +89,7 @@ export const KINDS: Readonly<Record<OpKind, KindInfo>> = {
   },
   flow: {
     name: 'ワークフローの開始',
-    about: 'ワークフローを使う作業で、Kiroが出した計画の承認です。',
+    about: 'ワークフローを使う作業で、ツールが出した計画の承認です。',
     sample: 'ワークフローの計画',
     can: NO_DENY,
     flow: true,

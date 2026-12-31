@@ -52,8 +52,8 @@ function detailOf(tool: Json): string {
 /** 似たコマンドの例を探す、許可の履歴の数 */
 const MAX_SEEN = 100;
 
-/** Kiroが自分の設定で許可し、このアプリに確認を求めなかったもの */
-const KIRO_OWN = 'Kiroの設定（このアプリに確認は届いていません）';
+/** ツールが自分の設定で許可し、このアプリに確認を求めなかったもの。nameは、ツールの名前 */
+const ownOf = (name: string): string => `${name}の設定（このアプリに確認は届いていません）`;
 
 export class Permits {
   readonly #core: Core;
@@ -114,7 +114,7 @@ export class Permits {
     };
     // 時間切れはない。答えるまで待つ
     return await new Promise((resolve) => {
-      const answer = (yes: boolean, by = 'Kiroが先に終了'): void => {
+      const answer = (yes: boolean, by = 'ツールが先に終了'): void => {
         if (!this.asks.delete(id)) return;
         this.#record(who, view.command ?? view.title, view.files, yes, by);
         resolve(yes);
@@ -241,19 +241,19 @@ export class Permits {
   }
 
   /**
-   * 確認を求めないまま、実行が終わったコマンド。Kiroのpermissions.yamlの許可は、このアプリより先に効く。
+   * 確認を求めないまま、実行が終わったコマンド。Kiroのpermissions.yamlの許可は、このアプリより先に効く。nameは、ツールの名前。
    * 止められなかったことを、後からでも分かるように残す
    */
-  passed(who: Who, root: string, cwd: string, tool: Json): void {
+  passed(who: Who, root: string, cwd: string, tool: Json, name: string): void {
     const command = commandOf(tool);
     if (!isCommand(tool) || command === null || command === '') return;
-    // 何も変えないと分かるコマンドは、Kiroがいつも確認なしで動かす
+    // 何も変えないと分かるコマンドは、ツールが確認なしで動かすことがある（Kiroは、いつもそうする）
     if (doubtsAbout(command, { root, cwd, reading: true }).length === 0) return;
-    this.#record(who, command, [], true, KIRO_OWN);
+    this.#record(who, command, [], true, ownOf(name));
     const range = rangeOf(this.#core.projectOf(who.project));
     const v = judge(tool, { root, cwd, range, rules: this.#parts.book.rulesFor(who.project) });
     if (v.auto !== 'reject') return;
-    const text = `Kiroが、確認を求めずに「${cut(command, 200)}」を実行しました。このアプリでは拒否する操作ですが、Kiroの設定で許可されているため、止められませんでした。「許可のルール」で、Kiroの設定を確認してください。`;
+    const text = `${name}が、確認を求めずに「${cut(command, 200)}」を実行しました。このアプリでは拒否する操作ですが、${name}の設定で許可されているため、止められませんでした。「許可のルール」で、${name}の設定を確認してください。`;
     this.#core.log(who.project, 'manager', 'main', text);
   }
 

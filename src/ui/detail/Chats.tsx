@@ -45,7 +45,7 @@ function Parts({ parts, name }: { parts: readonly ContextPart[]; name: string })
 }
 
 /** 会話を今まとめる。応答の途中には出さない */
-function Pack({ pack, name }: { pack: Packing; name: string }): ReactNode {
+function Pack({ pack, name, unit }: { pack: Packing; name: string; unit: string }): ReactNode {
   const action = useAction();
   const { project, task, going } = pack;
   const busy = action.busy || going;
@@ -62,7 +62,7 @@ function Pack({ pack, name }: { pack: Packing; name: string }): ReactNode {
         </Button>
       </p>
       <p className="mut">
-        古い会話を短くまとめて、空きを増やします。細かい内容は忘れ、クレジットを使うことがあります。
+        古い会話を短くまとめて、空きを増やします。細かい内容は忘れ、{unit}を使うことがあります。
       </p>
       <Alert>{action.error}</Alert>
     </>
@@ -169,7 +169,7 @@ export function ChatFacts({
           <span>{SANDBOX_LABEL[sandbox]}</span>
         </p>
       )}
-      {pack === undefined ? null : <Pack pack={pack} name={name} />}
+      {pack === undefined ? null : <Pack pack={pack} name={name} unit={TOOLS[tool].unit} />}
       {note === '' ? null : <p className="mut">{note}</p>}
     </div>
   );
@@ -254,7 +254,11 @@ export function ChatList({
             {view.settings.code &&
             TOOLS[chat.tool ?? FIRST_TOOL].can.code &&
             view.main?.session === chat.id ? (
-              <CodeIndex target={{ project: project.id, task: null }} name="メインセッション" />
+              <CodeIndex
+                target={{ project: project.id, task: null }}
+                name="メインセッション"
+                tool={TOOLS[chat.tool ?? FIRST_TOOL].name}
+              />
             ) : null}
           </li>
         )}

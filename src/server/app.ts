@@ -12,6 +12,7 @@ import type { Program } from './common/core.ts';
 import { systemDirs, within } from './projects/place.ts';
 import { dataHome } from './common/home.ts';
 import { WIN } from './common/proc.ts';
+import { APP_NAME } from '../shared/app.ts';
 import type { ToolId } from '../shared/tools.ts';
 import { makeSamples, sampleTexts } from './samples.ts';
 import { AddressBook } from './address.ts';
@@ -249,12 +250,12 @@ async function main(): Promise<void> {
     onQuit: () => void quit(),
   });
   const kind = practice
-    ? '（練習モード。AIもクレジットも使いません）'
+    ? '（練習モード。本物のツールは使いません）'
     : sample
       ? '（サンプルのワークスペースで、本物のツールを使います）'
       : '';
   say(`
-  Kiroセッション管理${kind}
+  ${APP_NAME}${kind}
 
   画面: ${url}
   既定のフォルダ: ${manager.root}
