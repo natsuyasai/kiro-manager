@@ -357,7 +357,7 @@ export function addAsk(client: FakeClient, a: Ask): void {
 /** ターミナルを開いたことにし、入力を待つ印を出す */
 export function openTerm(
   client: FakeClient,
-  { project: of, place: at }: Ops['openTerm'],
+  { project: of, place: at, shell }: Ops['openTerm'],
 ): OpResults['openTerm'] {
   let id = '';
   client.change((v) => {
@@ -366,7 +366,15 @@ export function openTerm(
     const name = v.places.find((p) => p.id === at)?.name ?? 'プロジェクトのフォルダ';
     id = `n${v.terms.length + 1}`;
     client.prints(id, `PS ${dir}> `);
-    const made = { id, project: of, place: at, name, dir, shell: 'PowerShell 7', over: null };
+    const made = {
+      id,
+      project: of,
+      place: at,
+      name,
+      dir,
+      shell: shell ?? 'PowerShell 7',
+      over: null,
+    };
     return { ...v, terms: [...v.terms, made] };
   });
   return { id };
