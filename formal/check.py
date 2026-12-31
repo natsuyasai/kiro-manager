@@ -3,7 +3,7 @@
 
 使い方: QUINT="quintの動かし方" ALLOY=<alloyのjar> python3 check.py [名前...]
   例: QUINT="npx quint" ALLOY=~/alloy.jar python3 check.py tasks folders
-  名前（tasks、requests、orders、undo、claude、tools、terms、permissions、search、folders、copies、names）を書かなければ全部。
+  名前（tasks、told、checks、requests、orders、undo、claude、tools、terms、permissions、search、folders、copies、names）を書かなければ全部。
 結果: 「予定どおり」なら、守られるはずの性質が守られ、直す前の仕様の問題が見つかった。違えば「予定と違う」と出て、終わりの番号が1になる。
 """
 import os, re, subprocess, sys, tempfile
@@ -22,7 +22,9 @@ Q = [
     ('tasks', 'tasks_now', 'atMostMax oneWriter stopHolds calmHolds resumeReaches noIdleBlock noStuck noLostOrder', OK),
     ('requests', 'requests_before', 'oneAutoPerWord noAutoUnlessAll', OK),
     *[('requests', 'requests_before', p, NG) for p in 'stopHolds finishMeansOver pausedStays'.split()],
-    ('requests', 'requests_now', 'oneAutoPerWord noAutoUnlessAll stopHolds finishMeansOver pausedStays', OK),
+    ('requests', 'requests_awake', 'oneAutoPerWord noAutoUnlessAll finishMeansOver pausedStays wordKept', OK),
+    ('requests', 'requests_awake', 'stopHolds', NG),
+    ('requests', 'requests_now', 'oneAutoPerWord noAutoUnlessAll stopHolds finishMeansOver pausedStays wordKept', OK),
     ('orders', 'orders_now', 'neverLost onlyOnce atMostTwice', OK),
     ('orders', 'orders_carry', 'neverLost', OK),
     ('orders', 'orders_carry', 'onlyOnce', NG),
@@ -37,6 +39,8 @@ Q = [
     # Claude Code、ツールの切り替え、ターミナル
     ('claude', 'claude_before', 'neverHangs', OK),
     *[('claude', 'claude_before', p, NG) for p in 'ownResult handedNotStopped'.split()],
+    ('claude', 'claude_late', 'neverHangs handedNotStopped', OK),
+    ('claude', 'claude_late', 'ownResult', NG),
     ('claude', 'claude_now', 'neverHangs ownResult handedNotStopped', OK),
     *[('tools', 'tools_before', p, NG) for p in 'pickFits flowFits neverSilent'.split()],
     ('tools', 'tools_naive', 'flowFits neverSilent oneTool', OK),
@@ -45,6 +49,18 @@ Q = [
     ('terms', 'terms_before', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
     ('terms', 'terms_before', 'neverHurt', NG),
     ('terms', 'terms_now', 'atMost quitLeavesNone noHidden neverHurt goneMeansGone', OK),
+    # 順番を待つ指示と、検査のやり直し
+    ('told', 'told_before', 'calmHolds stopHolds cardAgain', OK),
+    *[('told', 'told_before', p, NG) for p in 'neverLost noSilentWait'.split()],
+    ('told', 'told_naive', 'neverLost noSilentWait stopHolds cardAgain', OK),
+    ('told', 'told_naive', 'calmHolds', NG),
+    ('told', 'told_now', 'neverLost noSilentWait calmHolds stopHolds cardAgain', OK),
+    ('checks', 'checks_before', 'noStuck', OK),
+    *[('checks', 'checks_before', p, NG) for p in 'oneTest stopStops freshOnly'.split()],
+    ('checks', 'checks_now', 'oneTest stopStops freshOnly noStuck', OK),
+    # Linuxでは、閉じたターミナルのシェルが終わるまでの間に、フォルダ名を変えられる。まだ直していない
+    ('terms', 'terms_linux', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
+    ('terms', 'terms_linux', 'neverHurt', NG),
     # モデルが動いていることの確かめ。破れるはず
     *[('tasks', 'tasks_now', p, NG) for p in ('sawAllDone', 'sawFull')],
     *[('requests', 'requests_now', p, NG) for p in ('sawAllOver', 'sawAuto')],
@@ -53,6 +69,8 @@ Q = [
     ('claude', 'claude_now', 'sawSecond', NG),
     ('tools', 'tools_now', 'sawClaude', NG),
     ('terms', 'terms_now', 'sawTwo', NG),
+    ('told', 'told_now', 'sawGiven', NG),
+    ('checks', 'checks_now', 'sawThird', NG),
 ]
 # checkは反例がなければ守られる。runは例が見つかれば、モデルが動いている
 A = {
@@ -60,11 +78,11 @@ A = {
                         readingChangesNothingBefore=NG, readingChangesNothing=OK, offIgnoresRange=OK, noKeepAsksBefore=NG, noKeepAsks=OK,
                         fixNeverLooser=OK, guardReadAsks=NG, lostMoveStopsBefore=NG, lostMoveStops=OK,
                         wildGuardHoldsBefore=NG, wildGuardHolds=OK, someAllow='例がある'),
-    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, allNow=OK, used='例がある'),
-    'copies': dict(neverCutOffBefore=NG, staysBefore=NG, alone=OK, allNow=OK, used='例がある'),
+    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, inRootBefore=NG, showBefore=NG, storeBadBefore=NG, asAskedBefore=NG, allNow=OK, rootFreeStart=NG, used='例がある'),
+    'copies': dict(neverCutOffBefore=NG, staysBefore=NG, unmergedBefore=NG, alone=OK, allNow=OK, used='例がある', usedDrop='例がある'),
     'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, ruleHeldBefore=NG, ruleHeld=OK, noRuleNoAsk=OK,
                    used='例がある'),
-    'names': dict(landsBefore=NG, landsNow=OK, landsDeep=NG, used='例がある'),
+    'names': dict(landsBefore=NG, landsFencedBefore=NG, landsNow=OK, landsDeep=NG, used='例がある'),
 }
 
 
