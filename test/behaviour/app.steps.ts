@@ -2024,6 +2024,16 @@ export const appSteps: Steps<AppWorld> = {
     fs.mkdirSync(dir);
     await x.do('addPlace', { project: x.project, dir, ...PLAIN, name });
   },
+  'プロジェクトのフォルダの中の「{}」を、「{}」という名前でワークスペースに追加してある': async (
+    w,
+    folder,
+    name,
+  ) => {
+    const x = await w.tool();
+    const dir = await w.inProject(folder);
+    fs.mkdirSync(dir, { recursive: true });
+    await x.do('addPlace', { project: x.project, dir, ...PLAIN, name });
+  },
   // ワークスペースに入るファイル
   'プロジェクトのフォルダの隣の「{}」を、ワークスペースに追加してある': async (w, name) => {
     const x = await w.tool();

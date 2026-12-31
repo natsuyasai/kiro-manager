@@ -65,10 +65,11 @@ export class Own {
       [...new Set([path.basename(place.dir), place.name])]
         .filter((folder) => folderProblem(folder, []) === null && !known.has(foldName(folder)))
         .map((folder) => ({ folder, real: realOr(path.join(root, folder)) }))
-        // ワークスペースそのものか、ワークスペースを含むフォルダは、別のフォルダではない
+        // ワークスペースそのものか、それを含むフォルダは、別のフォルダではない。
+        // ほかのワークスペースの中は、そこで確認する。中にほかのワークスペースがあるだけのフォルダは、確認されないので残す
         .filter(({ real }) => {
           const dir = realOr(place.dir);
-          return ![dir, ...fences].some((d) => within(d, real) || within(real, d));
+          return !within(dir, real) && !within(real, dir) && !fences.some((d) => within(d, real));
         })
         .map(({ folder }) => ({
           folder,
