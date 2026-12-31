@@ -50,7 +50,7 @@ const showTerms = async (): Promise<void> =>
   );
 const openAt = async (w: ScreenWorld, name: string): Promise<void> => {
   const place = (await w.client.view('j1')).places.find((p) => p.name === name);
-  openTerm(w.client, { project: 'j1', place: place?.id ?? null });
+  openTerm(w.client, { project: 'j1', place: place?.id ?? null, shell: null });
 };
 
 export const terminalSteps: Steps<ScreenWorld> = {
@@ -72,10 +72,25 @@ export const terminalSteps: Steps<ScreenWorld> = {
   '「{}」のターミナルを開くことが、アプリに伝わる': async (w, name) => {
     const place = (await w.client.view('j1')).places.find((p) => p.name === name);
     await waitFor(
-      () => expect(sent('openTerm')).toEqual([{ project: 'j1', place: place?.id }]),
+      () => expect(sent('openTerm')).toMatchObject([{ project: 'j1', place: place?.id }]),
       SLOW,
     );
   },
+  'シェルに、「{}」が並び、「{}」が選んである': async (w, names, now) => {
+    const at = await w.canvas.findByLabelText('シェル');
+    const options = within(at).getAllByRole('option');
+    await expect(options.map((o) => o.textContent)).toEqual(names.split('、'));
+    await expect(at).toHaveValue(now);
+  },
+  'シェルで「{}」を選ぶ': async (w, name) =>
+    await userEvent.selectOptions(await w.canvas.findByLabelText('シェル'), name),
+  'シェルは、「{}」が選んである': async (w, name) =>
+    await expect(await w.canvas.findByLabelText('シェル')).toHaveValue(name),
+  '「{}」で開くことが、アプリに伝わる': async (_w, shell) =>
+    await waitFor(
+      () => expect(sent('openTerm')).toEqual([{ project: 'j1', place: null, shell }]),
+      SLOW,
+    ),
   'ターミナルに、「{}」と出ている': async (_w, text) => await shows(text),
   'ターミナルに「{}」と打ち、Enterを押す': async (_w, text) => {
     (await input()).focus();

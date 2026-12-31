@@ -273,7 +273,7 @@ export interface Place {
   prepare: string;
   test: string;
   notes: string[];
-  /** この中の作業を進めるツール。2.50までの記録と、選んでいない時はない */
+  /** この中の作業を進めるツール。2.51までの記録と、選んでいない時はない */
   tool?: ToolId;
   /** この中の作業が使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
@@ -595,7 +595,7 @@ export interface Project {
   skipPlan?: boolean;
   /** このプロジェクトだけの、許可のルール。2.18までの記録と、決めていない時はない */
   ruleSet?: RuleSet;
-  /** メインセッションを進めるツール。2.50までの記録と、選んでいない時はない */
+  /** メインセッションを進めるツール。2.51までの記録と、選んでいない時はない */
   tool?: ToolId;
   /** メインセッションが使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
@@ -1224,6 +1224,8 @@ export interface View {
   areas: Area[];
   /** 開いているターミナル。すべてのプロジェクトの分 */
   terms: TermView[];
+  /** ターミナルで選べるシェルの名前。初めのものを、選ばない時に使う */
+  shells: string[];
   /** 動いているKiroの数 */
   running: number;
   /** 保管している変更前の内容の大きさの合計 */
@@ -1518,8 +1520,8 @@ export interface Ops {
   undo: { id: string; files: string[]; force: boolean };
   redo: { id: string; files: string[] };
   cleanup: { id: string; sure: boolean };
-  /** 利用者のターミナルを開く。placeがnullなら、プロジェクトのフォルダ */
-  openTerm: { project: string; place: string | null };
+  /** 利用者のターミナルを開く。placeがnullなら、プロジェクトのフォルダ。shellがnullなら、初めのシェル */
+  openTerm: { project: string; place: string | null; shell: string | null };
   /** ターミナルに打った文字。どこにも残さない */
   typeTerm: { id: string; text: string };
   resizeTerm: { id: string; cols: number; rows: number };

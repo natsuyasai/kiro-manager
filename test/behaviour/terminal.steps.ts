@@ -29,6 +29,9 @@ interface Seen {
   pid: number;
 }
 const seen = new WeakMap<AppWorld, Seen>();
+const TERM_KEYS = ['dir', 'id', 'name', 'over', 'place', 'project', 'shell'];
+/** シェルごとの、コマンドが動いたフォルダ */
+const ranIn = new WeakMap<AppWorld, Map<string, string>>();
 const now = (w: AppWorld): Seen => {
   const s = seen.get(w);
   if (s === undefined) throw new Error('ターミナルを開いていません');
@@ -40,9 +43,12 @@ const placeOf = async (w: AppWorld, name: string): Promise<{ id: string; dir: st
   if (place === undefined) throw new Error(`ワークスペース「${name}」がありません`);
   return place;
 };
-async function open(w: AppWorld, place: string | null): Promise<void> {
+async function open(w: AppWorld, place: string | null, shell: string | null = null): Promise<void> {
   const x = await w.tool();
-  const { id } = await x.do('openTerm', { project: x.project, place });
+  const { id } = await x.do('openTerm', { project: x.project, place, shell });
+  // 一覧に出るものが、今開いたターミナルそのもので、ほかの情報が混ざっていない
+  const made = (await w.view()).terms.find((t) => t.id === id);
+  expect(Object.keys(made ?? {}).toSorted()).toEqual(TERM_KEYS);
   seen.set(w, { id, viewer: new Viewer(x, id), pid: 0 });
 }
 async function type(w: AppWorld, text: string): Promise<void> {
@@ -125,6 +131,32 @@ export const terminalSteps: Steps<AppWorld> = {
   },
   'ワークスペース「{}」のフォルダで、ターミナルを開く': async (w, name) =>
     await open(w, (await placeOf(w, name)).id),
+  '選べるシェルを1つずつ選んで、プロジェクトのフォルダでターミナルを開く': async (w) => {
+    const { shells } = await w.view();
+    expect(shells.length).toBeGreaterThan(1);
+    const found = new Map<string, string>();
+    // WSLの中のLinuxに、nodeがあるとは限らない
+    for (const shell of shells.filter((s) => !s.startsWith('WSL'))) {
+      await open(w, null, shell);
+      expect((await w.view()).terms.at(-1)?.shell).toBe(shell);
+      found.set(shell, (await lookIn(w)).cwd);
+    }
+    ranIn.set(w, found);
+  },
+  'どのシェルのコマンドも、プロジェクトのフォルダで動く': async (w) => {
+    const home = real(await w.inProject('.'));
+    for (const [shell, dir] of ranIn.get(w) ?? []) expect(real(dir), shell).toBe(home);
+  },
+  'シェルを選ばなければ、選べるシェルの初めのもので開く': async (w) => {
+    const { terms, shells } = await w.view();
+    expect(terms.map((t) => t.shell)).toEqual(shells.slice(0, 1));
+    if (process.platform === 'win32') expect(shells[0]).toBe('PowerShell 7');
+  },
+  '選べないシェルで開くと、「{}」と断られる': async (w, why) => {
+    const x = await w.tool();
+    for (const shell of ['C:\\Windows\\System32\\calc.exe', ''])
+      await refused(w, 'openTerm', { project: x.project, place: null, shell }, why);
+  },
   'ターミナルのコマンドは、プロジェクトのフォルダで動く': async (w) =>
     expect(real((await lookIn(w)).cwd)).toBe(real(await w.inProject('.'))),
   'ターミナルのコマンドは、「{}」のフォルダで動く': async (w, name) =>
@@ -189,16 +221,21 @@ export const terminalSteps: Steps<AppWorld> = {
   },
   '一覧にないワークスペースでターミナルを開くと、「{}」と断られる': async (w, why) => {
     const x = await w.tool();
-    await refused(w, 'openTerm', { project: x.project, place: 'l999' }, why);
+    await refused(w, 'openTerm', { project: x.project, place: 'l999', shell: null }, why);
     const { id } = await x.do('newProject', { name: 'ほか', folder: 'hoka' });
     const dir = path.join(fs.mkdtempSync(path.join(TMP, 'term-')), 'x');
     fs.mkdirSync(dir);
     const other = { name: 'ほかの分', base: '', about: '', prepare: '', test: '' };
     const place = await x.do('addPlace', { ...other, project: id, dir });
-    await refused(w, 'openTerm', { project: x.project, place: place.id }, why);
+    await refused(w, 'openTerm', { project: x.project, place: place.id, shell: null }, why);
   },
   'プロジェクトのフォルダでターミナルを開くと、「{}」と断られる': async (w, why) =>
-    await refused(w, 'openTerm', { project: (await w.tool()).project, place: null }, why),
+    await refused(
+      w,
+      'openTerm',
+      { project: (await w.tool()).project, place: null, shell: null },
+      why,
+    ),
   'プロジェクトのフォルダ名を変更すると、「{}」と断られる': async (w, why) =>
     await refused(w, 'moveProject', { id: (await w.tool()).project, folder: 'betsu' }, why),
   'プロジェクトを、フォルダも一緒に削除する': async (w) => {

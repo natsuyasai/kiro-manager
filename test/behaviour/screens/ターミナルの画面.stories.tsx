@@ -6,6 +6,7 @@ export const 開くフォルダを選んで_ターミナルを開く = scenario(
   'ターミナルの画面',
   '開くフォルダを選んで、ターミナルを開く',
 );
+export const 起動するシェルを選ぶ = scenario('ターミナルの画面', '起動するシェルを選ぶ');
 export const 打った文字が_順に届く = scenario('ターミナルの画面', '打った文字が、順に届く');
 export const 色の付いた文字を_色を付けて出す = scenario(
   'ターミナルの画面',
