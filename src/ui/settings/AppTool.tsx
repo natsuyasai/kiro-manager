@@ -58,9 +58,11 @@ function Choices({
               <small id={note} className="mut">
                 {version === undefined
                   ? '（このPCに見つかりません）'
-                  : version === ''
-                    ? '（このPCにあります）'
-                    : `（バージョン ${version}）`}
+                  : /^\d/.test(version)
+                    ? `（バージョン ${version}）`
+                    : version === ''
+                      ? '（このPCにあります）'
+                      : `（${version}）`}
               </small>
             </span>
           </label>
@@ -91,7 +93,8 @@ export function FirstTool({ view }: { view: View }): ReactNode {
         onPick={setPicked}
       />
       {picked === undefined ? null : <Lost tool={picked} />}
-      {view.projects.length === 0 ? null : (
+      {/* 前の版で、会話をしたか、ツールを選んだことがある時だけ */}
+      {view.projects.every((p) => p.tool === undefined && p.chat === undefined) ? null : (
         <p className="hint">
           前の版で、メインセッションやワークスペースごとに選んだツールは使わなくなり、ここで選んだツールにそろいます。進行中の会話は、次の応答から、記録を引き継いだ新しいセッションで続けます。
         </p>
