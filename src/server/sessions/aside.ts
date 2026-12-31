@@ -128,8 +128,8 @@ export class Asides {
   async #answer(project: string, going: Going, text: string): Promise<void> {
     going.actor.aside = true;
     try {
-      const { pick } = this.#core.projectOf(project);
-      await going.tuner.apply(this.#parts.models.choice(going.actor.tool, pick));
+      const picked = this.#parts.models.pickAt(this.#core.projectOf(project), going.actor.tool);
+      await going.tuner.apply(picked);
       const r = await going.session.prompt(text);
       const said = withoutBlocks(r.text).slice(0, MAX_ANSWER);
       const answer = said === '' ? '（本文なし）' : said;

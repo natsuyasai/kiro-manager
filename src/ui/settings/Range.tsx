@@ -18,6 +18,7 @@ import {
 import { EFFECT_LABEL, isEffect } from '../../shared/rules.ts';
 import type { AutoRange, OpKind, ProjectView, RuleEffect } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { useTool } from '../common/tool.tsx';
 import { Alert, Care, ConfirmDialog, Fold, StatusChip } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
 
@@ -96,6 +97,7 @@ export function EffectSelect({
 
 /** 見つけられないことがあるもの。広げる前に、必ず見せる */
 export function Blind(): ReactNode {
+  const tool = useTool();
   return (
     <>
       <Care>
@@ -103,8 +105,12 @@ export function Blind(): ReactNode {
         次の操作は、このアプリから見えません。拒否する種類でも動くことがあります。
       </Care>
       <ul className="notes">
-        {BLIND.map((b) => (
-          <li key={b}>{b}</li>
+        {BLIND.filter((b) => tool.can.hooks || !b.includes('permissions.yaml')).map((b) => (
+          <li key={b}>
+            {b
+              .replace('ツール', tool.name)
+              .replace('Kiroの permissions.yaml など', 'permissions.yaml')}
+          </li>
         ))}
       </ul>
     </>

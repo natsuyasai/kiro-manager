@@ -2,7 +2,7 @@
 import { FIRST_PICK } from '../../shared/models.ts';
 import { homeId, homePlace, isHome } from '../../shared/places.ts';
 import { PANE } from '../../shared/states.ts';
-import { TOOL_IDS, toolFor } from '../../shared/tools.ts';
+import { TOOL_IDS, toolNow } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type {
   Area,
@@ -187,9 +187,9 @@ export class Core {
     return TOOL_IDS.filter((id) => this.options.tools[id] !== undefined);
   }
 
-  /** プロジェクトのメインセッションか、ワークスペースの作業を進めるツール */
+  /** 会話を進めるツール。アプリ設定で選んだもの。まだ選んでいない間は、前の版と同じように、その所で選んだもの */
   toolOf(x: Pick<Project | Place, 'tool'>): ToolId {
-    return toolFor(x.tool, this.here);
+    return toolNow(this.settings().tool, x.tool, this.here);
   }
 
   /** 作業の場所。登録したワークスペースか、プロジェクトのフォルダそのもの */

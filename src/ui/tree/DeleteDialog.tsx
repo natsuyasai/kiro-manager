@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { DeletePreview, ShelfProject } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { useToolName } from '../common/tool.tsx';
 import {
   Alert,
   Care,
@@ -89,6 +90,7 @@ function Goes({ preview: p }: { preview: DeletePreview }): ReactNode {
 
 function Stays({ preview: p, folder }: { preview: DeletePreview; folder: boolean }): ReactNode {
   const branches = p.copies.filter((c) => c.branch !== '');
+  const tool = useToolName();
   return (
     <section className="stack" aria-label="残るもの">
       <h3>残るもの</h3>
@@ -113,7 +115,7 @@ function Stays({ preview: p, folder }: { preview: DeletePreview; folder: boolean
             {p.folder.why === '' ? null : <span className="mut"> {p.folder.why}</span>}
           </li>
         )}
-        <li>ツールが自分で保存している履歴（このアプリは触りません）</li>
+        <li>{tool}が自分で保存している履歴（このアプリは触りません）</li>
       </ul>
     </section>
   );

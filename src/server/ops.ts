@@ -231,11 +231,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   }),
   dropNote: (a) => ({ ...byProject(a), ...byId(a) }),
   loadModels: (a) => ({ tool: toolIn(a) }),
-  setTool: (a) => ({
-    ...byProject(a),
-    place: a['place'] === null ? null : text(a, 'place'),
-    tool: toolIn(a),
-  }),
+  setTool: (a) => ({ tool: toolIn(a) }),
   setPick: (a) => ({
     ...byProject(a),
     place: a['place'] === null ? null : text(a, 'place'),

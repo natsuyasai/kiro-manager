@@ -60,7 +60,7 @@ flowchart LR
   M["Maker<br>始め方"] --> L
 ```
 
-1. `src/shared/tools.ts` の `TOOLS` に、名前と、できることを足します。できないことは、画面に出ず、サーバーも受け付けません。
+1. `src/shared/tools.ts` の `TOOLS` に、名前と、できることを足します。できないことは、画面に出ず、サーバーも受け付けません。使うツールはアプリ全体で1つ（`Settings.tool`）で、画面の文は `useTool()` で選んだツールの名前にします。
 2. `src/server/agents/ツールの名前/` に、`Link` を継いだつなぎと `Maker` を置き、`tools.ts` の `MAKERS` に並べます。届いた知らせは、ACPの `session/update` の形に訳して、`Session` に渡します。
 3. `src/server/app.ts` の `findTools` に、プログラムの探し方を足します。
 4. `src/practice/` に模擬の相手を置き、`features/使うツール.feature` と同じシナリオを足します。

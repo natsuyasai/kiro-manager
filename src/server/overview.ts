@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isGoing, stepsOver } from '../shared/plan.ts';
 import { tailOf } from '../shared/replies.ts';
-import { TOOLS } from '../shared/tools.ts';
+import { NO_PICK } from '../shared/models.ts';
+import { pickedFor, TOOLS } from '../shared/tools.ts';
 import type { ToolId } from '../shared/tools.ts';
 import { inPart, inTalk } from '../shared/talk.ts';
 import { askedNow, finishesOf, outcomes, requestState } from '../shared/requests.ts';
@@ -364,6 +365,11 @@ export class Overview {
     return part === undefined ? past(all, before, MAX_TALK, from) : pastOf(all, part, before);
   }
 
+  /** 別のツールの時に選んだモデルとエージェントは、選んでいないものとして見せる */
+  #mine<T extends Pick<Project, 'tool' | 'pick' | 'agent'>>(x: T): T {
+    return pickedFor(x, this.#core.toolOf(x)) ? x : { ...x, pick: NO_PICK, agent: '' };
+  }
+
   view(project: string, temporary: boolean): View {
     const turns = this.#turns();
     const asks = [...this.#parts.permits.asks.values()].map((a) => a.view);
@@ -371,7 +377,7 @@ export class Overview {
     const projects = this.#core.store
       .all('project', (p) => !p.hidden)
       .map(({ inbox, ...p }) => ({
-        ...p,
+        ...this.#mine(p),
         waiting: inbox.length,
         live: this.#core.tasksOf(p.id).filter((t) => isLive(t.state)).length,
         fresh: freshOf(msgs.get(p.id) ?? [], p.seen),
@@ -405,7 +411,9 @@ export class Overview {
       turns,
       requests: this.#requests(turns),
       asks: asks.filter((a) => a.project === project),
-      places: this.#core.placesOf(project).map((p) => ({ ...p, disk: this.#disk(p.dir) })),
+      places: this.#core
+        .placesOf(project)
+        .map((p) => ({ ...this.#mine(p), disk: this.#disk(p.dir) })),
       tasks: this.#core.tasksOf(project).map((t) => ({
         ...t,
         act: this.#actorView(t.id),

@@ -1,7 +1,7 @@
 // 利用者が書いた、セッションへの指示。書き換えていない分は、このアプリの今の版の内容に従う。
 import { compose, GUIDE_MAX, tidy } from '../../shared/guides.ts';
 import type { GuideText } from '../../shared/guides.ts';
-import { perTool } from '../../shared/tools.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import type { GuideKind, GuidePart, GuideView, OpResults, Ops } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { must } from '../common/errors.ts';
@@ -99,10 +99,11 @@ export class Guides {
 
   setGuide({ kind, base, extra }: Ops['setGuide']): void {
     const next = { base: tidy(base), extra: tidy(extra) };
+    const tool = TOOLS[this.#core.toolOf({})];
     for (const field of ['base', 'extra'] as const) {
       must(
         next[field].length <= GUIDE_MAX,
-        `${GUIDE_MAX.toLocaleString('en-US')}文字までにしてください（今は${next[field].length.toLocaleString('en-US')}文字）。長い決まりは、ワークスペースの、ツールが読む決まりのファイルに書けます（${perTool((t) => t.rules)}）。`,
+        `${GUIDE_MAX.toLocaleString('en-US')}文字までにしてください（今は${next[field].length.toLocaleString('en-US')}文字）。長い決まりは、ワークスペースの、${tool.name}が読む決まりのファイルに書けます（${tool.rules}）。`,
         field,
       );
     }

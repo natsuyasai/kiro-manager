@@ -7,7 +7,7 @@ import { Alert, Button, PathText } from '../common/parts.tsx';
 import { AgentSection } from '../common/Kit.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { MissingPlace } from '../common/MoveDialog.tsx';
-import { toolOf, ToolSection } from '../common/tool.tsx';
+import { toolOf } from '../common/tool.tsx';
 import { gitText } from '../common/Structure.tsx';
 import { TaskGroups } from './Works.tsx';
 
@@ -108,7 +108,6 @@ export function PlacePane({
           </Button>
         </div>
       </section>
-      <ToolSection key={`tool ${place.id}`} target={target} view={view} />
       <ModelSection
         key={`${place.id} ${tool}`}
         target={{ ...target, pick: place.pick }}

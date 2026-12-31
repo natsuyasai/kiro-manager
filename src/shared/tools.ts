@@ -24,6 +24,8 @@ export interface Abilities {
 export interface ToolInfo {
   /** 画面での名前 */
   name: string;
+  /** PCに入れるプログラムの名前 */
+  cli: string;
   /** フォルダに置く、このツールの設定フォルダ */
   folder: string;
   /** フォルダごとの決まりを書く所 */
@@ -38,6 +40,7 @@ export type ToolId = 'kiro' | 'claude';
 export const TOOLS: Record<ToolId, ToolInfo> = {
   kiro: {
     name: 'Kiro',
+    cli: 'Kiro CLI',
     folder: '.kiro',
     rules: '.kiro/steering',
     unit: 'クレジット',
@@ -54,6 +57,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
   claude: {
     name: 'Claude Code',
+    cli: 'Claude Code',
     folder: '.claude',
     rules: 'CLAUDE.md',
     unit: '利用量',
@@ -70,20 +74,14 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
   },
 };
 
+/** どのツールにも当てはまる文の「ツール」を、選んだツールの名前にする */
+export const named = (text: string, tool: ToolId): string =>
+  text.replaceAll('ツール', TOOLS[tool].name);
+
 export const TOOL_IDS: readonly ToolId[] = ['kiro', 'claude'];
 export const isTool = (v: unknown): v is ToolId => TOOL_IDS.some((id) => id === v);
 
-/** 「Kiroは .kiro、Claude Codeは .claude」のように、ツールごとの呼び名を並べる。補足に使う */
-export const perTool = (of: (t: ToolInfo) => string): string =>
-  TOOL_IDS.map((id) => `${TOOLS[id].name}は ${of(TOOLS[id])}`).join('、');
-
-/** それができるツールの名前。「Kiro」「KiroとClaude Code」 */
-export const toolsWith = (key: keyof Abilities, can = true): string =>
-  TOOL_IDS.filter((id) => TOOLS[id].can[key] === can)
-    .map((id) => TOOLS[id].name)
-    .join('と');
-
-/** 選んでいない時と、前の版の記録で使うもの */
+/** 初期設定で選ぶ前と、前の版の記録で使うもの */
 export const FIRST_TOOL: ToolId = 'kiro';
 
 /** このPCで見つかったツール */
@@ -93,8 +91,38 @@ export interface ToolHere {
 }
 
 /**
- * 使うツール。選んでいなければKiro。KiroがこのPCになければ、見つかったもの。
- * 前の版の記録には選んだものがないので、Kiroのまま続く
+ * 初期設定で選ぶ前に使うツール。その所で選んであればそれ、なければKiro。KiroがこのPCになければ、見つかったもの。
+ * 2.55までの記録は、メインセッションとワークスペースごとにツールを選んでいた
  */
 export const toolFor = (chosen: ToolId | undefined, here: readonly ToolId[]): ToolId =>
   chosen ?? (here.includes(FIRST_TOOL) ? FIRST_TOOL : (here[0] ?? FIRST_TOOL));
+
+/**
+ * 会話を進めるツール。アプリ設定で選んであれば、どこでもそのツール。
+ * まだ選んでいない間だけ、前の版と同じ決め方（toolFor）で進める
+ */
+export const toolNow = (
+  app: ToolId | undefined,
+  chosen: ToolId | undefined,
+  here: readonly ToolId[],
+): ToolId => app ?? toolFor(chosen, here);
+
+/** モデルやエージェントを選んだ所。toolは、それを選んだ時のツール */
+interface Picked {
+  tool?: ToolId;
+}
+/** その所で選んだモデルとエージェントが、このツールのものか。ツールごとに違うので、別のツールの会話には使わない */
+export const pickedFor = (x: Picked, tool: ToolId): boolean => (x.tool ?? FIRST_TOOL) === tool;
+
+/** ツールを変えると、使えなくなること */
+const LOST: readonly [keyof Abilities, string][] = [
+  ['flows', 'ワークフローと、できるまで繰り返す進め方'],
+  ['aside', '会話から分けた相談'],
+  ['backs', '裏で動くコマンド'],
+  ['code', 'コードの索引'],
+  ['memory', '自分で覚えたことの一覧'],
+  ['agents', 'エージェントの切り替え'],
+  ['hooks', 'hooks'],
+];
+export const lostWith = (tool: ToolId): string[] =>
+  LOST.filter(([key]) => !TOOLS[tool].can[key]).map(([, text]) => text);

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isLive, isOpen } from '../../shared/states.ts';
-import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
+import { FIRST_TOOL, named, TOOLS } from '../../shared/tools.ts';
 import type { ContextPart, KiroChat, ProjectView, TaskView, View } from '../../shared/types.ts';
 import {
   chatNote,
@@ -166,7 +166,7 @@ export function ChatFacts({
       {sandbox === undefined ? null : (
         <p>
           <span className="mut">コマンドの隔離</span>
-          <span>{SANDBOX_LABEL[sandbox]}</span>
+          <span>{named(SANDBOX_LABEL[sandbox], tool)}</span>
         </p>
       )}
       {pack === undefined ? null : <Pack pack={pack} name={name} unit={TOOLS[tool].unit} />}

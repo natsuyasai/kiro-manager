@@ -1,10 +1,12 @@
 // 構成の図。メインセッションが動くフォルダと、作業を任せるワークスペースのつながりを見せる。
 import { ArrowDown, Folder, MessagesSquare } from 'lucide-react';
+import { use } from 'react';
 import type { ReactNode } from 'react';
 import { isLive, isOpen, needsUser, withMain } from '../../shared/states.ts';
-import { TOOL_IDS, TOOLS } from '../../shared/tools.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import type { Disk, Place, PlaceView, ProjectView, TaskView } from '../../shared/types.ts';
 import { Button, PathText, StatusChip, TaskChip } from './parts.tsx';
+import { ToolContext } from './tool.tsx';
 
 export const gitText = (p: Pick<Place, 'git'>): string =>
   p.git === null ? 'Gitなし' : `Gitあり（${p.git.base}）`;
@@ -15,14 +17,13 @@ const startsIn = (p: Pick<Place, 'git'>): string =>
 
 function Facts({ disk, git }: { disk: Disk; git?: string }): ReactNode {
   if (!disk.found) return <StatusChip tone="ng">フォルダが見つかりません</StatusChip>;
-  const held = TOOL_IDS.filter((id) => disk[id]).map((id) => TOOLS[id].folder);
+  // 使うツールの設定フォルダだけを見せる
+  const tool = use(ToolContext);
+  const { folder } = TOOLS[tool];
   return (
     <span className="facts">
       {git === undefined ? null : <span>{git}</span>}
-      {held.length === 0 ? <span>ツールの設定なし</span> : null}
-      {held.map((folder) => (
-        <span key={folder}>{folder}あり</span>
-      ))}
+      <span>{disk[tool] ? `${folder}あり` : `${folder}なし`}</span>
     </span>
   );
 }

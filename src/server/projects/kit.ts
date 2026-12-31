@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { COMMON } from '../../shared/kit.ts';
+import { NO_PICK } from '../../shared/models.ts';
+import { pickedFor } from '../../shared/tools.ts';
 import type { KitItem, KitKind } from '../../shared/kit.ts';
 import type { OpResults, Ops } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
@@ -197,9 +199,12 @@ export class Kit {
         throw new Bad(`エージェント「${agent}」が、フォルダの .kiro/agents にありません。`);
       must(item.bad === '', item.bad);
     }
-    if (at === null) this.#core.setProject(p, { agent });
+    // エージェントは、今のツールのもの。別のツールで選んだモデルは、消す
+    const tool = this.#core.toolOf(at ?? p);
+    const change = { agent, tool, ...(pickedFor(at ?? p, tool) ? {} : { pick: NO_PICK }) };
+    if (at === null) this.#core.setProject(p, change);
     else {
-      this.#core.store.put('place', { ...at, agent });
+      this.#core.store.put('place', { ...at, ...change });
       this.#core.touch();
     }
   }

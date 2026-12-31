@@ -47,7 +47,7 @@ import { grouped, sought, worksOf } from '../common/works.ts';
 import type { Work } from '../common/works.ts';
 import { TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
-import { toolOf, toolOfTask, ToolScope, ToolSection } from '../common/tool.tsx';
+import { toolOf, toolOfTask, ToolScope } from '../common/tool.tsx';
 import { flowGoing, flowShown } from '../../shared/flow-view.ts';
 import { isOwn, MAIN, placeName, spots, stepsOf, turnOf, visible } from '../common/select.ts';
 import type { Selected } from '../common/select.ts';
@@ -583,7 +583,6 @@ function ProjectInfo({
           onAdd={onAddPlace}
         />
       </Fold>
-      <ToolSection target={target} view={view} />
       <ModelSection key={tool} target={{ ...target, pick: project.pick }} view={view}>
         {use === undefined ? null : <Used use={use} tool={tool} pick={project.pick} view={view} />}
       </ModelSection>

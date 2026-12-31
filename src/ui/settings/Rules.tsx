@@ -22,6 +22,8 @@ import type {
   View,
 } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { appTool } from '../common/tool.tsx';
+import { TOOLS } from '../../shared/tools.ts';
 import {
   Alert,
   Button,
@@ -382,7 +384,7 @@ function FileRow({ file, onOpen }: { file: RuleFile; onOpen: () => void }): Reac
       {file.pushes ? (
         <>
           <Care>
-            ツールの設定で、プッシュが許可されています。このアプリに確認が届かないので、プッシュを止められません。止めるには、このファイルの
+            Kiroの設定で、プッシュが許可されています。このアプリに確認が届かないので、プッシュを止められません。止めるには、このファイルの
             rules: に次を足してください。
           </Care>
           <pre>{STOP_PUSH}</pre>
@@ -418,12 +420,10 @@ function ToolFiles({ project, mark }: { project: Home; mark: string }): ReactNod
     };
   }, [run, project, mark, open]);
   return (
-    <section className="stack" aria-label="ツールの許可の設定">
-      <h3>ツールの許可の設定</h3>
+    <section className="stack" aria-label="Kiroの許可の設定">
+      <h3>Kiroの許可の設定</h3>
       <p className="mut">
-        ツールが自分で持つ許可の設定を、このアプリのルールとして取り込めます。今、取り込めるのは、Kiroの
-        permissions.yaml
-        です。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、作業用コピーでも使えます。
+        Kiroが自分で持つ許可の設定（permissions.yaml）を、このアプリのルールとして取り込めます。Kiroはワークスペースごとの許可をフォルダ別に持つので、作業用コピーには効かないことがあります。取り込むと、作業用コピーでも使えます。
       </p>
       <Alert>{error}</Alert>
       {files === null ? (
@@ -544,6 +544,8 @@ export function RuleSection({
   const shown = whole ? rules : rules.slice(0, FIRST);
   const tried = view.projects.find((p) => p.id === tryIn);
   const mark = JSON.stringify([view.ruleSet, tried?.ruleSet, tried?.range, tried?.auto]);
+  const id = appTool(view);
+  const tool = { id, ...TOOLS[id] };
   return (
     <section className="stack" aria-label="許可のルール">
       <h2>許可のルール</h2>
@@ -554,8 +556,11 @@ export function RuleSection({
         合うものがいくつもある時は、拒否、確認、許可の順に強く効きます。
       </p>
       <p className="mut">
-        プッシュの拒否は、ルールではなく、プロジェクト設定の「自動承認」で変えます。Gitとツールの設定フォルダを使う時の確認は、ルールでは外れません。ツールが自分の設定で許可した操作（Kiroの
-        permissions.yaml など）は、このアプリに届かないので、ここのルールは効きません。
+        プッシュの拒否は、ルールではなく、プロジェクト設定の「自動承認」で変えます。Gitと{tool.name}
+        の設定フォルダ（{tool.folder}）を使う時の確認は、ルールでは外れません。
+        {tool.can.hooks
+          ? `${tool.name}が自分の設定（permissions.yaml）で許可した操作は、このアプリに届かないので、ここのルールは効きません。`
+          : `${tool.name}の設定で許可されている操作にも、このアプリのルールが先に効きます。`}
       </p>
       {rules.length === 0 ? (
         <p>まだありません。</p>
@@ -577,7 +582,9 @@ export function RuleSection({
       {tried === undefined ? null : (
         <TryRule project={tried.id} name={project === null ? tried.name : null} mark={mark} />
       )}
-      <ToolFiles project={project} mark={set.sources.map((s) => s.stamp).join()} />
+      {tool.id === 'kiro' ? (
+        <ToolFiles project={project} mark={set.sources.map((s) => s.stamp).join()} />
+      ) : null}
       {editing === undefined ? null : (
         <RuleDialog project={project} rule={editing} onClose={() => setEditing(undefined)} />
       )}

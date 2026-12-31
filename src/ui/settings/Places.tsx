@@ -31,7 +31,7 @@ import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
 import { Groups } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
 import { AutoSection, TrustChoice } from './Ease.tsx';
-import { toolOf, ToolPicker, ToolScope } from '../common/tool.tsx';
+import { toolOf, ToolScope } from '../common/tool.tsx';
 import { ProjectMemory } from './Memory.tsx';
 import { isOwn, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
@@ -321,14 +321,11 @@ function ModelTable({ view, project }: { view: View; project: ProjectView }): Re
   return (
     <section className="stack" aria-label="モデルとエフォート">
       <h2>モデルとエフォート</h2>
-      <p className="mut">
-        メインセッションと、ワークスペースの作業で使うツールとモデルです。モデルを選ばなければ、アプリ設定の既定を使います。
-      </p>
+      <p className="mut">メインセッションと、ワークスペースの作業で使うモデルです。</p>
       <ul className="plain">
         {targets.map((t) => (
           <li key={t.place ?? ''} className="box stack">
             <b>{t.name}</b>
-            <ToolPicker target={t} view={view} />
             <ModelPicker key={t.tool} target={t} view={view} />
           </li>
         ))}

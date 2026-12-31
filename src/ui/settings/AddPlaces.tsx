@@ -3,12 +3,12 @@ import { Check, Folder } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { foldName } from '../../shared/names.ts';
-import { perTool } from '../../shared/tools.ts';
 import type { FolderItem, Look, PlaceInput, ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { FolderField } from '../common/FolderField.tsx';
 import { Alert, Button, FormDialog } from '../common/parts.tsx';
 import { Structure } from '../common/Structure.tsx';
+import { useTool } from '../common/tool.tsx';
 import { inputOf, PlaceFields, WhatChanges } from './PlaceFields.tsx';
 
 export function AddPlacesDialog({
@@ -20,6 +20,7 @@ export function AddPlacesDialog({
   project: ProjectView;
   onClose: () => void;
 }): ReactNode {
+  const tool = useTool();
   const search = useAction();
   const action = useAction();
   const { run: findNear } = useAction();
@@ -110,8 +111,9 @@ export function AddPlacesDialog({
         <h3>追加するフォルダ</h3>
         {look === null ? (
           <p>
-            作業をするフォルダを選びます。フロントとバックのように、別々のフォルダをいくつでも追加できます。それぞれのフォルダにあるツールの設定フォルダ（
-            {perTool((t) => t.folder)}）を、その作業のツールが読み込みます。
+            作業をするフォルダを選びます。フロントとバックのように、別々のフォルダをいくつでも追加できます。それぞれのフォルダにある
+            {tool.name}
+            の設定フォルダ（{tool.folder}）を、その作業の{tool.name}が読み込みます。
           </p>
         ) : null}{' '}
         {rest.length === 0 ? null : (

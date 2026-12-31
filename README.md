@@ -29,7 +29,7 @@ flowchart TB
 - Node.js 24以上（ビルドした `dist` だけを使う時は22.13以上）
 - pnpm 12（パッケージの取得とビルドに使います。`npm install -g pnpm@12` で入ります。ビルドした `dist` だけを使う時は不要）
 - Git（Gitのないフォルダでも、差分を出すために使います）
-- Kiro CLIかClaude Code（サインイン済み。練習では不要）。[使うツールを選ぶ](docs/projects.md#使うツールを選ぶ)
+- Kiro CLIかClaude Code（サインイン済み。練習では不要）。どちらを使うかは、初めて起動した時に選びます。[使うツールを選ぶ](docs/projects.md#使うツールを選ぶ)
 
 ## 始め方
 

@@ -32,14 +32,15 @@ async function open(w: AppWorld, env: Record<string, string> = {}, bad = 'record
   w.options = { home, args: both(home), env, bad };
   await w.tool();
 }
-const setMain = async (w: AppWorld, name: string): Promise<void> => {
+const setApp = async (w: AppWorld, name: string): Promise<void> => {
   const x = await w.tool();
-  await x.do('setTool', { project: x.project, place: null, tool: idOf(name) });
+  await x.do('setTool', { tool: idOf(name) });
 };
+/** アプリ全体のツールを選び、フォルダをワークスペースにしておく */
 async function setFolder(w: AppWorld, folder: string, name: string): Promise<void> {
   const x = await w.tool();
   const at = await w.folder(folder);
-  const { id } = await x.do('addPlace', {
+  await x.do('addPlace', {
     project: x.project,
     dir: at.dir,
     name: folder,
@@ -48,7 +49,7 @@ async function setFolder(w: AppWorld, folder: string, name: string): Promise<voi
     prepare: at.prepare,
     test: at.test,
   });
-  await x.do('setTool', { project: x.project, place: id, tool: idOf(name) });
+  await setApp(w, name);
 }
 /** Gitのあるフォルダ。作業用コピーを作るので、準備コマンドが動く */
 async function gitFolder(w: AppWorld): Promise<PlaceInput & { dir: string }> {
@@ -65,9 +66,24 @@ export const toolSteps: Steps<AppWorld> = {
   'KiroとClaude Codeの両方を使えるPCで、サンプルのフォルダを開いている': async (w) => {
     await open(w);
   },
-  'メインセッションのツールを「{}」にする': setMain,
-  'メインセッションのツールを「{}」にしてある': setMain,
-  'フォルダ「{}」のツールを「{}」にしてある': setFolder,
+  '使うツールを「{}」にする': setApp,
+  '使うツールに「{}」を選んである': setApp,
+  '使うツールは「{}」と分かる': async (w, name) =>
+    expect((await w.view()).settings.tool).toBe(idOf(name)),
+  '使うツールは、まだ選んでいないと分かる': async (w) =>
+    expect((await w.view()).settings.tool).toBeUndefined(),
+  '会話に「{}」という記録はない': async (w, text) => {
+    const x = await w.tool();
+    const said = (await x.view()).msgs.filter((m) => m.project === x.project);
+    expect(said.filter((m) => m.text.includes(text))).toEqual([]);
+  },
+  'メインセッションが使ったモデルは「{}」ではない': async (w, model) => {
+    const p = (await w.view()).projects[0];
+    expect(p?.main).toBe('idle');
+    expect(p?.used?.model).not.toBe(model);
+  },
+  'メインセッションのモデルは、選んでいないと分かる': async (w) =>
+    expect((await w.view()).projects[0]?.pick?.model ?? '').toBe(''),
   '両方のツールがあるまま、アプリを起動し直す': async (w) => {
     await w.restart();
   },
@@ -92,11 +108,11 @@ export const toolSteps: Steps<AppWorld> = {
     await w.session({ place: id, goal, flow: true });
     await x.until((v) => v.tasks.some((t) => t.title === goal && t.state === 'preparing'), '準備');
   },
-  'その準備の間に、ワークスペースのツールを「{}」にする': async (w, name) => {
+  'その準備の間に、使うツールを「{}」にする': async (w, name) => {
     const x = await w.tool();
     const [t] = (await x.view()).tasks;
     expect(t?.state).toBe('preparing');
-    await x.do('setTool', { project: x.project, place: t?.place ?? '', tool: idOf(name) });
+    await setApp(w, name);
   },
   '作業「{}」は、ワークフローを使わずに「{}」で進む': async (w, title, name) => {
     const t = await (
@@ -115,11 +131,15 @@ export const toolSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.until((v) => v.asks.length > 0, '許可');
   },
-  'そのワークスペースのツールを「{}」、モデルを「{}」にする': async (w, name, model) => {
+  'ツールを「{}」に変えてから、そのワークスペースのモデルを「{}」にする': async (
+    w,
+    name,
+    model,
+  ) => {
     const x = await w.tool();
     const place = (await x.view()).tasks[0]?.place ?? '';
     await x.do('loadModels', { tool: idOf(name) });
-    await x.do('setTool', { project: x.project, place, tool: idOf(name) });
+    await setApp(w, name);
     await x.do('setPick', { project: x.project, place, model, effort: 'high' });
   },
   '作業「{}」に「{}」と送り、許可に答えて終わるまで待つ': async (w, title, text) => {
@@ -146,8 +166,8 @@ export const toolSteps: Steps<AppWorld> = {
   },
   'メインセッションは「{}」で動いている': async (w, name) =>
     expect(nameOf((await w.view()).main?.tool)).toBe(name),
-  'メインセッションのツールを「{}」にしようとすると、「{}」と断られる': async (w, name, why) => {
-    await expect(setMain(w, name)).rejects.toThrow(why);
+  '使うツールを「{}」にしようとすると、「{}」と断られる': async (w, name, why) => {
+    await expect(setApp(w, name)).rejects.toThrow(why);
   },
   Kiroのモデルの一覧を読み込む: async (w) => {
     await (await w.tool()).do('loadModels', { tool: 'kiro' });
@@ -178,7 +198,7 @@ export const toolSteps: Steps<AppWorld> = {
   },
   'メインセッションのClaude Codeが、{}': async (w, way) => {
     await open(w, { KM_CLAUDE: WAYS[way] ?? '' });
-    await setMain(w, 'Claude Code');
+    await setApp(w, 'Claude Code');
   },
   '許可の履歴に、「{}」が「{}」という理由の「{}」で残る': async (w, what, why, answer) => {
     const x = await w.tool();

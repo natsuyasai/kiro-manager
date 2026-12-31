@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FOLLOW, NO_PICK, pickProblem, standardFor, standardProblem } from '../../shared/models.ts';
 import { isHome } from '../../shared/places.ts';
-import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
+import { FIRST_TOOL, pickedFor, toolFor, TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { KiroChat, KiroPick, ModelItem, Ops, Place, Project } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
@@ -93,37 +93,46 @@ export class Models {
     return { own: own ?? NO_PICK, standard: standardFor(tool, this.#core.settings().pick) };
   }
 
+  /** その所で選んだモデル。別のツールの時に選んだものは、使わない */
+  pickAt(x: Pick<Project | Place, 'tool' | 'pick'>, tool: ToolId): Choice {
+    return this.choice(tool, pickedFor(x, tool) ? x.pick : undefined);
+  }
+
   /**
    * 会話に使う、選んだもの。途中で別のツールに変えられても、動いている会話には、そのツールで選んだものを使い続ける。
    * モデルもエージェントも、ツールごとに違う
    */
   chosen(tool: ToolId, at: () => Pick<Project | Place, 'tool' | 'pick' | 'agent'>): Chosen {
-    let last = at();
-    const now = (): typeof last => {
+    let last: ReturnType<typeof at> | null = null;
+    const now = (): ReturnType<typeof at> | null => {
       const x = at();
-      if (this.#core.toolOf(x) === tool) last = x;
+      if (pickedFor(x, tool)) last = x;
       return last;
     };
     return {
-      pick: () => this.choice(tool, now().pick),
-      agentName: () => now().agent ?? '',
+      pick: () => this.choice(tool, now()?.pick),
+      agentName: () => now()?.agent ?? '',
     };
   }
 
   /**
-   * これから始める会話のツール。選んでいなくても、前に使ったものを続ける。
+   * これから始める会話のツール。アプリ設定で選んであれば、どこでもそのツール。
+   * まだ選んでいない間は、前の版と同じように、その所で選んだものか、前に使ったものを続ける。
    * 前に使ったツールがPCに見つからない時に、黙って別のツールに変えないため
    */
   toolToStart(project: string, place: string | null, chat: KiroChat | undefined): ToolId {
     const at = place === null ? this.#core.projectOf(project) : this.#core.placeOf(place);
-    if (at.tool !== undefined || chat === undefined) return this.#core.toolOf(at);
+    const app = this.#core.settings().tool;
+    if (app !== undefined || at.tool !== undefined || chat === undefined)
+      return this.#core.toolOf(at);
     const tool = chat.tool ?? FIRST_TOOL;
     this.keepTool(project, place, tool);
     return tool;
   }
 
-  /** 会話を始めたツールを、選んだものとして残す */
+  /** まだアプリ設定で選んでいない間だけ、会話を始めたツールを、選んだものとして残す */
   keepTool(project: string, place: string | null, tool: ToolId): void {
+    if (this.#core.settings().tool !== undefined) return;
     const home = place === null || isHome(place);
     const at = home ? this.#core.projectOf(project) : this.#core.placeOf(place);
     if (at.tool === undefined) this.#save(project, home ? null : place, { tool });
@@ -150,29 +159,38 @@ export class Models {
     const tool = this.#core.toolOf(place === null ? p : this.#core.placeOf(place));
     const problem = pickProblem(pick, this.items[tool] ?? null);
     if (problem !== null) throw new Bad(problem);
-    // 選んだモデルは、このツールのもの。ツールも一緒に残す
-    this.#save(project, place, { pick, tool });
+    // 選んだモデルは、このツールのもの。ツールも一緒に残す。別のツールで選んだエージェントは、消す
+    const at = place === null ? p : this.#core.placeOf(place);
+    this.#save(project, place, { pick, tool, ...(pickedFor(at, tool) ? {} : { agent: '' }) });
   }
 
-  /** 会話を進めるツールを変える。モデルとエージェントは、ツールごとに違うので、選んでいない状態に戻す */
-  setTool({ project, place, tool }: Ops['setTool']): void {
-    const p = this.#core.projectOf(project);
-    const at = place === null ? p : this.#core.placeOf(place);
-    if (this.#core.toolOf(at) === tool) return;
+  /**
+   * アプリ全体で使うツールを選ぶ。初期設定と、アプリ設定から。
+   * 動いている会話は、今の応答が終わるまでそのまま。次の応答から、記録を引き継いだ新しいセッションで進める
+   */
+  setTool({ tool }: Ops['setTool']): void {
+    const old = this.#core.settings();
+    if (old.tool === tool) return;
     const { name } = TOOLS[tool];
     must(
       this.#core.options.tools[tool] !== undefined,
       `${name}がこのPCに見つかりません。インストールしてから、このアプリを起動し直してください。`,
     );
-    this.#save(project, place, { tool, pick: NO_PICK, agent: '' });
-    if (place === null) this.#parts.asides.closeAside({ project });
-    const whose = place === null ? 'メインセッション' : `ワークスペース「${at.name}」`;
-    const when =
-      place === null
-        ? '次の応答から、記録を引き継いだ新しいセッションで進めます。'
-        : '次に始める作業と、次の指示から使います。';
-    this.#core.log(project, 'manager', 'main', `${whose}のツールを${name}にしました。${when}`, {
-      quiet: place !== null,
-    });
+    this.#core.store.put('kv', { ...old, tool });
+    for (const p of this.#core.store.all('project')) {
+      // 分けた相談は、前のツールの会話の写しなので、続けられない
+      this.#parts.asides.closeAside({ project: p.id });
+      // 初めて選んだ時に、今までと同じツールなら、何も変わらない
+      if (old.tool === undefined && this.#core.toolOf(p) === toolFor(p.tool, this.#core.here))
+        continue;
+      this.#core.log(
+        p.id,
+        'manager',
+        'main',
+        `使うツールを${name}にしました。次の応答から、記録を引き継いだ新しいセッションで進めます。`,
+        { quiet: true },
+      );
+    }
+    this.#core.touch();
   }
 }

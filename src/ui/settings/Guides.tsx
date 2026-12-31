@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { GUIDE_MAX, lineChanges, pieces, tidy } from '../../shared/guides.ts';
-import { perTool } from '../../shared/tools.ts';
 import type { GuideKind, GuideSlot, GuideView } from '../../shared/types.ts';
+import type { ToolInfo } from '../../shared/tools.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Care, Field, Fold } from '../common/parts.tsx';
+import { useTool } from '../common/tool.tsx';
 
 type Views = Record<GuideKind, GuideView>;
 
@@ -21,14 +22,14 @@ const STARTS: Record<GuideKind, string> = {
 const NAMES: Record<GuideSlot, string> = { base: '基本の指示', extra: '追加の指示' };
 const FIXED = 'アプリが入れる部分（変更できません）';
 
-const FACTS: readonly [string, string][] = [
+const facts = (tool: ToolInfo): readonly [string, string][] => [
   [
     '制限はゆるまない',
     'コマンドの確認、プッシュの拒否、同時に実行する数などの制限は、このアプリが守ります。指示を消しても、なくなりません。',
   ],
   [
     'フォルダごとの決まり',
-    `ここに書いた指示は、どのプロジェクトでも使います。1つのワークスペースだけの決まりは、そのフォルダの、ツールが読む決まりのファイルに書きます（${perTool((t) => t.rules)}）。`,
+    `ここに書いた指示は、どのプロジェクトでも使います。1つのワークスペースだけの決まりは、そのフォルダの、${tool.name}が読む決まりのファイルに書きます（${tool.rules}）。`,
   ],
   [
     '保存する所',
@@ -189,6 +190,7 @@ function Editor({
 }
 
 export function GuideSection({ project }: { project: string }): ReactNode {
+  const tool = useTool();
   const { run, error } = useAction();
   const [views, setViews] = useState<Views | null>(null);
   const [kind, setKind] = useState<GuideKind>('main');
@@ -225,7 +227,7 @@ export function GuideSection({ project }: { project: string }): ReactNode {
         <Editor key={kind} kind={kind} guide={views[kind]} onSaved={reload} />
       )}
       <dl>
-        {FACTS.map(([name, text]) => (
+        {facts(tool).map(([name, text]) => (
           <div key={name}>
             <dt>{name}</dt>
             <dd>{text}</dd>

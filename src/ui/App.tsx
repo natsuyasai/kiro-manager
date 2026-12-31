@@ -15,6 +15,7 @@ import { BesideBand, LostBand } from './common/Bands.tsx';
 import type { Lost } from './common/Bands.tsx';
 import { ClientContext, Refused } from './common/client.ts';
 import { DraftContext } from './common/drafts.ts';
+import { FIRST_TOOL, TOOLS } from '../shared/tools.ts';
 import type { Client } from './common/client.ts';
 import { Chat } from './chat/Chat.tsx';
 import type { Jump } from './chat/Chat.tsx';
@@ -28,7 +29,8 @@ import { Pane } from './detail/Pane.tsx';
 import type { Side } from './detail/Pane.tsx';
 import { NOTES, ProjectSettings } from './settings/Places.tsx';
 import { MAIN, openNow, requestSpot, settingUp, turnOf } from './common/select.ts';
-import { toolOf, ToolScope } from './common/tool.tsx';
+import { appTool, toolOf, ToolScope } from './common/tool.tsx';
+import { FirstTool } from './settings/AppTool.tsx';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
 import { GroupsContext } from './settings/Groups.tsx';
@@ -547,211 +549,223 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     <GroupsContext value={groups}>
       <DraftContext value={drafts}>
         <SendKeyContext value={view?.settings.sendKey ?? 'enter'}>
-          <div className="app">
-            <header className="bar">
-              <button
-                ref={listButton}
-                type="button"
-                className="tab menu-button"
-                aria-expanded={shown}
-                aria-describedby={news === '' ? undefined : 'list-news'}
-                title={`プロジェクト一覧を${shown ? '閉じる' : '開く'}（Ctrl+B）`}
-                onClick={flipList}
-              >
-                <PanelLeft size={16} aria-hidden="true" />
-                <span className="word">プロジェクト一覧</span>
-                {news === '' ? null : <span className="news" aria-hidden="true" />}
-              </button>
-              {/* ボタンの名前に混ぜず、説明として読み上げる */}
-              {news === '' ? null : (
-                <span id="list-news" className="sr">
-                  {news}
+          <ToolScope tool={view === null ? FIRST_TOOL : appTool(view)}>
+            <div className="app">
+              <header className="bar">
+                <button
+                  ref={listButton}
+                  type="button"
+                  className="tab menu-button"
+                  aria-expanded={shown}
+                  aria-describedby={news === '' ? undefined : 'list-news'}
+                  title={`プロジェクト一覧を${shown ? '閉じる' : '開く'}（Ctrl+B）`}
+                  onClick={flipList}
+                >
+                  <PanelLeft size={16} aria-hidden="true" />
+                  <span className="word">プロジェクト一覧</span>
+                  {news === '' ? null : <span className="news" aria-hidden="true" />}
+                </button>
+                {/* ボタンの名前に混ぜず、説明として読み上げる */}
+                {news === '' ? null : (
+                  <span id="list-news" className="sr">
+                    {news}
+                  </span>
+                )}
+                <span className="brand">
+                  <Workflow size={20} aria-hidden="true" />
+                  <span className="name">{APP_NAME}</span>
                 </span>
-              )}
-              <span className="brand">
-                <Workflow size={20} aria-hidden="true" />
-                <span className="name">{APP_NAME}</span>
-              </span>
-              {view?.practice === true ? (
-                <span className="badge">練習モード: 本物のツールは使いません</span>
-              ) : view?.sample === true ? (
-                <span className="badge">サンプルモード</span>
-              ) : null}
-              <nav aria-label="ページ">
-                {tab(
-                  'home',
-                  <>
-                    ホーム
-                    {waiting > 0 ? (
-                      <b className="count">
-                        {waiting}
-                        <span className="sr">件の確認が必要</span>
-                      </b>
-                    ) : null}
-                  </>,
-                )}
-                {project === undefined ? null : (
-                  <>
-                    {tab('work', `プロジェクト: ${project.name}`, project.name)}
-                    {tab('project-settings', 'プロジェクト設定')}
-                  </>
-                )}
-                <span className="far" />
-                {tab('settings', 'アプリ設定')}
-              </nav>
-              <Button tone="quiet" small onClick={() => setQuitting(true)}>
-                <LogOut size={16} aria-hidden="true" />
-                アプリを終了
-              </Button>
-            </header>
-            <Announcer count={waiting} />
-            {lost === null ? null : <LostBand lost={lost} onRetry={refresh} />}
-            <BesideBand />
-            {view === null ? null : <AutoBand projects={view.projects} />}
-            {view === null ? (
-              <p className="page mut">{lost === null ? '読み込んでいます…' : ''}</p>
-            ) : (
-              <div
-                style={paneStyle(width)}
-                className={`columns${page === 'work' && ready && side ? ' paned' : ''}${listed ? ' listed' : ''}${kept ? '' : ' folded'}`}
-              >
-                <Sidebar
-                  view={view}
-                  project={project}
-                  now={page === 'work' ? (side ? now : MAIN) : null}
-                  toggled={toggled}
-                  onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
-                  onOpen={(id, pick) => open(id, pick, false)}
-                  onFind={() => setFinding(true)}
-                  onSettings={(id) => {
-                    setProject(id);
-                    setListed(false);
-                    setPage('project-settings');
-                  }}
-                  onNewRequest={request}
-                  onNewProject={() => setAdding(true)}
-                  onAddPlace={(id) => {
-                    enter(id);
-                    setPlacing(id);
-                  }}
-                  onNewSession={(id, place) => {
-                    enter(id);
-                    setStarting({ project: id, place: place ?? null });
-                  }}
-                  onGone={(id) => {
-                    if (id !== project?.id) return;
-                    setPicked(null);
-                    setPage('home');
-                  }}
-                  onClose={flipList}
-                />
-                {!ready ? (
-                  <main className="talk">
-                    <p className="mut">読み込んでいます…</p>
-                  </main>
-                ) : page === 'work' && project !== undefined ? (
-                  <ProjectPage
-                    key={project.id}
+                {view?.practice === true ? (
+                  <span className="badge">
+                    練習モード: 本物の
+                    {view.settings.tool === undefined ? 'ツール' : TOOLS[view.settings.tool].name}
+                    は使いません
+                  </span>
+                ) : view?.sample === true ? (
+                  <span className="badge">サンプルモード</span>
+                ) : null}
+                <nav aria-label="ページ">
+                  {tab(
+                    'home',
+                    <>
+                      ホーム
+                      {waiting > 0 ? (
+                        <b className="count">
+                          {waiting}
+                          <span className="sr">件の確認が必要</span>
+                        </b>
+                      ) : null}
+                    </>,
+                  )}
+                  {project === undefined ? null : (
+                    <>
+                      {tab('work', `プロジェクト: ${project.name}`, project.name)}
+                      {tab('project-settings', 'プロジェクト設定')}
+                    </>
+                  )}
+                  <span className="far" />
+                  {tab('settings', 'アプリ設定')}
+                </nav>
+                <Button tone="quiet" small onClick={() => setQuitting(true)}>
+                  <LogOut size={16} aria-hidden="true" />
+                  アプリを終了
+                </Button>
+              </header>
+              <Announcer count={waiting} />
+              {lost === null ? null : <LostBand lost={lost} onRetry={refresh} />}
+              <BesideBand />
+              {view === null ? null : <AutoBand projects={view.projects} />}
+              {view === null ? (
+                <p className="page mut">{lost === null ? '読み込んでいます…' : ''}</p>
+              ) : (
+                <div
+                  style={paneStyle(width)}
+                  className={`columns${page === 'work' && ready && side ? ' paned' : ''}${listed ? ' listed' : ''}${kept ? '' : ' folded'}`}
+                >
+                  <Sidebar
                     view={view}
                     project={project}
-                    now={now}
-                    onPick={setPicked}
-                    width={width}
-                    onWidth={setDrag}
-                    onKeep={keepWidth}
-                    paned={side}
-                    covered={(side && !wide) || (listed && !roomy)}
-                    onPaned={setPaned}
-                    find={find}
-                    onFind={setFind}
-                    jump={jump}
-                    onJump={jumpTo}
-                    composing={composing}
-                    onComposed={composed}
-                    onAddPlace={() => setPlacing(project.id)}
-                    onSession={(place) => setStarting({ project: project.id, place })}
-                    onSettings={() => setPage('project-settings')}
-                    refresh={refresh}
-                    seek={seek}
-                    onSought={sought}
+                    now={page === 'work' ? (side ? now : MAIN) : null}
+                    toggled={toggled}
+                    onToggle={(id, isOpen) => setToggled((m) => new Map(m).set(id, isOpen))}
+                    onOpen={(id, pick) => open(id, pick, false)}
+                    onFind={() => setFinding(true)}
+                    onSettings={(id) => {
+                      setProject(id);
+                      setListed(false);
+                      setPage('project-settings');
+                    }}
+                    onNewRequest={request}
+                    onNewProject={() => setAdding(true)}
+                    onAddPlace={(id) => {
+                      enter(id);
+                      setPlacing(id);
+                    }}
+                    onNewSession={(id, place) => {
+                      enter(id);
+                      setStarting({ project: id, place: place ?? null });
+                    }}
+                    onGone={(id) => {
+                      if (id !== project?.id) return;
+                      setPicked(null);
+                      setPage('home');
+                    }}
+                    onClose={flipList}
                   />
-                ) : (
-                  <main>
-                    {page === 'settings' ? (
-                      <SettingsPage view={view} project={project?.id ?? ''} />
-                    ) : page === 'project-settings' && project !== undefined ? (
-                      <ProjectSettings
-                        key={`${project.id}/${noted}`}
-                        view={view}
-                        project={project}
-                        onGone={() => setPage('home')}
-                        onMade={(task) => open(project.id, task)}
-                      />
-                    ) : (
-                      <Home
-                        view={view}
-                        project={project}
-                        onOpen={open}
-                        onRequest={request}
-                        onNewProject={() => setAdding(true)}
-                        onAddPlace={setPlacing}
-                      />
-                    )}
-                  </main>
-                )}
-              </div>
-            )}
-            {adding && view !== null ? (
-              <NewProjectDialog
-                view={view}
-                onClose={() => setAdding(false)}
-                onMade={(id) => {
-                  setAdding(false);
-                  setAwaited(id);
-                  open(id, null);
-                  setPlacing(id);
-                }}
-              />
-            ) : null}
-            {view !== null && project !== undefined && ready && placing === project.id ? (
-              <AddPlacesDialog view={view} project={project} onClose={() => setPlacing(null)} />
-            ) : null}
-            {view !== null && project !== undefined && ready && starting?.project === project.id ? (
-              <NewSessionDialog
-                view={view}
-                project={project}
-                place={starting.place}
-                onClose={() => setStarting(null)}
-                onMade={(task) => {
-                  setStarting(null);
-                  open(project.id, task);
-                }}
-              />
-            ) : null}
-            {finding ? <Finder onOpen={openFound} onClose={() => setFinding(false)} /> : null}
-            {quitting ? (
-              <ConfirmDialog
-                title="アプリを終了しますか？"
-                action="終了する"
-                onClose={() => {
-                  setQuitting(false);
-                  setRefused(null);
-                }}
-                onYes={() => void quit()}
-              >
-                <p>
-                  動いているセッションも停止します。実行中の作業は「停止中」になり、次に起動した時に続きから再開できます。
-                </p>
-                {view !== null && view.terms.length > 0 ? (
+                  {!ready ? (
+                    <main className="talk">
+                      <p className="mut">読み込んでいます…</p>
+                    </main>
+                  ) : page === 'work' && project !== undefined ? (
+                    <ProjectPage
+                      key={project.id}
+                      view={view}
+                      project={project}
+                      now={now}
+                      onPick={setPicked}
+                      width={width}
+                      onWidth={setDrag}
+                      onKeep={keepWidth}
+                      paned={side}
+                      covered={(side && !wide) || (listed && !roomy)}
+                      onPaned={setPaned}
+                      find={find}
+                      onFind={setFind}
+                      jump={jump}
+                      onJump={jumpTo}
+                      composing={composing}
+                      onComposed={composed}
+                      onAddPlace={() => setPlacing(project.id)}
+                      onSession={(place) => setStarting({ project: project.id, place })}
+                      onSettings={() => setPage('project-settings')}
+                      refresh={refresh}
+                      seek={seek}
+                      onSought={sought}
+                    />
+                  ) : (
+                    <main>
+                      {page === 'settings' ? (
+                        <SettingsPage view={view} project={project?.id ?? ''} />
+                      ) : page === 'project-settings' && project !== undefined ? (
+                        <ProjectSettings
+                          key={`${project.id}/${noted}`}
+                          view={view}
+                          project={project}
+                          onGone={() => setPage('home')}
+                          onMade={(task) => open(project.id, task)}
+                        />
+                      ) : (
+                        <Home
+                          view={view}
+                          project={project}
+                          onOpen={open}
+                          onRequest={request}
+                          onNewProject={() => setAdding(true)}
+                          onAddPlace={setPlacing}
+                        />
+                      )}
+                    </main>
+                  )}
+                </div>
+              )}
+              {adding && view !== null ? (
+                <NewProjectDialog
+                  view={view}
+                  onClose={() => setAdding(false)}
+                  onMade={(id) => {
+                    setAdding(false);
+                    setAwaited(id);
+                    open(id, null);
+                    setPlacing(id);
+                  }}
+                />
+              ) : null}
+              {view !== null && project !== undefined && ready && placing === project.id ? (
+                <AddPlacesDialog view={view} project={project} onClose={() => setPlacing(null)} />
+              ) : null}
+              {view !== null &&
+              project !== undefined &&
+              ready &&
+              starting?.project === project.id ? (
+                <NewSessionDialog
+                  view={view}
+                  project={project}
+                  place={starting.place}
+                  onClose={() => setStarting(null)}
+                  onMade={(task) => {
+                    setStarting(null);
+                    open(project.id, task);
+                  }}
+                />
+              ) : null}
+              {finding ? <Finder onOpen={openFound} onClose={() => setFinding(false)} /> : null}
+              {quitting ? (
+                <ConfirmDialog
+                  title="アプリを終了しますか？"
+                  action="終了する"
+                  onClose={() => {
+                    setQuitting(false);
+                    setRefused(null);
+                  }}
+                  onYes={() => void quit()}
+                >
                   <p>
-                    開いているターミナル（{view.terms.length}
-                    つ）と、その中で動いているコマンドも終わります。
+                    動いているセッションも停止します。実行中の作業は「停止中」になり、次に起動した時に続きから再開できます。
                   </p>
-                ) : null}
-                <Alert>{refused}</Alert>
-              </ConfirmDialog>
-            ) : null}
-          </div>
+                  {view !== null && view.terms.length > 0 ? (
+                    <p>
+                      開いているターミナル（{view.terms.length}
+                      つ）と、その中で動いているコマンドも終わります。
+                    </p>
+                  ) : null}
+                  <Alert>{refused}</Alert>
+                </ConfirmDialog>
+              ) : null}
+              {view !== null && view.settings.tool === undefined && view.tools.length > 0 ? (
+                <FirstTool view={view} />
+              ) : null}
+            </div>
+          </ToolScope>
         </SendKeyContext>
       </DraftContext>
     </GroupsContext>

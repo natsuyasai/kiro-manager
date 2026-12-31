@@ -273,7 +273,7 @@ export interface Place {
   prepare: string;
   test: string;
   notes: string[];
-  /** この中の作業を進めるツール。2.51までの記録と、選んでいない時はない */
+  /** この中の作業のモデルとエージェントを選んだ時のツール。2.55までは、この中の作業を進めるツールだった。なければKiro */
   tool?: ToolId;
   /** この中の作業が使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
@@ -595,7 +595,7 @@ export interface Project {
   skipPlan?: boolean;
   /** このプロジェクトだけの、許可のルール。2.18までの記録と、決めていない時はない */
   ruleSet?: RuleSet;
-  /** メインセッションを進めるツール。2.51までの記録と、選んでいない時はない */
+  /** メインセッションのモデルとエージェントを選んだ時のツール。2.55までは、メインセッションを進めるツールだった。なければKiro */
   tool?: ToolId;
   /** メインセッションが使うモデル。2.8までの記録と、選んでいない時はない */
   pick?: KiroPick;
@@ -827,6 +827,8 @@ export interface Settings {
   tree: boolean;
   /** 選んでいない所で使う、既定のモデルとエフォート */
   pick: KiroPick;
+  /** 使うツール。初期設定で選ぶ。2.55までの記録と、まだ選んでいない間はない */
+  tool?: ToolId;
 }
 
 /** main: メインセッション / task: 作業のセッション */
@@ -1479,7 +1481,7 @@ export interface Ops {
   /** モデルの一覧をKiroから受け取る */
   loadModels: { tool: ToolId };
   /** 会話を進めるツールを選ぶ。placeがnullなら、メインセッション */
-  setTool: { project: string; place: string | null; tool: ToolId };
+  setTool: { tool: ToolId };
   /** placeがnullなら、メインセッション */
   setPick: KiroPick & { project: string; place: string | null };
   /** フォルダの .kiro にある、エージェント、スキル、保存した指示を読む */

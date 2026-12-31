@@ -87,7 +87,7 @@ export class Advisor {
         // 相談だけなので、どの操作も許可しない
         onAsk: async () => await Promise.resolve(false),
         tool,
-        pick: () => models.choice(tool, this.#core.projectOf(project).pick),
+        pick: () => models.pickAt(this.#core.projectOf(project), tool),
         hooks: false,
       });
       const { read } = await actors.converse(actor, text, adviceRule, readAdvice);

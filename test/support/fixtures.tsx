@@ -239,6 +239,7 @@ export const view = (o: Partial<View> = {}): View => ({
     pane: 420,
     tree: true,
     pick: { model: 'auto', effort: 'medium' },
+    tool: 'kiro',
     theme: dig(import.meta.env, 'VITE_KM_THEME') === 'dark' ? 'dark' : 'light',
   },
   ruleSet: { rules: [], sources: [] },

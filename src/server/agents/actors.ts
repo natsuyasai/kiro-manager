@@ -467,7 +467,7 @@ export class Actors {
     const back = found(session.backs.get(job), 'このコマンドは、もうありません。');
     if (back.state !== 'running') return;
     const done = await this.#background(session.stopBack(job));
-    must(done, 'ツールが、コマンドを止めたと確かめられませんでした。');
+    must(done, 'Kiroが、コマンドを止めたと確かめられませんでした。');
   }
 
   async moveBack(id: string, tool: string): Promise<void> {
@@ -477,7 +477,7 @@ export class Actors {
       'このコマンドは、もう終わっています。',
     );
     const done = await this.#background(session.moveBack(tool));
-    must(done, 'ツールが、このコマンドを裏に回せませんでした。');
+    must(done, 'Kiroが、このコマンドを裏に回せませんでした。');
   }
 
   /** 1回の応答。枠を読めなければ、1回だけ理由を示して聞き直す */

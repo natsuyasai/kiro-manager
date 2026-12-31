@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
-import { TOOLS, toolsWith } from '../../shared/tools.ts';
-import type { ToolId } from '../../shared/tools.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import type { Ops, SendKey, Theme, View } from '../../shared/types.ts';
+import { AppToolSection } from './AppTool.tsx';
 import { GuideSection } from './Guides.tsx';
 import { Groups } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
@@ -13,6 +13,7 @@ import { useAction } from '../common/client.ts';
 import { onWindows } from '../common/host.ts';
 import type { Action } from '../common/client.ts';
 import { StandardSection } from '../common/Models.tsx';
+import { appTool } from '../common/tool.tsx';
 import { FolderField } from '../common/FolderField.tsx';
 import { Alert, Button, Checkbox, megabytes, PathText } from '../common/parts.tsx';
 
@@ -162,6 +163,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
   const set = (change: Ops['setSettings']): void => void action.run('setSettings', change);
   return (
     <>
+      <AppToolSection view={view} />
       <section className="stack" aria-label="全般">
         <Pick
           legend="テーマ"
@@ -203,7 +205,10 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           ))}
         </dl>
       </section>
-      <StandardSection pick={s.pick} models={view.models.kiro ?? null} />
+      {/* アプリ設定の既定は、Kiroのもの。ほかのツールは、そのツールの設定に従う（standardFor） */}
+      {appTool(view) === 'kiro' ? (
+        <StandardSection pick={s.pick} models={view.models.kiro ?? null} />
+      ) : null}
       <section className="stack" aria-label="保存先">
         <h2>保存先</h2>
         <FolderSetting
@@ -227,11 +232,6 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
   );
 }
 
-/** 見つかった版。なければ、選べるようにする方法 */
-const versionOf = (view: View, id: ToolId): string =>
-  view.tools.find((t) => t.id === id)?.version ??
-  `見つかりません。${TOOLS[id].name}をインストールして、このアプリを起動し直すと選べます。`;
-
 export function SettingsPage({
   view,
   project = '',
@@ -242,6 +242,8 @@ export function SettingsPage({
 }): ReactNode {
   const action = useAction();
   const hooks = useAction();
+  const tool = TOOLS[appTool(view)];
+  const found = view.tools.find((t) => TOOLS[t.id] === tool)?.version;
   return (
     <div className="page">
       <h1>アプリ設定</h1>
@@ -253,50 +255,56 @@ export function SettingsPage({
             '許可とルール',
             <>
               <RuleSection view={view} project={null} tryIn={project} />
-              <section className="stack" aria-label="ツールのhooks">
-                <h2>ツールのhooks</h2>
-                <Checkbox
-                  checked={view.settings.hooks}
-                  disabled={hooks.busy}
-                  onChange={(on) => void hooks.run('setSettings', { hooks: on })}
-                >
-                  {toolsWith('hooks')}
-                  のhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）
-                </Checkbox>
-                <p className="hint">
-                  {toolsWith('hooks', false)}
-                  のhooksは、このアプリの確認を通らずに動けるため、いつも使いません。
-                </p>
+              <section className="stack" aria-label={`${tool.name}のhooks`}>
+                <h2>{tool.name}のhooks</h2>
+                {tool.can.hooks ? (
+                  <Checkbox
+                    checked={view.settings.hooks}
+                    disabled={hooks.busy}
+                    onChange={(on) => void hooks.run('setSettings', { hooks: on })}
+                  >
+                    {tool.name}
+                    のhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）
+                  </Checkbox>
+                ) : (
+                  <p>
+                    {tool.name}
+                    のhooksは、このアプリの確認を通らずに動けるため、いつも使いません。
+                  </p>
+                )}
                 <Alert>{hooks.error}</Alert>
               </section>
-              <section className="stack" aria-label="時間のかかるコマンド">
-                <h2>時間のかかるコマンド</h2>
-                <Checkbox
-                  checked={view.settings.backs}
-                  disabled={hooks.busy}
-                  onChange={(on) => void hooks.run('setSettings', { backs: on })}
-                >
-                  ツールの判断で、裏で続けてよい（開発用サーバーなど。実行の許可は、今までどおり確認します）
-                </Checkbox>
-                <p className="hint">
-                  オフの間は、「詳細」の「裏で続ける」を押したコマンドだけが裏に回ります。変更は、次に起動するセッションから効きます。裏で続けられるのは、
-                  {toolsWith('backs')}で進めるセッションだけです。
-                </p>
-              </section>
-              <section className="stack" aria-label="コードの索引">
-                <h2>コードの索引</h2>
-                <Checkbox
-                  checked={view.settings.code}
-                  disabled={hooks.busy}
-                  onChange={(on) => void hooks.run('setSettings', { code: on })}
-                >
-                  コードの索引を使う（関数や型の名前から、定義や使われている所を探せるようになります）
-                </Checkbox>
-                <p className="hint">
-                  ワークスペースの中を探す操作は、確認なしで実行されます。変更は、次に起動するセッションから効きます。使えるのは、
-                  {toolsWith('code')}で進めるセッションだけです。
-                </p>
-              </section>
+              {tool.can.backs ? (
+                <section className="stack" aria-label="時間のかかるコマンド">
+                  <h2>時間のかかるコマンド</h2>
+                  <Checkbox
+                    checked={view.settings.backs}
+                    disabled={hooks.busy}
+                    onChange={(on) => void hooks.run('setSettings', { backs: on })}
+                  >
+                    {tool.name}
+                    の判断で、裏で続けてよい（開発用サーバーなど。実行の許可は、今までどおり確認します）
+                  </Checkbox>
+                  <p className="hint">
+                    オフの間は、「詳細」の「裏で続ける」を押したコマンドだけが裏に回ります。変更は、次に起動するセッションから効きます。
+                  </p>
+                </section>
+              ) : null}
+              {tool.can.code ? (
+                <section className="stack" aria-label="コードの索引">
+                  <h2>コードの索引</h2>
+                  <Checkbox
+                    checked={view.settings.code}
+                    disabled={hooks.busy}
+                    onChange={(on) => void hooks.run('setSettings', { code: on })}
+                  >
+                    コードの索引を使う（関数や型の名前から、定義や使われている所を探せるようになります）
+                  </Checkbox>
+                  <p className="hint">
+                    ワークスペースの中を探す操作は、確認なしで実行されます。変更は、次に起動するセッションから効きます。
+                  </p>
+                </section>
+              ) : null}
               <section className="stack" aria-label="確認と許可の進め方">
                 <h2>確認と許可の進め方</h2>
                 <dl>
@@ -321,8 +329,8 @@ export function SettingsPage({
           [
             '記録と状態',
             <>
-              <section className="stack" aria-label="ツールとのやり取りの記録">
-                <h2>ツールとのやり取りの記録</h2>
+              <section className="stack" aria-label={`${tool.name}とのやり取りの記録`}>
+                <h2>{tool.name}とのやり取りの記録</h2>
                 <p>
                   止まった原因を調べるために、やり取りの種類、順番、時刻、大きさだけを、1日1つのファイルに残します。文の中身、コマンド、パス、名前は残しません。7日分を超えると、古いものから消します。
                 </p>
@@ -331,10 +339,11 @@ export function SettingsPage({
               <section className="stack" aria-label="現在の状態">
                 <h2>現在の状態</h2>
                 <dl>
-                  <dt>Kiro CLI</dt>
-                  <dd>{versionOf(view, 'kiro')}</dd>
-                  <dt>Claude Code</dt>
-                  <dd>{versionOf(view, 'claude')}</dd>
+                  <dt>{tool.cli}</dt>
+                  <dd>
+                    {found ??
+                      `見つかりません。${tool.name}をインストールして、このアプリを起動し直してください。`}
+                  </dd>
                   <dt>実行中のセッション</dt>
                   <dd>{view.running}</dd>
                   <dt>変更前のバックアップ</dt>

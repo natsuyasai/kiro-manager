@@ -3788,15 +3788,45 @@ export const screenSteps: Steps<ScreenWorld> = {
         { id: 'claude', version: '2.1.358' },
       ],
     })),
-  'メインセッションのツールに「claude」を選んである': (w) =>
-    w.client.change((v) => ({
-      ...v,
-      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, tool: 'claude' } : p)),
-    })),
-  'メインセッションのツール「{}」が、アプリに伝わる': async (_w, tool) =>
-    await waitFor(() => expect(sent('setTool')).toEqual([{ project: 'j1', place: null, tool }])),
-  'ワークスペース「{}」のツール「{}」が、アプリに伝わる': async (_w, _name, tool) =>
-    await waitFor(() => expect(sent('setTool')).toEqual([{ project: 'j1', place: 'l1', tool }])),
+  '使うツールに「claude」を選んである': (w) =>
+    w.client.change((v) => ({ ...v, settings: { ...v.settings, tool: 'claude' } })),
+  '使うツールを、まだ選んでいない': (w) =>
+    w.client.change((v) => {
+      const { tool: _tool, ...settings } = v.settings;
+      return { ...v, settings };
+    }),
+  '窓の「{}」は押せない': async (w, name) =>
+    await expect(
+      within(await w.canvas.findByRole('dialog')).getByRole('button', { name }),
+    ).toBeDisabled(),
+  '窓で「{}」を選ぶ': async (w, name) => {
+    const box = within(await w.canvas.findByRole('dialog'));
+    await userEvent.click(box.getByRole('radio', { name: new RegExp(`^${name}`) }));
+  },
+  窓でEscを押す: async (w) => {
+    await w.canvas.findByRole('dialog');
+    await userEvent.keyboard('{Escape}');
+  },
+  '窓の「{}」は選べず、「{}」と出ている': async (w, name, text) => {
+    const box = within(await w.canvas.findByRole('dialog'));
+    const radio = box.getByRole('radio', { name: new RegExp(`^${name}`) });
+    await expect(radio).toBeDisabled();
+    await expect(radio).toHaveAccessibleDescription(expect.stringContaining(text));
+  },
+  '「{}」という窓は出ていない': async (w, name) => {
+    await w.canvas.findByRole('heading', { level: 1 });
+    await expect(w.canvas.queryByRole('dialog', { name })).toBeNull();
+  },
+  'アプリ設定の「{}」を開く': openSettings,
+  'アプリ設定の「{}」に切り替える': choosePart,
+  '使うツール「{}」が、アプリに伝わる': async (_w, tool) =>
+    await waitFor(() => expect(sent('setTool')).toEqual([{ tool }])),
+  '使うツールは、アプリに伝わっていない': async (w) => {
+    await waitFor(() => expect(w.canvas.queryByRole('dialog')).toBeNull());
+    await expect(sent('setTool')).toEqual([]);
+  },
+  '「{}」という選択はない': async (w, label) =>
+    await expect(w.canvas.queryByLabelText(label)).toBeNull(),
   // エージェントとスキル
   'プロジェクトのフォルダとワークスペースに、エージェント、スキル、保存した指示がある': (w) => {
     const root = { place: null, where: 'プロジェクトのフォルダ', about: '', text: '', bad: '' };

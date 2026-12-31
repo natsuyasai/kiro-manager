@@ -15,7 +15,7 @@ import {
   standardFor,
   standardProblem,
 } from '../../shared/models.ts';
-import { FIRST_TOOL, TOOL_IDS, TOOLS } from '../../shared/tools.ts';
+import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { KiroPick, ModelItem, View } from '../../shared/types.ts';
 import { useAction } from './client.ts';
@@ -23,9 +23,6 @@ import { Alert, Button, Care } from './parts.tsx';
 
 /** アプリ設定の既定は、このツールのもの。ほかのツールは、そのツールの設定に従う（standardFor） */
 const FIRST_NAME = TOOLS[FIRST_TOOL].name;
-const otherNames = TOOL_IDS.filter((id) => id !== FIRST_TOOL)
-  .map((id) => TOOLS[id].name)
-  .join('、');
 
 /** 一覧をツールから受け取るボタン。againなら、もう一度受け取る */
 export function LoadModels({
@@ -234,8 +231,6 @@ export function StandardSection({
       <h2>既定のモデルとエフォート</h2>
       <p className="mut">
         メインセッションやワークスペースで選んでいない時に使います。全プロジェクトで共通です。
-        {FIRST_NAME}で進める所の既定です。{otherNames}
-        で進める所は、選んでいなければ、そのツールの設定に従います。
       </p>
       <div className="model-pick">
         <div>
