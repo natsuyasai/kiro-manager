@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 import { ClaudeLink } from '../../src/server/agents/claude/link.ts';
 import { Line } from '../../src/server/agents/trace.ts';
@@ -274,5 +275,109 @@ test.each([
   await session.prompt('確かめて');
   expect(asked).toEqual(want);
   expect(swapped).toEqual(ran);
+  await link.stop();
+});
+
+/**
+ * 許可を受けた操作を動かしている間に、止められるか、落ちる相手。実行した内容の知らせ（PostToolUse）は、送らない。
+ * 次の文には、操作を使わずに答える
+ */
+const HELD = `
+import { createInterface } from 'node:readline';
+const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+const mode = process.argv[2];
+let n = 0;
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.type === 'control_request') {
+    if (m.request.subtype === 'interrupt')
+      out({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', terminal_reason: 'aborted_tools' });
+    out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { hooks_applied: true, hook_on_failure_supported: true, models: [] } } });
+  }
+  if (m.type === 'user') {
+    n++;
+    if (n === 1) out({ type: 'control_request', request_id: 'h1', request: { subtype: 'hook_callback', callback_id: 'pre', input: { tool_use_id: 't1', tool_name: 'Bash', tool_input: { command: 'node a.mjs' } } } });
+    else out({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn' });
+  }
+  if (m.type === 'control_response' && mode === 'exit') process.exit(1);
+});
+`;
+
+interface Told {
+  title: string;
+  unseen: boolean;
+}
+/** 許可した操作が動いている所まで進める */
+async function held(
+  mode: string,
+  hooks: boolean,
+): Promise<{
+  link: ClaudeLink;
+  told: Told[];
+  first: Promise<unknown>;
+  again: () => Promise<unknown>;
+}> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'link-'));
+  const file = path.join(dir, 'held.mjs');
+  fs.writeFileSync(file, HELD);
+  const asked: string[] = [];
+  const told: Told[] = [];
+  const link = new ClaudeLink(
+    {
+      name: 'Claude Code',
+      cwd: dir,
+      cmd: process.execPath,
+      args: [file, mode],
+      env: process.env,
+      hooks,
+      onAsk: async (tool) => {
+        asked.push(String(tool['title']));
+        return await Promise.resolve(true);
+      },
+      onOffer: nop,
+      onFlow: nop,
+      onDone: nop,
+      onPassed: nop,
+      onSwapped: (tool) =>
+        told.push({ title: String(tool['title']), unseen: tool['unseen'] === true }),
+      onDead: nop,
+      onCutShort: nop,
+      trace: new Line(nop),
+    },
+    's1',
+  );
+  await link.boot();
+  const session = await link.open(dir, nop);
+  const first = session.prompt('確かめて').catch(() => null);
+  await expect.poll(() => asked).toEqual(['node a.mjs']);
+  // 許可の答えが相手に届いて、操作が動き始めてから止める
+  await sleep(50);
+  if (mode === 'cancel') session.cancel();
+  if (mode === 'stop') await link.stop();
+  return { link, told, first, again: async () => await session.prompt('つぎの文') };
+}
+
+test.each([
+  ['応答を止めた', 'cancel', true, ['node a.mjs']],
+  ['Claude Codeが落ちた', 'exit', true, ['node a.mjs']],
+  ['このアプリが、Claude Codeを終わらせた', 'stop', true, ['node a.mjs']],
+  ['hooksを使っていなければ、知らせない。応答を止めた', 'cancel', false, []],
+  ['hooksを使っていなければ、知らせない。Claude Codeが落ちた', 'exit', false, []],
+])(
+  '許可した操作の、実行の後の知らせが届かないまま応答が終わったら、比べられなかったと知らせる。%s',
+  async (_, mode, hooks, want) => {
+    const { link, told, first } = await held(mode, hooks);
+    await first;
+    expect(told.filter((t) => t.unseen).map((t) => t.title)).toEqual(want);
+    expect(told).toHaveLength(want.length);
+    await link.stop();
+  },
+);
+
+test('比べられなかった操作は、次の応答が終わっても、もう一度は知らせない', async () => {
+  const { link, told, first, again } = await held('cancel', true);
+  await first;
+  await again();
+  expect(told).toHaveLength(1);
   await link.stop();
 });

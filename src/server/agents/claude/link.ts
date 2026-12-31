@@ -83,8 +83,8 @@ export class ClaudeLink extends Link {
   /** 途中の文を、もう受け取っている返事の番号 */
   readonly #streamed = new Set<string>();
   readonly #asked = new Map<string, Asked>();
-  /** 許可した操作の、許可した時の内容 */
-  readonly #allowed = new Map<string, Json>();
+  /** 許可した操作の、道具の名前と、許可した時の内容。実行の後の知らせが届いたら、消す */
+  readonly #allowed = new Map<string, { name: string; input: Json }>();
   /** 任せた相手の番号から、任せた操作の番号を引く */
   readonly #subs = new Map<string, string>();
   /** 操作ごとの、任せた相手。親の操作なら空 */
@@ -211,7 +211,7 @@ export class ClaudeLink extends Link {
       this.#turn = '';
       this.#cutting = false;
       this.#asked.clear();
-      this.#allowed.clear();
+      this.#unseen();
       this.#streamed.clear();
     }
   }
@@ -475,10 +475,22 @@ export class ClaudeLink extends Link {
     return await answer;
   }
 
+  /**
+   * 応答が終わっても、実行の後の知らせが届いていない操作。止めた時や、Claude Codeが終了した時。
+   * hooksが内容を変えたかは、その知らせでしか分からない。hooksを使う会話では、比べられなかったと知らせる
+   */
+  #unseen(): void {
+    const where = { root: this.o.cwd, cwd: this.#cwd, exists: fs.existsSync };
+    if (this.o.hooks)
+      for (const [id, { name, input }] of this.#allowed)
+        this.o.onSwapped?.({ toolCallId: id, ...toolOf(name, input, where), unseen: true });
+    this.#allowed.clear();
+  }
+
   /** 実行された内容が、許可した内容と違えば、知らせる */
   #ran(input: Json): void {
     const id = asText(input['tool_use_id']);
-    const allowed = this.#allowed.get(id);
+    const allowed = this.#allowed.get(id)?.input;
     this.#allowed.delete(id);
     const real = asJson(input['tool_input']);
     if (allowed === undefined || same(allowed, real)) return;
@@ -506,7 +518,9 @@ export class ClaudeLink extends Link {
         session.unpause(owner);
       }
     }
-    if (yes && !isDelegate(name)) this.#allowed.set(id, input);
+    if (yes && !isDelegate(name)) this.#allowed.set(id, { name, input });
+    // 変えられた内容で聞き直されて、断った。初めに許可した内容も、実行されない
+    if (!yes) this.#allowed.delete(id);
     if (yes && this.#owners.has(id)) {
       const u = { sessionUpdate: 'tool_call_update', toolCallId: id, status: 'in_progress' };
       if (isDelegate(name)) this.#give(u, '', { kind: 'agent-subtask', agentSubtaskId: id });

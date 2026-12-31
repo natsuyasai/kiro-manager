@@ -411,6 +411,17 @@ export const toolSteps: Steps<AppWorld> = {
       await setFolder(w, '打ち合わせメモ', 'Claude Code');
       await putAgent(w, name);
     },
+  'ワークスペースのClaude Codeが、一度だけ終わらないコマンドを実行する': async (w) => {
+    await open(w, {}, 'record,setlog,hang1');
+    await setFolder(w, '打ち合わせメモ', 'Claude Code');
+  },
+  '許可の履歴に、「{}」という理由の記録が、{}つある': async (w, by, n) => {
+    const x = await w.tool();
+    const hits = (v: { perms: { by: string }[] }): number =>
+      v.perms.filter((p) => p.by === by).length;
+    if (Number(n) > 0) await x.until((v) => hits(v) >= Number(n), `${by}の記録`);
+    expect(hits(await x.view())).toBe(Number(n));
+  },
   'ワークスペースでClaude Codeを使い、そのフォルダにエージェント「{}」がある': async (w, name) => {
     await open(w, {}, 'record,setlog');
     await setFolder(w, '打ち合わせメモ', 'Claude Code');

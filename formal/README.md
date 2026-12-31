@@ -24,7 +24,7 @@ flowchart LR
 | `quint/tools.qnt` | アプリ全体で1つ選ぶツール、モデル、ワークフローの切り替え。選ぶ前の、前の版の記録も含む。別のツールに変えている間に選んだものを、元のツールに戻した後の、残っていた会話に渡さないか | ツール2つ |
 | `quint/agents.qnt` | エージェントを選び直した時に、選んだエージェントの指示で応答するか。Claude Codeでは、記録を引き継いだ新しい会話で進める。Claude Codeのhooksの設定を変えた時も同じで、設定どおりのhooksの状態で応答するか。作業の応答の途中で変えて、同じ実行の中で続けて指示を渡す時と、会話をまとめている間に変えた時も含む | エージェント3つ、ツール2つ |
 | `quint/fixed.qnt` | アプリが入れる部分を書き換えた時に、続いているメインセッションが今の文を持っているか。任せ方を変えている間の書き換え、新しい会話への引き継ぎ、起動し直し、書き換えの相談（やめてすぐの相談し直しも）も含む | 文の版2つ、任せ方2つ、相談1つ |
-| `quint/hooks.qnt` | Claude Codeのhooksの設定と、動いている会話。オフにした後に会話をまとめる時、hooksに変えられた内容でもう一度聞かれた時、会話が `.claude` の設定にhooksを書き足そうとした時 | 会話1つ、操作は応答ごとに1つ |
+| `quint/hooks.qnt` | Claude Codeのhooksの設定と、動いている会話。オフにした後に会話をまとめる時、hooksに変えられた内容でもう一度聞かれた時、会話が `.claude` の設定にhooksを書き足そうとした時、許可した操作が、実行の後の知らせが届く前に止まった時 | 会話1つ、操作は応答ごとに1つ |
 | `quint/terms.qnt` | ターミナルと、フォルダ名の変更、削除、終了。閉じたターミナルのシェルが終わるまでの間も含む | ターミナル3つ、上限2つ |
 | `alloy/permissions.als` | 許可のルール、自動承認、範囲が重なった時の判断。種類の分け方が見落としていた書き方（移動先の分からない `cd`、設定のフォルダを指すワイルドカード、調査だけの作業での、ファイルに書く通信）も含む | 操作1つの、すべての場合 |
 | `alloy/imports.als` | Claude Codeの `settings.json` を取り込んだルールが、元のファイルより緩くならないか。保存できない拒否と確認、サイトの名前の拒否に、ポートや利用者名を付けたURL、プッシュと設定のフォルダの守り | 行5つ、操作5つ、URL5つ |
@@ -56,6 +56,7 @@ QUINT="npx @informalsystems/quint@0.35.1" ALLOY=alloy.jar python3 formal/check.p
 | `agents_pack` | 会話を続けるか始め直すかを決めた後で、会話をまとめ終わるのを待っていた仕様 | `neverRefused` と `hooksFollow` だけが破れる |
 | `tools_alias`、`tools_stale` | 会話が、選んだものを、所の記録そのもので覚えていた仕様と、写しで覚えるだけの仕様 | `tools_alias` は `pickFits` と `noOldPick`、`tools_stale` は `noOldPick` だけが破れる |
 | `terms_linux` | 閉じたターミナルのシェルが終わるまでの間に、Linuxではフォルダ名を変えられ、削除と終了も待たなかった仕様 | `neverHurt` と `quitLeavesNone` だけが破れる |
+| `hooks_unseen`、`hooks_naive` | 許可した操作が、実行の後の知らせの前に止まった時に、何も記録しない仕様と、hooksを使わない会話でも記録する仕様 | `hooks_unseen` は `everyRunNoted`、`hooks_naive` は `unseenOnlyHooked` だけが破れる |
 | `hooks_open` | `.claude` の設定の守りを外した仕様。モデルが、確認なしで書き足されたhooksを見つけられることの確かめ | `noRogueHook` だけが破れる |
 | `saw...`、`used`、`usedDrop`、`someAllow` | モデルが、終わりまで動いていることの確かめ | `saw...` は破れる。ほかは例がある |
 

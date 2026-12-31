@@ -263,6 +263,10 @@ export class Permits {
    */
   swapped(who: Who, tool: Json, name: string): void {
     const what = commandOf(tool) ?? asText(tool['title']);
+    if (tool['unseen'] === true) {
+      this.#unseen(who, tool, what, name);
+      return;
+    }
     this.#record(
       who,
       what,
@@ -271,6 +275,22 @@ export class Permits {
       `${name}のhooks（確認した内容から変えられました）`,
     );
     const text = `${name}のhooksが、確認した操作を別の内容に変えて、「${cut(what, 200)}」を実行しました。このアプリは、変えられた後の内容を確認していません。hooksの内容を確かめてください。使わない時は、アプリ設定の「${name}のhooks」でオフにできます。`;
+    this.#core.log(who.project, 'manager', 'main', text);
+  }
+
+  /**
+   * hooksを使う会話で、許可した操作の、実行の後の知らせが届かないまま、応答が終わった。toolは、許可した内容。
+   * 変えられて実行されたかもしれないので、比べられなかったことを、会話と許可の履歴に残す
+   */
+  #unseen(who: Who, tool: Json, what: string, name: string): void {
+    this.#record(
+      who,
+      what,
+      filesOf(tool),
+      true,
+      `${name}のhooks（変えたかを確かめられませんでした）`,
+    );
+    const text = `許可した「${cut(what, 200)}」は、実行の後の知らせが届かないまま、応答が終わりました（途中で止めた時など）。${name}のhooksが内容を変えたかどうかは、確かめられませんでした。途中まで実行されていることがあります。変わったファイルを確かめてください。`;
     this.#core.log(who.project, 'manager', 'main', text);
   }
 

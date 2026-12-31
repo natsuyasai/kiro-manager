@@ -55,7 +55,10 @@ export interface LinkOptions {
   onDone: (tool: Json) => void;
   /** 許可を求めないまま、道具の実行が終わった時 */
   onPassed: (tool: Json) => void;
-  /** 許可した操作が、ツールのhooksに別の内容へ変えられて、実行された時。toolは、実行された内容 */
+  /**
+   * 許可した操作が、ツールのhooksに別の内容へ変えられて、実行された時。toolは、実行された内容。
+   * unseenがtrueなら、実行の後の知らせが届く前に応答が終わり、変えられたかを比べられなかった時。toolは、許可した内容
+   */
   onSwapped?: (tool: Json) => void;
   onDead: (reason: Fail) => void;
   /** 応答が、ツールの都合で途中で終わった時 */
