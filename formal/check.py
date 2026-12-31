@@ -3,7 +3,7 @@
 
 使い方: QUINT="quintの動かし方" ALLOY=<alloyのjar> python3 check.py [名前...]
   例: QUINT="npx quint" ALLOY=~/alloy.jar python3 check.py tasks folders
-  名前（tasks、told、checks、requests、orders、undo、claude、tools、agents、terms、permissions、search、folders、copies、names）を書かなければ全部。
+  名前（tasks、told、checks、requests、orders、undo、claude、tools、agents、fixed、terms、permissions、search、folders、copies、names）を書かなければ全部。
 結果: 「予定どおり」なら、守られるはずの性質が守られ、直す前の仕様の問題が見つかった。違えば「予定と違う」と出て、終わりの番号が1になる。
 """
 import os, re, subprocess, sys, tempfile
@@ -49,6 +49,10 @@ Q = [
     ('agents', 'agents_before', 'kiroKeepsTalk neverNeedless', OK),
     *[('agents', 'agents_before', p, NG) for p in 'rightAgent hooksFollow'.split()],
     ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow', OK),
+    # アプリが入れる部分の書き換え。別の任せ方にしている間に書き換えたアプリの決まりが、続いている会話に渡るか
+    ('fixed', 'fixed_before', 'rightReply onlyUserSaves noOrphan', OK),
+    *[('fixed', 'fixed_before', p, NG) for p in 'rightRules onlyOnce'.split()],
+    ('fixed', 'fixed_now', 'rightRules rightReply onlyOnce onlyUserSaves noOrphan', OK),
     ('terms', 'terms_before', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
     ('terms', 'terms_before', 'neverHurt', NG),
     ('terms', 'terms_now', 'atMost quitLeavesNone noHidden neverHurt goneMeansGone', OK),
@@ -72,6 +76,7 @@ Q = [
     ('claude', 'claude_now', 'sawSecond', NG),
     ('tools', 'tools_now', 'sawClaude', NG),
     ('agents', 'agents_now', 'sawRecast', NG),
+    ('fixed', 'fixed_now', 'sawRewrite', NG),
     ('terms', 'terms_now', 'sawTwo', NG),
     ('told', 'told_now', 'sawGiven', NG),
     ('checks', 'checks_now', 'sawThird', NG),

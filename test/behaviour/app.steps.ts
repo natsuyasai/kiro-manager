@@ -4130,6 +4130,8 @@ export const appSteps: Steps<AppWorld> = {
   ...fixedSteps('作業のセッション'),
   'メインセッションの「{}」を「{}」に書き換える': async (w, name, text) =>
     await setFixed(w, fixedNamed('メインセッション', name), text),
+  'メインセッションの、計画で進める時のアプリの決まりを「{}」に書き換える': async (w, text) =>
+    await setFixed(w, 'main-rules-lead', text),
   'メインセッションの返答の書き方の終わりに「{}」と足す': async (w, more) => {
     for (const id of ['main-reply-lead', 'main-reply-each'] as const)
       await setFixed(w, id, `${(await fixedOf(w, id)).text}\n${more}`);

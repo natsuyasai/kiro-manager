@@ -105,8 +105,8 @@ export class MainSession {
 
   /** それぞれの会話に、最後に渡した利用者の指示 */
   readonly #told = new WeakMap<Actor, string>();
-  /** 会話に渡してある、役割の説明とアプリの決まり */
-  readonly #toldFixed = new WeakMap<Actor, { role: string; id: FixedId; rules: string }>();
+  /** 会話に渡してある、役割の説明とアプリの決まり。決まりは、任せ方ごとに覚える */
+  readonly #toldFixed = new WeakMap<Actor, { role: string; rules: Map<FixedId, string> }>();
 
   /** 今の応答 */
   readonly #turns = new Map<string, Talk>();
@@ -135,11 +135,20 @@ export class MainSession {
     this.#parts = parts;
   }
 
-  /** 会話を始めた後に、利用者が、役割の説明かアプリの決まりを書き換えたか。任せ方が変わっただけなら、渡し直さない */
+  /**
+   * 会話を始めた後に、利用者が、役割の説明かアプリの決まりを書き換えたか。任せ方が変わっただけなら、渡し直さない。
+   * 別の任せ方にしている間に書き換えた決まりは、任せ方を戻した時に渡す
+   */
   #rewritten(actor: Actor, now: { role: string; id: FixedId; rules: string }): boolean {
     const told = this.#toldFixed.get(actor);
     if (told === undefined) return false;
-    return told.role !== now.role || (told.id === now.id && told.rules !== now.rules);
+    const rules = told.rules.get(now.id);
+    return told.role !== now.role || (rules !== undefined && rules !== now.rules);
+  }
+
+  #noteFixed(actor: Actor, now: { role: string; id: FixedId; rules: string }): void {
+    const rules = this.#toldFixed.get(actor)?.rules ?? new Map<FixedId, string>();
+    this.#toldFixed.set(actor, { role: now.role, rules: rules.set(now.id, now.rules) });
   }
 
   /** 会話の初めに渡す文の部分 */
@@ -549,7 +558,7 @@ export class MainSession {
       );
     if (old !== undefined && !old.agent.leaving && !long && old.tool === tool && !recast) {
       const rewritten = this.#rewritten(old, fixedNow);
-      this.#toldFixed.set(old, fixedNow);
+      this.#noteFixed(old, fixedNow);
       const changes = [
         ...(this.#told.get(old) === mark ? [] : [mainChange(own)]),
         ...(rewritten
@@ -627,7 +636,7 @@ export class MainSession {
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);
     this.#told.set(actor, mark);
-    this.#toldFixed.set(actor, fixedNow);
+    this.#noteFixed(actor, fixedNow);
     models.keepTool(p.id, null, tool);
     this.#core.setProject(p, { started: true });
     return { actor, text: [head, limits, text].filter((x) => x !== '').join('\n\n') };
