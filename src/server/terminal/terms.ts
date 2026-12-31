@@ -118,7 +118,7 @@ export class Terms {
       reply: (text) => tell({ kind: 'type', text }),
       hold: (on) => tell({ kind: 'hold', on }),
     });
-    const view: TermView = { id, project, place, ...at, shell: shell.name, over: null };
+    const view: TermView = { id, project, place, name, dir, shell: shell.name, over: null };
     const term: Term = { view, host, screen, pid: 0 };
     this.#all.set(id, term);
     try {
