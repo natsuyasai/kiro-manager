@@ -169,8 +169,10 @@ export class Starts {
 
   /** 利用者が始めた作業。いっぱいなら、順番を待つ */
   #start(t: Task, change: Partial<Task> = {}): void {
+    // 利用者が直した題名を先に入れる。前の作業に残す「一緒にマージします」の文は、中止した時に、この題名と比べる
+    this.#core.setTask(t, change);
     this.ready(t);
-    this.#parts.queue.add(t, '', change);
+    this.#parts.queue.add(t, '');
   }
 
   /** 終わった作業の続きなら、そのフォルダを使う。共通仕様をした場所では、共通仕様の続きにする */
