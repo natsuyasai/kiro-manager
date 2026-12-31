@@ -20,6 +20,8 @@ export interface Grounds {
   root: string;
   /** 今あるプロジェクト。ワークスペースを調べる時は、使うプロジェクト自身も入る */
   projects: readonly Neighbor[];
+  /** 今あるワークスペース */
+  places: readonly Neighbor[];
 }
 
 /** 重なりを調べる相手のプロジェクト */
@@ -92,8 +94,36 @@ export function projectRefusal(dir: string, g: Grounds, p: Flavor = path): strin
   return (
     commonRefusal(dir, g, p) ??
     (within(dir, g.root, p) ? ROOT : null) ??
-    overlap(dir, g.projects, p)
+    overlap(dir, g.projects, p) ??
+    // ワークスペースの作業が、このプロジェクトの成果物まで変えたり、バックアップしたりする
+    insidePlace(
+      dir,
+      g.places.filter((x) => !within(dir, x.dir, p)),
+      p,
+    )
   );
+}
+
+/** ワークスペースの中にある理由 */
+function insidePlace(dir: string, places: readonly Neighbor[], p: Flavor): string | null {
+  const around = places.find((x) => within(x.dir, dir, p));
+  return around === undefined
+    ? null
+    : `ワークスペース「${around.name}」のフォルダの中です。別のフォルダを指定してください。`;
+}
+
+/** 作業用コピーの保存先にできない理由。dirはリンクをたどった後の場所 */
+export function storeRefusal(
+  dir: string,
+  { projects, places }: Pick<Grounds, 'projects' | 'places'>,
+  p: Flavor = path,
+): string | null {
+  const no = overlap(dir, projects, p) ?? insidePlace(dir, places, p);
+  if (no !== null) return no;
+  const held = places.find((x) => within(dir, x.dir, p));
+  return held === undefined
+    ? null
+    : `ワークスペース「${held.name}」のフォルダを含んでいます。別のフォルダを指定してください。`;
 }
 
 /** ほかのプロジェクトのフォルダと重なっている理由 */
@@ -123,7 +153,7 @@ export function rootRefusal(dir: string, g: Grounds, p: Flavor = path): string |
   if (g.own.some((o) => within(o, at, p))) return OWN;
   const around = g.projects.find((x) => within(x.dir, at, p));
   return around === undefined
-    ? null
+    ? insidePlace(at, g.places, p)
     : `プロジェクト「${around.name}」のフォルダの中です。別のフォルダを指定してください。`;
 }
 

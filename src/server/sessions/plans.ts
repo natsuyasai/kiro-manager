@@ -256,10 +256,11 @@ export class Plans {
     for (const t of this.tasks(plan)) {
       if (t.paused !== true) continue;
       this.#core.setTask(t, { paused: false });
-      if (t.state === 'stopped') this.#parts.queue.add(t, '続きから進めてください。');
-      else if (t.state === 'check' && unchecked(t))
+      this.#parts.tasks.carryOn(t);
+      if (t.state === 'check' && unchecked(t))
         void this.#parts.checks.inspect(t, this.#core.areaOf(t), 0);
     }
+    this.#parts.main.goOn(p.id);
     if (p.main === 'stopped') this.#core.setProject(p, { main: 'idle', mainWhy: '' });
     const name = (at: string | null): string => (at === null ? '' : this.#core.placeOf(at).name);
     this.#parts.main.inform(
@@ -290,6 +291,7 @@ export class Plans {
   /** 動いているものを、すべて停止する。計画は、続きから再開できる */
   async stopAll({ project }: Ops['stopAll']): Promise<void> {
     this.halt(project, STOPPED);
+    this.#parts.lead.calm(project);
     this.#stopWaiting(this.#parts.queue.loose(project));
     const busy = this.#core.tasksOf(project).filter((t) => isLive(t.state) || t.checking);
     await Promise.all([

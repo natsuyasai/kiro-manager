@@ -173,6 +173,7 @@ const permitted = async (w: AppWorld, want: (p: Permission) => boolean): Promise
 
 /** 模擬のKiroにさせること */
 const ACTS: Record<string, string> = {
+  '計画なしで作業を1つ頼み、動いているうちに完了と報告する': 'mainlone',
   誤った変更をして完了と報告する: 'testfail',
   コミットせずに完了と報告する: 'nocommit',
   操作が終わらないうちに報告する: 'background',
@@ -1248,6 +1249,9 @@ export const appSteps: Steps<AppWorld> = {
       const args = ['--sample', '--kiro', fakeKiro(home)];
       w.options = { home, args, env: { KM_MAINRUN: command } };
     },
+  'Kiroが計画の前に調査を4つ始めようとし、アプリが1つずつ時間をかけて行う': (w) => {
+    w.options = { bad: 'scout4', env: { KM_ACT_MS: '600', KM_SLOW: '3000' } };
+  },
   'Kiroが、{}': (w, act) => {
     const run = /^コマンド「(.+)」を実行しようとする$/.exec(act)?.[1];
     const detour = /^コマンド「(.+)」を実行しようとし、拒否されたら別の方法で進める$/.exec(
@@ -1360,6 +1364,46 @@ export const appSteps: Steps<AppWorld> = {
     const { id } = await w.becomes(title, '停止中');
     await x.do('recheck', { id });
     await x.until((v) => v.tasks.find((t) => t.id === id)?.check, '検査の結果');
+  },
+  '作業「{}」のデータは、「{}」という理由で削除できない': async (w, title, why) => {
+    const { area } = await w.task(title);
+    const tried = (await w.tool()).do('cleanup', { id: area ?? '', sure: true });
+    await expect(tried).rejects.toThrow(why);
+  },
+  '作業「{}」の再開した会話に、「{}」が渡される': async (w, title, text) => {
+    const { id } = await w.task(title);
+    await (
+      await w.tool()
+    ).until(
+      (v) =>
+        v.msgs.some(
+          (m) => m.who === 'manager' && m.to === id && m.text.includes(`今回の指示:\n${text}`),
+        ),
+      text,
+    );
+  },
+  '作業「{}」をもう一度検査する': async (w, title) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    await x.do('recheck', { id });
+    await x.task(id, 'check');
+  },
+  '作業「{}」をもう一度検査し、その途中でアプリが落ちて、もう一度起動する': async (w, title) => {
+    const { id } = await w.task(title);
+    await (await w.tool()).do('recheck', { id });
+    await w.crash();
+  },
+  '作業「{}」は、「{}」という理由で承認できない': async (w, title, why) => {
+    const { id } = await w.task(title);
+    await expect((await w.tool()).do('accept', { id })).rejects.toThrow(why);
+  },
+  'フォルダ「{}」を、ワークスペースに追加する': async (w, name) => {
+    const x = await w.tool();
+    await x.do('addPlace', { project: x.project, ...(await w.folder(name)) });
+  },
+  '「{}」の作業を1つ頼む': async (w, name) => {
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text: `「${name}」の作業を1つ` });
   },
   '作業「{}」は終わっていると答える': async (w, title) => {
     const { id } = await w.task(title);
@@ -1975,6 +2019,31 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     w.seenPlan = (await x.view()).plans.find((p) => p.state === 'active')?.id ?? '';
     await x.do('stopAll', { project: x.project });
+  },
+  '初めの調査が始まったら、すぐにすべて停止する': async (w) => {
+    const x = await w.tool();
+    await x.until((v) => v.tasks.length > 0, '初めの調査');
+    await x.do('stopAll', { project: x.project });
+  },
+  'しばらく待っても、調査は1つだけで、「{}」のまま': async (w, label) => {
+    await w.wait();
+    expect((await w.view()).tasks.map((t) => STATE_LABEL[t.state])).toEqual([label]);
+  },
+  '作業「{}」のKiroが落ちたら、すぐに停止する': async (w, title) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    // 落ちる直前に、この印を残す
+    const mark = path.join(await w.dir('打ち合わせメモ'), 'src/途中.txt');
+    while (!fs.existsSync(mark)) await sleep(2);
+    await sleep(5);
+    await x.do('stop', { id });
+  },
+  'すべて停止し、作業が止まり終わる前に計画を再開する': async (w) => {
+    const x = await w.tool();
+    const stopped = x.do('stopAll', { project: x.project });
+    const plan = await x.until((v) => v.plans.find((p) => p.state === 'paused'), '一時停止', 5000);
+    await x.do('resumePlan', { id: plan.id });
+    await stopped;
   },
   すべて再開する: async (w) => {
     const x = await w.tool();
@@ -3470,6 +3539,13 @@ export const appSteps: Steps<AppWorld> = {
     const tried = x.do('setSettings', { ...settings, root: w.at(folder) });
     await expect(tried).rejects.toThrow(why);
     expect((await x.view()).settings.root).toBe(settings.root);
+  },
+  '作業用コピーの保存先は「{}」に変えられず、「{}」と分かる': async (w, folder, why) => {
+    const x = await w.tool();
+    const { settings } = await x.view();
+    const tried = x.do('setSettings', { ...settings, wtRoot: w.at(folder) });
+    await expect(tried).rejects.toThrow(why);
+    expect((await x.view()).settings.wtRoot).toBe(settings.wtRoot);
   },
   'アプリを終了して、既定のフォルダを指定せずに起動する': async (w) => {
     const { home } = await w.tool();

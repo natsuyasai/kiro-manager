@@ -741,6 +741,20 @@ function toRequest(r: Request, said: string): Answer {
     };
     return { words: '作業に任せて、作っておきます。', actions: [start] };
   }
+  if (bad('mainlone')) {
+    // 計画を出さずに作業を1つ頼み、次に話しかけられたら、終わったと言う
+    if (r.title !== '') return { words: '', actions: [doneWith(r)] };
+    r.title = 'メモを直す';
+    const [place = ''] = [...said.matchAll(/「([^」]+)」/g)].map((m) => slashes(m[1] ?? ''));
+    const one = {
+      place,
+      kind: 'work',
+      title: r.title,
+      goal: 'メモをまとめる。',
+      done: '終わること',
+    };
+    return { words: '1つ進めてもらいます。', actions: [{ type: 'start', request: r.id, ...one }] };
+  }
   if (!/「|作り直して|使い方/.test(said)) return { words: '分かりました。', actions: [] };
   if (bad('mainaskfirst') && r.title === '') {
     r.waits = said;

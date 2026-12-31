@@ -7,7 +7,7 @@ import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import { foldPath } from '../common/proc.ts';
 import type { Parts } from '../parts.ts';
-import { badPath, overlap, plainPath, realAhead, rootRefusal, within } from './place.ts';
+import { badPath, plainPath, realAhead, rootRefusal, storeRefusal, within } from './place.ts';
 
 const isNew = (a: string, b: string): boolean => foldPath(a) !== foldPath(b);
 
@@ -43,7 +43,7 @@ export class SettingsKeeper {
     }
     if (isNew(next.wtRoot, old.wtRoot) && badPath(next.wtRoot) === null) {
       const at = realAhead(path.resolve(next.wtRoot));
-      const why = overlap(at, projects);
+      const why = storeRefusal(at, this.#parts.places.grounds(projects));
       if (why !== null) throw new Bad(why, 'wtRoot');
     }
     this.#save(next);

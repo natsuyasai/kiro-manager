@@ -37,6 +37,7 @@ export class Places {
         .concat(realOr(wtRoot)),
       root: realOr(root),
       projects: projects.map(({ name, dir }) => ({ name, dir })),
+      places: this.#core.store.all('place').map(({ name, dir }) => ({ name, dir: realOr(dir) })),
     };
   }
 

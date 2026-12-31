@@ -48,6 +48,7 @@ export class Agreements {
       t.state === 'agree' && !t.checking,
       'この共通仕様は、今は承認できません。画面の表示が変わるまで待ってください。',
     );
+    this.#parts.queue.mustBeTold(t);
     const s = await this.#parts.checks.changes(w);
     must(
       s.dirty.length === 0,

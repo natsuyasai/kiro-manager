@@ -12,6 +12,7 @@ import {
   realDir,
   refusal,
   rootRefusal,
+  storeRefusal,
   suggestCommands,
   systemDirs,
   within,
@@ -30,6 +31,7 @@ const G: Grounds = {
     { name: 'EC', dir: 'D:\\tool\\projects\\EC' },
     { name: '店', dir: 'E:\\work\\shop' },
   ],
+  places: [{ name: '資料室', dir: 'F:\\docs' }],
 };
 const at = (...p: string[]): string => win.join(...p);
 
@@ -118,6 +120,19 @@ describe('プロジェクトのフォルダと、既定のフォルダ（Windows
       expect(projectRefusal(win.dirname(dir), G, win)).not.toBeNull();
       expect(rootRefusal(at(dir, rel), G, win)).toContain(`プロジェクト「${name}」`);
     }
+  });
+  prop.prop([relPath])('登録したワークスペースの中には、どれも置けない', (rel) => {
+    const inner = at('F:\\docs', rel);
+    for (const why of [
+      projectRefusal(inner, G, win),
+      rootRefusal(inner, G, win),
+      storeRefusal(inner, G, win),
+    ])
+      expect(why).toContain('ワークスペース「資料室」');
+    // プロジェクトのフォルダそのものを、ワークスペースにしていることがある
+    expect(projectRefusal('F:\\DOCS', G, win)).toBeNull();
+    expect(storeRefusal('F:\\', G, win)).toContain('含んでいます');
+    expect(storeRefusal(at('F:\\docs2', rel), G, win)).toBeNull();
   });
   prop.prop([relPath])('ふつうのフォルダは、名前の初めが同じでも使える', (rel) => {
     for (const d of [at('C:\\work', rel), 'E:\\work\\shop2', at(G.root, 'x')]) {

@@ -1,6 +1,7 @@
 // メインセッション。依頼と出来事を渡し、提案を受け取る。
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { notesOf, projectParts } from '../../shared/memory.ts';
 import { HOME_NAME } from '../../shared/places.ts';
 import { questionsOf, requestsIn } from '../../shared/requests.ts';
@@ -81,6 +82,9 @@ function listDocs(root: string, max = 60): string[] {
 
 /** 作業に任せるか、利用者に聞く操作 */
 const HANDS_OVER: ReadonlySet<Action['type']> = new Set(['plan', 'start', 'send', 'ask_user']);
+
+/** 操作の間を空ける長さ。間に停止を押すテストだけで使う */
+const ACT_MS = Number(process.env['KM_ACT_MS'] ?? 0);
 
 export class MainSession {
   readonly #core: Core;
@@ -378,7 +382,15 @@ export class MainSession {
           });
           if (actor.session !== null) this.#parts.asides.mark(id, said, actor.session);
         }
-        for (const a of actions) await lead.act(p, a, talk);
+        for (const [i, a] of actions.entries()) {
+          if (i > 0 && ACT_MS > 0) await sleep(ACT_MS);
+          // 行っている間に止められたら、残りは始めない。後で続けられるように、行わなかったことだけを伝える
+          if (this.#halted.has(id)) {
+            this.#leftUndone(p, actions.length - i);
+            break;
+          }
+          await lead.act(p, a, talk);
+        }
         this.#sendBack(p, actions, talk);
         // することだけを書いた返答では、考えた内容を、その記録に付ける
         const [did] = store.all(
@@ -433,6 +445,20 @@ export class MainSession {
     const text = this.#parts.own.strayed(p, mainId(p.id));
     if (text === '' || !talk.asked || actions.some((a) => HANDS_OVER.has(a.type))) return;
     this.inform(p.id, text, '', false, { job: talk.job?.id });
+  }
+
+  /** 応答か、その操作の途中で、利用者が止めた */
+  halted(project: string): boolean {
+    return this.#halted.has(project);
+  }
+
+  #leftUndone(p: Project, n: number): void {
+    this.inform(
+      p.id,
+      `利用者が停止したため、前の応答に書かれた操作のうち、終わりの${n}件は行っていません。要るものは、利用者の指示の後で、もう一度書いてください。`,
+      `停止したため、メインセッションの残りの操作${n}件は行いませんでした。`,
+      true,
+    );
   }
 
   /** 応答が1つの依頼のことだけなら、その依頼。返信した時の送り先になるので、迷う時は決めない */
@@ -595,6 +621,11 @@ export class MainSession {
     this.#use(project, model);
     this.#renewing.add(project);
     await this.#parts.actors.stopActor(mainId(project));
+  }
+
+  /** 止め終わる前に、計画が再開された。止まるのを待って、同じ文をもう一度渡す */
+  goOn(project: string): void {
+    if (this.#halted.delete(project)) this.#renewing.add(project);
   }
 
   async stopMain({ project }: Ops['stopMain']): Promise<void> {

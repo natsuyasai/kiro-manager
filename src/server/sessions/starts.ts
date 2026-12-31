@@ -181,6 +181,8 @@ export class Starts {
     const area = this.#core.store.get('area', old?.area ?? '');
     const usable =
       area !== undefined && !area.gone && area.mode === 'worktree' && area.place === place;
+    // まだ渡していない指示が残っていれば、終わっていない
+    if (old?.next !== undefined) return null;
     const over = old?.state === 'done' || (old?.state === 'ready' && old.led === true);
     if (!usable || !over) return null;
     const shared = this.#core.store.all(
@@ -239,13 +241,17 @@ export class Starts {
   rivals(t: Pick<Task, 'id' | 'place' | 'kind'>): Task[] {
     const place = this.#core.findPlace(t.place);
     if (place === undefined || t.kind === 'research' || place.git !== null) return [];
-    return this.#core.store
-      .all('task', (x) => x.id !== t.id && x.kind !== 'research' && isOpen(x.state))
-      .filter((x) => {
-        const other = this.#core.findPlace(x.place);
-        if (other === undefined || other.git !== null) return false;
-        return within(other.dir, place.dir) || within(place.dir, other.dir);
-      });
+    return (
+      this.#core.store
+        .all('task', (x) => x.id !== t.id && x.kind !== 'research' && isOpen(x.state))
+        // 始まる前に止めた作業は、まだ何も変えていない
+        .filter((x) => x.begun || isLive(x.state))
+        .filter((x) => {
+          const other = this.#core.findPlace(x.place);
+          if (other === undefined || other.git !== null) return false;
+          return within(other.dir, place.dir) || within(place.dir, other.dir);
+        })
+    );
   }
 
   mustBeAlone(t: Pick<Task, 'id' | 'place' | 'kind'>): void {

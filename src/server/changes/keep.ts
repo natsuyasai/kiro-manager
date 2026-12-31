@@ -92,6 +92,8 @@ interface Book {
   bytes: number;
   /** 保管した時に、別に記録するので見なかったフォルダ。古い記録にはない */
   skip?: string[];
+  /** 結果を見せた後に、Kiroのほかの誰かが変えた中身。古い記録にはない */
+  later?: Record<string, Hash>;
 }
 
 const own = <T>(o: Record<string, T>, k: string): T | undefined =>
@@ -462,7 +464,10 @@ export class Keep {
     return result;
   }
 
-  /** 選んだファイルを始める前に戻す。調べた後に変わったものは、forceがなければ触らない */
+  /**
+   * 選んだファイルを始める前に戻す。調べた後に変わったものは、forceがなければ触らない。
+   * 検査をやり直すと、その間の利用者の変更も「調べた中身」になる。それも、同じく触らない
+   */
   undo(files: readonly string[], force: boolean): UndoResult {
     this.#mustExist();
     const b = this.#book;
@@ -470,7 +475,7 @@ export class Keep {
       const after = own(b.after, rel);
       if (after === undefined) throw new Error('戻せる変更がありません');
       const now = this.#now(rel);
-      if (now !== after && !force) return 'changed';
+      if (!force && (now !== after || !this.#byKiro(rel, after))) return 'changed';
       // 先に今の中身を保管して記録し、それから書き換える
       b.undone[rel] = this.#store(rel);
       delete b.after[rel];
@@ -478,6 +483,31 @@ export class Keep {
       this.#put(rel, own(b.before, rel) ?? null);
       return 'done';
     });
+  }
+
+  /** 調べた中身に、Kiroが書き終わった後の変更が入っていない。コマンドが作ったファイルは、Kiroの分とみなす */
+  #byKiro(rel: string, after: Hash): boolean {
+    // 消えたファイルを戻しても、誰かの書いたものは失われない
+    if (after === null) return true;
+    const edit = own(this.#book.edits, rel);
+    return own(this.#book.later ?? {}, rel) !== after && (edit === undefined || edit === after);
+  }
+
+  /** 結果を見せた後に変わったファイルを覚える。Kiroは動いていないので、利用者かほかのプログラムの変更 */
+  noteLater(): void {
+    const b = this.#book;
+    const later = { ...b.later };
+    for (const rel of new Set([...this.peek(), ...Object.keys(b.after)])) {
+      const seen = own(b.after, rel);
+      try {
+        const now = this.#now(rel);
+        if (now !== (seen === undefined ? (own(b.before, rel) ?? null) : seen)) later[rel] = now;
+      } catch {
+        // 読めないファイルは、この後の検査が、戻せないものに挙げる
+      }
+    }
+    this.#book.later = later;
+    this.#save();
   }
 
   /** 戻したファイルを、戻す直前の中身にする */

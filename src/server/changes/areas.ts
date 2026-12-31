@@ -125,7 +125,11 @@ export class Areas {
   async cleanup({ id, sure }: Ops['cleanup']): Promise<{ preview: CleanupPreview | null }> {
     const w = found(this.#core.store.get('area', id), '作業フォルダが見つかりません。');
     must(!w.gone && w.mode !== 'read', 'すでに削除されています。');
-    const used = this.#core.store.all('task', (t) => t.area === id && isOpen(t.state));
+    // 順番を待つ続きの作業も、このフォルダの変更から始める
+    const used = this.#core.store.all(
+      'task',
+      (t) => t.area === id && (isOpen(t.state) || t.state === 'queued'),
+    );
     must(
       used.length === 0,
       'このフォルダを使う作業が終わっていません。完了か中止にしてから削除してください。',

@@ -5,6 +5,7 @@ import { afterAll, describe, expect, test } from 'vitest';
 import { doubtsAbout, twinOf, TWINS } from '../../src/server/approvals/auto.ts';
 import { AUTO, judge } from '../../src/server/approvals/policy.ts';
 import { parseCommand } from '../../src/server/approvals/shell.ts';
+import { RANGES } from '../../src/shared/range.ts';
 import { tempDir } from '../support/places.ts';
 import { relPath } from './arbitraries.ts';
 
@@ -843,6 +844,21 @@ describe('許可の判断との組み合わせ', () => {
 });
 
 describe('元に戻せないフォルダ', () => {
+  test('変更前のバックアップを作れなかった編集は、自動承認でも確認する', () => {
+    const file = path.join(root, 'package.json');
+    const tool = { kind: 'edit', title: 'write', rawInput: { path: file } };
+    const scope = { root, edits: 'ask', auto: true } as const;
+    const range = { ...RANGES.most.range, loss: 'ask' as const };
+    expect(judge(tool, scope).auto).toBe('allow');
+    for (const more of [{}, { range }]) {
+      const got = judge(tool, { ...scope, noBackup: true, ...more });
+      expect(got.auto).toBeNull();
+      expect(JSON.stringify(got)).toContain('元に戻せません');
+    }
+    // 元に戻せない操作まで任せた範囲では、利用者が選んだとおりにする
+    const free = { ...range, loss: 'allow' as const };
+    expect(judge(tool, { ...scope, noBackup: true, range: free }).auto).toBe('allow');
+  });
   test.each(['cp a.txt b.txt', 'mv a.txt b.txt', 'echo x > a.txt', 'Set-Content a.txt x'])(
     '%s は、上書きできるので確認する',
     (c) => {

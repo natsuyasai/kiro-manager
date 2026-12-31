@@ -297,9 +297,15 @@ export class Manager {
     for (const t of this.#core.store.all('task')) {
       if (isLive(t.state) || t.checking) this.#parts.plans.keepForResume(t);
       if (isLive(t.state)) this.#core.setTask(t, { state: 'stopped', why, halt: null });
-      else if (t.next !== undefined && !(t.led === true && t.plan !== undefined))
-        this.#parts.queue.rest(t, why);
-      else if (t.checking) this.#core.setTask(t, { checking: false });
+      else {
+        // 検査の途中で終わった。印が残ると、待っている指示が、いつまでも始まらない
+        if (t.checking) this.#core.setTask(t, { checking: false });
+        // 前の版の記録には、終わったのに指示の残った作業がある
+        if (t.next !== undefined && (t.state === 'done' || t.state === 'dropped'))
+          this.#core.setTask(t, { next: undefined });
+        else if (t.next !== undefined && !(t.led === true && t.plan !== undefined))
+          this.#parts.queue.rest(t, why);
+      }
       // Kiroはもう動いていない。途中のワークフローも、続きからは動かない
       const { flow } = t;
       if (flow?.run && flowActive(flow.run)) {
@@ -309,6 +315,7 @@ export class Manager {
     }
     for (const p of this.#core.store.all('project')) {
       this.#parts.plans.halt(p.id, why);
+      this.#parts.lead.calm(p.id);
       if (p.main === 'running') this.#core.setProject(p, { main: 'stopped', mainWhy: why });
     }
   }

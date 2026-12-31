@@ -39,11 +39,15 @@ const GO_ON = '続きから進めてください。';
 const CUT_MS = Number(process.env['KM_CUT_MS'] ?? 10_000);
 const CUT_STUCK = '応答を途中で止められなかった';
 
+const CARRY_ON = '続きから進めてください。';
+
 export class Tasks {
   readonly #core: Core;
   readonly #parts: Parts;
   /** 止める求めに答えず、起動し直して指示を渡す作業 */
   readonly #stuck = new Set<string>();
+  /** 止め終わる前に、計画が再開された作業 */
+  readonly #goOn = new Set<string>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -85,6 +89,7 @@ export class Tasks {
   begin(t: Task, order: string): void {
     this.#parts.starts.slot();
     this.#parts.starts.mustBeAlone(t);
+    this.#goOn.delete(t.id);
     // 止まる前に受け取って、まだ渡していない指示も渡す
     const left = this.#parts.orders.waiting(t)
       ? afterward(this.#parts.orders.take(t, this.#stuck.delete(t.id) ? 'cut' : 'after'))
@@ -283,16 +288,22 @@ export class Tasks {
       this.#said(t, done);
       await this.#received(t, w, read, open);
     } catch (e) {
+      this.#keepHalf(t, talking);
+      await this.#parts.actors.stopActor(t.id);
+      // 後片付けの間に停止が押されることもある。待った後で見る
       const { halt } = t;
       const why = halt ?? reasonOf(e);
-      this.#keepHalf(t, talking);
       const stuck = halt === null && talking?.cut === true;
-      await this.#parts.actors.stopActor(t.id);
+      const goOn = this.#goOn.delete(t.id);
       this.#spend(t);
       this.#core.setTask(t, { halt: null });
       if (t.state === 'dropped') return;
       this.#core.setTask(t, { state: 'stopped', why });
       if (this.#core.closing) return;
+      if (goOn) {
+        this.#parts.queue.add(t, CARRY_ON);
+        return;
+      }
       if (stuck) {
         this.#stuck.add(t.id);
         this.#parts.queue.add(t, '');
@@ -487,6 +498,12 @@ export class Tasks {
     this.#core.chose(t, since, 'を再開しました。');
   }
 
+  /** 計画の再開に合わせて続ける。まだ止め終わっていなければ、止まった後に続ける */
+  carryOn(t: Task): void {
+    if (t.state === 'stopped') this.#parts.queue.add(t, CARRY_ON);
+    else if (isLive(t.state) && t.halt !== null) this.#goOn.add(t.id);
+  }
+
   async stop({ id }: Ops['stop']): Promise<void> {
     const t = this.#core.taskOf(id);
     if (!isLive(t.state) && !t.checking && t.next !== undefined) {
@@ -505,8 +522,14 @@ export class Tasks {
         checking: false,
         check: noCheck('検査を途中で停止しました。「もう一度検査」で、やり直せます。'),
       });
+      // 検査の後に渡すはずだった指示も、動き出さないようにする
+      if (t.next !== undefined) {
+        this.#parts.queue.rest(t, STOPPED);
+        this.#core.waitsForUser(t);
+      }
       return;
     }
+    this.#goOn.delete(id);
     this.#core.setTask(t, { halt: STOPPED });
     const session = this.#parts.actors.running.get(id)?.session;
     if (session?.turn === true) session.cancel();
@@ -516,6 +539,7 @@ export class Tasks {
   asDone({ id }: Ops['asDone']): void {
     const t = this.#core.taskOf(id);
     must(t.state === 'unread' && !t.checking, '報告を読み取れなかった作業だけで使える操作です。');
+    this.#parts.queue.mustBeTold(t);
     const summary = '利用者が返信を読み、作業が終わったと判断しました';
     const report = { status: 'done', summary, question: '', options: [] } as const;
     const { since } = t;

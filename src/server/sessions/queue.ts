@@ -2,7 +2,7 @@
 import { isLive } from '../../shared/states.ts';
 import type { Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { Bad } from '../common/errors.ts';
+import { Bad, must } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
 
 /** 始める順。今動いている作業の少ない依頼を先にし、同じなら、長く待っているものから */
@@ -14,6 +14,8 @@ export function inTurn<T extends Pick<Task, 'project' | 'job' | 'since'>>(
     live.filter((x) => x.project === t.project && x.job === t.job).length;
   return waiting.toSorted((a, b) => busy(a) - busy(b) || (a.since < b.since ? -1 : 1));
 }
+
+const isOver = (t: Pick<Task, 'state'>): boolean => t.state === 'done' || t.state === 'dropped';
 
 const joined = (...texts: (string | undefined)[]): string =>
   texts.filter((x) => x !== undefined && x !== '').join('\n\n');
@@ -51,11 +53,19 @@ export class Queue {
     this.#core.setTask(t, { state: 'stopped', why, next: undefined, left });
   }
 
+  /** 完了にする前に確かめる。渡していない指示が残ったまま終わらせると、その指示がなくなる */
+  mustBeTold(t: Task): void {
+    must(
+      t.next === undefined,
+      `作業「${t.title}」には、まだ渡していない指示が順番を待っています。その分が終わってから、完了にしてください。`,
+    );
+  }
+
   /** 止めた後に動き出さないようにする、順番待ちの作業。計画に入っている分は、計画と一緒に止まっている */
   loose(project: string): Task[] {
     return this.#core
       .tasksOf(project)
-      .filter((t) => t.next !== undefined && !isLive(t.state) && !this.#planned(t));
+      .filter((t) => t.next !== undefined && !isLive(t.state) && !isOver(t) && !this.#planned(t));
   }
 
   #planned(t: Task): boolean {
@@ -64,7 +74,7 @@ export class Queue {
 
   #mayGo(t: Task): boolean {
     // 検査の途中で始めると、書き換えている間のファイルを検査してしまう
-    if (t.checking || isLive(t.state) || t.state === 'done' || t.state === 'dropped') return false;
+    if (t.checking || isLive(t.state) || isOver(t)) return false;
     if (this.#core.projectOf(t.project).hidden || this.#core.isHeld(t.project)) return false;
     if (this.#planned(t)) return this.#core.store.get('plan', t.plan ?? '')?.state === 'active';
     return true;

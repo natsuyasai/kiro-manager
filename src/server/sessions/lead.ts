@@ -46,6 +46,7 @@ export class Lead {
   readonly #refusals = new Map<string, number>();
   /** 承認を待たずに足した、計画と作業の数。依頼で引く */
   readonly #extras = new Map<string, number>();
+  readonly #calm = new Set<string>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -62,9 +63,15 @@ export class Lead {
     return p.pace !== 'each' || this.#parts.plans.going(p.id).length > 0;
   }
 
+  /** すべて停止したか、起動し直した。利用者が次に何かをするまで、自分からは進めない */
+  calm(project: string): void {
+    this.#calm.add(project);
+  }
+
   /** 利用者が書いたら、数え直す。どの依頼のことか分からなければ、すべての依頼を数え直す */
   heard(p: Project, job?: string): void {
     this.#refusals.delete(p.id);
+    this.#calm.delete(p.id);
     this.#core.setProject(p, { solo: 0 });
     for (const j of requestsIn(p))
       if (job === undefined || j.id === job) this.#extras.delete(`${p.id} ${j.id}`);
@@ -224,7 +231,7 @@ export class Lead {
         this.#parts.jobs.ask(p, job, { text: a.question, options: a.options });
         return true;
       case 'finish':
-        return this.#finish(p, a.summary, job);
+        return this.#finish(p, a.summary, job, talk);
       case 'stop':
       case 'resume':
       case 'cancel':
@@ -307,6 +314,8 @@ export class Lead {
       this.#parts.jobs.set(p.id, job.id, { title: a.goal });
     const plan = this.#parts.plans.propose(p, a.goal, steps, job);
     if (job === undefined) return true;
+    // 計画のフォルダを調べている間に止められたら、承認を待つ計画として残す
+    if (this.#parts.main.halted(p.id)) return true;
     if (!this.#maySkip(p, job, talk)) {
       if (this.#mayAdd(p, job) && this.#parts.plans.skipApproval(plan, true)) this.#added(p, job);
       return true;
@@ -402,7 +411,10 @@ export class Lead {
       .filter((t) => t.kind === 'research' && t.led === true && t.job === job?.id);
     const paused = this.#parts.plans.rests(p.id, job?.id);
     const many = a.kind === 'research' && scouts.length >= MAX_SCOUTS;
-    if (place === null || paused || many) return await this.#parts.main.propose(p, a, job);
+    // フォルダを調べている間に止められたら、自分からは始めず、利用者のカードにする
+    const halted = this.#parts.main.halted(p.id);
+    if (place === null || paused || many || halted)
+      return await this.#parts.main.propose(p, a, job);
     const files = this.#parts.handed.check(p, a.files);
     if (typeof files === 'string') {
       this.refuse(p, `「${a.title}」は開始できません。${files}`, files, { job: job?.id });
@@ -500,8 +512,9 @@ export class Lead {
   }
 
   /** 終わったという言葉だけでは完了にしない */
-  #finish(p: Project, summary: string, job: Job | undefined): boolean {
-    const mine = this.#core.tasksOf(p.id).filter((t) => t.led === true && t.job === job?.id);
+  #finish(p: Project, summary: string, job: Job | undefined, talk: Talk): boolean {
+    // 利用者が結果を確かめる作業も、終わるまでは、依頼の残り
+    const mine = this.#core.tasksOf(p.id).filter((t) => t.own !== true && t.job === job?.id);
     const left = mine.filter(
       (t) => t.state === 'queued' || (isOpen(t.state) && t.state !== 'ready'),
     );
@@ -509,13 +522,19 @@ export class Lead {
     if (left.length > 0) {
       const text = `まだ終わっていない作業があるため、完了にできません: ${left.map((t) => t.id).join('、')}`;
       const shown = `まだ終わっていない作業があるため、完了にしませんでした: ${names(left)}`;
-      // 動いていれば、その報告で次に起きる
-      const moving = left.some((t) => this.#moves(t));
+      // 動いているか、利用者の答えを待っていれば、その知らせで次に起きる
+      const moving = left.some((t) => t.led !== true || this.#moves(t));
       if (moving) this.#parts.main.inform(p.id, text, shown, true, about);
       else this.refuse(p, text, shown, about);
       return false;
     }
     const plan = this.#parts.plans.goingOf(p.id, job?.id);
+    // 止めた計画を終わらせるのは、利用者の指示がある時だけ
+    if (plan?.state === 'paused' && !talk.asked) {
+      const text = '計画は一時停止中のため、完了にできません。再開か中止は、利用者が決めます。';
+      this.#parts.main.inform(p.id, text, '', true, about);
+      return false;
+    }
     // 任せた作業がなければ、結果はもう会話にある。押すだけのカードは出さない
     if (plan === undefined && p.pace !== 'each') {
       this.#core.log(p.id, 'main', 'user', summary, job === undefined ? {} : { job: job.id });
@@ -587,8 +606,12 @@ export class Lead {
     if (plan === undefined && open.length === 0) return;
     if (open.some((t) => this.#moves(t))) return;
     if (this.#waits(p, job)) return;
+    if (this.#calm.has(p.id)) {
+      this.#letGo(p, job, '停止した後なので、メインセッションは自分から進めません');
+      return;
+    }
     if (this.#parts.jobs.find(p, job)?.nudged === true) {
-      this.#letGo(p, job);
+      this.#letGo(p, job, STUCK);
       return;
     }
     this.#parts.jobs.set(p.id, job, { nudged: true });
@@ -609,10 +632,10 @@ export class Lead {
   }
 
   /** 任せるのをやめ、残りを利用者のカードに戻す */
-  #letGo(p: Project, job: string | undefined): void {
+  #letGo(p: Project, job: string | undefined, why: string): void {
     const plan = this.#active(p, job);
     this.#parts.jobs.set(p.id, job, { nudged: undefined });
-    if (plan !== undefined) this.#parts.plans.pause(plan, 'stuck', STUCK);
+    if (plan !== undefined) this.#parts.plans.pause(plan, 'stuck', why);
     const rest = this.#core
       .tasksOf(p.id)
       .filter(
@@ -620,6 +643,6 @@ export class Lead {
       );
     for (const t of rest) this.#core.setTask(t, { led: false });
     if (rest.some((t) => isOpen(t.state)))
-      this.#core.log(p.id, 'manager', 'main', `${STUCK}。残りは、カードで確認してください。`);
+      this.#core.log(p.id, 'manager', 'main', `${why}。残りは、カードで確認してください。`);
   }
 }

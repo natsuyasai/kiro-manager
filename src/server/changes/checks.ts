@@ -284,6 +284,8 @@ export class Checks {
     const area = this.#core.areaOf(t);
     // 調べられないまま始めると、前の検査の結果を失う
     must(fs.existsSync(area.dir), missingFolder(area.dir));
+    // 前の検査の後に変わった分は、作業の変更ではない
+    if (t.check !== null && !unchecked(t)) this.#parts.areas.keepOf(area)?.noteLater();
     void this.inspect(t, area, 0);
   }
 
@@ -308,6 +310,7 @@ export class Checks {
       t.state === 'check' && !t.checking,
       'この作業は、今は承認できません。画面の表示が変わるまで待ってください。',
     );
+    this.#parts.queue.mustBeTold(t);
     this.#parts.plans.answered(t);
     if (this.#core.areaOf(t).mode !== 'worktree') {
       this.#complete(t, '');
@@ -323,6 +326,7 @@ export class Checks {
     const t = this.#core.taskOf(id);
     must(t.state === 'ready' && !t.checking, 'マージ待ちの作業だけで使える操作です。');
     const { base, inBase } = await this.#merge(t);
+    this.#parts.queue.mustBeTold(t);
     this.#complete(t, mergeLine(base, inBase));
   }
 
@@ -351,6 +355,7 @@ export class Checks {
     if (missing.length > 0 && !sure) return { missing };
     // 調べている間に、1件ずつ完了にしたものは除く
     const left = new Set(waits());
+    for (const t of left) this.#parts.queue.mustBeTold(t);
     for (const { t, base, inBase } of seen)
       if (left.has(t)) this.#complete(t, mergeLine(base, inBase));
     jobs.keepGoing({ project, job });
