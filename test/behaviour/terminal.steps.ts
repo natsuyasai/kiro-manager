@@ -17,6 +17,7 @@ fs.mkdirSync(SCRIPTS, { recursive: true });
 const FILES = {
   ask: "process.stdout.write('名前は？');process.stdin.once('data',(d)=>{console.log(`こんにちは、${String(d).trim()}さん`);process.exit();});",
   wait: "import fs from 'node:fs';fs.writeFileSync(process.argv[2],String(process.pid));console.log('動'+'作中');setInterval(()=>{},1000);",
+  shell: "import fs from 'node:fs';fs.writeFileSync(process.argv[2],String(process.ppid));",
   look: "import fs from 'node:fs';fs.writeFileSync(process.argv[2]+'.part',JSON.stringify({cwd:process.cwd(),cols:process.stdout.columns,env:process.env}));fs.renameSync(process.argv[2]+'.part',process.argv[2]);",
 };
 for (const [name, text] of Object.entries(FILES))
@@ -125,6 +126,15 @@ async function shutOut(
 
 /** フォルダ名の変更中に開いた結果 */
 const late = new WeakMap<AppWorld, string>();
+
+/** 閉じた直後からの、フォルダ名の変更の結果 */
+interface Tried {
+  /** 断られた理由 */
+  whys: string[];
+  /** 名前が変わった時に、シェルがまだ動いていた */
+  hurt: boolean;
+}
+const tried = new WeakMap<AppWorld, Tried>();
 
 export const terminalSteps: Steps<AppWorld> = {
   'プロジェクトのフォルダで、ターミナルを開く': async (w) => await open(w, null),
@@ -241,6 +251,43 @@ export const terminalSteps: Steps<AppWorld> = {
     ),
   'プロジェクトのフォルダ名を変更すると、「{}」と断られる': async (w, why) =>
     await refused(w, 'moveProject', { id: (await w.tool()).project, folder: 'betsu' }, why),
+  'ターミナルを閉じ始めてすぐに、フォルダ名を変更できるまで繰り返す': async (w) => {
+    const x = await w.tool();
+    // シェルが起動したコマンドの親が、シェル
+    const file = fresh();
+    await type(w, command('shell', file));
+    const pid = Number(await written(file));
+    expect(alive(pid)).toBe(true);
+    const closing = x.do('closeTerm', { id: now(w).id });
+    const got: Tried = { whys: [], hurt: false };
+    for (const end = Date.now() + 30_000; ; await sleep(20)) {
+      const r = await x.raw('moveProject', { id: x.project, folder: 'betsu' });
+      if (r.ok) {
+        got.hurt = alive(pid);
+        break;
+      }
+      got.whys.push(((await r.json()) as { error: string }).error);
+      if (Date.now() > end) throw new Error(`フォルダ名を変更できません: ${got.whys.at(-1)}`);
+    }
+    await closing;
+    tried.set(w, got);
+  },
+  'フォルダ名が変わったのは、シェルが終わった後で、それまでは「{}」か「{}」と断られた': async (
+    w,
+    wait,
+    open,
+  ) => {
+    const got = tried.get(w);
+    expect(got?.hurt).toBe(false);
+    // Windowsでは、シェルが終わった直後に、フォルダをまだ放していないことがある。その時は、名前の変更そのものが失敗する
+    const os = process.platform === 'win32' ? 'フォルダ名を変更できません' : wait;
+    for (const why of got?.whys ?? [])
+      expect(
+        [wait, open, os].some((x) => why.includes(x)),
+        why,
+      ).toBe(true);
+    expect(path.basename((await w.view()).projects[0]?.dir ?? '')).toBe('betsu');
+  },
   '終了に時間のかかるツールが、プロジェクトのフォルダで動いている': async (w) => {
     w.options = { bad: 'stubborn' };
     const x = await w.tool();

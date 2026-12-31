@@ -308,6 +308,11 @@ export class Projects {
       !this.#parts.terms.views.some((t) => within(p.dir, t.dir)),
       'このフォルダの中で、ターミナルを開いています。閉じてから、フォルダ名を変更してください。',
     );
+    // 閉じた後も、シェルが終わるまでは、そのフォルダを使っている。待たせず、もう一度試してもらう
+    must(
+      !this.#parts.terms.ending.some((t) => within(p.dir, t.dir)),
+      '閉じたターミナルのシェルが、まだ終わっていません。少し待ってから、もう一度フォルダ名を変更してください。',
+    );
     const dir = path.join(path.dirname(p.dir), folder);
     const same = foldDir(dir) === foldDir(p.dir);
     must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');

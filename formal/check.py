@@ -81,9 +81,9 @@ Q = [
     ('checks', 'checks_before', 'noStuck', OK),
     *[('checks', 'checks_before', p, NG) for p in 'oneTest stopStops freshOnly'.split()],
     ('checks', 'checks_now', 'oneTest stopStops freshOnly noStuck', OK),
-    # Linuxでは、閉じたターミナルのシェルが終わるまでの間に、フォルダ名を変えられる。まだ直していない
-    ('terms', 'terms_linux', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
-    ('terms', 'terms_linux', 'neverHurt', NG),
+    # 閉じたターミナルのシェルが終わるまでの間に、Linuxではフォルダ名を変えられ、削除と終了も待たなかった版
+    ('terms', 'terms_linux', 'atMost noHidden goneMeansGone', OK),
+    *[('terms', 'terms_linux', p, NG) for p in 'neverHurt quitLeavesNone'.split()],
     # モデルが動いていることの確かめ。破れるはず
     *[('tasks', 'tasks_now', p, NG) for p in ('sawAllDone', 'sawFull')],
     *[('requests', 'requests_now', p, NG) for p in ('sawAllOver', 'sawAuto')],

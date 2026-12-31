@@ -54,16 +54,16 @@ QUINT="npx @informalsystems/quint@0.35.1" ALLOY=alloy.jar python3 formal/check.p
 | `requests_awake`、`claude_late`、`undo_restart` | 後から見つかった問題だけを、直す前に戻した仕様 | 問題の性質（順に `stopHolds`、`ownResult`、`undoAsks`）だけが破れる |
 | `agents_more` | 作業の、同じ実行の中の続きの応答では、エージェントの選び直しとhooksの設定を見ていなかった仕様 | `neverRefused` と `hooksFollow` だけが破れる |
 | `tools_alias`、`tools_stale` | 会話が、選んだものを、所の記録そのもので覚えていた仕様と、写しで覚えるだけの仕様 | `tools_alias` は `pickFits` と `noOldPick`、`tools_stale` は `noOldPick` だけが破れる |
+| `terms_linux` | 閉じたターミナルのシェルが終わるまでの間に、Linuxではフォルダ名を変えられ、削除と終了も待たなかった仕様 | `neverHurt` と `quitLeavesNone` だけが破れる |
 | `hooks_open` | `.claude` の設定の守りを外した仕様。モデルが、確認なしで書き足されたhooksを見つけられることの確かめ | `noRogueHook` だけが破れる |
 | `saw...`、`used`、`usedDrop`、`someAllow` | モデルが、終わりまで動いていることの確かめ | `saw...` は破れる。ほかは例がある |
 
-次の6つは、今の仕様でも破れます。初めの3つは、分かっていて、そのままにしているものです。後の3つは、まだ直していない問題です。
+次の5つは、今の仕様でも破れます。初めの3つは、分かっていて、そのままにしているものです。後の2つは、まだ直していない問題です。
 
 - **`guardReadAsks`:** `.git` と `.kiro` を読むだけの操作は、確認しません。確認するのは、変える操作です。
 - **`landsDeep`:** 同じ名前のフォルダでも、プロジェクトのフォルダのすぐ下より深いものは、止めません。
 - **`orders_carry` の `onlyOnce`:** 読まれなかった指示が次の応答に残るツールなら、同じ指示が二重に届きます。
 - **`rootFreeStart`（まだ直していない）:** 起動の時に `--root` で指定した既定のフォルダは、ワークスペースの中でも受け付けます。その中に、プロジェクトは作れません。
-- **`terms_linux` の `neverHurt`（まだ直していない）:** Linuxでは、ターミナルを閉じてからシェルが終わるまで（最長3秒）の間に、フォルダ名を変えられます。Windowsでは、名前の変更が失敗するだけです。
 - **`undo_now` の `undoAsksDuring`（まだ直していない）:** 作業の実行中に、編集機能が書いていないファイルを利用者が変えると、コマンドによる変更と見分けられず、確認せずに元に戻せます。一覧には「編集機能以外による変更」と出ます。結果を見せた後の変更は、確認します。
 
 ## 仕様を変える時

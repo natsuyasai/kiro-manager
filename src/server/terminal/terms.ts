@@ -47,11 +47,16 @@ interface Term {
 export class Terms {
   readonly #core: Core;
   readonly #all = new Map<string, Term>();
+  /** 閉じたが、シェルがまだ終わっていないもの */
+  readonly #ending = new Map<string, { view: TermView; done: Promise<void> }>();
+  readonly #host: string;
   #last = 0;
   #shells: Shell[] = findShells();
 
-  constructor({ core }: Pick<Parts, 'core'>) {
+  /** hostは、テストで、シェルにつなぐ部品を差し替えるためのもの */
+  constructor({ core }: Pick<Parts, 'core'>, host = hostFile()) {
     this.#core = core;
+    this.#host = host;
     void this.#look();
   }
 
@@ -70,6 +75,11 @@ export class Terms {
 
   get views(): TermView[] {
     return [...this.#all.values()].map((t) => t.view);
+  }
+
+  /** 閉じた後、シェルが終わるのを待っているもの。終わるまでは、そのフォルダを使っている */
+  get ending(): TermView[] {
+    return [...this.#ending.values()].map((t) => t.view);
   }
 
   #get(id: string): Term {
@@ -101,7 +111,7 @@ export class Terms {
     );
     void this.#look();
     const id = `n${++this.#last}`;
-    const host = fork(hostFile(), [], {
+    const host = fork(this.#host, [], {
       cwd: os.homedir(),
       env: shellEnv(),
       execArgv: ['--disable-warning=ExperimentalWarning'],
@@ -192,22 +202,34 @@ export class Terms {
     const t = this.#get(id);
     this.#forget(t);
     if (t.pid === 0) return;
+    const done = this.#dead(t.pid).finally(() => {
+      this.#ending.delete(id);
+      this.#core.touch();
+    });
+    this.#ending.set(id, { view: t.view, done });
+    await done;
+  }
+
+  /** シェルが終わるまで待つ。待っても終わらなければ、止める */
+  async #dead(pid: number): Promise<void> {
     for (const end = Date.now() + END_MS; Date.now() < end; await sleep(50))
-      if (!alive(t.pid)) return;
+      if (!alive(pid)) return;
     try {
-      process.kill(t.pid, 'SIGKILL');
+      process.kill(pid, 'SIGKILL');
     } catch {
       // ちょうど終わった
     }
+    // 止めた後も、なくなるまでは、フォルダを使っている
+    for (const end = Date.now() + END_MS; alive(pid) && Date.now() < end;) await sleep(50);
   }
 
-  /** projectを省くと、すべて閉じる */
+  /** projectを省くと、すべて閉じる。先に閉じたもののシェルが終わるのも待つ */
   async closeAll(project?: string): Promise<void> {
-    await Promise.all(
-      this.views
-        .filter((v) => project === undefined || v.project === project)
-        .map(async ({ id }) => await this.closeTerm({ id })),
-    );
+    const mine = (v: TermView): boolean => project === undefined || v.project === project;
+    await Promise.all([
+      ...this.views.filter(mine).map(async ({ id }) => await this.closeTerm({ id })),
+      ...[...this.#ending.values()].filter((t) => mine(t.view)).map(async (t) => await t.done),
+    ]);
   }
 
   /** 今の画面と、その続きを渡す。もうなければnull */

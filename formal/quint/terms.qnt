@@ -2,7 +2,8 @@
 // 元にした仕様: features/ターミナル.feature。細かい順番は terms.ts、projects.ts moveProject、removal.ts #stopAll、manager.ts。
 module terms {
   const FIX_LATE: bool   // trueが今の仕様: 名前の変更を始めた後は、そのプロジェクトで新しく開かせない。削除の間は、前から断る（removal.ts）
-  const SLOW: bool       // true: 閉じたターミナルのシェルは、少しの間（最長3秒）動き続ける（terms.ts closeTerm）。Linuxでは、その間もフォルダ名を変えられる
+  const SLOW: bool       // true: 閉じたターミナルのシェルは、少しの間（最長3秒）動き続ける（terms.ts closeTerm）
+  const FIX_END: bool    // trueが今の仕様: 閉じたターミナルのシェルが終わるまで、名前の変更は断り、削除と終了は待つ（terms.ts ending、closeAll）
   pure val IDS = Set(1, 2, 3)
   pure val MAX = 2
   type T = Unused | Opening | Open | Failed | Closing | Shut   // Closing: 画面からは消えたが、シェルが終わるのを待っている
@@ -28,13 +29,16 @@ module terms {
     if (SLOW and shell.get(i)) all { ts' = ts.set(i, Closing), shell' = shell } else all { ts' = ts.set(i, Shut), shell' = shell.set(i, false) } }
   /** 閉じたターミナルのシェルが終わった */
   action died(i: int): bool = all { ts.get(i) == Closing, ts' = ts.set(i, Shut), shell' = shell.set(i, false), rest }
-  pure def shutAll(a: int -> T): int -> T = IDS.mapBy(i => if (a.get(i) == Unused) Unused else Shut)
-  action moves = all { p == Here, counted == Set(), p' = Moving, ts' = ts, shell' = shell, closing' = closing, hurt' = hurt }
+  /** すべて閉じて、シェルが終わるのを待つ。前は、先に閉じたもののシェルは待たなかった */
+  pure def stays(a: int -> T, i: int): bool = not(FIX_END) and a.get(i) == Closing
+  pure def shutAll(a: int -> T): int -> T = IDS.mapBy(i => if (a.get(i) == Unused or stays(a, i)) a.get(i) else Shut)
+  pure def leftAll(a: int -> T, s: int -> bool): int -> bool = IDS.mapBy(i => stays(a, i) and s.get(i))
+  action moves = all { p == Here, counted == Set(), FIX_END implies IDS.forall(i => ts.get(i) != Closing), p' = Moving, ts' = ts, shell' = shell, closing' = closing, hurt' = hurt }
   action moved = all { p == Moving, p' = Moved, hurt' = (hurt or IDS.exists(i => shell.get(i))), ts' = ts, shell' = shell, closing' = closing }
   /** 削除を始める。ターミナルを閉じてから、作業が止まるのを待つ */
-  action removes = all { p == Here, p' = Removing, ts' = shutAll(ts), shell' = IDS.mapBy(_ => false), closing' = closing, hurt' = hurt }
+  action removes = all { p == Here, p' = Removing, ts' = shutAll(ts), shell' = leftAll(ts, shell), closing' = closing, hurt' = hurt }
   action removed = all { p == Removing, p' = Removed, hurt' = (hurt or IDS.exists(i => shell.get(i))), ts' = ts, shell' = shell, closing' = closing }
-  action quits = all { not(closing), closing' = true, ts' = shutAll(ts), shell' = IDS.mapBy(_ => false), p' = p, hurt' = hurt }
+  action quits = all { not(closing), closing' = true, ts' = shutAll(ts), shell' = leftAll(ts, shell), p' = p, hurt' = hurt }
   action step = any { nondet i = IDS.oneOf() any { opens(i), opened(i), ends(i), closes(i), died(i) }, moves, moved, removes, removed, quits }
 
   /** M1 同時に開けるのは、決めた数まで */
@@ -50,7 +54,7 @@ module terms {
   // 確かめ用: わざと破れるはずの性質
   val sawTwo = IDS.filter(i => ts.get(i) == Open).size() < 2
 }
-module terms_before { import terms(FIX_LATE = false, SLOW = false).* }
-module terms_now { import terms(FIX_LATE = true, SLOW = false).* }
-// Linux。Windowsでは、シェルが動いている間は名前の変更が失敗するので、すぐに終わるものとして見てよい
-module terms_linux { import terms(FIX_LATE = true, SLOW = true).* }
+module terms_before { import terms(FIX_LATE = false, SLOW = false, FIX_END = false).* }
+// シェルがすぐには終わらない時。前は、Linuxでは、終わるまでの間にフォルダ名を変えられた。Windowsでは、名前の変更が失敗するだけだった
+module terms_linux { import terms(FIX_LATE = true, SLOW = true, FIX_END = false).* }
+module terms_now { import terms(FIX_LATE = true, SLOW = true, FIX_END = true).* }
