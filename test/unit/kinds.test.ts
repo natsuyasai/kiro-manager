@@ -327,6 +327,8 @@ describe('範囲での判断', () => {
     // 設定のフォルダの名前に合わないワイルドカードは、今までどおり
     for (const c of ['rm *.log', 'rm -rf src/*', 'rm -rf dist/**/*.js', 'rm src/a.t?'])
       expect(run(c, most), c).toBe('allow');
+    // 閉じていない「[」は、ただの文字。プログラムの文の中の配列を、ワイルドカードとは読まない
+    expect(kinds(`node -e "spawnSync('git',['status'])"`)).not.toContain('guard');
     // 許可のルールがあっても、確認する
     const rules = [rule('allow', 'cp *')];
     expect(run('cp a.txt .cl?ude/settings.json', RANGES.known.range, { rules })).toBe('null');

@@ -202,8 +202,8 @@ function hides(part: string): boolean {
     const re = new RegExp(`^${body}$`, 'i');
     return ['.git', '.kiro', '.claude'].some((n) => re.test(n));
   } catch {
-    // 読めない書き方は、合うかもしれないものとする
-    return true;
+    // 閉じていない「[」は、シェルでは、ただの文字。設定のフォルダの名前には入っていない
+    return false;
   }
 }
 
