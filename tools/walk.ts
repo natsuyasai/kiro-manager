@@ -34,7 +34,7 @@ put('skills/release-note/SKILL.md', '---\nname: release-note\ndescription: リ�
 put('settings.json', JSON.stringify({ permissions: { allow: ['Bash(pnpm test *)'], deny: ['Bash(git push *)'] } }, null, 2));
 console.log(`CHECK tools ${JSON.stringify((await x.view()).tools)} dir=${dir}`);
 async function part(name: string, run: () => Promise<void>): Promise<void> {
-  try { await run(); console.log(`PART ${name} ok`); } catch (e) { console.log(`PART ${name} FAILED ${String(e).slice(0, 1500)}`); }
+  try { await run(); console.log(`PART ${name} ok`); } catch (e) { try { await shot(p, `zz-${name}`); } catch { /* 写真なし */ } console.log(`PART ${name} FAILED ${String(e).slice(0, 1500)}`); }
 }
 async function page(w: number, h: number): Promise<Page> {
   const c = await browser.newContext({ viewport: { width: w, height: h }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', colorScheme: 'light' });
@@ -61,10 +61,10 @@ await part('standard', async () => {
   await tab(p, '全般');
   await p.getByRole('heading', { name: '既定のモデルとエフォート' }).scrollIntoViewIfNeeded();
   await shot(p, 'c1-standard-first');
-  const options = await p.getByLabel('既定のモデル').locator('option').allTextContents();
+  const options = await p.getByLabel('既定のモデル', { exact: true }).locator('option').allTextContents();
   console.log(`CHECK model options ${options.join(' / ')}`);
-  await p.getByLabel('既定のモデル').selectOption({ index: 2 }); await wait(500);
-  await p.getByLabel('既定のエフォート').selectOption('high'); await wait(500);
+  await p.getByLabel('既定のモデル', { exact: true }).selectOption({ index: 2 }); await wait(500);
+  await p.getByLabel('既定のエフォート', { exact: true }).selectOption('high'); await wait(500);
   await p.getByRole('heading', { name: '既定のモデルとエフォート' }).scrollIntoViewIfNeeded();
   await shot(p, 'c2-standard-picked');
   console.log(`CHECK claudePick ${JSON.stringify((await x.view()).settings.claudePick)} pick ${JSON.stringify((await x.view()).settings.pick)}`);
@@ -84,7 +84,7 @@ await part('rules', async () => {
 });
 await part('agent', async () => {
   await p.getByRole('button', { name: /^プロジェクト: / }).first().click(); await wait(600);
-  await p.locator('.pane').getByRole('button', { name: 'プロジェクトの情報' }).click(); await wait(800);
+  await shot(p, 'c6a-project'); await p.getByRole('button', { name: 'プロジェクトの情報', exact: true }).click(); await wait(800);
   await p.getByRole('heading', { name: 'エージェント' }).scrollIntoViewIfNeeded();
   await p.getByLabel('メインセッションのエージェント').selectOption('planner'); await wait(600);
   await p.getByRole('heading', { name: 'エージェント' }).scrollIntoViewIfNeeded();
