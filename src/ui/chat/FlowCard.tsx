@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { FIRST_ROUNDS, ROUNDS } from '../../shared/states.ts';
+import type { Abilities } from '../../shared/tools.ts';
 import type { Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
@@ -15,14 +16,18 @@ export interface Way {
 
 /** 作業を始める時に、ワークフローを使うか、できるまで繰り返すかを選ぶ。両方は選べない */
 export function FlowChoice({
+  can,
   way,
   onChange,
 }: {
+  /** 作業を進めるツールに、できること。どちらもできなければ、何も出さない */
+  can: Abilities;
   way: Way;
   onChange: (way: Way) => void;
 }): ReactNode {
   const { flow = false, rounds } = way;
   const looped = rounds !== undefined;
+  if (!can.flows && !can.goals) return null;
   return (
     <div>
       <div className="ways">

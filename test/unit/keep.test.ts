@@ -93,7 +93,7 @@ describe('編集の前の確かめ', () => {
     edit(b, 'a.txt', '2');
     expect(b.keep.guard('a.txt')).toEqual({ ok: true });
   });
-  test('Kiroの編集機能以外で変更されたら聞く。許可すると、その中身へ戻せる', () => {
+  test('編集機能以外で変更されたら聞く。許可すると、その中身へ戻せる', () => {
     const b = bench({ 'a.txt': '1' });
     write(b.root, 'a.txt', '人の変更');
     expect(b.keep.guard('a.txt')).toMatchObject({

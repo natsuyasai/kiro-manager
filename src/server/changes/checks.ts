@@ -222,7 +222,7 @@ export class Checks {
       const unknown = s.files.filter((f) => f.origin === 'unknown' && !f.undone).length;
       if (unknown > 0) {
         notes.push(
-          `${unknown}件は、Kiroの編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
+          `${unknown}件は、編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
         );
       }
       if (keep.lost.length > 0) {

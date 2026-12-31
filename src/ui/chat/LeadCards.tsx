@@ -32,6 +32,7 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
+import { canAt } from '../common/tool.tsx';
 import { openRequests, spots } from '../common/select.ts';
 import type { Request } from '../common/select.ts';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
@@ -152,6 +153,10 @@ export function ProposedCard({
   const plain = plan.steps.some(
     (s) => s.kind !== 'research' && (placeOf(s, spots(view)) ?? s.look)?.git === null,
   );
+  /** ワークフローを使えるツールで進める手順 */
+  const able = plan.steps.filter(
+    (s) => s.kind !== 'agree' && canAt(view, { place: s.place, project: plan.project }).flows,
+  );
   const approve = async (): Promise<void> => {
     if ((await action.run('approvePlan', { id: plan.id, places, flows: [...flows] })) !== null)
       onDone();
@@ -195,17 +200,16 @@ export function ProposedCard({
           ) : null}
           <dl>
             <dt>承認すると</dt>
-            <dd>作業の開始、Kiroの質問への回答、結果の確認を、メインセッションが進めます。</dd>
+            <dd>作業の開始、作業からの質問への回答、結果の確認を、メインセッションが進めます。</dd>
             <dt>承認した後も確認するもの</dt>
             <dd>コマンド、計画にない作業、元に戻せない変更、マージ。</dd>
           </dl>
-          <Fold open={flows.length > 0} title="手順ごとに、Kiroのワークフローを使う">
-            <p className="hint">
-              作業をいくつかの段に分け、段ごとに別のKiroが進めます。始まる前に、段の一覧を確認できます。通常より多くクレジットを使います。
-            </p>
-            {plan.steps
-              .filter((s) => s.kind !== 'agree')
-              .map((s) => (
+          {able.length === 0 ? null : (
+            <Fold open={flows.length > 0} title="手順ごとに、Kiroのワークフローを使う">
+              <p className="hint">
+                作業をいくつかの段に分け、段ごとに別のKiroが進めます。始まる前に、段の一覧を確認できます。通常より多くクレジットを使います。
+              </p>
+              {able.map((s) => (
                 <Checkbox
                   key={s.id}
                   checked={flows.includes(s.id)}
@@ -216,7 +220,8 @@ export function ProposedCard({
                   {s.title}
                 </Checkbox>
               ))}
-          </Fold>
+            </Fold>
+          )}
           <Alert>{action.general(['name', 'base'])}</Alert>
           <p className="mut">変更したい時は、下の入力欄に、そのまま書いてください。</p>
           {/* 初めて使うフォルダの設定は、読んでから許可してもらう。それ以外は、長い計画でもボタンを見せておく */}

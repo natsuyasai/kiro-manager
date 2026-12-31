@@ -2,6 +2,7 @@
 import { FIRST_PICK } from '../../shared/models.ts';
 import { homeId, homePlace, isHome } from '../../shared/places.ts';
 import { PANE } from '../../shared/states.ts';
+import { TOOL_IDS, toolFor } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type {
   Area,
@@ -179,6 +180,16 @@ export class Core {
       pick: FIRST_PICK,
       ...this.store.get('kv', 'settings'),
     };
+  }
+
+  /** このPCで見つかったツール */
+  get here(): ToolId[] {
+    return TOOL_IDS.filter((id) => this.options.tools[id] !== undefined);
+  }
+
+  /** プロジェクトのメインセッションか、ワークスペースの作業を進めるツール */
+  toolOf(x: Pick<Project | Place, 'tool'>): ToolId {
+    return toolFor(x.tool, this.here);
   }
 
   /** 作業の場所。登録したワークスペースか、プロジェクトのフォルダそのもの */

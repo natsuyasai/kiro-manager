@@ -95,7 +95,7 @@ function UndoList({
         {own.length === 0 ? null : <ul className="plain">{own.map(row)}</ul>}
         {other.length === 0 ? null : (
           <>
-            <h3>Kiroの編集機能以外による変更</h3>
+            <h3>編集機能以外による変更</h3>
             <p className="mut">
               コマンド、あなた、またはほかのプログラムが変更した可能性があります。差分を確認してから選んでください。
             </p>

@@ -103,7 +103,7 @@ export class Permits {
     const view: Ask = {
       id,
       ...who,
-      title: (title === '' ? 'Kiroから説明のない操作' : title).slice(0, 300),
+      title: (title === '' ? '説明のない操作' : title).slice(0, 300),
       command,
       cwd: at,
       files: filesOf(tool),

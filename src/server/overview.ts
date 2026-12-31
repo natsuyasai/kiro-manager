@@ -142,6 +142,7 @@ export class Overview {
             .map(([key, t]) => toolView(key, t))
         : [];
     return {
+      tool: a.tool,
       live: tailOf(a.live, 6000),
       ...(a.busy && s?.thinking !== undefined ? { thought: s.thinking } : {}),
       ...(subs.length === 0 ? {} : { subs }),
@@ -383,10 +384,13 @@ export class Overview {
       practice: this.#core.options.practice,
       sample: this.#core.options.sample,
       examples: this.#core.options.examples,
-      version: this.#core.options.tools.kiro?.version ?? '',
       settings: this.#core.settings(),
       ruleSet: this.#parts.book.setOf(null),
       models: this.#parts.models.items,
+      tools: this.#core.here.map((id) => ({
+        id,
+        version: this.#core.options.tools[id]?.version ?? '',
+      })),
       logDir: this.#parts.actors.trace.dir,
       riskyDir: this.riskyDir(),
       projects,

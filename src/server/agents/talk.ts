@@ -126,6 +126,8 @@ export class Session {
   /** このセッションで使ったクレジットと、そのうち前回の応答の分。知らせが届くまではnull */
   credits: number | null = null;
   lately = 0;
+  /** このセッションの、API料金での目安（米ドル）。知らせないツールではnull */
+  cost: number | null = null;
   /** Kiroが、古い会話を短くまとめた回数 */
   compacted = 0;
   /** 数え終わった知らせの番号。同じ応答を2回足さない */
@@ -267,6 +269,10 @@ export class Session {
       if (!this.turn && !this.side && this.#woke !== null)
         this.#host.woke(this.text.slice(this.#woke));
       this.#woke = null;
+    }
+    if (mark === 'cost') {
+      const usd = dig(u, '_meta', 'kiro', 'usd');
+      if (typeof usd === 'number' && Number.isFinite(usd) && usd >= 0) this.cost = usd;
     }
     if (mark === 'context_usage') {
       const used = dig(u, '_meta', 'kiro', 'usagePercentage');

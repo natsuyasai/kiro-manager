@@ -84,7 +84,7 @@ export function WhatChanges({ mode, place }: { mode: AreaMode; place: Look | Pla
       <Care>
         Gitがないため、このフォルダのファイルを直接変更します。
         {size === null || size.tooLarge
-          ? '大きいフォルダのため、バックアップするのは、Kiroの編集機能で変更するファイルだけです。コマンドによる変更は元に戻せません。'
+          ? '大きいフォルダのため、バックアップするのは、編集機能で変更するファイルだけです。コマンドによる変更は元に戻せません。'
           : `開始前に全体（${size.files}ファイル、${megabytes(size.bytes)}）をバックアップするため、後で差分を確認して元に戻せます。`}
       </Care>
       {size !== null && size.big.length > 0 ? (

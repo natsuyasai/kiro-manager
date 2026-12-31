@@ -74,4 +74,4 @@
       | コマンド         | 理由                     |
       | node test.mjs    | ルール: 確認「node *」   |
       | cat .kiro/a.json | 設定                     |
-      | git config core.hooksPath hooks | KiroかGitの設定 |
+      | git config core.hooksPath hooks | ツールかGitの設定 |

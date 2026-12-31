@@ -32,8 +32,10 @@ import { FinishCard } from './FinishCard.tsx';
 import { useFront } from '../browser/shell.ts';
 import { added } from '../../shared/kit.ts';
 import { KitButton } from '../common/Kit.tsx';
+import { TOOLS } from '../../shared/tools.ts';
 import { AsideButton, AsideDialog } from './Aside.tsx';
 import { AttachButton, Attachments, filesPasted, useAttaching, useDropping } from './Attach.tsx';
+import { canAt, toolOf } from '../common/tool.tsx';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
@@ -94,7 +96,15 @@ function TaskCard({
   const open = (): void => onOpen(task.id);
   switch (task.state) {
     case 'proposed':
-      return <StartCard key={task.id} {...shared} place={place} auto={project.auto} />;
+      return (
+        <StartCard
+          key={task.id}
+          {...shared}
+          can={canAt(view, task)}
+          place={place}
+          auto={project.auto}
+        />
+      );
     case 'plan':
       return <PlanCard {...shared} place={name} />;
     case 'question':
@@ -458,6 +468,7 @@ export function Chat({
   const [settling, setSettling] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const canAside = TOOLS[toolOf(view, project)].can.aside;
   const turns = turnsOf(view, project.id);
   const waiting = pressing(turns).length;
   // 入力や、途中の返事が届くたびに、長い会話の全部を描き直さないようにする
@@ -951,7 +962,7 @@ export function Chat({
                 toInput();
               }}
             />
-            <AsideButton onOpen={() => setAsideAt('')} />
+            {canAside ? <AsideButton onOpen={() => setAsideAt('')} /> : null}
             <AutoSwitch view={view} project={project} />
             <SkipSwitch project={project} />
             {tied !== undefined ? (

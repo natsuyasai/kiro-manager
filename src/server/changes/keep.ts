@@ -79,7 +79,7 @@ interface Book {
   /** full: 始める前に全部を保管した / edits: 編集の直前に1つずつ保管する */
   mode: 'full' | 'edits';
   before: Record<string, Hash>;
-  /** Kiroの編集機能が最後に書いた中身 */
+  /** 編集機能が最後に書いた中身 */
   edits: Record<string, Hash>;
   /** 最後に調べた時の、変わったファイルの中身 */
   after: Record<string, Hash>;
@@ -239,16 +239,16 @@ export class Keep {
       const before = own(b.before, rel);
       const last = own(b.edits, rel) ?? before;
       if (last === undefined) {
-        // 全部を保管した後にできたファイルは、Kiroの編集機能が作ったものではない
+        // 全部を保管した後にできたファイルは、編集機能が作ったものではない
         if (b.mode === 'full' && st !== undefined) {
-          return { ok: false, care: '作業の開始後に、Kiroの編集機能以外で作られたファイルです' };
+          return { ok: false, care: '作業の開始後に、編集機能以外で作られたファイルです' };
         }
         b.before[rel] = this.#store(rel);
         this.#save();
         return { ok: true };
       }
       if (this.#now(rel) === last) return { ok: true };
-      return { ok: false, care: '作業の開始後に、Kiroの編集機能以外で変更されたファイルです' };
+      return { ok: false, care: '作業の開始後に、編集機能以外で変更されたファイルです' };
     } catch (e) {
       return { ok: false, care: `変更前の内容をバックアップできません（${messageOf(e)}）` };
     }

@@ -2,6 +2,7 @@
 import { ChevronRight } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useToolName } from './tool.tsx';
 import type { Thinking, Thought as Text } from '../../shared/types.ts';
 import { ClientContext } from './client.ts';
 import type { Client } from './client.ts';
@@ -22,6 +23,7 @@ export function openedBy(client: Client): Set<string> {
 }
 
 function Body({ id, size }: Pick<Thinking, 'id'> & Partial<Thinking>): ReactNode {
+  const tool = useToolName();
   const client = useContext(ClientContext);
   const reading = useContext(ReadingContext);
   const [got, setGot] = useState<Omit<Text, 'id'> | null>(null);
@@ -80,7 +82,7 @@ function Body({ id, size }: Pick<Thinking, 'id'> & Partial<Thinking>): ReactNode
         ref={box}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 長い文を、キーボードでも送れるようにする
         tabIndex={0}
-        aria-label="Kiroが考えた内容"
+        aria-label={`${tool}が考えた内容`}
         onScroll={(e) => {
           const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
           stick.current = live && scrollHeight - scrollTop - clientHeight < NEAR;

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KIND_LABEL } from '../../shared/states.ts';
+import { TOOLS } from '../../shared/tools.ts';
+import type { Abilities } from '../../shared/tools.ts';
 import type { AreaMode, Look, Place, PlaceInput, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Card, Care, Field, Fold, QuietEnterContext } from '../common/parts.tsx';
@@ -20,6 +22,8 @@ const TITLE: Record<Task['kind'], string> = {
 };
 
 interface Props {
+  /** 作業を進めるツールに、できること */
+  can?: Abilities;
   task: Task;
   place: Place | null;
   /** 自動承認がオン */
@@ -27,7 +31,13 @@ interface Props {
   onDone: () => void;
 }
 
-export function StartCard({ task, place, auto = false, onDone }: Props): ReactNode {
+export function StartCard({
+  task,
+  place,
+  can = TOOLS.kiro.can,
+  auto = false,
+  onDone,
+}: Props): ReactNode {
   const action = useAction();
   const [title, setTitle] = useState(task.title);
   const [goal, setGoal] = useState(task.goal);
@@ -142,7 +152,7 @@ export function StartCard({ task, place, auto = false, onDone }: Props): ReactNo
               )}
             </div>
           )}
-          {task.kind === 'agree' ? null : <FlowChoice way={way} onChange={setWay} />}
+          {task.kind === 'agree' ? null : <FlowChoice can={can} way={way} onChange={setWay} />}
           <Alert>{action.general(['title', 'goal', 'done', 'name', 'base'])}</Alert>
           <div className="actions">
             <Button type="submit" tone="primary" disabled={action.busy}>

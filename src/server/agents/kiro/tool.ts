@@ -26,15 +26,17 @@ export const kiro: Maker = {
     const where = `次のファイルの登録を無効にしてから、再開してください: ${bad.join('、')}`;
     return new Fail('MCPサーバーが有効になっているため、Kiroを起動しませんでした', where);
   },
+  asksReads: false,
   rewrites: path.join('.kiro', 'agents'),
-  start({ program, data, practice, env, ...o }) {
+  start({ program, data, practice, own, ...o }) {
     return new KiroLink({
       ...o,
       name: 'Kiro',
       cmd: program.cmd,
       args: [...program.pre, 'acp', '--agent-engine=v3'],
       env: {
-        ...env,
+        ...process.env,
+        ...own,
         KIRO_AGENT_CONFIG_DIR: path.join(data, 'agents'),
         ...(practice ? { KM_PRACTICE: path.join(data, 'practice-') } : {}),
       },

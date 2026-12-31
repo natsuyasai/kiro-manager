@@ -129,7 +129,7 @@ export class Asides {
     going.actor.aside = true;
     try {
       const { pick } = this.#core.projectOf(project);
-      await going.tuner.apply(this.#parts.models.choice(pick));
+      await going.tuner.apply(this.#parts.models.choice(going.actor.tool, pick));
       const r = await going.session.prompt(text);
       const said = withoutBlocks(r.text).slice(0, MAX_ANSWER);
       const answer = said === '' ? '（本文なし）' : said;

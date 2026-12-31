@@ -1,4 +1,4 @@
-// Kiroへの指示の組み立て。書いた文が何であっても、アプリの決まりが欠けないこと。
+// セッションへの指示の組み立て。書いた文が何であっても、アプリの決まりが欠けないこと。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
 import { compose, lineChanges, pieces, tidy } from '../../src/shared/guides.ts';

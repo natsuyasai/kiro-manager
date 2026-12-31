@@ -1,6 +1,7 @@
 // Kiroの操作の並び。会話と、サブエージェントの中で使う。
 import { Check, CircleSlash, Hourglass, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useToolName } from './tool.tsx';
 import type { ToolView } from '../../shared/types.ts';
 
 const TOOL = {
@@ -15,15 +16,10 @@ const toolState = (s: string): (typeof TOOL)[keyof typeof TOOL] =>
     ? TOOL[s]
     : TOOL.pending;
 
-export function Tools({
-  tools,
-  label = 'Kiroの操作',
-}: {
-  tools: readonly ToolView[];
-  label?: string;
-}): ReactNode {
+export function Tools({ tools, label }: { tools: readonly ToolView[]; label?: string }): ReactNode {
+  const name = useToolName();
   return (
-    <ul className="plain tools" aria-label={label}>
+    <ul className="plain tools" aria-label={label ?? `${name}の操作`}>
       {tools.map((t) => {
         const { text, icon: Icon } = toolState(t.status);
         return (

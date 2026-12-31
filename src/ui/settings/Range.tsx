@@ -245,7 +245,7 @@ export function RangeChoice({
         </ul>
       </Fold>
       <p className="hint">
-        これからも確認: {ALWAYS_ASKS} 拒否した操作は、理由をKiroに伝え、「許可の履歴」に残します。
+        これからも確認: {ALWAYS_ASKS} 拒否した操作は、理由を伝え、「許可の履歴」に残します。
       </p>
       {asking === null ? (
         <Alert>{action.error}</Alert>

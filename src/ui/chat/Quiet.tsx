@@ -2,9 +2,11 @@
 import { Timer } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { modelLabel, modelName, resolvePick } from '../../shared/models.ts';
+import { modelLabel, modelName, resolvePick, standardFor } from '../../shared/models.ts';
 import { isQuiet, quietNote } from '../../shared/quiet.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import type { ActorView, ProjectView, View } from '../../shared/types.ts';
+import { toolOf } from '../common/tool.tsx';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, duration } from '../common/parts.tsx';
 
@@ -12,32 +14,37 @@ import { Alert, Button, duration } from '../common/parts.tsx';
 function usedName(view: View, project: ProjectView): string {
   const use = view.main?.use ?? null;
   if (use !== null && view.main?.stage === 'reply') return use.name;
+  const tool = toolOf(view, project);
+  const models = view.models[tool] ?? null;
   const { model } = resolvePick(
     project.pick ?? { model: '', effort: '' },
-    view.settings.pick,
-    view.models,
+    standardFor(tool, view.settings.pick),
+    models,
   );
-  return model === '' ? (use?.name ?? '') : modelName(model, view.models);
+  return model === '' ? (use?.name ?? '') : modelName(model, models, tool);
 }
 
 /** 再開する時のモデル。変えるとクレジットの倍率も変わるので、倍率も出し、選ばない限り変えない */
 export function ResumeModel({
   view,
+  project,
   value,
   onChange,
 }: {
   view: View;
+  project: ProjectView;
   value: string;
   onChange: (model: string) => void;
 }): ReactNode {
   const id = useId();
-  if (view.models === null) return null;
+  const models = view.models[toolOf(view, project)];
+  if (models === undefined) return null;
   return (
     <span className="resume-model">
       <label htmlFor={id}>再開する時のモデル</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">変えない</option>
-        {view.models.map((m) => (
+        {models.map((m) => (
           <option key={m.id} value={m.id}>
             {modelLabel(m)}
           </option>
@@ -62,24 +69,27 @@ export function QuietNotice({ view, project }: Props): ReactNode {
 function Notice({ view, project, main }: Props & { main: ActorView }): ReactNode {
   const action = useAction();
   const [model, setModel] = useState('');
-  const name = usedName(view, project);
+  const used = usedName(view, project);
+  const { name } = TOOLS[main.tool ?? toolOf(view, project)];
   const renew = async (): Promise<void> => {
     const change = model === '' ? {} : { model };
     if ((await action.run('renewMain', { project: project.id, ...change })) !== null) setModel('');
   };
   return (
-    <section className="kiro-quiet stack" aria-label="Kiroの応答待ち">
+    <section className="kiro-quiet stack" aria-label={`${name}の応答待ち`}>
       <p>
         <Timer size={16} aria-hidden="true" />{' '}
-        <b>{duration(main.quiet * 1000)}、Kiroから何も届いていません。</b>
-        {quietNote(main)}
+        <b>
+          {duration(main.quiet * 1000)}、{name}から何も届いていません。
+        </b>
+        {quietNote(main, name)}
       </p>
       <p className="mut">
-        {name === '' ? null : <>使っているモデル: {name}。</>}
-        再開しても、送信した文は残り、もう一度Kiroに渡します。
+        {used === '' ? null : <>使っているモデル: {used}。</>}
+        再開しても、送信した文は残り、もう一度渡します。
       </p>
       <div className="actions">
-        <ResumeModel view={view} value={model} onChange={setModel} />
+        <ResumeModel view={view} project={project} value={model} onChange={setModel} />
         <Button small disabled={action.busy} onClick={() => void renew()}>
           停止して続きから再開
         </Button>

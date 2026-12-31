@@ -1,6 +1,6 @@
 // 許可の判断。自動で通すのは「作業フォルダの中の、ふつうのファイルを読む・書く」だけ。残りは必ず本人に聞く。
 import path from 'node:path';
-import { CHANGES, DELETES, HIDDEN, HISTORY, NETWORK, weigh } from './auto.ts';
+import { CHANGES, DELETES, doubtsAbout, HIDDEN, HISTORY, NETWORK, weigh } from './auto.ts';
 import type { Weighed } from './auto.ts';
 import { inside, isUnder } from './inside.ts';
 import { foldPath } from '../common/proc.ts';
@@ -48,6 +48,8 @@ export interface Scope {
   busy?: boolean;
   /** 変更前のバックアップがない。上書きするコマンドは、元に戻せない */
   noBackup?: boolean;
+  /** 何も変えないと分かるコマンドは、聞かずに通す。そうしたコマンドも求めてくるツールで使う */
+  calm?: boolean;
   /** 自動承認がオン */
   auto?: boolean;
   /** 自動承認の範囲。なければ、知っているコマンドだけ */
@@ -79,7 +81,7 @@ const ruleTell = (wide: AutoRange | null, { note }: Decision): { tell?: string }
     ? {}
     : { tell: `利用者が決めた許可のルールで、この操作を拒否しました（${note}）。` };
 
-/** 範囲で拒否した。理由をKiroに伝えて、別の方法で続けさせる */
+/** 範囲で拒否した。理由を伝えて、別の方法で続けさせる */
 const refuse = (kinds: OpKind[], why: readonly string[]): Verdict => ({
   auto: 'reject',
   note: `${RANGE}${named(kinds)}は拒否`,
@@ -105,7 +107,7 @@ export function filesOf(tool: Json): string[] {
   return [...new Set(all.map(asText))];
 }
 
-// Kiroの編集機能は、操作の名前をcommandに入れて届ける
+// 編集機能は、操作の名前をcommandに入れて届ける
 const EDIT_NAMES = /^(create|str_?replace|insert|append|write|view)$/i;
 
 export function isCommand(tool: Json): boolean {
@@ -150,7 +152,7 @@ const HINTS: readonly [RegExp, string][] = [
     /\b(iex|invoke-expression|-enc|-encodedcommand|start-process|runas|setx|reg|schtasks)\b/i,
     'PCの設定の変更や、別のプログラムの起動をすることがあります',
   ],
-  [/\.kiro\b/i, HIDDEN],
+  [/\.(kiro|claude)\b/i, HIDDEN],
 ];
 
 /** コミットメッセージの中の言葉を、コマンドと取り違えないように除く。読めないコマンドは、そのまま返す */
@@ -199,7 +201,7 @@ export function settingOf(tool: Json, root: string, base: string): Setting {
   return { at, odd, kind };
 }
 
-const HIDDEN_NAME = /(^|[\s"'=:,;\\/(){}`$&|<>])\.(git|kiro)(?=$|[\s"'=:,;\\/(){}`$&|<>])/i;
+const HIDDEN_NAME = /(^|[\s"'=:,;\\/(){}`$&|<>])\.(git|kiro|claude)(?=$|[\s"'=:,;\\/(){}`$&|<>])/i;
 const NO_RULE = '許可のルールに合わないコマンドが含まれています';
 const TOO_LONG = 'コマンドが長すぎて、内容を確かめられません';
 /** 許可のルールがあっても、確認が残る種類 */
@@ -316,6 +318,12 @@ function judgeCommand(tool: Json, scope: Scope): Verdict {
   if (usual && (scope.remember ?? []).includes(command)) {
     return { auto: 'allow', note: '「この作業では次から確認しない」を選んだコマンド' };
   }
+  const { root } = scope;
+  if (
+    scope.calm === true &&
+    doubtsAbout(command, { root, cwd: setting.at, reading: true }).length === 0
+  )
+    return { auto: 'allow', note: '何も変えないコマンド' };
   return { auto: null, care };
 }
 
@@ -393,7 +401,7 @@ function toolKinds(tool: Json, scope: Scope, ruledIn: boolean): Found[] {
     out.push({ kind: k, why, ruled: false, within: false });
   };
   if (files.some((f) => isProtected(f, scope)))
-    add('guard', 'KiroかGitの設定か、このアプリの記録を使おうとしています');
+    add('guard', 'ツールかGitの設定か、このアプリの記録を使おうとしています');
   if (!ruledIn && files.some((f) => inside(scope.root, f) === null))
     add('outside', 'ワークスペースの外にあるファイルです');
   if (kind === 'delete' || kind === 'move') {
@@ -562,11 +570,13 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
   const places = files.map((f) => inside(root, f));
   const allowed = ruled(tool, scope, 'allow');
   if (allowed !== null && files.some((f) => isProtected(f, scope)))
-    return ask(`${allowed.note}に合いますが、KiroかGitの設定か、このアプリの記録なので確認します`);
+    return ask(
+      `${allowed.note}に合いますが、ツールかGitの設定か、このアプリの記録なので確認します`,
+    );
   if (reading && allowed !== null) return { auto: 'allow', note: allowed.note };
   if (places.includes(null) && allowed === null) return ask('ワークスペースの外にあるファイルです');
-  if (places.some((p) => p !== null && /(^|\/)(\.git|\.kiro)(\/|$)/i.test(p))) {
-    return ask('Kiroの設定かGitの管理ファイルを変えようとしています');
+  if (places.some((p) => p !== null && /(^|\/)(\.git|\.kiro|\.claude)(\/|$)/i.test(p))) {
+    return ask('ツールの設定かGitの管理ファイルを変えようとしています');
   }
   const mixes = kind === 'read' ? null : mixing(tool, scope);
   if (mixes !== null) return ask(mixes);

@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { isLive, isOpen, stateAfterReport } from '../../shared/states.ts';
 import { cutShortText, follow } from '../../shared/usage.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import { isHome } from '../../shared/places.ts';
 import type { Area, Message, Ops, Task } from '../../shared/types.ts';
 import { flowTool } from '../approvals/policy.ts';
@@ -11,6 +12,7 @@ import { againText, Fail, found, isPassing, must, reasonOf } from '../common/err
 import { WIN, killTree } from '../common/proc.ts';
 import { cut } from '../common/text.ts';
 import { placesIn } from '../common/values.ts';
+import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
 import type { Actor, ActorOptions } from '../agents/actors.ts';
 import { readReport, reportRule } from '../agents/blocks.ts';
@@ -90,6 +92,7 @@ export class Tasks {
       ? afterward(this.#parts.orders.take(t, this.#stuck.delete(t.id) ? 'cut' : 'after'))
       : '';
     const text = [left, order].filter((x) => x !== '').join('\n\n');
+    this.#fit(t);
     this.#core.setTask(t, {
       next: undefined,
       state: 'preparing',
@@ -99,6 +102,17 @@ export class Tasks {
       halt: null,
     });
     void this.#runTask(t, text);
+  }
+
+  /** 作業を進めるツールにできない進め方なら、1つの会話で進める。黙って変えず、会話に残す */
+  #fit(t: Task): void {
+    if (t.flow === undefined) return;
+    const { name, can } = TOOLS[this.#core.toolOf(this.#core.placeOf(t.place))];
+    if (t.rounds === undefined ? can.flows : can.goals) return;
+    delete t.flow;
+    delete t.rounds;
+    const text = `作業「${t.title}」は、${name}ではワークフローを使えないため、1つのセッションで進めます。`;
+    this.#core.log(t.project, 'manager', 'main', text, { task: t.id });
   }
 
   async #prepare(t: Task, w: Area): Promise<void> {
@@ -113,7 +127,8 @@ export class Tasks {
   /** 作業の会話。なければ始めて、これまでの経過を文に足す */
   async #taskActor(t: Task, w: Area, text: string): Promise<{ actor: Actor; text: string }> {
     const old = this.#parts.actors.running.get(t.id);
-    if (old !== undefined && !old.agent.dead) return { actor: old, text };
+    const tool = this.#core.toolOf(this.#core.placeOf(t.place));
+    if (old !== undefined && !old.agent.dead && old.tool === tool) return { actor: old, text };
     await this.#parts.actors.stopActor(t.id);
     this.#parts.own.forget(t.id);
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
@@ -124,7 +139,8 @@ export class Tasks {
     ];
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
       env: this.#parts.permits.gitEnv(t.project),
-      pick: () => this.#parts.models.choice(this.#core.placeOf(t.place).pick),
+      tool,
+      pick: () => this.#parts.models.choice(tool, this.#core.placeOf(t.place).pick),
       agentName: () => this.#core.placeOf(t.place).agent ?? '',
       onUse: (used) => this.#core.setTask(t, { used }),
       onChat: (chat, step) =>
@@ -142,9 +158,9 @@ export class Tasks {
           `作業「${t.title}」の${cutShortText(why)}`,
           { task: t.id },
         ),
-      onAsk: async (tool, session, sub) => {
+      onAsk: async (call, session, sub) => {
         const { remember, flow } = this.#core.taskOf(t.id);
-        const starts = flowTool(tool) === 'run' && session === actor.session?.id;
+        const starts = flowTool(call) === 'run' && session === actor.session?.id;
         // 計画は、もう利用者が承認している。同じことを2回は聞かない
         if (starts && flow?.approved === true) return true;
         const edits = w.mode === 'read' ? 'read' : 'free';
@@ -159,6 +175,7 @@ export class Tasks {
             root: w.dir,
             remember,
             edits,
+            calm: MAKERS[tool].asksReads,
             reads,
             fences,
             namesakes: home === null ? [] : own.namesakes(home),
@@ -166,7 +183,7 @@ export class Tasks {
             copy: w.mode === 'worktree',
           },
           w.cwd,
-          tool,
+          call,
           keep,
           (why) => void actor.agent.sessionOf(session)?.steer(why, () => undefined),
         );

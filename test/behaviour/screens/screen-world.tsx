@@ -279,7 +279,7 @@ class Acting extends FakeClient {
     } else if (op === 'closeTerm') {
       this.change((v) => ({ ...v, terms: v.terms.filter((t) => t.id !== args.id) }));
     } else if (op === 'loadModels') {
-      this.change((v) => ({ ...v, models: MODELS }));
+      this.change((v) => ({ ...v, models: { kiro: MODELS } }));
     }
   }
 

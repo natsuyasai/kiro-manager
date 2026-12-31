@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
+import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import type { Ops, SendKey, Theme, View } from '../../shared/types.ts';
 import { GuideSection } from './Guides.tsx';
 import { Groups } from './Groups.tsx';
@@ -24,7 +26,7 @@ const RULES: readonly [string, string][] = [
   ],
   [
     '計画',
-    '承認した計画の中の、作業の開始、Kiroへの回答、結果の確認は、メインセッションが進めます。計画にない作業、元に戻せない変更、初めて使うフォルダは、毎回確認します。',
+    '承認した計画の中の、作業の開始、作業への回答、結果の確認は、メインセッションが進めます。計画にない作業、元に戻せない変更、初めて使うフォルダは、毎回確認します。',
   ],
   [
     'コマンド',
@@ -200,7 +202,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           ))}
         </dl>
       </section>
-      <StandardSection pick={s.pick} models={view.models} />
+      <StandardSection pick={s.pick} models={view.models.kiro ?? null} />
       <section className="stack" aria-label="保存先">
         <h2>保存先</h2>
         <FolderSetting
@@ -220,12 +222,17 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
   );
 }
 
+/** 見つかった版。なければ、選べるようにする方法 */
+const versionOf = (view: View, id: ToolId): string =>
+  view.tools.find((t) => t.id === id)?.version ??
+  `見つかりません。${TOOLS[id].name}をインストールして、このアプリを起動し直すと選べます。`;
+
 export function SettingsPage({
   view,
   project = '',
 }: {
   view: View;
-  /** Kiroに送信する全文の例に使うプロジェクト */
+  /** 送信する全文の例に使うプロジェクト */
   project?: string;
 }): ReactNode {
   const action = useAction();
@@ -291,7 +298,7 @@ export function SettingsPage({
               </section>
             </>,
           ],
-          ['Kiroへの指示', <GuideSection key="guides" project={project} />],
+          ['セッションへの指示', <GuideSection key="guides" project={project} />],
           [
             '通知とインストール',
             <>
@@ -302,8 +309,8 @@ export function SettingsPage({
           [
             '記録と状態',
             <>
-              <section className="stack" aria-label="Kiroとのやり取りの記録">
-                <h2>Kiroとのやり取りの記録</h2>
+              <section className="stack" aria-label="ツールとのやり取りの記録">
+                <h2>ツールとのやり取りの記録</h2>
                 <p>
                   止まった原因を調べるために、やり取りの種類、順番、時刻、大きさだけを、1日1つのファイルに残します。文の中身、コマンド、パス、名前は残しません。7日分を超えると、古いものから消します。
                 </p>
@@ -313,8 +320,10 @@ export function SettingsPage({
                 <h2>現在の状態</h2>
                 <dl>
                   <dt>Kiro CLI</dt>
-                  <dd>{view.version}</dd>
-                  <dt>実行中のKiro</dt>
+                  <dd>{versionOf(view, 'kiro')}</dd>
+                  <dt>Claude Code</dt>
+                  <dd>{versionOf(view, 'claude')}</dd>
+                  <dt>実行中のセッション</dt>
                   <dd>{view.running}</dd>
                   <dt>変更前のバックアップ</dt>
                   <dd>{megabytes(view.kept)}（プロジェクト設定から削除できます）</dd>

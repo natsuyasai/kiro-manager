@@ -3,9 +3,11 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { GUIDE_MAX, tidy } from '../../shared/guides.ts';
 import { FROM_LABEL, guideProblem, NOTE_MAX, noteProblem, notesOf } from '../../shared/memory.ts';
-import type { KiroMemory, Note, ProjectView } from '../../shared/types.ts';
+import { TOOLS } from '../../shared/tools.ts';
+import type { KiroMemory, Note, ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
+import { toolOf } from '../common/tool.tsx';
 import { Alert, Button, ConfirmDialog, day, Field, FormDialog } from '../common/parts.tsx';
 
 const SAVED = '保存しました。次に送信するメッセージと、次に開始する作業から使います。';
@@ -185,7 +187,7 @@ function OwnMemories({ project }: { project: string }): ReactNode {
   );
 }
 
-export function ProjectMemory({ project }: { project: ProjectView }): ReactNode {
+export function ProjectMemory({ view, project }: { view: View; project: ProjectView }): ReactNode {
   /** 直している記憶。新しく足す時はnull */
   const [editing, setEditing] = useState<Note | null | undefined>(undefined);
   const notes = notesOf(project);
@@ -193,7 +195,7 @@ export function ProjectMemory({ project }: { project: ProjectView }): ReactNode 
     <section className="stack" aria-label="指示と記憶">
       <h2>指示と記憶</h2>
       <p className="mut">
-        このプロジェクトだけで使います。会話を始め直しても、なくなりません。Kiroに送信するので、パスワードなどは書かないでください。
+        このプロジェクトだけで使います。会話を始め直しても、なくなりません。AIに送信するので、パスワードなどは書かないでください。
       </p>
       <ProjectGuide key={project.id} project={project} />
       <h3>記憶</h3>
@@ -212,7 +214,9 @@ export function ProjectMemory({ project }: { project: ProjectView }): ReactNode 
       <div className="actions">
         <Button onClick={() => setEditing(null)}>記憶を追加</Button>
       </div>
-      <OwnMemories key={`own ${project.id}`} project={project.id} />
+      {TOOLS[toolOf(view, project)].can.memory ? (
+        <OwnMemories key={`own ${project.id}`} project={project.id} />
+      ) : null}
       {editing === undefined ? null : (
         <NoteDialog project={project.id} note={editing} onClose={() => setEditing(undefined)} />
       )}

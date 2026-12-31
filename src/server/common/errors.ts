@@ -1,4 +1,4 @@
-/** Kiroの側で起きた失敗。kindは画面に出す理由 */
+/** ツールの側で起きた失敗。kindは画面に出す理由 */
 export class Fail extends Error {
   readonly kind: string;
   constructor(kind: string, detail = '') {
@@ -8,13 +8,22 @@ export class Fail extends Error {
   }
 }
 
-const PASSING = new Set(['Kiroが途中で終了した', 'Kiroから応答がない']);
+const FELL = 'が途中で終了した';
+const SILENT = 'から応答がない';
+/** 始め直せば続けられるかもしれない失敗の、名前の作り方。nameは、画面での名前 */
+export const fell = (name: string): string => `${name}${FELL}`;
+export const silent = (name: string): string => `${name}${SILENT}`;
 /** 始め直せば続けられるかもしれない失敗。利用上限、サインイン、設定の誤りは、始め直しても直らない */
-export const isPassing = (e: unknown): boolean => e instanceof Fail && PASSING.has(e.kind);
-export const AGAIN = 'Kiroが途中で終了したため、1回だけ自動で再開します。';
-const NO_ANSWER = 'Kiroから応答がなかったため、1回だけ自動で再開します。';
-export const againText = (e: unknown): string =>
-  e instanceof Fail && e.kind === 'Kiroから応答がない' ? NO_ANSWER : AGAIN;
+export const isPassing = (e: unknown): boolean =>
+  e instanceof Fail && (e.kind.endsWith(FELL) || e.kind.endsWith(SILENT));
+const RETRY = 'ため、1回だけ自動で再開します。';
+export const AGAIN = `Kiro${FELL}${RETRY}`;
+export function againText(e: unknown): string {
+  if (!isPassing(e) || !(e instanceof Fail)) return AGAIN;
+  return e.kind.endsWith(SILENT)
+    ? `${e.kind.slice(0, -SILENT.length)}から応答がなかった${RETRY}`
+    : `${e.kind}${RETRY}`;
+}
 
 /** 今はできない操作や、入力の誤り。文をそのまま画面に出す */
 export class Bad extends Error {

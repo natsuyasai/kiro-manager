@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kiroセッション管理  [--practice | --sample] [--root 場所] [--kiro 場所] [--port 番号] [--no-open]
+// Kiroセッション管理  [--practice | --sample] [--root 場所] [--kiro 場所] [--claude 場所] [--port 番号] [--no-open]
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,6 +11,7 @@ import type { Program } from './common/core.ts';
 import { systemDirs, within } from './projects/place.ts';
 import { dataHome } from './common/home.ts';
 import { WIN } from './common/proc.ts';
+import type { ToolId } from '../shared/tools.ts';
 import { makeSamples, sampleTexts } from './samples.ts';
 import { AddressBook } from './address.ts';
 import type { Mode } from './address.ts';
@@ -35,33 +36,66 @@ function stop(text: string): never {
 
 const PRACTICE_MARK = '.practice';
 
-function findKiro(practice: boolean): Program {
-  if (practice) {
-    // まとめた後はJavaScript、作っている間はTypeScriptのまま動かす
-    const built = path.join(HERE, 'practice-agent.js');
-    const file = fs.existsSync(built) ? built : path.join(HERE, '..', 'practice', 'agent.ts');
-    return { cmd: process.execPath, pre: [file], version: '練習用の模擬Kiro' };
-  }
-  const given = option('--kiro');
-  const candidates: string[] = [];
-  if (given === undefined) {
-    const where = spawnSync(WIN ? 'where.exe' : 'which', ['kiro-cli'], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
-    candidates.push(...where.stdout.split(/\r?\n/).filter((l) => l !== ''));
-    const local = process.env['LOCALAPPDATA'];
-    if (WIN && local !== undefined) candidates.push(path.join(local, 'Kiro-Cli', 'kiro-cli.exe'));
-  } else candidates.push(given);
+/** 練習の相手。まとめた後はJavaScript、作っている間はTypeScriptのまま動かす */
+function practiceOf(built: string, source: string, version: string): Program {
+  const ready = path.join(HERE, built);
+  const file = fs.existsSync(ready) ? ready : path.join(HERE, '..', 'practice', source);
+  return { cmd: process.execPath, pre: [file], version };
+}
+
+/** PATHの中か、いつもの場所にあるファイル。見つかった順 */
+function whereIs(name: string, usual: readonly string[]): string[] {
+  const where = spawnSync(WIN ? 'where.exe' : 'which', [name], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  return [...where.stdout.split(/\r?\n/).filter((l) => l !== ''), ...usual];
+}
+
+/** 動かせるファイルと、その版。Windowsでは、exeだけを直接起動する */
+function program(candidates: readonly string[]): Program | undefined {
   const cmd = candidates.find((c) => fs.existsSync(c) && (!WIN || /\.exe$/i.test(c)));
-  if (cmd === undefined) {
-    return stop(
-      'kiro-cli.exe が見つかりません。start.cmd --kiro "kiro-cli.exeのパス" で起動してください。',
-    );
-  }
+  if (cmd === undefined) return undefined;
   const v = spawnSync(cmd, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
   const version = /\d+\.\d+\.\d+/.exec(`${v.stdout}${v.stderr}`)?.[0] ?? '不明';
   return { cmd, pre: [], version };
+}
+
+function findKiro(): Program | undefined {
+  const given = option('--kiro');
+  if (given !== undefined) return program([given]) ?? stop(`見つかりません: ${given}`);
+  const local = process.env['LOCALAPPDATA'];
+  const usual = WIN && local !== undefined ? [path.join(local, 'Kiro-Cli', 'kiro-cli.exe')] : [];
+  return program(whereIs('kiro-cli', usual));
+}
+
+function findClaude(): Program | undefined {
+  if (flag('--no-claude')) return undefined;
+  const given = option('--claude');
+  if (given !== undefined) return program([given]) ?? stop(`見つかりません: ${given}`);
+  const exe = WIN ? 'claude.exe' : 'claude';
+  const all = whereIs('claude', [path.join(os.homedir(), '.local', 'bin', exe)]);
+  // npmで入れた時は、PATHにあるのは入口の.cmdだけ。本体のexeは、その隣のフォルダの中にある
+  const inside = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', exe];
+  return program(all.flatMap((c) => [c, path.join(path.dirname(c), ...inside)]));
+}
+
+/** このPCで使えるツール。1つもなければ、始めない */
+function findTools(practice: boolean): Partial<Record<ToolId, Program>> {
+  if (practice)
+    return {
+      kiro: practiceOf('practice-agent.js', 'agent.ts', '練習用の模擬Kiro'),
+      claude: practiceOf('practice-claude.js', 'claude.ts', '練習用の模擬Claude Code'),
+    };
+  const [kiro, claude] = [findKiro(), findClaude()];
+  if (kiro === undefined && claude === undefined)
+    return stop(
+      'kiro-cli.exe も claude.exe も見つかりません。start.cmd --kiro "kiro-cli.exeのパス" か、start.cmd --claude "claude.exeのパス" で起動してください。',
+    );
+  return {
+    ...(kiro === undefined ? {} : { kiro }),
+    ...(claude === undefined ? {} : { claude }),
+  };
 }
 
 /** 日本語の名前や読み取り専用のファイルでも消せるよう、1つずつ消す。リンクの先はたどらない */
@@ -158,7 +192,7 @@ async function main(): Promise<void> {
   const home = dataHome();
   const mode: Mode = practice ? 'practice' : sample ? 'sample' : 'data';
   const data = path.join(home, mode);
-  const kiro = findKiro(practice);
+  const tools = findTools(practice);
   if (practice) resetPractice(data);
   fs.mkdirSync(data, { recursive: true });
   if (practice) fs.writeFileSync(path.join(data, PRACTICE_MARK), '');
@@ -168,7 +202,7 @@ async function main(): Promise<void> {
   const manager = new Manager({
     store,
     data,
-    tools: { kiro },
+    tools,
     practice,
     sample,
     examples,
@@ -183,7 +217,7 @@ async function main(): Promise<void> {
   const quit = async (code = 0): Promise<void> => {
     if (going) return;
     going = true;
-    say('\nKiroを停止して、アプリを終了します…');
+    say('\nセッションを停止して、アプリを終了します…');
     await manager.close();
     store.close();
     process.exit(code);
@@ -210,9 +244,9 @@ async function main(): Promise<void> {
     onQuit: () => void quit(),
   });
   const kind = practice
-    ? '（練習モード。Kiroもクレジットも使いません）'
+    ? '（練習モード。AIもクレジットも使いません）'
     : sample
-      ? '（サンプルのワークスペースで、本物のKiroを使います）'
+      ? '（サンプルのワークスペースで、本物のツールを使います）'
       : '';
   say(`
   Kiroセッション管理${kind}
@@ -220,7 +254,7 @@ async function main(): Promise<void> {
   画面: ${url}
   既定のフォルダ: ${manager.root}
 
-  このウィンドウを閉じると、Kiroも停止します。終了する時は、画面の「アプリを終了」か Ctrl+C を使ってください。
+  このウィンドウを閉じると、動いているセッションも停止します。終了する時は、画面の「アプリを終了」か Ctrl+C を使ってください。
   URLには今回だけ使える鍵が入っています。ほかの人に渡さないでください。
 `);
   if (address.temporary && address.wanted !== null) {

@@ -14,6 +14,7 @@ import { Alert, Button, Care, clock, duration, Field, Fold, Prose } from '../com
 import { Reply } from '../common/Reply.tsx';
 import { Subs } from '../common/Subs.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
+import { toolOfTask, ToolScope, useToolName } from '../common/tool.tsx';
 import { Tools } from '../common/Tools.tsx';
 import { OlderNote, useOlder } from './older.tsx';
 
@@ -41,11 +42,12 @@ function Order({ m, live }: { m: Message; live: boolean }): ReactNode {
 }
 
 function Line({ entry, live }: { entry: Entry; live: boolean }): ReactNode {
+  const name = useToolName();
   switch (entry.kind) {
     case 'text':
       return (
         <li className="said">
-          <span className="sr">Kiro: </span>
+          <span className="sr">{name}: </span>
           <Reply top={3}>{entry.text}</Reply>
           {entry.at === undefined ? null : <time dateTime={entry.at}>{clock(entry.at)}</time>}
         </li>
@@ -74,7 +76,7 @@ function Line({ entry, live }: { entry: Entry; live: boolean }): ReactNode {
       return (
         <li className="event">
           <div>
-            <Fold title="アプリがKiroに渡した文">
+            <Fold title={`アプリが${name}に渡した文`}>
               <pre>{entry.message.text}</pre>
             </Fold>
           </div>
@@ -90,6 +92,7 @@ const inLine = (task: TaskView): boolean => task.state === 'queued' || task.next
 /** 今していること。止めるボタンも、ここに置く */
 function Now({ task, step }: { task: TaskView; step: StepTalk | undefined }): ReactNode {
   const action = useAction();
+  const name = useToolName();
   const waits = inLine(task);
   if (!isLive(task.state) && !task.checking && !waits) return null;
   const { act } = task;
@@ -103,10 +106,10 @@ function Now({ task, step }: { task: TaskView; step: StepTalk | undefined }): Re
       : task.checking
         ? 'このアプリが、変更とテスト結果を検査しています'
         : task.state === 'preparing'
-          ? '作業フォルダを準備し、Kiroを起動しています'
+          ? `作業フォルダを準備し、${name}を起動しています`
           : step !== undefined && step.state !== 'running'
             ? 'この段は終わり、ほかの段が進んでいます'
-            : 'Kiroが作業を実行しています';
+            : `${name}が作業を実行しています`;
   return (
     <>
       <p className="with-button thinking">
@@ -121,8 +124,8 @@ function Now({ task, step }: { task: TaskView; step: StepTalk | undefined }): Re
       {waits && task.why !== '' ? <p className="mut">{task.why}</p> : null}
       {isQuiet(act) ? (
         <Care>
-          {duration(act.quiet * 1000)}
-          、Kiroから応答がありません。{act.stage === undefined ? null : quietNote(act)}
+          {duration(act.quiet * 1000)}、{name}から応答がありません。
+          {act.stage === undefined ? null : quietNote(act, name)}
           続くようなら、停止してから再開してください。モデルは、ワークスペースの「モデルとエフォート」で変えられます。
         </Care>
       ) : null}
@@ -152,8 +155,8 @@ function Cut({ task, count }: { task: TaskView; count: number }): ReactNode {
   );
 }
 
-/** 送った指示が、いつKiroに読まれるか */
-function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean): string {
+/** 送った指示が、いつ読まれるか */
+function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean, name: string): string {
   if (inLine(task)) return '今ある指示に足して、始まる時に、まとめて渡します。';
   if (task.checking) return '検査が終わると送信できます。';
   if (!isLive(task.state)) return '送信すると、このセッションが続きを始めます。';
@@ -165,10 +168,10 @@ function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean): str
   if (step !== undefined && step.state !== 'running')
     return 'この段は動いていないため、ワークフローが終わった後に渡します。';
   if (task.talk?.steers === false)
-    return 'このKiroは途中で受け取れないため、今の応答が終わった後に渡します。';
+    return `この${name}は途中で受け取れないため、今の応答が終わった後に渡します。`;
   return task.asking
-    ? '作業を止めずに渡します。Kiroは、許可に答えた後に読みます。'
-    : '作業を止めずに渡します。Kiroは、今の操作が終わると読みます。';
+    ? `作業を止めずに渡します。${name}は、許可に答えた後に読みます。`
+    : `作業を止めずに渡します。${name}は、今の操作が終わると読みます。`;
 }
 
 function Composer({
@@ -183,6 +186,7 @@ function Composer({
   onRequest: (() => void) | undefined;
 }): ReactNode {
   const action = useAction();
+  const name = useToolName();
   const [text, setText, sent] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
   if (task.state === 'proposed') return null;
   if (!isOpen(task.state) && !inLine(task)) {
@@ -220,7 +224,7 @@ function Composer({
         value={text}
         onChange={setText}
         onSend={() => void send()}
-        hint={hintFor(task, step, away)}
+        hint={hintFor(task, step, away, name)}
         error={action.error ?? undefined}
       />
       <div className="actions end">
@@ -292,9 +296,11 @@ export function TalkLog({
       {entries.length === 0 && !older.missing ? <p className="mut">まだありません。</p> : null}
       <ol className="plain">
         <ReadingContext value={measure}>
-          {entries.map((e) => (
-            <Line key={e.id} entry={e} live={live} />
-          ))}
+          <ToolScope tool={toolOfTask(view, task)}>
+            {entries.map((e) => (
+              <Line key={e.id} entry={e} live={live} />
+            ))}
+          </ToolScope>
         </ReadingContext>
         {task.state === 'unread' && step === undefined && last !== undefined ? (
           <li>
@@ -328,10 +334,12 @@ export function TalkFoot({
     (e) => e.kind === 'order' && isUnread(e.message),
   ).length;
   return (
-    <div className="talk-foot">
-      <Now task={task} step={step} />
-      <Cut task={task} count={unread} />
-      <Composer key={step?.id ?? ''} task={task} step={step} away={away} onRequest={onRequest} />
-    </div>
+    <ToolScope tool={toolOfTask(view, task)}>
+      <div className="talk-foot">
+        <Now task={task} step={step} />
+        <Cut task={task} count={unread} />
+        <Composer key={step?.id ?? ''} task={task} step={step} away={away} onRequest={onRequest} />
+      </div>
+    </ToolScope>
   );
 }

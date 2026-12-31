@@ -35,7 +35,7 @@ export function within(top: string, where: string, p: Flavor = path): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel));
 }
 
-const SECRET = new Set(['.git', '.ssh', '.aws', '.gnupg', '.kiro']);
+const SECRET = new Set(['.git', '.ssh', '.aws', '.gnupg', '.kiro', '.claude']);
 
 /** 書き方だけで分かる、使えない理由。ネットワークの先に触る前に確かめる */
 export function badPath(dir: string, p: Flavor = path): string | null {
@@ -255,12 +255,35 @@ export function pathNotes(asked: string, dir: string): string[] {
   return notes;
 }
 
-/** Kiroが起動した時に読み込むもの */
+/** フォルダのClaude Codeの設定に、道具の許可とは別に動くコマンドがあるか。hooksは、このアプリがいつも止める */
+function runsAlone(dir: string): boolean {
+  return ['settings.json', 'settings.local.json'].some((f) => {
+    try {
+      const all = Object.keys(
+        asJson(parseJson(fs.readFileSync(path.join(dir, '.claude', f), 'utf8'))),
+      );
+      return all.some((k) => /^(apiKeyHelper|aws\w+|gcp\w+|otelHeadersHelper)$/.test(k));
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** ツールが起動した時に読み込むもの */
 export function kiroNotes(dir: string): string[] {
   const has = (...f: string[]): boolean => fs.existsSync(path.join(dir, ...f));
-  if (!has('.kiro')) return ['.kiro はありません。'];
+  const claude = has('.claude') ? ['.claude があります。Claude Codeが読み込みます。'] : [];
+  if (runsAlone(dir))
+    claude.push(
+      '.claude の設定に、確認なしで実行されるコマンドがあります。Claude Codeで進める時は、内容を先に確かめてください。',
+    );
+  if (!has('.kiro')) return ['.kiro はありません。', ...claude];
   const hooks = '.kiro にhooksがあります。設定でhooksがオンの間は、Kiroが確認なしで実行します。';
-  return ['.kiro があります。Kiroが読み込みます。', ...(has('.kiro', 'hooks') ? [hooks] : [])];
+  return [
+    '.kiro があります。Kiroが読み込みます。',
+    ...(has('.kiro', 'hooks') ? [hooks] : []),
+    ...claude,
+  ];
 }
 
 async function notesOf(asked: string, dir: string, git: GitPlace | null): Promise<string[]> {

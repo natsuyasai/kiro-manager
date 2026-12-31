@@ -53,7 +53,7 @@ export function bench(
     reopen: () => Keep.open(root, store, limits),
   };
 }
-/** Kiroの編集機能がするのと同じ順。許可の前に確かめ、書き、終わりを知らせる */
+/** 編集機能がするのと同じ順。許可の前に確かめ、書き、終わりを知らせる */
 export function edit(b: Bench, file: string, body: Buffer | string | null): void {
   if (!b.keep.guard(file).ok) b.keep.hold(file);
   if (body === null) fs.rmSync(path.join(b.root, file));

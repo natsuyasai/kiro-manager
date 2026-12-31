@@ -1,4 +1,6 @@
 // モデルとエフォートの選び方。画面の選択肢と、アプリの確かめ方で、同じ決まりを使う。
+import { FIRST_TOOL, TOOLS } from './tools.ts';
+import type { ToolId } from './tools.ts';
 import type { KiroPick, KiroUse, ModelItem } from './types.ts';
 
 /** 何も選んでいない。既定を使う */
@@ -6,6 +8,7 @@ export const NO_PICK: KiroPick = { model: '', effort: '' };
 /** モデルの代わりに選ぶ、「Kiroの設定に従う」 */
 export const FOLLOW = '@kiro';
 export const FOLLOW_TEXT = 'Kiroの設定に従う';
+export const followText = (tool: ToolId): string => `${TOOLS[tool].name}の設定に従う`;
 /** 依頼ごとに、Kiroがモデルを選ぶ。Kiroの一覧での番号 */
 export const AUTO = 'auto';
 /** 初めの既定。Autoの間はエフォートを使わないが、ほかのモデルを選んだ時のために持っておく */
@@ -38,7 +41,11 @@ export function fitEffort(effort: string, { levels }: ModelItem): string {
   return known.findLast((e) => rank(e) < want) ?? known[0] ?? '';
 }
 
-/** 実際にKiroへ指定するもの。モデルが空なら、何も指定しない */
+/** そのツールの既定。アプリ設定の既定はKiroのもの。ほかのツールは、そのツールの設定に従う */
+export const standardFor = (tool: ToolId, standard: KiroPick): KiroPick =>
+  tool === FIRST_TOOL ? standard : { model: FOLLOW, effort: '' };
+
+/** 実際にツールへ指定するもの。モデルが空なら、何も指定しない */
 export function resolvePick(pick: KiroPick, standard: KiroPick, items: Items): KiroPick {
   const own = pick.model !== '';
   const model = own ? pick.model : standard.model;
@@ -57,7 +64,7 @@ export function pickProblem({ model, effort }: KiroPick, items: Items): string |
   }
   if (items === null) return 'モデルの一覧を読み込んでから選んでください。';
   const item = itemOf(model, items);
-  if (item === undefined) return `選んだモデル「${model}」は、今のKiroの一覧にありません。`;
+  if (item === undefined) return `選んだモデル「${model}」は、今の一覧にありません。`;
   if (effort === '' || item.levels.includes(effort)) return null;
   return `エフォート「${effort}」は、${item.name}では使えません。`;
 }
@@ -77,9 +84,9 @@ export const modelLabel = ({ name, rate }: ModelItem): string =>
   rate === null ? name : `${name}（クレジット ${rate}倍）`;
 
 /** 番号から、短い名前にする */
-export const modelName = (model: string, items: Items): string =>
+export const modelName = (model: string, items: Items, tool: ToolId = FIRST_TOOL): string =>
   model === FOLLOW
-    ? FOLLOW_TEXT
+    ? followText(tool)
     : (itemOf(model, items)?.name ?? (model === AUTO ? 'Auto' : model));
 
 export const usageText = ({ name, effort }: KiroUse): string =>

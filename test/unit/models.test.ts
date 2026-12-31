@@ -216,13 +216,13 @@ const some = (items: ModelItem[]): Offer => ({ model: 'a', items, effort: '', le
 describe('一覧を覚える', () => {
   test('今のモデルだけの一覧が届いても、全部の一覧を消さない', () => {
     const models = new Models({ core: { touch: () => undefined } } as unknown as Parts);
-    models.note(some([A]));
-    expect(models.items).toEqual([A]);
-    models.note(some(ALL));
-    models.note(some([A]));
-    expect(models.items).toEqual(ALL);
-    models.note(some([A, B]));
-    expect(models.items).toEqual([A, B]);
+    models.note('kiro', some([A]));
+    expect(models.items.kiro).toEqual([A]);
+    models.note('kiro', some(ALL));
+    models.note('kiro', some([A]));
+    expect(models.items.kiro).toEqual(ALL);
+    models.note('kiro', some([A, B]));
+    expect(models.items.kiro).toEqual([A, B]);
   });
 });
 

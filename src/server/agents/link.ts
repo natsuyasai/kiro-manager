@@ -5,7 +5,7 @@ import type { ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { CodeLook, CutShort, KiroMemory, SandboxState } from '../../shared/types.ts';
-import { Fail, messageOf } from '../common/errors.ts';
+import { Fail, fell, messageOf, silent } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import { descendants, killTree, procs, same } from '../common/proc.ts';
 import type { Proc } from '../common/proc.ts';
@@ -104,7 +104,7 @@ export abstract class Link implements Host {
     child.on('exit', (code) => {
       o.trace.note(`終了 code=${code}`);
       // こちらから終わらせた時は、途中で終了したことにしない。自動で再開させてしまう
-      const fallen = new Fail(`${o.name}が途中で終了した`, `code=${code}`);
+      const fallen = new Fail(fell(o.name), `code=${code}`);
       this.#die(this.#stopping === null ? fallen : new Fail(STOPPED));
     });
     const reader = new LineReader();
@@ -202,7 +202,7 @@ export abstract class Link implements Host {
     this.o.trace.note(`${this.o.name}が文を受け取らない`);
     setTimeout(() => {
       if (this.#dead !== null || this.#stopping !== null) return;
-      this.abort(new Fail(`${this.o.name}が途中で終了した`, '文を受け取らなくなりました'));
+      this.abort(new Fail(fell(this.o.name), '文を受け取らなくなりました'));
     }, DEAF_MS);
   }
 
@@ -214,7 +214,7 @@ export abstract class Link implements Host {
         this.waiting.delete(id);
         this.o.trace.note(`待つのをやめた #${String(id)}`);
         const waited = `${what}で、${Math.round((ms ?? 0) / 1000)}秒待ちました`;
-        reject(new Fail(`${this.o.name}から応答がない`, waited));
+        reject(new Fail(silent(this.o.name), waited));
       };
       const timer = ms === undefined ? undefined : setTimeout(giveUp, ms);
       this.waiting.set(id, { resolve, reject, timer });

@@ -17,6 +17,8 @@ export interface Abilities {
   memory: boolean;
   /** 会話を進めるエージェントの切り替え */
   agents: boolean;
+  /** このアプリの設定で、hooksを使うかを選べる。選べないツールでは、いつも使わない */
+  hooks: boolean;
 }
 
 export interface ToolInfo {
@@ -25,7 +27,7 @@ export interface ToolInfo {
   can: Abilities;
 }
 
-export type ToolId = 'kiro';
+export type ToolId = 'kiro' | 'claude';
 
 export const TOOLS: Record<ToolId, ToolInfo> = {
   kiro: {
@@ -38,9 +40,39 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
       code: true,
       memory: true,
       agents: true,
+      hooks: true,
+    },
+  },
+  claude: {
+    name: 'Claude Code',
+    can: {
+      flows: false,
+      goals: false,
+      aside: false,
+      backs: false,
+      code: false,
+      memory: false,
+      agents: false,
+      hooks: false,
     },
   },
 };
 
+export const TOOL_IDS: readonly ToolId[] = ['kiro', 'claude'];
+export const isTool = (v: unknown): v is ToolId => TOOL_IDS.some((id) => id === v);
+
 /** 選んでいない時と、前の版の記録で使うもの */
 export const FIRST_TOOL: ToolId = 'kiro';
+
+/** このPCで見つかったツール */
+export interface ToolHere {
+  id: ToolId;
+  version: string;
+}
+
+/**
+ * 使うツール。選んでいなければKiro。KiroがこのPCになければ、見つかったもの。
+ * 前の版の記録には選んだものがないので、Kiroのまま続く
+ */
+export const toolFor = (chosen: ToolId | undefined, here: readonly ToolId[]): ToolId =>
+  chosen ?? (here.includes(FIRST_TOOL) ? FIRST_TOOL : (here[0] ?? FIRST_TOOL));

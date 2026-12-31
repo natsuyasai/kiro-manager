@@ -54,14 +54,16 @@ export async function addWorktree(
   const base = (await git(repo.top, ['rev-parse', `refs/heads/${repo.base}^{commit}`])).trim();
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   await git(repo.top, [...NO_HOOK, 'worktree', 'add', '-b', branch, dir, base]);
-  // Gitに入れていない.kiroのファイルは写らないので写す。MCPの設定は写さない
+  // Gitに入れていない、ツールの設定のファイルは写らないので写す。MCPの設定は写さない
   const copied: CopiedFile[] = [];
-  const kiros = ['.kiro', ...(repo.sub === '' ? [] : [`${repo.sub}/.kiro`])];
-  const others = ['--literal-pathspecs', 'ls-files', '-o', '-z', '--', ...kiros];
+  const own = ['.kiro', '.claude', 'CLAUDE.md', 'CLAUDE.local.md'];
+  const kept = [...own, ...(repo.sub === '' ? [] : own.map((f) => `${repo.sub}/${f}`))];
+  const others = ['--literal-pathspecs', 'ls-files', '-o', '-z', '--', ...kept];
   for (const rel of splitZero(await git(repo.top, others))) {
     const from = path.join(repo.top, rel);
     const to = path.join(dir, rel);
-    if (/mcp\.json$/i.test(rel) || fs.existsSync(to)) continue;
+    // .claude/worktrees は、ほかのセッションの作業用コピー
+    if (/mcp\.json$|(^|\/)\.claude\/worktrees\//i.test(rel) || fs.existsSync(to)) continue;
     const st = fs.lstatSync(from);
     if (!st.isFile() || st.size > MAX_COPY) continue;
     fs.mkdirSync(path.dirname(to), { recursive: true });
