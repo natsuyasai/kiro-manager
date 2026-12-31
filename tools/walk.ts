@@ -16,7 +16,8 @@ const x = await launch({ app: path.join(ROOT, 'dist/app.js'), env: { KM_PAGES: p
 await x.makeFirst();
 x.project = (await x.view()).projects[0]?.id ?? '';
 for (const name of ['backend', 'frontend']) {
-  const dir = path.join(x.data, 'places', name);
+  const dir = path.join('C:/work', name);
+  fs.mkdirSync(dir, { recursive: true });
   await x.do('addPlace', { ...PLAIN, project: x.project, name, dir, base: 'main' });
   fs.writeFileSync(path.join(dir, 'ask.mjs'), "import r from 'node:readline/promises';const q=r.createInterface({input:process.stdin,output:process.stdout});const a=await q.question('お名前は？ ');console.log(`\\u001b[32mこんにちは、${a}さん\\u001b[0m \\u001b[38;2;255;170;60m細かい色\\u001b[0m`);q.close();");
 }
@@ -68,6 +69,8 @@ await part('main', async () => {
   console.log(`CHECK dialog after Ctrl+K in terminal: ${await p.locator('dialog[open]').count()}`);
   await p.keyboard.press('Control+c'); await wait(800);
   await type(p, 'cls'); await type(p, 'node ask.mjs'); await type(p, '山田'); await type(p, 'node --version');
+  await p.getByLabel('開くフォルダ').selectOption({ label: 'backend' });
+  await p.getByRole('textbox', { name: /^ターミナルの入力/ }).focus();
   await shot(p, '8-nice');
   await p.getByRole('treeitem', { name: /^backend/ }).click();
   await shot(p, '6-place');
