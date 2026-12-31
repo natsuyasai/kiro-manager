@@ -28,7 +28,12 @@ Q = [
     ('orders', 'orders_carry', 'onlyOnce', NG),
     ('undo', 'undo_before', 'editAsks canRedo', OK),
     ('undo', 'undo_before', 'undoAsks', NG),
+    # 元に戻す前の確認はあるが、修正の依頼の後の検査と、再適用の後で、利用者の変更が作業の変更に混ざる版
+    ('undo', 'undo_restart', 'editAsks canRedo', OK),
+    ('undo', 'undo_restart', 'undoAsks', NG),
     ('undo', 'undo_now', 'undoAsks editAsks canRedo', OK),
+    # 分かっていて、そのままにしているもの。README.md
+    ('undo', 'undo_now', 'undoAsksDuring', NG),
     # Claude Code、ツールの切り替え、ターミナル
     ('claude', 'claude_before', 'neverHangs', OK),
     *[('claude', 'claude_before', p, NG) for p in 'ownResult handedNotStopped'.split()],

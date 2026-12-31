@@ -1,4 +1,5 @@
 // 始まった作業のセッション。指示を渡し、報告を受け取る。
+import fs from 'node:fs';
 import path from 'node:path';
 import { isLive, isOpen, stateAfterReport } from '../../shared/states.ts';
 import { cutShortText, follow } from '../../shared/usage.ts';
@@ -7,7 +8,7 @@ import type { ToolId } from '../../shared/tools.ts';
 import { isHome } from '../../shared/places.ts';
 import type { Area, Message, Ops, Task } from '../../shared/types.ts';
 import { flowTool } from '../approvals/policy.ts';
-import { noCheck } from '../changes/checks.ts';
+import { noCheck, unchecked } from '../changes/checks.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, found, isPassing, must, reasonOf } from '../common/errors.ts';
 import { WIN, killTree } from '../common/proc.ts';
@@ -97,6 +98,8 @@ export class Tasks {
       ? afterward(this.#parts.orders.take(t, this.#stuck.delete(t.id) ? 'cut' : 'after'))
       : '';
     const text = [left, order].filter((x) => x !== '').join('\n\n');
+    // 結果を見せてから、ここまでに変わった分は、作業の変更ではない。この後の検査で、作業の変更に混ぜない
+    if (t.check !== null && !unchecked(t)) this.#noteLater(t);
     this.#core.setTask(t, {
       next: undefined,
       state: 'preparing',
@@ -106,6 +109,12 @@ export class Tasks {
       halt: null,
     });
     void this.#runTask(t, text);
+  }
+
+  #noteLater(t: Task): void {
+    const area = this.#core.store.get('area', t.area ?? '');
+    if (area === undefined || area.gone || !fs.existsSync(area.dir)) return;
+    this.#parts.areas.keepOf(area)?.noteLater();
   }
 
   /**

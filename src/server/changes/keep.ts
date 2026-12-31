@@ -475,9 +475,13 @@ export class Keep {
       const after = own(b.after, rel);
       if (after === undefined) throw new Error('戻せる変更がありません');
       const now = this.#now(rel);
-      if (!force && (now !== after || !this.#byKiro(rel, after))) return 'changed';
+      const mine = now === after && this.#byKiro(rel, after);
+      if (!force && !mine) return 'changed';
       // 先に今の中身を保管して記録し、それから書き換える
-      b.undone[rel] = this.#store(rel);
+      const kept = this.#store(rel);
+      b.undone[rel] = kept;
+      // 上書きして戻した、Kiroのものでない中身は、再適用した後も、聞くまで上書きしない
+      if (!mine) b.later = { ...b.later, [rel]: kept };
       delete b.after[rel];
       this.#save();
       this.#put(rel, own(b.before, rel) ?? null);

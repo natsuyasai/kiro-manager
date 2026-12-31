@@ -1733,6 +1733,15 @@ export const appSteps: Steps<AppWorld> = {
     const { text } = (await (await (await w.tool()).fetch(at)).json()) as { text: string };
     expect(text).toMatch(/^[+-]/m);
   },
+  '作業「{}」の検査が終わり、変わったファイルに「{}」が加わる': async (w, title, file) => {
+    const x = await w.tool();
+    const has = (t: TaskView): boolean =>
+      t.title === title && t.state === 'check' && !t.checking && t.check !== null;
+    await x.until(
+      (v) => v.tasks.findLast((t) => has(t) && (t.check?.files ?? []).some((f) => f.file === file)),
+      `作業「${title}」の変わったファイルに「${file}」`,
+    );
+  },
   '「{}」は、編集機能以外による変更と分かる': async (w, file) => {
     const files = (await w.view()).tasks.at(-1)?.check?.files ?? [];
     expect(files.filter((f) => f.origin === 'unknown').map((f) => f.file)).toEqual([file]);

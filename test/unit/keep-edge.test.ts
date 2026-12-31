@@ -237,6 +237,33 @@ describe('読めないファイルと、別に記録するフォルダ', () => {
     expect(fs.readFileSync(path.join(b.root, '資料/b.txt'), 'utf8')).toBe('人のファイル');
   });
 
+  test('上書きして戻した人の変更を再適用した後も、聞くまで上書きしない', () => {
+    const b = bench({ 'a.txt': '1' });
+    // コマンドが変えたファイル。編集機能は通っていない
+    write(b.root, 'a.txt', 'コマンド');
+    b.keep.scan();
+    write(b.root, 'a.txt', '人が直した');
+    expect(b.keep.undo(['a.txt'], false).changed).toEqual(['a.txt']);
+    expect(b.keep.undo(['a.txt'], true).done).toEqual(['a.txt']);
+    expect(b.keep.redo(['a.txt']).done).toEqual(['a.txt']);
+    expect(fs.readFileSync(path.join(b.root, 'a.txt'), 'utf8')).toBe('人が直した');
+    expect(b.reopen().undo(['a.txt'], false)).toEqual({ done: [], changed: ['a.txt'], failed: [] });
+    expect(fs.readFileSync(path.join(b.root, 'a.txt'), 'utf8')).toBe('人が直した');
+  });
+  test('作業がもう一度動き出す前に控えた、人の変更は、次の検査の後も、聞くまで上書きしない', () => {
+    const b = bench({ 'a.txt': '1', 'b.txt': '1' });
+    write(b.root, 'a.txt', 'コマンド');
+    b.keep.scan();
+    write(b.root, 'a.txt', '人が直した');
+    write(b.root, 'b.txt', '人が直した');
+    b.keep.noteLater();
+    expect(b.keep.scan().map((f) => f.file)).toEqual(['a.txt', 'b.txt']);
+    expect(b.keep.undo(['a.txt', 'b.txt'], false).changed).toEqual(['a.txt', 'b.txt']);
+    // Kiroがその後に書き直したものは、聞かずに戻せる
+    write(b.root, 'b.txt', 'コマンドがもう一度');
+    b.keep.scan();
+    expect(b.keep.undo(['b.txt'], false).done).toEqual(['b.txt']);
+  });
   test('見るだけの調べ方は、記録を変えない。その後も、人が変えたファイルは聞くまで上書きしない', () => {
     const b = bench({ 'a.txt': '1', 'b.txt': '1' });
     edit(b, 'a.txt', 'Kiro');
