@@ -128,6 +128,18 @@ export const toolSteps: Steps<AppWorld> = {
       model: pickText(model),
       effort: pickText(effort),
     }),
+  'メインセッションのモデルを「{}」、エフォートを「{}」にしようとすると、「{}」と断られる': async (
+    w,
+    model,
+    effort,
+    why,
+  ) => {
+    const x = await w.tool();
+    const pick = { model: pickText(model), effort: pickText(effort) };
+    await expect(x.do('setPick', { project: x.project, place: null, ...pick })).rejects.toThrow(
+      why,
+    );
+  },
   'Claude Codeの既定のモデルを「{}」にしようとすると、「{}」と断られる': async (w, model, why) => {
     const x = await w.tool();
     await expect(x.do('setStandard', { tool: 'claude', model, effort: '' })).rejects.toThrow(why);

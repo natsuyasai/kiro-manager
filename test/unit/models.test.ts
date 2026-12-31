@@ -309,6 +309,30 @@ describe('既定を使う', () => {
     );
   });
 
+  prop.prop([
+    fc.constantFrom('kiro', 'claude'),
+    fc.constantFrom(...EFFORTS),
+    fc.constantFrom(A, B, C),
+  ])(
+    '既定が「ツールの設定に従う」の間は、既定のエフォートを残しておくだけで、何も指定しない。モデルを選んだ所では、その値を使う',
+    (tool, effort, chosen) => {
+      const standard = { model: FOLLOW, effort };
+      expect(standardProblem(standard, ALL, tool)).toBeNull();
+      // 従う所では、エフォートも指定しない
+      expect(resolvePick(NO_PICK, standard, ALL)).toEqual(NO_PICK);
+      expect(resolvePick(NONE, standard, ALL)).toEqual(NO_PICK);
+      // 従う所に、エフォートだけは選べない
+      expect(pickProblem({ model: FOLLOW, effort }, ALL)).toContain('先にモデルを');
+      expect(pickProblem({ model: '', effort }, ALL)).toContain('先にモデルを');
+      // モデルだけを選んだ所では、残しておいた値を、モデルにあるものに合わせて使う
+      const own = { model: chosen.id, effort: '' };
+      expect(resolvePick(own, standard, ALL)).toEqual({
+        model: chosen.id,
+        effort: fitEffort(effort, chosen),
+      });
+    },
+  );
+
   test('名前', () => {
     expect(modelName('auto', null)).toBe('Auto');
     expect(modelName(FOLLOW, null)).toBe('Kiroの設定に従う');
