@@ -57,7 +57,8 @@ A = {
                         wildGuardHoldsBefore=NG, wildGuardHolds=OK, someAllow='例がある'),
     'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, allNow=OK, used='例がある'),
     'copies': dict(neverCutOffBefore=NG, staysBefore=NG, alone=OK, allNow=OK, used='例がある'),
-    'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, used='例がある'),
+    'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, ruleHeldBefore=NG, ruleHeld=OK, noRuleNoAsk=OK,
+                   used='例がある'),
     'names': dict(landsBefore=NG, landsNow=OK, landsDeep=NG, used='例がある'),
 }
 

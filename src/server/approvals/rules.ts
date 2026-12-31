@@ -5,7 +5,7 @@ import { EFFECT_LABEL } from '../../shared/rules.ts';
 import type { Rule, RuleEffect, RuleTarget } from '../../shared/types.ts';
 import { foldPath, WIN } from '../common/proc.ts';
 import { homeDir, realAhead } from '../projects/place.ts';
-import { matchPath, matchText } from './patterns.ts';
+import { matchPath, matchText, spread } from './patterns.ts';
 import { parseCommand } from './shell.ts';
 import { bare, readings, rough } from './wraps.ts';
 import type { Command, Word } from './shell.ts';
@@ -203,6 +203,40 @@ export function fileRule(
   const within = foldPath(real).startsWith(foldPath(top + path.sep));
   const rel = within ? slashes(path.relative(top, real)) : null;
   return decide(rules, effect, target, [forms], filePattern(root, rel));
+}
+
+/** パターンが、フォルダか、その中のどれかに合うことがあるか。迷う時は、あるとみなす */
+function reaches(pattern: string, dir: string): boolean {
+  const names = dir.split('/');
+  return spread(pattern.replace(/(?<=.)\/+$/, '')).some((p) => {
+    const parts = p.split('/');
+    for (const [i, name] of names.entries()) {
+      const part = parts[i];
+      // パターンのほうが短い。フォルダの上を指していて、中にも合うかもしれない
+      if (part === undefined || part.includes('**')) return true;
+      if (!matchPath(part, name, true)) return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * フォルダの中を探す操作に、当たるかもしれない、読み取りの拒否か確認のルール。
+ * 探す操作は、フォルダを指して届くので、中のファイルに合うルールを、フォルダの名前だけでは見つけられない。
+ * 完全なパスで書いていないパターンは、どの深さのフォルダにも合うので、いつも当たるとみなす
+ */
+export function searchRule(rules: readonly Placed[], root: string, dir: string): Decision | null {
+  const { wide } = fileForms(root, dir);
+  for (const rule of rules) {
+    if (rule.effect === 'allow' || !covers(rule, 'fs_read')) continue;
+    if (rule.match.length === 0) return { rule, note: ruleNote(rule) };
+    const hit = rule.match.find((m) => {
+      const p = anchored(m, root);
+      return !isFull(p) || wide.some((form) => isFull(form) && reaches(p, form));
+    });
+    if (hit !== undefined) return { rule, note: ruleNote(rule, hit) };
+  }
+  return null;
 }
 
 // ── そのほか ──

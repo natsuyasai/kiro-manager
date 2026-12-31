@@ -19,6 +19,7 @@ import {
   fileRule,
   mayDeny,
   otherRule,
+  searchRule,
   webRule,
 } from './rules.ts';
 import type { Decision, Placed } from './rules.ts';
@@ -393,6 +394,7 @@ function judgeWide(
 }
 
 const NO_WAY_BACK = 'バックアップがなく、後で元に戻せません';
+const MAY_SEARCH = '読み取りを拒否か確認にしたファイルも、探すかもしれません';
 /** 変更前のバックアップを作れなかった編集。1つずつ確認すると、利用者に伝えてある */
 const unsaved = ({ edits, noBackup }: Scope): boolean => edits === 'ask' && noBackup === true;
 
@@ -554,14 +556,14 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
   const files = filesOf(tool);
   const kind = tool['kind'];
   const reading = kind === 'read' || kind === 'search';
-  // フォルダ全体を探す操作は、フォルダそのものを指して届く。読むのを断るか確認するルールがあれば、当たるものも探すかもしれない
-  const guarded = (scope.rules ?? []).some(
-    (r) => r.effect !== 'allow' && r.capability === 'fs_read',
-  );
+  // 探す操作は、フォルダを指して届く。読むのを断るか確認するルールが、その中のファイルに当たるかもしれなければ、確認する
+  const guarded =
+    kind === 'search' && files.some((f) => searchRule(scope.rules ?? [], root, f) !== null);
   const whole = (r: string, f: string): boolean =>
     kind === 'search' && foldPath(path.resolve(root, f)) === foldPath(path.resolve(r));
-  const readable = (f: string): boolean =>
-    [root, ...reads].some((r) => inside(r, f) !== null || (whole(r, f) && !guarded));
+  const within = (f: string): boolean =>
+    [root, ...reads].some((r) => inside(r, f) !== null || whole(r, f));
+  const readable = (f: string): boolean => within(f) && !guarded;
   if (edits === 'read' && (kind === 'edit' || kind === 'delete' || kind === 'move')) {
     return { auto: 'reject', note: '調査だけの作業のため、変更は自動で拒否します' };
   }
@@ -569,7 +571,9 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
   if (asked !== null) return ask(asked.note);
   if (wide !== null) {
     const near = reading && files.length > 0 && files.every(readable);
-    return near ? { auto: 'allow', note: '自動' } : judgeToolWide(tool, scope, wide);
+    if (near) return { auto: 'allow', note: '自動' };
+    const v = judgeToolWide(tool, scope, wide);
+    return v.auto === 'allow' && guarded ? ask(MAY_SEARCH) : v;
   }
   if (webOf(tool) !== null) {
     const web = ruled(tool, scope, 'allow');
@@ -579,8 +583,7 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
   if (reading && files.every(readable)) {
     return { auto: 'allow', note: '自動' };
   }
-  if (kind === 'search' && guarded && files.every((f) => whole(root, f)))
-    return ask('読み取りを拒否か確認にしたファイルも、探すかもしれません');
+  if (guarded && files.every(within)) return ask(MAY_SEARCH);
   const places = files.map((f) => inside(root, f));
   const allowed = ruled(tool, scope, 'allow');
   if (allowed !== null && files.some((f) => isProtected(f, scope)))

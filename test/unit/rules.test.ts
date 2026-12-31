@@ -12,6 +12,7 @@ import type { Scope, Verdict } from '../../src/server/approvals/policy.ts';
 import type { Placed } from '../../src/server/approvals/rules.ts';
 import type { Json } from '../../src/server/common/json.ts';
 import { WIN } from '../../src/server/common/proc.ts';
+import { RANGES } from '../../src/shared/range.ts';
 import { patternsOf, ruleName, ruleProblem } from '../../src/shared/rules.ts';
 import type { RuleBody, RuleEffect, RuleTarget } from '../../src/shared/types.ts';
 import { tempDir } from '../support/places.ts';
@@ -384,6 +385,64 @@ describe('ファイルとWebのルール', () => {
 });
 
 const yaml = (...lines: string[]): string => `rules:\n${lines.map((l) => `  - ${l}\n`).join('')}`;
+
+describe('読み取りのルールと、フォルダの中を探す操作', () => {
+  const find = (dir: string, rules: Placed[], scope: Partial<Scope> = {}): Verdict =>
+    judge({ kind: 'search', rawInput: { path: dir, pattern: 'k' } }, { root, rules, ...scope });
+  const src = path.join(root, 'src');
+  const modes: Partial<Scope>[] = [
+    {},
+    { auto: true },
+    { auto: true, range: RANGES.work.range },
+    { auto: true, range: RANGES.most.range },
+  ];
+  test('拒否か確認のルールが当たるファイルを探すかもしれない時は、どの範囲でも確認する', () => {
+    const all: Placed[] = [
+      rule('deny', 'fs_read', ['src/secret/**']),
+      rule('ask', 'fs_read', ['**/*.env']),
+      rule('deny', 'filesystem', ['src/secret/**']),
+      rule('deny', 'fs_read', [`${slash(root)}/src/secret/**`]),
+    ];
+    for (const r of all)
+      for (const scope of modes) {
+        expect(find(src, [r], scope).auto, r.match[0]).toBeNull();
+        expect(find(path.join(src, 'secret'), [r], scope).auto, r.match[0]).toBeNull();
+        expect(find(root, [r], scope).auto, r.match[0]).not.toBe('allow');
+      }
+    expect(care(find(src, [all[0] ?? deny()]))).toContain('探すかもしれません');
+    // フォルダそのものに合う拒否のルールは、今までどおり拒否する
+    const whole = rule('deny', 'fs_read', [`${slash(root)}/**`]);
+    for (const scope of modes) expect(find(src, [whole], scope).auto).toBe('reject');
+  });
+  test('読み取りのルールがないか、探す所に届かないルールなら、今までどおり聞かない', () => {
+    const far: Placed[][] = [
+      [],
+      [rule('allow', 'fs_read', ['docs/**'])],
+      [rule('deny', 'fs_write', ['src/secret/**'])],
+      [rule('deny', 'shell', ['rm *'])],
+      [rule('deny', 'fs_read', [`${slash(root)}/docs/**`])],
+      [rule('deny', 'fs_read', [`${slash(out)}/**`])],
+    ];
+    for (const rules of far)
+      for (const scope of modes) expect(find(src, rules, scope).auto).toBe('allow');
+  });
+  test('許可のルールより、拒否のルールが当たるかもしれないことが強い', () => {
+    const rules = [
+      rule('allow', 'fs_read', ['src/**']),
+      rule('deny', 'fs_read', ['src/secret/**']),
+    ];
+    for (const scope of modes) expect(find(src, rules, scope).auto).toBeNull();
+  });
+  prop.prop([relPath, fc.constantFrom<RuleEffect>('deny', 'ask'), fc.constantFrom(...modes)])(
+    '拒否か確認のルールが合うファイルの、上のフォルダを探す操作は、許可にならない',
+    (rel, effect, scope) => {
+      const r = rule(effect, 'fs_read', [rel]);
+      const dirs = rel.split('/').slice(0, -1);
+      for (let i = 0; i <= dirs.length; i++)
+        expect(find(path.join(root, ...dirs.slice(0, i)), [r], scope).auto).not.toBe('allow');
+    },
+  );
+});
 
 describe('permissions.yamlを読む', () => {
   test('公式の例を読める', () => {
