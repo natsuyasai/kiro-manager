@@ -13,6 +13,7 @@ import {
   judge,
   settingOf,
 } from '../../src/server/approvals/policy.ts';
+import { RANGES } from '../../src/shared/range.ts';
 import { tempDir } from '../support/places.ts';
 import { relPath } from './arbitraries.ts';
 
@@ -336,6 +337,22 @@ describe('許可の判断', () => {
     expect(judge(file('read', 'a.md'), scope).auto).toBe('allow');
     const auto = { ...scope, auto: true };
     expect(judge(file('edit', 'a.md'), auto).auto).toBeNull();
+  });
+});
+
+describe('終わりに点や空白を付けた、設定のフォルダの名前', () => {
+  // Windowsは、名前の終わりの点と空白を無視する。「.claude.」は「.claude」と同じフォルダ
+  const names = ['.claude./settings.json', '.git /config', '.kiro. ./a.json', 'src/.git./config'];
+  test('編集は、どの範囲でも、聞かずには通さない', () => {
+    for (const name of names) {
+      expect(judge(file('edit', name), { root }).auto, name).toBeNull();
+      expect(judge(file('edit', name), { root, auto: true }).auto, name).toBeNull();
+      for (const n of ['work', 'most'] as const)
+        expect(
+          judge(file('edit', name), { root, auto: true, range: RANGES[n].range }).auto,
+        ).not.toBe('allow');
+    }
+    expect(judge(file('edit', 'src/a.git./x'), { root }).auto).toBe('allow');
   });
 });
 

@@ -1,6 +1,15 @@
 // 許可の判断。自動で通すのは「作業フォルダの中の、ふつうのファイルを読む・書く」だけ。残りは必ず本人に聞く。
 import path from 'node:path';
-import { CHANGES, DELETES, doubtsAbout, HIDDEN, HISTORY, NETWORK, weigh } from './auto.ts';
+import {
+  CHANGES,
+  DELETES,
+  doubtsAbout,
+  HIDDEN,
+  HISTORY,
+  isHidden,
+  NETWORK,
+  weigh,
+} from './auto.ts';
 import type { Weighed } from './auto.ts';
 import { inside, isUnder } from './inside.ts';
 import { foldPath } from '../common/proc.ts';
@@ -522,7 +531,8 @@ function isProtected(file: string, { root, own }: Scope): boolean {
   const rel = inside(root, full);
   if (rel === null && own !== undefined)
     if (isUnder(own, full) || inside(own, full) !== null) return true;
-  return HIDDEN_NAME.test(rel ?? full);
+  // Windowsは、名前の終わりの点と空白を無視する。「.claude.」も同じフォルダ
+  return HIDDEN_NAME.test(rel ?? full) || isHidden((rel ?? full).replaceAll('\\', '/'));
 }
 
 /** 変えようとしている、ワークスペースと同じ名前の別のフォルダ */
@@ -592,7 +602,7 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
     );
   if (reading && allowed !== null) return { auto: 'allow', note: allowed.note };
   if (places.includes(null) && allowed === null) return ask('ワークスペースの外にあるファイルです');
-  if (places.some((p) => p !== null && /(^|\/)(\.git|\.kiro|\.claude)(\/|$)/i.test(p))) {
+  if (places.some((p) => p !== null && isHidden(p))) {
     return ask('ツールの設定かGitの管理ファイルを変えようとしています');
   }
   const mixes = kind === 'read' ? null : mixing(tool, scope);
