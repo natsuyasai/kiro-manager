@@ -2566,8 +2566,6 @@ export const appSteps: Steps<AppWorld> = {
         '渡した文',
       );
     },
-  '会話に「{}」とは出ていない': async (w, text) =>
-    expect((await w.view()).msgs.filter((m) => m.text.includes(text))).toEqual([]),
   'メインセッションのIDは、前と同じ': async (w) =>
     expect((await w.view()).projects[0]?.chat?.id).toBe(w.chatId),
   'メインセッションの最後の返事は、正しく読めている': async (w) =>
