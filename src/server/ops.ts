@@ -305,7 +305,11 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   undo: (a) => ({ ...files(a), force: yes(a, 'force') }),
   redo: files,
   cleanup: (a) => ({ ...byId(a), sure: yes(a, 'sure') }),
-  openTerm: (a) => ({ ...byProject(a), place: a['place'] === null ? null : text(a, 'place') }),
+  openTerm: (a) => ({
+    ...byProject(a),
+    place: a['place'] === null ? null : text(a, 'place'),
+    shell: a['shell'] === null ? null : text(a, 'shell'),
+  }),
   typeTerm: words,
   resizeTerm: (a) => ({ ...byId(a), cols: whole(a, 'cols'), rows: whole(a, 'rows') }),
   closeTerm: byId,
