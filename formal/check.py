@@ -53,6 +53,9 @@ Q = [
     ('checks', 'checks_before', 'noStuck', OK),
     *[('checks', 'checks_before', p, NG) for p in 'oneTest stopStops freshOnly'.split()],
     ('checks', 'checks_now', 'oneTest stopStops freshOnly noStuck', OK),
+    # Linuxでは、閉じたターミナルのシェルが終わるまでの間に、フォルダ名を変えられる。まだ直していない
+    ('terms', 'terms_linux', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
+    ('terms', 'terms_linux', 'neverHurt', NG),
     # モデルが動いていることの確かめ。破れるはず
     *[('tasks', 'tasks_now', p, NG) for p in ('sawAllDone', 'sawFull')],
     *[('requests', 'requests_now', p, NG) for p in ('sawAllOver', 'sawAuto')],
@@ -69,7 +72,7 @@ A = {
     'permissions': dict(denyWins=OK, pushStops=OK, deniedKindStops=OK, askHolds=OK, guardHolds=OK, offAsks=OK, sameForTools=OK,
                         readingChangesNothing=OK, offIgnoresRange=OK, noKeepAsksBefore=NG, noKeepAsks=OK,
                         fixNeverLooser=OK, guardReadAsks=NG, someAllow='例がある'),
-    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, inRootBefore=NG, storeBadBefore=NG, asAskedBefore=NG, allNow=OK, rootFreeStart=NG, used='例がある'),
+    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, inRootBefore=NG, showBefore=NG, storeBadBefore=NG, asAskedBefore=NG, allNow=OK, rootFreeStart=NG, used='例がある'),
     'copies': dict(neverCutOffBefore=NG, staysBefore=NG, unmergedBefore=NG, alone=OK, allNow=OK, used='例がある', usedDrop='例がある'),
     'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, used='例がある'),
     'names': dict(landsBefore=NG, landsFencedBefore=NG, landsNow=OK, landsDeep=NG, used='例がある'),
