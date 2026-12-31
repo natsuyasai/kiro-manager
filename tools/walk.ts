@@ -31,7 +31,7 @@ async function page(w: number, h: number): Promise<Page> {
 const tab = async (p: Page, name: string): Promise<void> => { await p.getByRole('tab', { name }).click(); await wait(500); };
 const idle = async (): Promise<void> => { await x.until((v) => v.projects[0]?.main === 'idle' && v.msgs.length > 1, 'idle', 60000); };
 async function tour(p: Page, key: string, text: string): Promise<void> {
-  await p.getByRole('button', { name: 'アプリ設定' }).click(); await wait(600);
+  await p.getByRole('button', { name: 'アプリ設定', exact: true }).click(); await wait(600);
   await shot(p, `${key}-1-general`);
   await tab(p, '許可とルール'); await shot(p, `${key}-2-rules`);
   await p.getByRole('heading', { name: /のhooks$/ }).scrollIntoViewIfNeeded(); await shot(p, `${key}-2b-hooks`);
@@ -41,7 +41,7 @@ async function tour(p: Page, key: string, text: string): Promise<void> {
   await wait(1500); await idle(); await wait(1200);
   await shot(p, `${key}-4-chat`);
   await part(`${key}-info`, async () => {
-    await p.getByRole('tab', { name: 'プロジェクトの情報' }).click(); await wait(800);
+    await p.locator('.pane').getByRole('button', { name: 'プロジェクトの情報' }).click(); await wait(800);
     await shot(p, `${key}-5-info`);
     await p.locator('.pane').evaluate((e) => e.scrollTo(0, 600)); await shot(p, `${key}-6-info2`);
   });
@@ -56,7 +56,7 @@ await part('first', async () => {
   console.log(`CHECK chosen ${String((await x.view()).settings.tool)} dialogs=${await p.locator('dialog[open]').count()}`);
   await shot(p, 'a3-started');
   await tour(p, 'c', '短い挨拶を返してください');
-  await p.getByRole('button', { name: 'アプリ設定' }).click(); await wait(600);
+  await p.getByRole('button', { name: 'アプリ設定', exact: true }).click(); await wait(600);
   await p.getByRole('radio', { name: 'Kiro' }).click(); await wait(500);
   await shot(p, 'b1-confirm');
   await p.getByRole('dialog').getByRole('button', { name: 'Kiroに変更' }).click(); await wait(1000);
