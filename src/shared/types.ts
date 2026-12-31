@@ -1241,6 +1241,8 @@ export interface View {
   logDir: string;
   /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト。なければnull */
   riskyDir: string | null;
+  /** 起動の時に指定されたが、既定のフォルダにしなかったフォルダと、その理由。なければnull */
+  rootKept: { asked: string; why: string } | null;
   projects: ProjectView[];
   /** 前の版で一覧から外したものと、削除しきれなかったもの */
   shelf: ShelfProject[];

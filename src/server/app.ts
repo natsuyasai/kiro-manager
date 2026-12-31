@@ -216,7 +216,10 @@ async function main(): Promise<void> {
     wtRoot: sample ? path.join(data, 'kw') : path.join(os.homedir(), 'kw'),
     root: path.resolve(sample ? path.join(data, 'projects') : (given ?? firstRoot())),
   });
-  if (given !== undefined && !sample) manager.setRoot(path.resolve(given));
+  const kept =
+    given !== undefined && !sample
+      ? manager.startRoot(path.resolve(given), path.resolve(firstRoot()))
+      : null;
   await manager.recover();
 
   let going = false;
@@ -267,6 +270,11 @@ async function main(): Promise<void> {
     say(`  注意: いつものアドレス（http://127.0.0.1:${address.wanted}）を、ほかのプログラムが使っているため、今回だけ別のアドレスで開きました。
   インストールしたアプリからは開けません。ほかのプログラムを終了してから起動し直すと、元に戻ります。
   戻らない時は、${entry('start')} --port 番号 で、いつものアドレスを変えられます。
+`);
+  }
+  if (kept !== null) {
+    say(`  注意: 指定したフォルダ（${kept.asked}）は、既定のフォルダにしませんでした。${kept.why}
+  既定のフォルダは、前のまま（${manager.root}）です。
 `);
   }
   const risky = manager.riskyDir();

@@ -35,6 +35,9 @@ const view = fc
       main: live,
       // 値がない時は、項目ごとなくなる
       riskyDir: fc.option(words, { nil: undefined }),
+      rootKept: fc.option(fc.record({ asked: words, why: words }, { noNullPrototype: true }), {
+        nil: undefined,
+      }),
     },
     { noNullPrototype: true },
   )

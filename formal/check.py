@@ -106,7 +106,7 @@ A = {
                         wildGuardHoldsBefore=NG, wildGuardHolds=OK, someAllow='例がある'),
     'imports': dict(neverLooserBefore=NG, neverLooser=OK, pushStops=OK, guardHolds=OK, onlyAllowsDropped=OK,
                     hostHeldBefore=NG, hostHeld=OK, otherHostFree=OK, used='例がある'),
-    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, inRootBefore=NG, showBefore=NG, storeBadBefore=NG, asAskedBefore=NG, allNow=OK, rootFreeStart=NG, used='例がある'),
+    'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, inRootBefore=NG, showBefore=NG, storeBadBefore=NG, asAskedBefore=NG, allNow=OK, rootStartBefore=NG, used='例がある'),
     'copies': dict(neverCutOffBefore=NG, staysBefore=NG, unmergedBefore=NG, alone=OK, allNow=OK, used='例がある', usedDrop='例がある'),
     'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, ruleHeldBefore=NG, ruleHeld=OK, noRuleNoAsk=OK,
                    used='例がある'),

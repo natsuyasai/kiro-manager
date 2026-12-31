@@ -222,8 +222,10 @@ export class Manager {
   get root(): string {
     return this.#parts.settings.root;
   }
-  setRoot(root: string): void {
-    this.#parts.settings.setRoot(root);
+  /** 起動の時に指定された、既定のフォルダ。使わなかった時は、指定と理由を返す */
+  startRoot(asked: string, first: string): { asked: string; why: string } | null {
+    this.#parts.settings.startRoot(asked, first);
+    return this.#parts.settings.kept;
   }
   /** このアプリを展開したフォルダの中にある、既定のフォルダかプロジェクト */
   riskyDir(): string | null {

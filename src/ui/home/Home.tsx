@@ -259,6 +259,12 @@ export function Home({
           の「新しい版に入れ替える」の手順で移動してください。
         </Care>
       ) : null}
+      {view.rootKept !== null ? (
+        <Care>
+          起動の時に指定したフォルダ（{view.rootKept.asked}）は、既定のフォルダにしませんでした。
+          {view.rootKept.why}既定のフォルダは、前のまま（{view.settings.root}）です。
+        </Care>
+      ) : null}
       {first ? (
         <Guide
           project={project}

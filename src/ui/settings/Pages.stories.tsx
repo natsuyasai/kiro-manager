@@ -383,6 +383,21 @@ export const 展開したフォルダの中にある時の注意: Story = {
   },
 };
 
+const KEPT = {
+  asked: 'C:\\work\\shop\\中',
+  why: 'ワークスペース「資料」のフォルダの中です。別のフォルダを指定してください。',
+};
+
+export const 起動の時に指定した既定のフォルダを使わなかった時の注意: Story = {
+  render: () => <Home view={view({ rootKept: KEPT })} {...home} />,
+  play: async ({ canvas }) => {
+    const care = canvas.getByText(/既定のフォルダにしませんでした/);
+    await expect(care).toHaveTextContent(KEPT.asked);
+    await expect(care).toHaveTextContent(KEPT.why);
+    await expect(care).toHaveTextContent(`前のまま（${view().settings.root}）`);
+  },
+};
+
 const session = (
   <NewSessionDialog view={view()} project={project()} onMade={onMade} onClose={onClose} />
 );

@@ -411,6 +411,7 @@ export class Overview {
       })),
       logDir: this.#parts.actors.trace.dir,
       riskyDir: this.riskyDir(),
+      rootKept: this.#parts.settings.kept,
       projects,
       shelf: this.#core.store
         .all('project', (p) => p.hidden)

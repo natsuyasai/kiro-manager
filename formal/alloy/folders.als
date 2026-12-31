@@ -17,6 +17,7 @@ one sig FixPlaces extends Fix {}                  -- 登録済みのワークス
 one sig FixInRoot extends Fix {}                  -- 今の仕様: 既定のフォルダの中に作る時にも、ワークスペースと比べる
 one sig FixShow extends Fix {}                    -- 今の仕様: 一覧に戻す時にも、ワークスペースと比べる
 one sig FixBad extends Fix {}                     -- 今の仕様: 書き方で断る保存先（//から始まるパス）は、保存しない
+one sig FixStart extends Fix {}                   -- 今の仕様: 起動の時に指定した既定のフォルダも、アプリ設定と同じに確かめる。断る場所なら、前のままにする（settings.ts startRoot）
 one sig FixCase extends Fix {}                    -- 今の仕様: 場所は、そのPCの区別のしかたで比べる（place.ts foldDir）
 
 one sig App { var root: one Dir, var store: one Dir, fix: set Fix }   -- 既定のフォルダ、作業用コピーの保存先
@@ -57,10 +58,16 @@ pred setRoot[d: Dir] {
   root' = App -> d and no ByStart'
   store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and Shelf' = Shelf
 }
--- 起動の時に --root で指定した既定のフォルダ。保存先と重ならないことだけを確かめる（app.ts、settings.ts setRoot）
+-- 起動の時に --root で指定した既定のフォルダ。直す前は、保存先と重ならないことだけを確かめていた（app.ts、settings.ts startRoot）。
+-- 断る場所を指定した起動は、前のままで始まるので、何も変えない手（stay）と同じ
 pred startRoot[d: Dir] {
   not overlaps[d, App.store]
-  root' = App -> d and some ByStart'
+  FixStart in App.fix implies {
+    no p: ProjectDir + Shelf | within[p, d]
+    fixed implies no p: PlaceDir | within[p, d]
+  }
+  root' = App -> d
+  FixStart in App.fix => no ByStart' else some ByStart'
   store' = store and ProjectDir' = ProjectDir and PlaceDir' = PlaceDir and Shelf' = Shelf
 }
 -- 作業用コピーの保存先を変える
@@ -96,7 +103,7 @@ fact trace {
 pred apart { all disj a, b: ProjectDir | not overlaps[a, b] }
 -- F2 ワークスペースは、ほかのプロジェクトのフォルダを丸ごと含まない
 pred noSwallow { no w: PlaceDir, p: ProjectDir | within[w, p] and w != p }
--- F3 ワークスペースは、既定のフォルダを丸ごと含まない。起動の時に指定した既定のフォルダは除く
+-- F3 ワークスペースは、既定のフォルダを丸ごと含まない。直す前の仕様では、起動の時に指定した既定のフォルダは除く
 pred rootFree { no ByStart implies no w: PlaceDir | within[w, App.root] }
 -- F4 作業用コピーの保存先は、ワークスペースと重ならない
 pred storeFree { no w: PlaceDir | overlaps[w, App.store] }
@@ -109,20 +116,21 @@ pred asAsked { all d: Dir | addProject[d] implies d in ProjectDir' }
 assert projectsApart { always apart }
 assert neverSwallowBefore { FixPlaces not in App.fix implies always noSwallow }
 assert rootNotInsideBefore { FixPlaces not in App.fix implies always rootFree }
--- 起動の時に指定した既定のフォルダは、ワークスペースの中でも受け付ける。その中に、プロジェクトは作れない
-assert rootFreeStart { App.fix = Fix implies always no w: PlaceDir | within[w, App.root] }
-assert inRootBefore { App.fix = Fix - FixInRoot implies always noSwallow }
+-- 直す前は、起動の時に指定した既定のフォルダを、ワークスペースの中でも受け付けていた
+assert rootStartBefore { App.fix = Fix - FixStart implies always no w: PlaceDir | within[w, App.root] }
+-- 既定のフォルダがワークスペースの中になるのは、起動の時の指定だけだった
+assert inRootBefore { App.fix = Fix - FixInRoot - FixStart implies always noSwallow }
 assert storeApartBefore { FixPlaces not in App.fix implies always storeFree }
 assert showBefore { App.fix = Fix - FixShow implies always noSwallow }
 assert storeBadBefore { App.fix = FixPlaces + FixCase implies always (storeFree and storeClear) }
 assert asAskedBefore { App.fix = FixPlaces + FixBad implies always asAsked }
-assert allNow { App.fix = Fix implies always (apart and noSwallow and rootFree and storeFree and storeClear and asAsked) }
+assert allNow { App.fix = Fix implies always (apart and noSwallow and rootFree and no ByStart and storeFree and storeClear and asAsked) }
 
 check projectsApart for 6 but 7 steps
 check neverSwallowBefore for 6 but 7 steps
 check rootNotInsideBefore for 6 but 7 steps
 check storeApartBefore for 6 but 7 steps
-check rootFreeStart for 6 but 7 steps
+check rootStartBefore for 6 but 7 steps
 check inRootBefore for 6 but 7 steps
 check showBefore for 6 but 7 steps
 check storeBadBefore for 6 but 7 steps

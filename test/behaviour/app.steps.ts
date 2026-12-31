@@ -3740,6 +3740,11 @@ export const appSteps: Steps<AppWorld> = {
     const { settings } = await x.view();
     await x.do('setSettings', { ...settings, root: w.at(folder) });
   },
+  '作業用コピーの保存先を「{}」に変える': async (w, folder) => {
+    const x = await w.tool();
+    const { settings } = await x.view();
+    await x.do('setSettings', { ...settings, wtRoot: w.at(folder) });
+  },
   '既定のフォルダは「{}」のまま': async (w, folder) => {
     expect((await w.view()).settings.root).toBe(w.at(folder));
   },
@@ -3782,6 +3787,33 @@ export const appSteps: Steps<AppWorld> = {
     await expect(x.do('newProject', { name: folder, folder })).rejects.toThrow(why);
     expect((await x.view()).projects).toHaveLength(projects.length);
     expect(fs.existsSync(path.join(settings.root, folder))).toBe(false);
+  },
+  '既定のフォルダが「{}」だった前の版の記録にして、同じフォルダを指定して起動する': async (
+    w,
+    folder,
+  ) => {
+    const { home } = await w.tool();
+    await ledger(w, (db) => {
+      db.prepare(
+        "UPDATE doc SET json=json_set(json,'$.root',?) WHERE kind='kv' AND id='settings'",
+      ).run(w.at(folder));
+    });
+    await w.restart({ args: ['--kiro', fakeKiro(home), '--root', w.at(folder)] });
+  },
+  '既定のフォルダを指定せずに、自分のフォルダ「{}」でアプリを使っている': async (w, name) => {
+    w.useOwn(name);
+    w.options = { ...w.options, args: ['--kiro', fakeKiro(w.options.home ?? '')] };
+    await w.tool();
+    // 起動した場所の「projects」が、初めの値
+    expect((await w.view()).settings.root).toBe(w.at('projects'));
+  },
+  '画面に、「{}」を既定のフォルダにしなかった理由が、「{}」と出る': async (w, folder, why) => {
+    const { rootKept } = await w.view();
+    expect(rootKept?.asked).toBe(w.at(folder));
+    expect(rootKept?.why).toContain(why);
+  },
+  '画面に、既定のフォルダにしなかった知らせは出ない': async (w) => {
+    expect((await w.view()).rootKept).toBeNull();
   },
   'アプリを終了して、既定のフォルダを指定せずに起動する': async (w) => {
     const { home } = await w.tool();

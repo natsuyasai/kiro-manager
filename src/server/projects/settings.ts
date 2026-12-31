@@ -20,13 +20,42 @@ export class SettingsKeeper {
     this.#parts = parts;
   }
 
+  /** 起動の時に指定されたが、既定のフォルダにしなかったフォルダと、その理由。次に起動するまで、画面に出す */
+  kept: { asked: string; why: string } | null = null;
+
   get root(): string {
     return this.#core.settings().root;
   }
 
-  /** 起動の時に指定された、既定のフォルダ */
+  /** 確かめずに、既定のフォルダを変える。確かめるのは、呼ぶ側 */
   setRoot(root: string): void {
     this.#save({ ...this.#core.settings(), root });
+  }
+
+  /**
+   * 起動の時に指定された、既定のフォルダ。アプリ設定で断る場所なら、使わずに、前のままにして、理由を画面に出す。
+   * 起動そのものは、やめない。firstは、指定がなかった時の初めの値
+   */
+  startRoot(asked: string, first: string): void {
+    const saved = this.#core.store.get('kv', 'settings') !== undefined;
+    // 一度も保存していない時の今の値は、起動の時の指定そのものなので、前の値にならない
+    const old = saved ? this.#core.settings().root : first;
+    const projects = this.#core.store.all('project');
+    let why = isNew(asked, old)
+      ? rootRefusal(realAhead(path.resolve(asked)), this.#parts.places.grounds(projects))
+      : null;
+    if (why === null) {
+      try {
+        this.setRoot(asked);
+        return;
+      } catch (e) {
+        // 作業用コピーの保存先を含むフォルダ
+        if (!(e instanceof Bad)) throw e;
+        why = e.message;
+      }
+    }
+    this.kept = { asked, why };
+    if (!saved) this.setRoot(old);
   }
 
   /** 前と違う場所だけを確かめる。前の版で決めた場所は、そのまま使い続けられる */
