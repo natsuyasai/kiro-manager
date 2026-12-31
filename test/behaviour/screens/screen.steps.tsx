@@ -453,8 +453,13 @@ function flowTask(
     ended: ago(310),
   };
   const steps = lead ? [first, ...planned] : planned;
-  const ended = state === 'running' || state === 'paused' ? '' : ago(0);
-  const base = { id: 'wf1', name: 'x', question, asker: '', at: ago(300) };
+  // 時刻を別々に決めると、間の1ミリ秒で「4分59秒」になることがあるので、始めた時刻から数える
+  const at = ago(300);
+  const ended =
+    state === 'running' || state === 'paused'
+      ? ''
+      : new Date(Date.parse(at) + 300_000).toISOString();
+  const base = { id: 'wf1', name: 'x', question, asker: '', at };
   const quiet = heard > 100;
   const tool = { id: 'c1', title: command, status: quiet ? 'completed' : 'in_progress' };
   const talks = steps
