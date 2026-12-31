@@ -2,9 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { FOLLOW, NO_PICK, pickProblem, standardFor, standardProblem } from '../../shared/models.ts';
-import { TOOLS } from '../../shared/tools.ts';
+import { isHome } from '../../shared/places.ts';
+import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
-import type { KiroPick, ModelItem, Ops, Project } from '../../shared/types.ts';
+import type { KiroChat, KiroPick, ModelItem, Ops, Place, Project } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, must, reasonOf } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
@@ -13,6 +14,12 @@ import type { Choice, Offer } from './offer.ts';
 
 /** 一覧を読むためだけに起動するKiroの名前 */
 export const LISTER = 'models';
+
+/** 会話に使う、選んだもの。応答のたびに聞く */
+export interface Chosen {
+  pick: () => Choice;
+  agentName: () => string;
+}
 
 export class Models {
   readonly #core: Core;
@@ -86,6 +93,42 @@ export class Models {
     return { own: own ?? NO_PICK, standard: standardFor(tool, this.#core.settings().pick) };
   }
 
+  /**
+   * 会話に使う、選んだもの。途中で別のツールに変えられても、動いている会話には、そのツールで選んだものを使い続ける。
+   * モデルもエージェントも、ツールごとに違う
+   */
+  chosen(tool: ToolId, at: () => Pick<Project | Place, 'tool' | 'pick' | 'agent'>): Chosen {
+    let last = at();
+    const now = (): typeof last => {
+      const x = at();
+      if (this.#core.toolOf(x) === tool) last = x;
+      return last;
+    };
+    return {
+      pick: () => this.choice(tool, now().pick),
+      agentName: () => now().agent ?? '',
+    };
+  }
+
+  /**
+   * これから始める会話のツール。選んでいなくても、前に使ったものを続ける。
+   * 前に使ったツールがPCに見つからない時に、黙って別のツールに変えないため
+   */
+  toolToStart(project: string, place: string | null, chat: KiroChat | undefined): ToolId {
+    const at = place === null ? this.#core.projectOf(project) : this.#core.placeOf(place);
+    if (at.tool !== undefined || chat === undefined) return this.#core.toolOf(at);
+    const tool = chat.tool ?? FIRST_TOOL;
+    this.keepTool(project, place, tool);
+    return tool;
+  }
+
+  /** 会話を始めたツールを、選んだものとして残す */
+  keepTool(project: string, place: string | null, tool: ToolId): void {
+    const home = place === null || isHome(place);
+    const at = home ? this.#core.projectOf(project) : this.#core.placeOf(place);
+    if (at.tool === undefined) this.#save(project, home ? null : place, { tool });
+  }
+
   #save(
     project: string,
     place: string | null,
@@ -107,7 +150,8 @@ export class Models {
     const tool = this.#core.toolOf(place === null ? p : this.#core.placeOf(place));
     const problem = pickProblem(pick, this.items[tool] ?? null);
     if (problem !== null) throw new Bad(problem);
-    this.#save(project, place, { pick });
+    // 選んだモデルは、このツールのもの。ツールも一緒に残す
+    this.#save(project, place, { pick, tool });
   }
 
   /** 会話を進めるツールを変える。モデルとエージェントは、ツールごとに違うので、選んでいない状態に戻す */

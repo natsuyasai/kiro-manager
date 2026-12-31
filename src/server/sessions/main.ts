@@ -500,7 +500,8 @@ export class MainSession {
         '会話が長くなったため、記録から新しい会話を始めました。',
         { quiet: true },
       );
-    const tool = this.#core.toolOf(p);
+    const { models } = this.#parts;
+    const tool = models.toolToStart(p.id, null, p.chat);
     if (old !== undefined && !old.agent.leaving && !long && old.tool === tool) {
       if (this.#told.get(old) === mark) return { actor: old, text };
       this.#told.set(old, mark);
@@ -514,8 +515,7 @@ export class MainSession {
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       env: this.#parts.permits.gitEnv(p.id),
       tool,
-      pick: () => this.#parts.models.choice(tool, this.#core.projectOf(p.id).pick),
-      agentName: () => this.#core.projectOf(p.id).agent ?? '',
+      ...models.chosen(tool, () => this.#core.projectOf(p.id)),
       onUse: (used) => this.#core.setProject(p, { used }),
       onChat: (chat) => this.#core.setProject(p, { chat: follow(p.chat, chat) }),
       onCutShort: (why) =>
@@ -564,6 +564,7 @@ export class MainSession {
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);
     this.#told.set(actor, mark);
+    models.keepTool(p.id, null, tool);
     this.#core.setProject(p, { started: true });
     return { actor, text: [head, limits, text].filter((x) => x !== '').join('\n\n') };
   }

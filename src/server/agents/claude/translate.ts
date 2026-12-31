@@ -1,4 +1,5 @@
 // Claude Codeの言葉を、共通の形（ACPの session/update）に直す。ここには状態を持たせない。
+import os from 'node:os';
 import path from 'node:path';
 import { Fail } from '../../common/errors.ts';
 import { asList, asText, dig, isText } from '../../common/json.ts';
@@ -10,8 +11,21 @@ export const isDelegate = (name: string): boolean => name === 'Task' || name ===
 
 const file = (cwd: string, p: unknown): string => {
   const at = asText(p);
-  return at === '' ? '' : path.resolve(cwd, at);
+  if (at === '') return '';
+  // 「~」は、Claude Codeがホームのフォルダに直す
+  return /^~(?=$|[\\/])/.test(at) ? path.join(os.homedir(), at.slice(1)) : path.resolve(cwd, at);
 };
+/** 探す文が、始める場所とは別の所を指す時の、その行き先。書いた場所の中だけなら空 */
+function reachOf(from: string, pattern: string): string {
+  const all = pattern.replaceAll('\\', '/');
+  const head = /^[^*?[\]{}()!]*/.exec(all)?.[0] ?? '';
+  // 記号の後で上へ戻るか、並べた候補が別の所から始まる。どこへ着くか決められないので、外として扱う
+  if (/(^|[/{,(|])(\.\.|~)(?=$|[/},)|])|[{,(|](\/|[a-z]:)/i.test(all.slice(head.length)))
+    return path.parse(from).root;
+  if (!/^(\/|~(?=$|\/)|[a-z]:)|(^|\/)\.\.(?=$|\/)/i.test(head)) return '';
+  // 途中まで書いた名前は、行き先に数えない
+  return file(from, head === all ? head : head.replace(/[^/]*$/, ''));
+}
 const diff = (at: string, oldText: string | null, newText: string): Json => ({
   type: 'diff',
   path: at,
@@ -48,7 +62,9 @@ export function toolOf(name: string, input: Json, { root, cwd, exists }: Where):
   if (name === 'Glob' || name === 'Grep') {
     const from = file(cwd, input['path']) || path.resolve(cwd);
     const what = asText(input['pattern']);
-    return { title: `探す ${what}`, kind: 'search', rawInput: { ...input, path: from } };
+    const to = name === 'Glob' ? reachOf(from, what) : '';
+    const places = to === '' ? {} : { locations: [{ path: to }] };
+    return { title: `探す ${what}`, kind: 'search', rawInput: { ...input, path: from }, ...places };
   }
   if (name === 'Write')
     return {

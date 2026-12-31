@@ -50,6 +50,10 @@ export class ClaudeLink extends Link {
   #turn = '';
   /** 渡した途中の指示のうち、まだ読まれていないもの */
   readonly #unread = new Set<string>();
+  /** 読まれる前に取り下げた指示と、その時の応答。行き違いで、応答の後に読み始めることがある */
+  readonly #dropped = new Map<string, string>();
+  /** 取り下げたのに、応答の後で読み始めた指示の応答。だれも待っていないので、終わるまで受け取らない */
+  #stray = false;
   /** 途中の文を、もう受け取っている返事の番号 */
   readonly #streamed = new Set<string>();
   readonly #asked = new Map<string, Asked>();
@@ -165,8 +169,10 @@ export class ClaudeLink extends Link {
 
   cancel(): void {
     // まだ読まれていない指示は、このアプリが渡し直す。残すと、止めた後に続けて動き出す
-    for (const uuid of this.#unread)
+    for (const uuid of this.#unread) {
+      this.#dropped.set(uuid, this.#turn);
       this.#call({ subtype: 'cancel_async_message', message_uuid: uuid }).catch(() => undefined);
+    }
     this.#unread.clear();
     this.#call({ subtype: 'interrupt' }).catch(() => undefined);
   }
@@ -245,12 +251,16 @@ export class ClaudeLink extends Link {
     if (type === 'control_response') this.#answered(asJson(m['response']));
     if (type === 'control_request')
       void this.#requested(asText(m['request_id']), asJson(m['request']));
+    if (type === 'command_lifecycle' && m['state'] === 'started')
+      this.#read(asText(m['command_uuid']));
+    if (this.#stray && ['stream_event', 'assistant', 'user', 'result'].includes(type)) {
+      if (type === 'result') this.#stray = false;
+      return;
+    }
     if (type === 'stream_event') this.#streams(asJson(m['event']), asText(m['parent_tool_use_id']));
     if (type === 'assistant') this.#assistant(m);
     if (type === 'user') this.#results(m);
     if (type === 'system') this.#system(m);
-    if (type === 'command_lifecycle' && m['state'] === 'started')
-      this.#read(asText(m['command_uuid']));
     if (type === 'rate_limit_event')
       this.limited = dig(m, 'rate_limit_info', 'status') === 'rejected';
     if (type === 'result') this.#over(m);
@@ -264,6 +274,10 @@ export class ClaudeLink extends Link {
 
   #read(uuid: string): void {
     if (this.#unread.delete(uuid)) this.#info({ kind: 'steering_injected', messageId: uuid });
+    const turn = this.#dropped.get(uuid);
+    this.#dropped.delete(uuid);
+    // その応答の途中で読んだのなら、行き違いではない
+    if (turn !== undefined && turn !== this.#turn) this.#stray = true;
   }
 
   #system(m: Json): void {
@@ -394,7 +408,7 @@ export class ClaudeLink extends Link {
   /** この操作を通してよいか。同じ操作は、1度だけ聞く */
   async #may(id: string, name: string, input: Json, agent: string, cwd: string): Promise<boolean> {
     // どの操作のことか分からない求めと、応答の外の求めは、通さない
-    if (id === '' || name === '' || this.#turn === '') return false;
+    if (id === '' || name === '' || this.#turn === '' || this.#stray) return false;
     const old = this.#asked.get(id);
     if (old !== undefined) return await old.answer;
     if (cwd !== '') this.#cwd = cwd;
@@ -438,11 +452,14 @@ export class ClaudeLink extends Link {
     // 読まれないまま残った指示は、Claude Codeが続けて読む。その応答が終わるまでを、1つの応答とする
     if (this.#unread.size > 0 && !cancelled && m['is_error'] !== true) return;
     this.#unread.clear();
+    const turn = this.#turn;
+    // 続けて届いた知らせを、終わった応答のものにしない
+    this.#turn = '';
     if (m['is_error'] === true && !cancelled) {
       const why = asText(m['result']) || asList(m['errors']).map(asText).join(' ');
-      this.settle(this.#turn, { fail: failureOf(this.#trouble, why) });
+      this.settle(turn, { fail: failureOf(this.#trouble, why) });
       return;
     }
-    this.settle(this.#turn, { result: { stopReason: stopOf(m) } });
+    this.settle(turn, { result: { stopReason: stopOf(m) } });
   }
 }

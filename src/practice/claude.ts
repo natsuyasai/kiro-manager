@@ -83,6 +83,9 @@ const reply = (id: string, content: Json[], owner: string): void =>
 function toolFor(u: Json): { name: string; input: Json } {
   const raw = asJson(u['rawInput']);
   const file = asText(raw['path']);
+  // 「glob」で始まるコマンドは、探す道具として聞く（試験用）
+  const glob = /^glob (.+)$/.exec(asText(raw['command']))?.[1];
+  if (glob !== undefined) return { name: 'Glob', input: { pattern: glob } };
   if (u['kind'] === 'execute') return { name: 'Bash', input: { command: asText(raw['command']) } };
   if (u['kind'] === 'read') return { name: 'Read', input: { file_path: path.resolve(file) } };
   if (u['kind'] === 'edit') {

@@ -554,7 +554,14 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
   const files = filesOf(tool);
   const kind = tool['kind'];
   const reading = kind === 'read' || kind === 'search';
-  const readable = (f: string): boolean => [root, ...reads].some((r) => inside(r, f) !== null);
+  // フォルダ全体を探す操作は、フォルダそのものを指して届く。読むのを断るか確認するルールがあれば、当たるものも探すかもしれない
+  const guarded = (scope.rules ?? []).some(
+    (r) => r.effect !== 'allow' && r.capability === 'fs_read',
+  );
+  const whole = (r: string, f: string): boolean =>
+    kind === 'search' && foldPath(path.resolve(root, f)) === foldPath(path.resolve(r));
+  const readable = (f: string): boolean =>
+    [root, ...reads].some((r) => inside(r, f) !== null || (whole(r, f) && !guarded));
   if (edits === 'read' && (kind === 'edit' || kind === 'delete' || kind === 'move')) {
     return { auto: 'reject', note: '調査だけの作業のため、変更は自動で拒否します' };
   }
@@ -572,6 +579,8 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
   if (reading && files.every(readable)) {
     return { auto: 'allow', note: '自動' };
   }
+  if (kind === 'search' && guarded && files.every((f) => whole(root, f)))
+    return ask('読み取りを拒否か確認にしたファイルも、探すかもしれません');
   const places = files.map((f) => inside(root, f));
   const allowed = ruled(tool, scope, 'allow');
   if (allowed !== null && files.some((f) => isProtected(f, scope)))

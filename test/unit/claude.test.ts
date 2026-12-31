@@ -1,4 +1,6 @@
 // Claude Codeの言葉の訳し方と、始め方。ツールの選び方。
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, test } from 'vitest';
@@ -14,7 +16,9 @@ import {
   toolOf,
 } from '../../src/server/agents/claude/translate.ts';
 import { filesOf, isCommand, judge } from '../../src/server/approvals/policy.ts';
+import type { Placed } from '../../src/server/approvals/rules.ts';
 import { asJson, parseJson } from '../../src/server/common/json.ts';
+import { WIN } from '../../src/server/common/proc.ts';
 import { FIRST_TOOL, isTool, TOOL_IDS, toolFor, TOOLS } from '../../src/shared/tools.ts';
 import { costText, totalCost } from '../../src/shared/usage.ts';
 import { relPath } from './arbitraries.ts';
@@ -119,6 +123,58 @@ describe('操作の訳し方', () => {
       kind: 'execute',
       rawInput: { command: 'ls' },
     });
+  });
+  const place = fs.mkdtempSync(path.join(os.tmpdir(), 'search-'));
+  fs.mkdirSync(path.join(place, 'src'));
+  const looks = (name: string, input: object, rules: Placed[] = []): boolean =>
+    judge(toolOf(name, asJson(input), { ...none, root: place, cwd: place }), { root: place, rules })
+      .auto === 'allow';
+  prop.prop([relPath, fc.constantFrom('**', '*.ts', '{a,b}/*', 'x/**/y', '[ab]*', 'a..b*')])(
+    '中を探すだけなら、聞かない。始める場所を書かなくても同じ',
+    (rel, tail) => {
+      expect(looks('Glob', { pattern: tail })).toBe(true);
+      expect(looks('Glob', { pattern: `${rel}/${tail}` })).toBe(true);
+      expect(looks('Glob', { pattern: tail, path: 'src' })).toBe(true);
+      expect(looks('Grep', { pattern: '../x' })).toBe(true);
+    },
+  );
+  prop.prop([
+    fc.constantFrom(
+      '/etc',
+      '..',
+      '../..',
+      'a/../..',
+      '~',
+      '~/.ssh',
+      WIN ? 'C:/Users' : '/home',
+      '..\\..',
+      '//pc/x',
+    ),
+    fc.constantFrom('', '/**', '/*.pem', '/{a,b}/*'),
+    fc.constantFrom('', '**/', '{', 'src/{a,'),
+  ])('外を探す文は、どこに書いても確認する', (out, tail, head) => {
+    const end = head.includes('{') ? '}' : '';
+    // 途中に書いた「/etc」は、中のフォルダの名前になる
+    fc.pre(head !== '**/' || /^(\.\.|a|~)/.test(out));
+    expect(looks('Glob', { pattern: `${head}${out}${end}${tail}`, path: '.' })).toBe(false);
+  });
+  test('「~」は、ホームのフォルダとして見る', () => {
+    expect(looks('Grep', { pattern: 'x', path: '~/.ssh' })).toBe(false);
+    expect(filesOf(asJson(said('Read', { file_path: '~/a' })))).toEqual([
+      path.join(os.homedir(), 'a'),
+    ]);
+    expect(looks('Read', { file_path: '~$a.docx' })).toBe(true);
+  });
+  test('読むのを断るルールがあれば、フォルダ全体を探す時は確認する', () => {
+    const rule: Placed = {
+      id: 'r1',
+      capability: 'fs_read',
+      match: ['secret/**'],
+      exclude: [],
+      effect: 'deny',
+      of: 'app',
+    };
+    expect(looks('Grep', { pattern: 'x' }, [rule])).toBe(false);
   });
   test('ファイルの場所がない操作は、中のファイルとして扱わない', () => {
     for (const name of ['Read', 'Write', 'Edit']) {

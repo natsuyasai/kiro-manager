@@ -25,6 +25,7 @@ import type { Json } from '../common/json.ts';
 import { killTree } from '../common/proc.ts';
 import { mainId, random } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
+import { HELD } from './moves.ts';
 import { projectRefusal, realDir, within } from './place.ts';
 
 const STOP_MS = 30_000;
@@ -137,10 +138,7 @@ export class Removal {
       this.#parts.permits.asks.get(id)?.view.project ??
       id;
     must(!ending.has(owner), 'このプロジェクトは削除しています。');
-    must(
-      !moving.has(owner),
-      'フォルダを付け直しています。少し待ってから、もう一度試してください。',
-    );
+    must(!moving.has(owner), HELD);
   }
 
   async deleteProject({

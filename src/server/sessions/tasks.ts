@@ -3,6 +3,7 @@ import path from 'node:path';
 import { isLive, isOpen, stateAfterReport } from '../../shared/states.ts';
 import { cutShortText, follow } from '../../shared/usage.ts';
 import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import { isHome } from '../../shared/places.ts';
 import type { Area, Message, Ops, Task } from '../../shared/types.ts';
 import { flowTool } from '../approvals/policy.ts';
@@ -41,6 +42,9 @@ const GO_ON = '続きから進めてください。';
 const CUT_MS = Number(process.env['KM_CUT_MS'] ?? 10_000);
 const CUT_STUCK = '応答を途中で止められなかった';
 
+/** ワークフローを使えないツールに変わった時に、前の指示や計画の後に足す */
+const ONE_TALK =
+  '進めるツールが変わり、ワークフロー（run_workflow）は使えません。上の指示や計画にあっても使わずに、この会話の中で作業を進め、終わったら報告してください。';
 const CARRY_ON = '続きから進めてください。';
 
 export class Tasks {
@@ -97,7 +101,6 @@ export class Tasks {
       ? afterward(this.#parts.orders.take(t, this.#stuck.delete(t.id) ? 'cut' : 'after'))
       : '';
     const text = [left, order].filter((x) => x !== '').join('\n\n');
-    this.#fit(t);
     this.#core.setTask(t, {
       next: undefined,
       state: 'preparing',
@@ -109,15 +112,20 @@ export class Tasks {
     void this.#runTask(t, text);
   }
 
-  /** 作業を進めるツールにできない進め方なら、1つの会話で進める。黙って変えず、会話に残す */
-  #fit(t: Task): void {
-    if (t.flow === undefined) return;
-    const { name, can } = TOOLS[this.#core.toolOf(this.#core.placeOf(t.place))];
-    if (t.rounds === undefined ? can.flows : can.goals) return;
+  /**
+   * 作業を進めるツールにできない進め方なら、1つの会話で進める。黙って変えず、会話に残す。
+   * 準備の間にもツールを変えられるので、会話を始める時に、そのツールで決める。渡す文に足すことがあれば返す
+   */
+  #fit(t: Task, tool: ToolId): string {
+    if (t.flow === undefined) return '';
+    const { name, can } = TOOLS[tool];
+    if (t.rounds === undefined ? can.flows : can.goals) return '';
     delete t.flow;
     delete t.rounds;
     const text = `作業「${t.title}」は、${name}ではワークフローを使えないため、1つのセッションで進めます。`;
     this.#core.log(t.project, 'manager', 'main', text, { task: t.id });
+    this.#core.setTask(t, {});
+    return t.begun ? ONE_TALK : '';
   }
 
   async #prepare(t: Task, w: Area): Promise<void> {
@@ -132,8 +140,10 @@ export class Tasks {
   /** 作業の会話。なければ始めて、これまでの経過を文に足す */
   async #taskActor(t: Task, w: Area, text: string): Promise<{ actor: Actor; text: string }> {
     const old = this.#parts.actors.running.get(t.id);
-    const tool = this.#core.toolOf(this.#core.placeOf(t.place));
+    const { models } = this.#parts;
+    const tool = models.toolToStart(t.project, t.place, t.chat);
     if (old !== undefined && !old.agent.leaving && old.tool === tool) return { actor: old, text };
+    const fitted = this.#fit(t, tool);
     await this.#parts.actors.stopActor(t.id);
     this.#parts.own.forget(t.id);
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
@@ -145,8 +155,7 @@ export class Tasks {
     const actor = await this.#parts.actors.startActor(t.id, w.cwd, {
       env: this.#parts.permits.gitEnv(t.project),
       tool,
-      pick: () => this.#parts.models.choice(tool, this.#core.placeOf(t.place).pick),
-      agentName: () => this.#core.placeOf(t.place).agent ?? '',
+      ...models.chosen(tool, () => this.#core.placeOf(t.place)),
       onUse: (used) => this.#core.setTask(t, { used }),
       onChat: (chat, step) =>
         this.#core.setTask(
@@ -207,7 +216,9 @@ export class Tasks {
       goals: t.rounds !== undefined,
     });
     if (actor.note !== '') this.#core.setTask(t, { warn: actor.note });
-    const order = text === '' ? '' : `\n今回の指示:\n${text}`;
+    models.keepTool(t.project, t.place, tool);
+    const said = [text, fitted].filter((x) => x !== '').join('\n\n');
+    const order = said === '' ? '' : `\n今回の指示:\n${said}`;
     return { actor, text: (await this.#taskText(t, w)) + order };
   }
 

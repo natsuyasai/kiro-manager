@@ -123,6 +123,9 @@ async function shutOut(
   expect(await send('POST', '/api/do', text)).toBe(code);
 }
 
+/** フォルダ名の変更中に開いた結果 */
+const late = new WeakMap<AppWorld, string>();
+
 export const terminalSteps: Steps<AppWorld> = {
   'プロジェクトのフォルダで、ターミナルを開く': async (w) => await open(w, null),
   'プロジェクトのフォルダで、ターミナルを開いている': async (w) => await open(w, null),
@@ -238,6 +241,28 @@ export const terminalSteps: Steps<AppWorld> = {
     ),
   'プロジェクトのフォルダ名を変更すると、「{}」と断られる': async (w, why) =>
     await refused(w, 'moveProject', { id: (await w.tool()).project, folder: 'betsu' }, why),
+  '終了に時間のかかるKiroが、プロジェクトのフォルダで動いている': async (w) => {
+    w.options = { bad: 'stubborn' };
+    const x = await w.tool();
+    await x.do('say', { project: x.project, text: '1つ目' });
+    await x.until(
+      (v) => v.msgs.some((m) => m.who === 'main') && v.projects[0]?.main === 'idle',
+      '返事',
+    );
+  },
+  'フォルダ名を変更し始めてすぐに、ターミナルを開く': async (w) => {
+    const x = await w.tool();
+    const moving = x.do('moveProject', { id: x.project, folder: 'betsu' });
+    const opened = await x
+      .do('openTerm', { project: x.project, place: null, shell: null })
+      .then(() => '開けた', String);
+    await moving;
+    late.set(w, opened);
+  },
+  'ターミナルは「{}」と断られ、フォルダ名は変わる': async (w, why) => {
+    expect(late.get(w)).toContain(why);
+    expect(path.basename((await w.view()).projects[0]?.dir ?? '')).toBe('betsu');
+  },
   'プロジェクトを、フォルダも一緒に削除する': async (w) => {
     const x = await w.tool();
     const id = x.project;

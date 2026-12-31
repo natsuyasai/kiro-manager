@@ -81,6 +81,10 @@ const names = (rule: Rule, dir: string): boolean => {
 
 const item = ({ place, dir }: Carry): FolderItem => ({ name: place.name, dir });
 
+/** 付け直しか、名前の変更の途中 */
+export const HELD =
+  'フォルダを付け直しているか、名前を変更しています。少し待ってから、もう一度試してください。';
+
 export class Moves {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -110,6 +114,11 @@ export class Moves {
           copies.map((a) => a.dir),
         );
     }
+  }
+
+  /** このフォルダの中を、ワークスペースに使っているプロジェクト */
+  owners(dir: string): string[] {
+    return this.#inside(dir).map((x) => x.project);
   }
 
   #inside(from: string): Place[] {
@@ -358,7 +367,7 @@ export class Moves {
     this.#mustRest(c);
     const tasks = this.#tasks(c);
     const held = [...new Set([c.p.id, ...tasks.map((t) => t.project)])];
-    must(!held.some((id) => this.#core.isHeld(id)), 'フォルダを付け直しています。');
+    must(!held.some((id) => this.#core.isHeld(id)), HELD);
     for (const id of held) this.#core.moving.add(id);
     try {
       const { actors } = this.#parts;

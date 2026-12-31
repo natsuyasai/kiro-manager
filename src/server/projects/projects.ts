@@ -27,6 +27,7 @@ import {
   realDir,
   within,
 } from './place.ts';
+import { HELD } from './moves.ts';
 import { realOr } from './places.ts';
 
 /** フォルダが、それを置いていたフォルダごとなくなっている。ドライブがつながっていないだけの時は含めない */
@@ -307,21 +308,30 @@ export class Projects {
     const dir = path.join(path.dirname(p.dir), folder);
     const same = foldName(dir) === foldName(p.dir);
     must(same || !fs.existsSync(dir), '同じ名前のフォルダがすでにあります。', 'folder');
-    await Promise.all(
-      [...this.#core.tasksOf(id), ...guests].map(
-        async (t) => await this.#parts.actors.stopActor(t.id),
-      ),
-    );
-    await this.#parts.actors.stopActor(mainId(id));
+    // 待つ間に、フォルダの中で新しいことが始まらないようにする。中のワークスペースは、ほかのプロジェクトのこともある
+    const held = new Set([id, ...this.#parts.moves.owners(p.dir)]);
+    must(![...held].some((x) => this.#core.isHeld(x)), HELD);
+    for (const x of held) this.#core.moving.add(x);
     try {
-      fs.renameSync(p.dir, dir);
-    } catch (e) {
-      throw new Bad(
-        `フォルダ名を変更できません。ほかのプログラムがこのフォルダを使っていないか確認してください（${messageOf(e)}）。`,
-        'folder',
+      await Promise.all(
+        [...this.#core.tasksOf(id), ...guests].map(
+          async (t) => await this.#parts.actors.stopActor(t.id),
+        ),
       );
+      await this.#parts.actors.stopActor(mainId(id));
+      try {
+        fs.renameSync(p.dir, dir);
+      } catch (e) {
+        throw new Bad(
+          `フォルダ名を変更できません。ほかのプログラムがこのフォルダを使っていないか確認してください（${messageOf(e)}）。`,
+          'folder',
+        );
+      }
+      await this.#parts.moves.follow(p, dir);
+    } finally {
+      for (const x of held) this.#core.moving.delete(x);
+      this.#core.touch();
     }
-    await this.#parts.moves.follow(p, dir);
   }
 
   /** 前の版で一覧から外したプロジェクトを、一覧に戻す */
