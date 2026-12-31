@@ -33,9 +33,12 @@ Q = [
     # 元に戻す前の確認はあるが、修正の依頼の後の検査と、再適用の後で、利用者の変更が作業の変更に混ざる版
     ('undo', 'undo_restart', 'editAsks canRedo', OK),
     ('undo', 'undo_restart', 'undoAsks', NG),
-    ('undo', 'undo_now', 'undoAsks editAsks canRedo', OK),
+    # 作業の実行中の利用者の変更を、コマンドの変更と見分けない版
+    ('undo', 'undo_blind', 'undoAsks editAsks canRedo', OK),
+    ('undo', 'undo_blind', 'undoAsksDuring', NG),
+    ('undo', 'undo_now', 'undoAsks undoAsksDuring editAsks canRedo', OK),
     # 分かっていて、そのままにしているもの。README.md
-    ('undo', 'undo_now', 'undoAsksDuring', NG),
+    *[('undo', 'undo_now', p, NG) for p in ('undoAsksInCommand', 'undoAsksUnasked')],
     # Claude Code、ツールの切り替え、ターミナル
     ('claude', 'claude_before', 'neverHangs', OK),
     *[('claude', 'claude_before', p, NG) for p in 'ownResult handedNotStopped'.split()],

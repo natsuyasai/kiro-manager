@@ -49,7 +49,7 @@ function UndoList({
   const action = useAction();
   const live = check.files.filter((f) => !f.undone);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(
-    () => new Set(live.filter((f) => f.origin === 'unknown').map((f) => f.file)),
+    () => new Set(live.filter((f) => f.origin !== 'kiro').map((f) => f.file)),
   );
   const [result, setResult] = useState<UndoResult | null>(null);
   const picked = live.filter((f) => !skipped.has(f.file)).map((f) => f.file);
@@ -89,6 +89,7 @@ function UndoList({
   );
   const own = check.files.filter((f) => f.origin === 'kiro');
   const other = check.files.filter((f) => f.origin === 'unknown');
+  const outside = check.files.filter((f) => f.origin === 'outside');
   return (
     <Fold className="box" title="変更を元に戻す">
       <div className="stack">
@@ -100,6 +101,15 @@ function UndoList({
               コマンド、あなた、またはほかのプログラムが変更した可能性があります。差分を確認してから選んでください。
             </p>
             <ul className="plain">{other.map(row)}</ul>
+          </>
+        )}
+        {outside.length === 0 ? null : (
+          <>
+            <h3>コマンドが動いていない間の変更</h3>
+            <p className="mut">
+              あなた、またはほかのプログラムが変更した可能性があります。選んで元に戻す時は、上書きの前に確認します。
+            </p>
+            <ul className="plain">{outside.map(row)}</ul>
           </>
         )}
         {held === null ? null : <Care>{held}</Care>}
@@ -120,7 +130,7 @@ function UndoList({
       </div>
       {result !== null && result.changed.length > 0 ? (
         <ConfirmDialog
-          title="表示した後に、変更されたファイルがあります"
+          title="上書きの前に、確認が必要なファイルがあります"
           action="現在の内容を上書きして元に戻す"
           danger
           busy={action.busy}
@@ -128,7 +138,7 @@ function UndoList({
           onYes={() => void undo(result.changed, true)}
         >
           <p>
-            次のファイルには、差分を表示した後に別の変更が入っています。まだ元に戻していません。
+            次のファイルには、コマンドが動いていない間の変更か、差分を表示した後の変更が入っています。まだ元に戻していません。
           </p>
           <ul>
             {result.changed.map((f) => (

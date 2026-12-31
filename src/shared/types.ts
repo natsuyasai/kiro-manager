@@ -164,8 +164,11 @@ export interface ChangedFile {
   /** 文字のファイルでなければnull */
   add: number | null;
   del: number | null;
-  /** unknown: 編集機能を通っていない。コマンドか、利用者か、ほかのプログラムによる変更 */
-  origin: 'kiro' | 'unknown';
+  /**
+   * unknown: 編集機能を通っていない。コマンドか、利用者か、ほかのプログラムによる変更。
+   * outside: 作業の間の、コマンドが動いていない時の変更。利用者か、ほかのプログラムによる。2.59までの記録にはない
+   */
+  origin: 'kiro' | 'unknown' | 'outside';
   undone: boolean;
 }
 

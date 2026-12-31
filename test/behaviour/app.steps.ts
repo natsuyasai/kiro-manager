@@ -1746,6 +1746,10 @@ export const appSteps: Steps<AppWorld> = {
     const files = (await w.view()).tasks.at(-1)?.check?.files ?? [];
     expect(files.filter((f) => f.origin === 'unknown').map((f) => f.file)).toEqual([file]);
   },
+  '「{}」は、コマンドが動いていない間の変更と分かる': async (w, file) => {
+    const files = (await w.view()).tasks.at(-1)?.check?.files ?? [];
+    expect(files.filter((f) => f.origin === 'outside').map((f) => f.file)).toEqual([file]);
+  },
   '作業「{}」のテストは合格している': async (w, title) => {
     expect((await w.task(title)).check?.test).toMatchObject({ ok: true });
   },

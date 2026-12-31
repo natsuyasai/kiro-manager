@@ -90,6 +90,10 @@ const mergeLine = (base: string, inBase: boolean): string =>
 
 const fix = (why: string): Pick<Check, 'bar'> => ({ bar: { by: 'fix', why } });
 
+/** 作業の間に、コマンドも編集機能も動いていない時に変わったファイルの注意 */
+export const OUTSIDE =
+  'コマンドが動いていない間の変更です。あなた、またはほかのプログラムが変更した可能性があります。元に戻す前に確認します。';
+
 export class Checks {
   readonly #core: Core;
   readonly #parts: Parts;
@@ -206,6 +210,8 @@ export class Checks {
   async changes(w: Area): Promise<Omit<Check, 'test' | 'notes' | 'at'>> {
     if (w.mode === 'worktree') return await Git.summary(w);
     const keep = this.#parts.areas.keepOf(w);
+    // 検査は、応答が終わってから行う。最後のコマンドの後に変わった分も、ここで見比べる
+    this.#parts.areas.watch.settle(w.id);
     const files = keep?.scan(this.#parts.own.skipped(w)) ?? [];
     this.#core.store.put('area', Object.assign(w, { bytes: keep?.bytes ?? 0 }));
     return { files, log: [], head: '', dirty: [] };
@@ -237,6 +243,8 @@ export class Checks {
           `${unknown}件は、編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
         );
       }
+      const outside = s.files.filter((f) => f.origin === 'outside' && !f.undone).length;
+      if (outside > 0) notes.push(`${outside}件は、${OUTSIDE}`);
       if (keep.lost.length > 0) {
         const names = keep.lost.slice(0, 5).join('、');
         notes.push(`バックアップできなかったため、元に戻せないファイルがあります: ${names}`);

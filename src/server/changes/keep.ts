@@ -94,6 +94,10 @@ interface Book {
   skip?: string[];
   /** 結果を見せた後に、Kiroのほかの誰かが変えた中身。古い記録にはない */
   later?: Record<string, Hash>;
+  /** 最後に見比べた時の、始める前と違うファイルの中身。古い記録にはない */
+  seen?: Record<string, Hash>;
+  /** 作業の間の、コマンドが動いていない時に、編集機能のほかの誰かが変えた中身。古い記録にはない */
+  outside?: Record<string, Hash>;
 }
 
 const own = <T>(o: Record<string, T>, k: string): T | undefined =>
@@ -106,6 +110,8 @@ export class Keep {
   readonly #dir: string;
   readonly #one: number;
   #book: Book;
+  /** 大きさと時刻が同じ間は、中身の印を読み直さない。見比べる時だけ使う */
+  readonly #quick = new Map<string, { stamp: string; hash: Hash }>();
 
   private constructor(root: string, dir: string, one: number, book: Book) {
     this.#root = root;
@@ -270,6 +276,9 @@ export class Keep {
           b.before[rel] = this.#store(rel);
           delete b.edits[rel];
           delete b.big[rel];
+          // 利用者は、今の中身を見て許可した。ここから先は、Kiroの編集として扱う
+          if (b.seen !== undefined) delete b.seen[rel];
+          if (b.outside !== undefined) delete b.outside[rel];
         }
       }
     } catch {
@@ -351,6 +360,53 @@ export class Keep {
     return this.list();
   }
 
+  /** 見比べる時の、今の中身の印。大きさと時刻が前と同じなら、前の印を使う */
+  #glance(rel: string): Hash {
+    const stamp = this.#stamp(rel);
+    const old = this.#quick.get(rel);
+    if (old?.stamp === stamp) return old.hash;
+    const hash = this.#now(rel);
+    this.#quick.set(rel, { stamp, hash });
+    return hash;
+  }
+
+  /**
+   * 作業の間に、前に見比べた時から変わったファイルを見比べる。コマンドの始まりと終わりに呼ぶ。
+   * busyは、前に見比べた時から今までに、コマンドが動いていたかもしれないこと。
+   * 動いていなかったのに、編集機能が書いていない中身に変わっていれば、ツールの変更ではない
+   */
+  watch(busy: boolean, extra: readonly string[] = []): void {
+    if (!fs.existsSync(this.#root)) return;
+    const b = this.#book;
+    const seen: Record<string, Hash> = {};
+    const outside = { ...b.outside };
+    for (const rel of this.#names(this.#skips(extra))) {
+      if (b.lost.includes(rel) || own(b.big, rel) !== undefined) continue;
+      let now: Hash;
+      try {
+        now = this.#glance(rel);
+      } catch {
+        // 読めないファイルは、この後の検査が、戻せないものに挙げる
+        continue;
+      }
+      const before = own(b.before, rel) ?? null;
+      const last = Object.hasOwn(b.seen ?? {}, rel) ? own(b.seen ?? {}, rel) : before;
+      // 消えたファイルを戻しても、誰かの書いたものは失われない
+      if (!busy && now !== null && now !== last && now !== own(b.edits, rel)) outside[rel] = now;
+      if (now !== before) seen[rel] = now;
+    }
+    if (same(seen, b.seen ?? {}) && same(outside, b.outside ?? {})) return;
+    b.seen = seen;
+    b.outside = outside;
+    this.#save();
+  }
+
+  /** 作業の間の、コマンドが動いていない時に、編集機能のほかの誰かが変えた。その後に編集機能が同じ中身を書いていれば、違う */
+  #outside(rel: string): boolean {
+    const hash = own(this.#book.outside ?? {}, rel);
+    return hash !== undefined && hash !== own(this.#book.edits, rel);
+  }
+
   /** 始める前と今で違うファイルの名前。見るだけで、記録は変えない */
   peek(extra: readonly string[] = []): string[] {
     this.#mustExist();
@@ -373,7 +429,8 @@ export class Keep {
       const now = own(b.after, file) ?? own(b.undone, file) ?? null;
       const { add, del } = this.#count(own(b.before, file) ?? null, now);
       const edit = own(b.edits, file);
-      const origin = edit !== undefined && edit === now ? 'kiro' : 'unknown';
+      const mine = edit !== undefined && edit === now;
+      const origin = this.#outside(file) ? 'outside' : mine ? 'kiro' : 'unknown';
       return { file, add, del, origin, undone: own(b.undone, file) !== undefined };
     });
   }
@@ -489,10 +546,14 @@ export class Keep {
     });
   }
 
-  /** 調べた中身に、Kiroが書き終わった後の変更が入っていない。コマンドが作ったファイルは、Kiroの分とみなす */
+  /**
+   * 調べた中身に、Kiroが書き終わった後の変更が入っていない。コマンドが作ったファイルは、Kiroの分とみなす。
+   * コマンドが動いていない時に変わったと分かっているファイルは、Kiroの分とみなさない
+   */
   #byKiro(rel: string, after: Hash): boolean {
     // 消えたファイルを戻しても、誰かの書いたものは失われない
     if (after === null) return true;
+    if (this.#outside(rel)) return false;
     const edit = own(this.#book.edits, rel);
     return own(this.#book.later ?? {}, rel) !== after && (edit === undefined || edit === after);
   }
@@ -529,6 +590,10 @@ export class Keep {
     });
   }
 }
+
+const same = (a: Record<string, Hash>, b: Record<string, Hash>): boolean =>
+  Object.keys(a).length === Object.keys(b).length &&
+  Object.entries(a).every(([k, v]) => Object.hasOwn(b, k) && b[k] === v);
 
 /** aにあってbにない行の数（同じ行は数を合わせる） */
 export function missing(a: readonly string[], b: readonly string[]): number {

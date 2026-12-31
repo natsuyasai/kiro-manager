@@ -12,6 +12,7 @@ import { noCheck, unchecked } from '../changes/checks.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, found, isPassing, must, reasonOf } from '../common/errors.ts';
 import { WIN, killTree } from '../common/proc.ts';
+import { asText } from '../common/json.ts';
 import { cut } from '../common/text.ts';
 import { placesIn } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
@@ -162,6 +163,7 @@ export class Tasks {
     this.#parts.own.forget(t.id);
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
     const keep = this.#parts.areas.keepOf(w);
+    const { watch } = this.#parts.areas;
     const reads = [
       path.join(this.#core.options.data, 'agreements'),
       this.#parts.handed.dirOf(t.id),
@@ -218,19 +220,33 @@ export class Tasks {
         if (yes && starts && flow !== undefined) {
           this.#core.setTask(t, { flow: { ...flow, approved: true } });
         }
+        // 段やサブエージェントのコマンドも、ここを通る
+        if (yes)
+          watch.started(
+            t.id,
+            call,
+            () => actor.agent.sessionOf(session)?.tool(asText(call['toolCallId']))?.['status'],
+          );
         return yes;
       },
       onPassed: (call) => this.#parts.permits.passed(who, w.dir, w.cwd, call, TOOLS[tool].name),
       onSwapped: (call) => this.#parts.permits.swapped(who, call, TOOLS[tool].name),
       onDone: (tool) => {
         if (isHome(w.place)) this.#parts.own.landed(t.id, this.#core.projectOf(t.project), tool);
-        if (keep === null || tool['kind'] !== 'edit') return;
-        for (const f of placesIn(w.dir, tool)) keep.edited(f);
+        if (keep !== null && tool['kind'] === 'edit')
+          for (const f of placesIn(w.dir, tool)) keep.edited(f);
+        watch.ended(t.id, tool);
       },
       ...(t.flow === undefined ? {} : { flow: this.#flowOf(t) }),
       goals: t.rounds !== undefined,
     });
     if (actor.note !== '') this.#core.setTask(t, { warn: actor.note });
+    watch.join(
+      t.id,
+      w,
+      () => this.#parts.actors.running.get(t.id) === actor,
+      () => actor.session?.backs.going === true,
+    );
     models.keepTool(t.project, t.place, tool);
     const said = [text, fitted].filter((x) => x !== '').join('\n\n');
     const order = said === '' ? '' : `\n今回の指示:\n${said}`;
@@ -296,6 +312,10 @@ export class Tasks {
       await this.#prepare(t, w);
       if (t.halt !== null) throw new Fail(t.halt);
       const begun = await this.#taskActor(t, w, order);
+      // ここから結果の検査までの間に、コマンドが動いていない時の変更は、ツールの変更ではない
+      const kept = this.#parts.areas.keepOf(w);
+      if (kept !== null)
+        this.#parts.areas.watch.follow(w.id, kept, w.dir, () => this.#parts.own.skipped(w));
       const { ...first } = begun;
       let { actor } = begun;
       actor.onTurn = () => this.#parts.orders.started(t);

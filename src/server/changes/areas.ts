@@ -12,11 +12,14 @@ import type { Parts } from '../parts.ts';
 import { realDir } from '../projects/place.ts';
 import * as Git from './git.ts';
 import { Keep, LIMITS } from './keep.ts';
+import { Watch } from './watch.ts';
 
 export class Areas {
   readonly #core: Core;
   readonly #parts: Parts;
   readonly keeps = new Map<string, Keep>();
+  /** 作業の間に、ツール以外が変えたファイルを見分ける */
+  readonly watch = new Watch();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -96,6 +99,7 @@ export class Areas {
   /** 何も変わらなかった記録を消す */
   discard(a: Area): void {
     this.keeps.delete(a.id);
+    this.watch.drop(a.id);
     fs.rmSync(this.#keepDir(a.id), { recursive: true, force: true });
     this.#core.store.del('area', a.id);
     this.#core.touch();

@@ -294,3 +294,98 @@ describe('フォルダを数える', () => {
     expect(survey(path.join(root, 'ない'), LIMITS).files).toEqual([]);
   });
 });
+
+const text = (b: { root: string }, f: string): string =>
+  fs.readFileSync(path.join(b.root, f), 'utf8');
+
+describe('作業の間に、ツール以外が変えたファイル', () => {
+  test('コマンドが動いていない時に変わったファイルは、聞くまで上書きしない', () => {
+    const b = bench({ 'a.txt': '1', 'b.txt': '1' });
+    // 利用者が変えた後に、コマンドが始まる
+    write(b.root, 'a.txt', '人の変更');
+    b.keep.watch(false);
+    write(b.root, 'b.txt', 'コマンドの変更');
+    write(b.root, 'c.txt', 'コマンドが作った');
+    b.keep.watch(true);
+    b.keep.watch(false);
+    expect(b.keep.scan()).toMatchObject([
+      { file: 'a.txt', origin: 'outside' },
+      { file: 'b.txt', origin: 'unknown' },
+      { file: 'c.txt', origin: 'unknown' },
+    ]);
+    const all = ['a.txt', 'b.txt', 'c.txt'];
+    expect(b.keep.undo(all, false)).toEqual({
+      done: ['b.txt', 'c.txt'],
+      changed: ['a.txt'],
+      failed: [],
+    });
+    expect(text(b, 'a.txt')).toBe('人の変更');
+    // 上書きしてよいと答えても、人の変更は保管してある
+    expect(b.keep.undo(['a.txt'], true).done).toEqual(['a.txt']);
+    expect(text(b, 'a.txt')).toBe('1');
+    expect(b.keep.redo(['a.txt']).done).toEqual(['a.txt']);
+    expect(text(b, 'a.txt')).toBe('人の変更');
+    expect(b.keep.undo(['a.txt'], false).changed).toEqual(['a.txt']);
+  });
+
+  test('人が変えた後に、コマンドが同じファイルを変えても、聞く。記録を開き直しても同じ', () => {
+    const b = bench({ 'a.txt': '1' });
+    write(b.root, 'a.txt', '人の変更');
+    b.keep.watch(false);
+    write(b.root, 'a.txt', '人の変更とコマンドの変更');
+    b.keep.watch(true);
+    const keep = b.reopen();
+    expect(keep.scan()).toMatchObject([{ file: 'a.txt', origin: 'outside' }]);
+    expect(keep.undo(['a.txt'], false).changed).toEqual(['a.txt']);
+  });
+
+  test('最後のコマンドの後に変わったファイルも、聞く', () => {
+    const b = bench({ 'a.txt': '1' });
+    b.keep.watch(false);
+    write(b.root, 'b.txt', 'コマンドが作った');
+    b.keep.watch(true);
+    write(b.root, 'a.txt', '人の変更');
+    b.keep.watch(false);
+    expect(b.keep.scan()).toMatchObject([
+      { file: 'a.txt', origin: 'outside' },
+      { file: 'b.txt', origin: 'unknown' },
+    ]);
+  });
+
+  test('編集機能が書いたファイルと、人が消したファイルは、聞かない', () => {
+    const b = bench({ 'a.txt': '1', 'b.txt': '1' });
+    // 書いた知らせより先に、次のコマンドが始まっても、編集機能の分と分かる
+    write(b.root, 'a.txt', 'Kiroの変更');
+    b.keep.watch(false);
+    b.keep.edited('a.txt');
+    fs.rmSync(path.join(b.root, 'b.txt'));
+    b.keep.watch(false);
+    expect(b.keep.scan()).toMatchObject([
+      { file: 'a.txt', origin: 'kiro' },
+      { file: 'b.txt', origin: 'unknown' },
+    ]);
+    expect(b.keep.undo(['a.txt', 'b.txt'], false).done).toEqual(['a.txt', 'b.txt']);
+  });
+
+  test('人が変えたファイルの編集を許可したら、その後は編集機能の分として戻せる', () => {
+    const b = bench({ 'a.txt': '1' });
+    write(b.root, 'a.txt', '人の変更');
+    b.keep.watch(false);
+    edit(b, 'a.txt', 'Kiroの変更');
+    b.keep.watch(false);
+    expect(b.keep.scan()).toMatchObject([{ file: 'a.txt', origin: 'kiro' }]);
+    expect(b.keep.undo(['a.txt'], false).done).toEqual(['a.txt']);
+    expect(text(b, 'a.txt')).toBe('人の変更');
+  });
+
+  test('大きさと時刻が同じままでも、最後の検査は中身で比べる', () => {
+    const b = bench({ 'a.txt': '1' });
+    const at = new Date(2026, 0, 1);
+    fs.utimesSync(path.join(b.root, 'a.txt'), at, at);
+    b.keep.watch(false);
+    write(b.root, 'a.txt', '2');
+    fs.utimesSync(path.join(b.root, 'a.txt'), at, at);
+    b.keep.watch(false);
+    expect(b.keep.scan()).toMatchObject([{ file: 'a.txt', origin: 'unknown' }]);
+  });
+});

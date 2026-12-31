@@ -12,6 +12,7 @@ import { TOOLS } from '../../shared/tools.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
+import { asText } from '../common/json.ts';
 import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
@@ -583,6 +584,7 @@ export class MainSession {
     await this.#parts.actors.stopActor(id);
     this.#parts.own.forget(id);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
+    const { watch } = this.#parts.areas;
     const actor = await this.#parts.actors.startActor(id, p.dir, {
       env: this.#parts.permits.gitEnv(p.id),
       tool,
@@ -608,7 +610,7 @@ export class MainSession {
           reads: this.readable(p),
           calm: MAKERS[tool].asksReads,
         } as const;
-        return await this.#parts.permits.decide(
+        const yes = await this.#parts.permits.decide(
           { ...who, label: askedBy(who.label, sub) },
           scope,
           p.dir,
@@ -618,6 +620,14 @@ export class MainSession {
             void actor.session?.steer(why, () => undefined);
           },
         );
+        // 同じフォルダで進む作業の変更にも、メインセッションのコマンドの分が混ざる
+        if (yes)
+          watch.started(
+            id,
+            call,
+            () => actor.session?.tool(asText(call['toolCallId']))?.['status'],
+          );
+        return yes;
       },
       // 裏のコマンドが終わった時など。頼まれたことの返事ではないので、することは読まない
       onWake: (text) => {
@@ -630,8 +640,15 @@ export class MainSession {
       onDone: (tool) => {
         this.#parts.own.wrote(p, tool);
         this.#parts.own.landed(id, p, tool);
+        watch.ended(id, tool);
       },
     });
+    watch.join(
+      id,
+      { dir: p.dir, cwd: p.dir },
+      () => this.#parts.actors.running.get(id) === actor,
+      () => actor.session?.backs.going === true,
+    );
     const head = p.started
       ? `${this.#handover(p)}\n\n続けて、次の連絡に対応してください。`
       : this.#intro(p);

@@ -11,6 +11,7 @@ import { inside } from '../approvals/inside.ts';
 import type { Namesake } from '../approvals/namesakes.ts';
 import { found, messageOf } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
+import { OUTSIDE } from '../changes/checks.ts';
 import { mainId, now, placesIn } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
 import type { Keep } from '../changes/keep.ts';
@@ -173,14 +174,21 @@ export class Own {
     const old = this.#core.store.get('area', p.own?.area ?? '');
     if (p.own?.job === id && old !== undefined && !old.gone && !this.#shared(p)) {
       if (!p.own.open) this.#core.setProject(p, { own: { ...p.own, open: true } });
-      return found(this.#parts.areas.keepOf(old), 'バックアップがありません。');
+      return this.#watched(old);
     }
     this.settle(p);
     const area = this.#parts.areas.ownArea(p, this.skipped({ place: '', dir: p.dir }));
     this.#core.setProject(p, {
       own: { job: id, area: area.id, open: true, at: now() },
     });
-    return found(this.#parts.areas.keepOf(area), 'バックアップがありません。');
+    return this.#watched(area);
+  }
+
+  /** 応答が終わるまで、コマンドが動いていない時の変更を見分ける */
+  #watched(area: Area): Keep {
+    const keep = found(this.#parts.areas.keepOf(area), 'バックアップがありません。');
+    this.#parts.areas.watch.follow(area.id, keep, area.dir, () => this.skipped(area));
+    return keep;
   }
 
   /** プロジェクトのフォルダの中にあるワークスペース。そこの変更は、作業の側で記録する */
@@ -213,6 +221,7 @@ export class Own {
     const keep = area === undefined || area.gone ? null : this.#parts.areas.keepOf(area);
     this.#core.setProject(p, { own: { ...own, open: false } });
     if (area === undefined || keep === null || !fs.existsSync(p.dir)) return;
+    this.#parts.areas.watch.settle(area.id);
     const all = keep.scan(this.skipped(area));
     // 作業も書いている間は、編集機能で書いたと分かるものだけを、メインセッションの成果物にする
     const files = this.busy(p) ? all.filter((f) => f.origin === 'kiro') : all;
@@ -244,6 +253,7 @@ export class Own {
       notes.push(
         '編集機能以外による変更があります。コマンド、あなた、またはほかのプログラムが変更した可能性があります。',
       );
+    if (files.some((f) => f.origin === 'outside' && !f.undone)) notes.push(`一部は、${OUTSIDE}`);
     if (keep.mode === 'edits')
       notes.push('大きいフォルダのため、コマンドによる変更は一覧に表示されません。');
     if (keep.lost.length > 0)
