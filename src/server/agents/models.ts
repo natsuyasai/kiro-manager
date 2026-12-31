@@ -104,10 +104,13 @@ export class Models {
    * モデルもエージェントも、ツールごとに違う
    */
   chosen(tool: ToolId, at: () => Pick<Project | Place, 'tool' | 'pick' | 'agent'>): Chosen {
+    // 覚えるのは、その時の内容の写し。所の記録そのものは、後から別のツールの内容に書き換わる
     let last: ReturnType<typeof at> | null = null;
-    const now = (): ReturnType<typeof at> | null => {
+    const now = (): typeof last => {
       const x = at();
-      if (pickedFor(x, tool)) last = x;
+      if (pickedFor(x, tool)) last = { ...x };
+      // このツールに戻した後は、別のツールで選んだものが残っていても、ここでは何も選んでいない
+      else if (this.#core.toolOf(x) === tool) last = null;
       return last;
     };
     return {

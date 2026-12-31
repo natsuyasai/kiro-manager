@@ -7,6 +7,8 @@ module tools {
   const FIX_FLOW: bool   // ワークフローを使えるかは、会話を始める時のツールで決める
   const FIX_KEEP: bool   // 選んでいなくても、一度使ったツールか、モデルを選んだツールを、選んだものとして残す
   const FIX_OWN: bool    // アプリのツールを変えても残る、選んだモデルは、選んだ時のツールの会話にだけ渡す（2.56）
+  const FIX_COPY: bool   // 会話が覚えておくのは、選んだものの写し。falseは、所の記録そのものを覚える形で、後から別のツールの内容に書き換わる（2.59まで）
+  const FIX_BACK: bool   // 会話のツールに戻した後は、別のツールで選び直す前に覚えたものを使わない
 
   type Tool = NoTool | Kiro | Claude
   type Phase = Rest | Preparing | Talking
@@ -21,7 +23,9 @@ module tools {
   var actor: Tool           // 今の会話のツール
   var last: Tool            // 記録用: 前に会話を進めたツール
   var said: bool            // 記録用: その後に、利用者がツールを変えた
+  var holds: bool           // 今の会話が、そのツールで選んだものを覚えている（models.ts chosen の last）
   var badPick: bool
+  var stale: bool           // 記録用: 画面では選んでいないのに、前に覚えたもので応答した
   var badFlow: bool
   var silent: bool
 
@@ -30,9 +34,16 @@ module tools {
   val now = if (app != NoTool) app else toolFor(chosen, here)
 
   action init = all { app' = NoTool, chosen' = NoTool, nondet h = TOOLS.powerset().exclude(Set(Set())).oneOf() here' = h, pick' = NoTool,
-    phase' = Rest, nondet f = Set(true, false).oneOf() flow' = f, actor' = NoTool, last' = NoTool, said' = false,
+    phase' = Rest, nondet f = Set(true, false).oneOf() flow' = f, actor' = NoTool, last' = NoTool, said' = false, holds' = false, stale' = false,
     badPick' = false, badFlow' = false, silent' = false }
-  action marks = all { badPick' = badPick, badFlow' = badFlow, silent' = silent }
+  action marks = all { badPick' = badPick, badFlow' = badFlow, silent' = silent, holds' = holds, stale' = stale }
+  // 応答の初めに、選んだものを決める（actors.ts tune、models.ts chosen）。aは会話のツール、hは、それまでに覚えていたか
+  def mine(a: Tool): bool = pick == a
+  def keeps(a: Tool, h: bool): bool = if (mine(a)) true else if (FIX_BACK and now == a) false else h
+  /** 覚えていたのが記録そのものなら、今の記録にある、別のツールで選んだものが渡る */
+  def leaks(a: Tool, h: bool): bool = not(mine(a)) and keeps(a, h) and not(FIX_COPY) and pick != NoTool
+  /** 会話のツールに戻した後で、画面には出ない、前に覚えたものを使う */
+  def olds(a: Tool, h: bool): bool = not(mine(a)) and keeps(a, h) and now == a
 
   /** 利用者がツールを変える。モデルは、選んでいない状態に戻る。作業の途中でも変えられる */
   /** 2.55までの、その所だけのツールの変更。初期設定で選ぶ前の記録にだけ起きる */
@@ -53,13 +64,17 @@ module tools {
     flow' = if (FIX_FLOW and now == Claude) false else flow,
     badFlow' = (badFlow or (flow and now == Claude and not(FIX_FLOW))),
     // 別のツールで選んだモデルは、渡さない（pickedFor）
-    badPick' = (badPick or (pick != NoTool and pick != now and not(FIX_OWN))),
+    // 同じツールの会話が残っていれば、それを使う。覚えていたものも、そのまま
+    badPick' = (badPick or (pick != NoTool and pick != now and not(FIX_OWN)) or leaks(now, actor == now and holds)),
+    holds' = keeps(now, actor == now and holds), stale' = (stale or olds(now, actor == now and holds)),
     silent' = (silent or (last != NoTool and last != now and not(said))) }
   /** 選んだツールがなければ、理由を出して止まる */
   action refuses = all { phase == Preparing, not(now.in(here)), phase' = Rest, app' = app,
     chosen' = chosen, pick' = pick, said' = said, here' = here, flow' = flow, actor' = actor, last' = last, marks }
   /** 読まれなかった指示を、同じ会話の次の応答で渡す。選んだモデルは、応答のたびに当て直す */
-  action again = all { phase == Talking, badPick' = (badPick or (not(FIX_PICK) and pick != NoTool and pick != actor)),
+  action again = all { phase == Talking,
+    badPick' = (badPick or (not(FIX_PICK) and pick != NoTool and pick != actor) or leaks(actor, holds)),
+    holds' = keeps(actor, holds), stale' = (stale or olds(actor, holds)),
     badFlow' = badFlow, silent' = silent, app' = app,
     chosen' = chosen, pick' = pick, said' = said, here' = here, phase' = phase, flow' = flow, actor' = actor, last' = last }
   action ends = all { phase == Talking, phase' = Rest, marks, app' = app,
@@ -78,10 +93,16 @@ module tools {
   val neverSilent = not(silent)
   /** S4 アプリ設定で選んだ後は、始める会話は、いつもそのツール。その所の古い選択には戻らない */
   val oneTool = (app != NoTool and phase == Talking and not(said)) implies (actor == app)
+  /** S5 会話のツールに戻した後は、画面に出ている、選んだものだけで応答する。別のツールに変える前に覚えたものを使わない */
+  val noOldPick = not(stale)
   // 確かめ用: わざと破れるはずの性質
   val sawClaude = not(phase == Talking and actor == Claude and last == Claude)
 }
-module tools_before { import tools(FIX_PICK = false, FIX_FLOW = false, FIX_KEEP = false, FIX_OWN = false).* }
+module tools_before { import tools(FIX_PICK = false, FIX_FLOW = false, FIX_KEEP = false, FIX_OWN = false, FIX_COPY = false, FIX_BACK = false).* }
 // 選んだモデルを残すだけで、別のツールの会話にも渡してしまう形。pickFitsが破れるはず
-module tools_naive { import tools(FIX_PICK = true, FIX_FLOW = true, FIX_KEEP = true, FIX_OWN = false).* }
-module tools_now { import tools(FIX_PICK = true, FIX_FLOW = true, FIX_KEEP = true, FIX_OWN = true).* }
+module tools_naive { import tools(FIX_PICK = true, FIX_FLOW = true, FIX_KEEP = true, FIX_OWN = false, FIX_COPY = true, FIX_BACK = true).* }
+// 会話が、所の記録そのものを覚える形。別のツールに変えている間に選んだものが、戻した後の会話に渡る。pickFitsが破れるはず
+module tools_alias { import tools(FIX_PICK = true, FIX_FLOW = true, FIX_KEEP = true, FIX_OWN = true, FIX_COPY = false, FIX_BACK = false).* }
+// 写しを覚えるだけの形。戻した後も、前に覚えたものを使い続ける。noOldPickが破れるはず
+module tools_stale { import tools(FIX_PICK = true, FIX_FLOW = true, FIX_KEEP = true, FIX_OWN = true, FIX_COPY = true, FIX_BACK = false).* }
+module tools_now { import tools(FIX_PICK = true, FIX_FLOW = true, FIX_KEEP = true, FIX_OWN = true, FIX_COPY = true, FIX_BACK = true).* }

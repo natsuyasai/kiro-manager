@@ -45,7 +45,12 @@ Q = [
     *[('tools', 'tools_before', p, NG) for p in 'pickFits flowFits neverSilent'.split()],
     ('tools', 'tools_naive', 'flowFits neverSilent oneTool', OK),
     ('tools', 'tools_naive', 'pickFits', NG),
-    ('tools', 'tools_now', 'pickFits flowFits neverSilent oneTool', OK),
+    # 会話が、所の記録そのものを覚えていた版と、写しを覚えるだけの版
+    ('tools', 'tools_alias', 'flowFits neverSilent oneTool', OK),
+    *[('tools', 'tools_alias', p, NG) for p in 'pickFits noOldPick'.split()],
+    ('tools', 'tools_stale', 'pickFits flowFits neverSilent oneTool', OK),
+    ('tools', 'tools_stale', 'noOldPick', NG),
+    ('tools', 'tools_now', 'pickFits flowFits neverSilent oneTool noOldPick', OK),
     ('agents', 'agents_before', 'kiroKeepsTalk neverNeedless', OK),
     *[('agents', 'agents_before', p, NG) for p in 'rightAgent hooksFollow'.split()],
     ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow', OK),
