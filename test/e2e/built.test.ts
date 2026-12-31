@@ -28,7 +28,7 @@ test('組み立てた形で、画面のファイルを返し、作業を最後�
     expect(t.check?.files).toHaveLength(3);
     auto.stop();
     // ターミナルの部品も、dist の中のものを使う
-    const { id: term } = await x.do('openTerm', { project: x.project, place: null });
+    const { id: term } = await x.do('openTerm', { project: x.project, place: null, shell: null });
     await x.do('closeTerm', { id: term });
   });
 });

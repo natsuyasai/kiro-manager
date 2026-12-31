@@ -19,23 +19,33 @@ export function Terms({
   view,
   project,
   picked,
+  shell: chosen,
   onPick,
+  onShell,
 }: {
   view: View;
   project: ProjectView;
   /** 選んだターミナル。なければ、いちばん新しいもの */
   picked: string | null;
+  /** 選んだシェル。なければ、初めのもの */
+  shell: string | null;
   onPick: (id: string | null) => void;
+  onShell: (name: string) => void;
 }): ReactNode {
   const action = useAction();
   const [place, setPlace] = useState(HOME);
   const terms = termsOf(view, project);
-  const names = termNames(terms);
+  const names = termNames(terms, view.shells[0]);
+  const shell = view.shells.find((s) => s === chosen) ?? view.shells[0] ?? null;
   const places = view.places.filter((p) => p.project === project.id);
   const at = places.find((p) => p.id === place);
   const now = terms.find((t) => t.id === picked) ?? terms.at(-1);
   const open = async (): Promise<void> => {
-    const made = await action.run('openTerm', { project: project.id, place: at?.id ?? null });
+    const made = await action.run('openTerm', {
+      project: project.id,
+      place: at?.id ?? null,
+      shell,
+    });
     if (made !== null) onPick(made.id);
   };
   return (
@@ -53,6 +63,17 @@ export function Terms({
               ))}
             </select>
           </label>
+          <p className="mut small-text">
+            <PathText>{at?.dir ?? project.dir}</PathText>
+          </p>
+          <label className="send-to">
+            シェル
+            <select value={shell ?? ''} onChange={(e) => onShell(e.target.value)}>
+              {view.shells.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
           <Button
             small
             tone={now === undefined ? 'primary' : 'plain'}
@@ -62,9 +83,6 @@ export function Terms({
             ターミナルを開く
           </Button>
         </div>
-        <p className="mut small-text">
-          <PathText>{at?.dir ?? project.dir}</PathText>
-        </p>
         <Alert>{action.error}</Alert>
         {terms.length === 0 ? null : (
           <ul className="plain term-tabs">

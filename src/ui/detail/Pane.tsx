@@ -739,6 +739,7 @@ export function Pane({
   const [many, setMany] = useState(MANY);
   /** 選んだターミナル */
   const [term, setTerm] = useState<string | null>(null);
+  const [shell, setShell] = useState<string | null>(null);
   const task = view.tasks.find((t) => t.id === now);
   const place = view.places.find((p) => p.id === now);
   const works = worksOf(view, project);
@@ -846,7 +847,14 @@ export function Pane({
         <div className="pane-term">
           {top}
           {tabs}
-          <Terms view={view} project={project} picked={term} onPick={setTerm} />
+          <Terms
+            view={view}
+            project={project}
+            picked={term}
+            shell={shell}
+            onPick={setTerm}
+            onShell={setShell}
+          />
         </div>
       ) : (
         <div className="pane-scroll" key={now}>
