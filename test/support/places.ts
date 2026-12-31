@@ -35,11 +35,22 @@ const LOCK =
 /** ほかのプログラムがファイルを使っていて、消せないようにする。返したものを呼ぶと、使い終わる */
 export async function lock(file: string): Promise<() => Promise<void>> {
   if (!WIN) {
-    execFileSync('chattr', ['+i', file]);
-    return async () => {
-      execFileSync('chattr', ['-i', file]);
-      await Promise.resolve();
-    };
+    try {
+      execFileSync('chattr', ['+i', file], { stdio: 'ignore' });
+      return async () => {
+        execFileSync('chattr', ['-i', file]);
+        await Promise.resolve();
+      };
+    } catch {
+      // 管理者でない時は、その印を付けられない。フォルダに書けなくして、中のファイルを消せなくする
+      const dir = path.dirname(file);
+      const { mode } = fs.statSync(dir);
+      fs.chmodSync(dir, 0o555);
+      return async () => {
+        fs.chmodSync(dir, mode);
+        await Promise.resolve();
+      };
+    }
   }
   const p = spawn('powershell.exe', ['-NoProfile', '-Command', LOCK], {
     env: { ...process.env, KM_LOCK: file },
