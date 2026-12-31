@@ -274,6 +274,37 @@ describe('範囲での判断', () => {
     expect(run('frobnicate', most, { edits: 'read' })).toBe('reject');
     expect(run('ls', most, { edits: 'read' })).toBe('allow');
   });
+  test('移動先の分からない「cd」の後ろは、ワークスペースの外で動くものとして扱う', () => {
+    const lost = [
+      'cd && rm -rf Documents',
+      'cd ; echo x > .bashrc',
+      'cd && cat .ssh/id_rsa',
+      'cd - ; rm -rf x',
+      'cd src/* && rm x',
+      'cd a b && rm x',
+      'cd -P . && rm x',
+      'Set-Location; rm x',
+      'cd $X && rm x',
+      'sh -c "cd && rm -rf Documents"',
+    ];
+    for (const c of lost) {
+      expect(run(c, most), c).toBe('reject');
+      expect(run(c, RANGES.work.range), c).toBe('null');
+      expect(kinds(c), c).toContain('outside');
+    }
+    // 中のフォルダへの移動は、今までどおり追う
+    for (const c of ['cd src && rm a.txt', 'cd src; ls']) expect(run(c, most), c).toBe('allow');
+    // 移動するコマンドの書き出し先も、確かめる
+    expect(run('cd src > .git/config', most)).toBe('reject');
+  });
+  prop.prop([
+    fc.constantFrom('', '-', '-P .', 'a b', 's*', '$X', '~x'),
+    fc.constantFrom('&&', ';'),
+  ])('移動先を決められない「cd」をつないだ削除は、広い範囲でも許可にならない', (to, link) => {
+    const c = `cd ${to} ${link} rm -rf x`;
+    expect(run(c, most), c).toBe('reject');
+    expect(run(c, RANGES.work.range), c).not.toBe('allow');
+  });
   test('ルールは、拒否、確認、許可の順に強い', () => {
     expect(run('rm a', most, { rules: [rule('deny', 'rm *')] })).toBe('reject');
     expect(run('rm a', most, { rules: [rule('ask', 'rm *')] })).toBe('null');

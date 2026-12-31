@@ -146,6 +146,7 @@ const MAX_SCRIPT = 300_000;
 const MAX_DEPTH = 4;
 
 const FED = 'ほかのコマンドの出力か、ファイルの中身を、プログラムとして実行する書き方です';
+const LOST = '移動先のフォルダが分からず、後ろのコマンドがどこで動くかを確かめられません';
 const WHY: Record<OpKind, string> = {
   delete: 'ファイルやフォルダを削除するコマンドです',
   history: 'Gitの履歴か、コミットしていない変更を変えるコマンドです',
@@ -560,10 +561,24 @@ class Sweep {
     for (const [kind, why] of all) this.found.push({ kind, why, ruled, within });
   }
 
-  #move(c: Command, next: Command | undefined): void {
+  /** 中に書いた「cd」のうち、移動先を書き方から決められないもの */
+  #lostMove(into: Map<OpKind, string>, all: readonly string[]): void {
+    const [head = '', to, ...rest] = withoutLead(all);
+    if (!/^(cd|set-location)$/.test(bare(head).toLowerCase())) return;
+    if (to === undefined || rest.length > 0 || isOption(to) || /[*?~]/.test(to) || UNSET.test(to))
+      this.#add(into, 'outside', LOST);
+  }
+
+  /** whyは、auto.tsが、この移動を安全とみなさなかった理由 */
+  #move(c: Command, next: Command | undefined, why: string | null): void {
     const all = new Map<OpKind, string>();
     const to = c.words[1]?.text ?? '';
     for (const w of c.words.slice(1)) this.#places(all, w.text);
+    // 追えない移動の後ろは、どこで動くか分からない。ワークスペースの外で動くものとして扱う
+    if (why !== null) {
+      const kind = FROM_REASON.get(why) ?? 'outside';
+      this.#add(all, kind, kind === 'outside' && why !== OUTSIDE ? LOST : why);
+    }
     this.#push(all, false);
     const moved = this.#at.map((d) => path.resolve(d, to.replaceAll('\\', '/')));
     this.#at = next?.link === '&&' ? moved : [...new Set([...this.#at, ...moved])];
@@ -571,8 +586,7 @@ class Sweep {
 
   one(judge: Judge, c: Command, next: Command | undefined, ruled: boolean): void {
     if (isMove(c)) {
-      judge.command(c, next);
-      this.#move(c, next);
+      this.#move(c, next, judge.command(c, next));
       return;
     }
     const plain = c.words.map((w: Word) => w.text);
@@ -614,6 +628,7 @@ class Sweep {
         for (const k of seen.keys()) if (k !== 'guard') mine.add(k);
       const loss = seen.get('loss');
       if (!self.has(r) && loss !== undefined) this.#add(deep, 'loss', loss);
+      this.#lostMove(into, words);
       this.#scripts(into, words, 0);
     }
     for (const w of c.words.slice(1)) this.#places(all, w.text, head);
@@ -669,6 +684,7 @@ class Sweep {
     for (const r of [...rough(command, 0, this.#named), command.trim()]) {
       const words = r.split(' ').filter((w) => w !== '');
       this.#reading(all, words);
+      this.#lostMove(all, words);
       const lead = withoutLead(words);
       this.#scripts(all, lead, 0);
       // 初めの言葉が、読み込むファイルのこともある

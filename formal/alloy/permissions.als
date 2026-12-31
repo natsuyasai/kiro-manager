@@ -2,7 +2,8 @@
 -- 元にした仕様: docs/permissions.md（強さの順、「許可のルールがあっても、次のものは確認します」、「オフの時」）、
 --               features/ の「許可のルール」「自動承認の範囲」「自動承認」「メインセッションだけで進める」。
 -- 判定の順番は policy.ts の judge、judgeCommand、judgeWide、judgeToolWide と、permits.ts の decide に合わせた。
--- コマンドの文を種類に分ける所（kinds.ts）は、正しく分けられたものとする。ここでは、分けた後の決め方だけを調べる。
+-- コマンドの文を種類に分ける所（kinds.ts）は、下の「書き方」のほかは、正しく分けられたものとする。
+-- 書き方（Trait）は、種類の分け方が見落としていたもの。直す前は、その種類を見つけられなかった。
 module permissions
 
 abstract sig Effect {}
@@ -31,7 +32,11 @@ abstract sig Req {
   rules: set Effect,             -- 合ったルールの効果
   bk: one Bk
 }
-sig Command extends Req {}
+-- 種類の分け方が見落としていた、コマンドの書き方
+abstract sig Trait {}
+one sig LostMove     -- 移動先を決められない「cd」の後ろで動く（「cd && rm -rf x」「cd - ; rm x」）。どこで動くか分からない
+        extends Trait {}
+sig Command extends Req { traits: set Trait }
 abstract sig FileOp extends Req {}
 sig Read, Edit, Remove extends FileOp {}
 
@@ -40,6 +45,7 @@ fact ranges {
     r.range[Guard] != Allow                       -- 設定と記録は、許可を選べない（range.ts）
     Wide not in r.flags implies (r.range[Push] = Deny and all k: Kind - Push | r.range[k] = Ask)
   }
+  all c: Command | LostMove in c.traits implies Outside in c.kinds   -- kindsは、実際に当たる種類
   all f: FileOp | f.kinds in Guard + Outside + Delete + Loss
   all f: Remove | Delete in f.kinds and (f.bk = NoKeep iff Loss in f.kinds)
   all f: Read + Edit | no f.kinds & (Delete + Loss)
@@ -50,15 +56,18 @@ pred wide[r: Req] { AutoOn + Wide in r.flags }
 -- 許可のルールでは消えない種類（policy.ts KEPT）
 fun kept: set Kind { Guard + Loss }
 
--- コマンドの判定
-fun judgeCommand[r: Command]: Effect {
+-- 直す前の分け方が、広げた範囲で見つけた種類。追えない移動（auto.tsの理由）を捨てていた
+fun lostBefore[r: Command]: set Kind { r.kinds - (LostMove in r.traits => Outside else none) }
+
+-- コマンドの判定。ksは、広げた範囲で、種類の分け方が見つけた種類
+fun judgeAs[r: Command, ks: set Kind]: Effect {
   (Push in r.kinds and r.range[Push] = Deny) => Deny
   else Deny in r.rules => Deny
   else wide[r] => (
-    (some k: r.kinds | r.range[k] = Deny) => Deny
-    else (Reading in r.flags and some r.kinds - Network) => (r.range[Unknown] = Ask => Ask else Deny)
+    (some k: ks | r.range[k] = Deny) => Deny
+    else (Reading in r.flags and some ks - Network) => (r.range[Unknown] = Ask => Ask else Deny)
     else Ask in r.rules => Ask
-    else (some k: r.kinds | r.range[k] = Ask and (Allow not in r.rules or k = Guard)) => Ask
+    else (some k: ks | r.range[k] = Ask and (Allow not in r.rules or k = Guard)) => Ask
     else Allow )
   else (
     Ask in r.rules => Ask
@@ -68,6 +77,8 @@ fun judgeCommand[r: Command]: Effect {
     else Calm in r.flags => Allow                 -- ここまで来たのは、何も変えないと分かるコマンドだけ
     else Ask )
 }
+
+fun judgeCommand[r: Command]: Effect { judgeAs[r, r.kinds] }
 
 -- ファイルの操作の判定
 fun judgeFile[r: FileOp]: Effect {
@@ -123,6 +134,13 @@ assert noKeepAsks { all r: Edit | (r.bk = NoKeep and (AutoOn + Wide not in r.fla
 assert fixNeverLooser { all r: Req | judge[r] = Allow implies judgeBefore[r] = Allow }
 -- A11 設定と記録は、読むだけの操作でも、許可のない時は確認する（docsの「使う操作」を広く読んだ時）
 assert guardReadAsks { all r: Read | Guard in r.kinds implies judge[r] != Allow }
+-- A13 移動先を決められない「cd」の後ろは、外で動くものとして、範囲の「ワークスペースの外」に従う
+pred lostMoveHeld[r: Command, got: Effect] {
+  (wide[r] and LostMove in r.traits) implies
+    ((r.range[Outside] = Deny implies got = Deny) and ((r.range[Outside] = Ask and Allow not in r.rules) implies got != Allow))
+}
+assert lostMoveStopsBefore { all r: Command | lostMoveHeld[r, judgeAs[r, lostBefore[r]]] }
+assert lostMoveStops { all r: Command | lostMoveHeld[r, judge[r]] }
 
 -- 1つの求めの、すべての場合を調べるので、範囲は2で足りる
 check denyWins for 2
@@ -138,5 +156,7 @@ check noKeepAsksBefore for 2
 check noKeepAsks for 2
 check fixNeverLooser for 2
 check guardReadAsks for 2
+check lostMoveStopsBefore for 2
+check lostMoveStops for 2
 -- 空のモデルになっていないことの確かめ
 run someAllow { some r: Command | wide[r] and some r.kinds and judge[r] = Allow } for 2
