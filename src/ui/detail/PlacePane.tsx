@@ -37,7 +37,11 @@ export function PlacePane({
   const tool = toolOf(view, place);
   const target = { name: place.name, project: place.project, place: place.id, tool };
   const openTerm = async (): Promise<void> => {
-    const made = await action.run('openTerm', { project: project.id, place: place.id });
+    const made = await action.run('openTerm', {
+      project: project.id,
+      place: place.id,
+      shell: null,
+    });
     if (made !== null) onTerm(made.id);
   };
   return (
