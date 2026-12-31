@@ -65,6 +65,12 @@ export class Places {
     const places = this.#core.placesOf(p.id);
     const known = places.find((x) => x.name === asked);
     if (known !== undefined) return { place: known.id, look: null };
+    // プロジェクトのフォルダの中の、同じ名前の別のフォルダ。取り違えて使うと、ワークスペースに入らない
+    const stray = this.#parts.own
+      .namesakes(p)
+      .find((s) => foldName(path.resolve(p.dir, s.folder)) === foldName(path.resolve(asked)));
+    if (stray !== undefined)
+      return `プロジェクトのフォルダの中の、同じ名前の別のフォルダです。ワークスペース「${stray.place}」は ${stray.dir} にあります。placeには「${stray.place}」と書いてください。`;
     // プロジェクトのフォルダは、メインセッションが初めから使える所。登録や許可は要らない
     if (asked === HOME_NAME || foldName(realOr(path.resolve(asked))) === foldName(realOr(p.dir))) {
       const same = places.find((x) => foldName(realOr(x.dir)) === foldName(realOr(p.dir)));

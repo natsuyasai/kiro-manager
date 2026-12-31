@@ -10,6 +10,8 @@ import { KIND_LIST, KINDS, rangeName, rangeOf } from '../../shared/range.ts';
 import type { AutoRange, OpKind } from '../../shared/types.ts';
 import { gitPushes, kindsOf } from './kinds.ts';
 import type { Found } from './kinds.ts';
+import { strayCare, strayCommand, strayFile, strayNote, strayTell } from './namesakes.ts';
+import type { Namesake } from './namesakes.ts';
 import {
   allowsOne,
   allowsWhole,
@@ -25,8 +27,9 @@ import { MAX_LENGTH, parseCommand } from './shell.ts';
 export type Verdict =
   | { auto: 'allow'; note: string }
   /** tellは、範囲で拒否した時に、Kiroに伝える理由 */
-  | { auto: 'reject'; note: string; kinds?: OpKind[]; tell?: string }
-  | { auto: null; care: string[] };
+  | { auto: 'reject'; note: string; kinds?: OpKind[]; tell?: string; stray?: Namesake }
+  /** strayは、ワークスペースと同じ名前の別のフォルダ。許可したら、次からは聞かない */
+  | { auto: null; care: string[]; stray?: Namesake };
 
 export interface Scope {
   root: string;
@@ -39,6 +42,8 @@ export interface Scope {
   cwd?: string;
   /** 中のファイルを変える時に、必ず確認するフォルダ。作業に任せるワークスペース */
   fences?: readonly string[];
+  /** ワークスペースと同じ名前の、別のフォルダ。ここに書いても、ワークスペースには入らない */
+  namesakes?: readonly Namesake[];
   /** 今、作業がこのフォルダを変えている。同時に変えると、どちらの変更か分からなくなる */
   busy?: boolean;
   /** 変更前のバックアップがない。上書きするコマンドは、元に戻せない */
@@ -505,7 +510,25 @@ function isProtected(file: string, { root, own }: Scope): boolean {
   return HIDDEN_NAME.test(rel ?? full);
 }
 
+/** 変えようとしている、ワークスペースと同じ名前の別のフォルダ */
+function strayOf(tool: Json, { root, cwd = root, namesakes = [] }: Scope): Namesake | undefined {
+  if (tool['kind'] === 'read' || tool['kind'] === 'search') return undefined;
+  if (!isCommand(tool)) return strayFile(filesOf(tool), root, namesakes);
+  const { at } = settingOf(tool, root, cwd);
+  return strayCommand(commandOf(tool) ?? '', root, at, namesakes);
+}
+
 export function judge(tool: Json, scope: Scope): Verdict {
+  const v = judgePlain(tool, scope);
+  const stray = v.auto === 'reject' ? undefined : strayOf(tool, scope);
+  if (stray === undefined) return v;
+  // まだないフォルダは、名前だけを頼りに作ろうとしたもの。聞かずに断り、ワークスペースの作業に任せ直させる
+  if (!stray.there)
+    return { auto: 'reject', note: strayNote(stray), tell: strayTell(stray, true), stray };
+  return { auto: null, care: [strayCare(stray), ...(v.auto === null ? v.care : [])], stray };
+}
+
+function judgePlain(tool: Json, scope: Scope): Verdict {
   const { root, edits = 'free', reads = [] } = scope;
   if (isCommand(tool)) return judgeCommand(tool, scope);
   const wide = widened(scope);
