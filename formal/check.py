@@ -53,7 +53,8 @@ Q = [
 A = {
     'permissions': dict(denyWins=OK, pushStops=OK, deniedKindStops=OK, askHolds=OK, guardHolds=OK, offAsks=OK, sameForTools=OK,
                         readingChangesNothing=OK, offIgnoresRange=OK, noKeepAsksBefore=NG, noKeepAsks=OK,
-                        fixNeverLooser=OK, guardReadAsks=NG, lostMoveStopsBefore=NG, lostMoveStops=OK, someAllow='例がある'),
+                        fixNeverLooser=OK, guardReadAsks=NG, lostMoveStopsBefore=NG, lostMoveStops=OK,
+                        wildGuardHoldsBefore=NG, wildGuardHolds=OK, someAllow='例がある'),
     'folders': dict(projectsApart=OK, neverSwallowBefore=NG, rootNotInsideBefore=NG, storeApartBefore=NG, allNow=OK, used='例がある'),
     'copies': dict(neverCutOffBefore=NG, staysBefore=NG, alone=OK, allNow=OK, used='例がある'),
     'search': dict(outsideAsksBefore=NG, insideFreeBefore=NG, bothNow=OK, used='例がある'),

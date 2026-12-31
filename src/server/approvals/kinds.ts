@@ -14,6 +14,7 @@ import {
   isMove,
   Judge,
   LOSSY,
+  mayHide,
   NETWORK,
   OUTSIDE,
   RECORDS,
@@ -25,6 +26,7 @@ import {
 } from './auto.ts';
 import type { Ground } from './auto.ts';
 import { inside, isUnder } from './inside.ts';
+import { spread } from './patterns.ts';
 import {
   bare,
   BEFORE,
@@ -375,6 +377,9 @@ class Sweep {
       return;
     }
     if (HIDDEN_NAME.test(word)) this.#add(into, 'guard');
+    // 「.gi?」や「.{git,x}」は、広げると守っているフォルダを指す。shでは「\」は次の文字を守る印
+    const forms = [word, word.replaceAll('\\', '')].flatMap((w) => spread(w));
+    if (forms.some((w) => HIDDEN_NAME.test(w) || mayHide(w))) this.#add(into, 'guard');
     if (HOME.test(word)) this.#add(into, 'outside');
     for (const raw of piecesOf(word)) {
       const p = raw.replaceAll('\\', '/');

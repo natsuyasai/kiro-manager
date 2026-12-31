@@ -34,7 +34,8 @@ abstract sig Req {
 }
 -- 種類の分け方が見落としていた、コマンドの書き方
 abstract sig Trait {}
-one sig LostMove     -- 移動先を決められない「cd」の後ろで動く（「cd && rm -rf x」「cd - ; rm x」）。どこで動くか分からない
+one sig LostMove,    -- 移動先を決められない「cd」の後ろで動く（「cd && rm -rf x」「cd - ; rm x」）。どこで動くか分からない
+        MayHide      -- ワイルドカードを広げると、.git、.kiro、.claudeを指す（「echo x > .gi?/config」「rm -rf .kir?」）
         extends Trait {}
 sig Command extends Req { traits: set Trait }
 abstract sig FileOp extends Req {}
@@ -46,6 +47,7 @@ fact ranges {
     Wide not in r.flags implies (r.range[Push] = Deny and all k: Kind - Push | r.range[k] = Ask)
   }
   all c: Command | LostMove in c.traits implies Outside in c.kinds   -- kindsは、実際に当たる種類
+  all c: Command | MayHide in c.traits implies Guard in c.kinds
   all f: FileOp | f.kinds in Guard + Outside + Delete + Loss
   all f: Remove | Delete in f.kinds and (f.bk = NoKeep iff Loss in f.kinds)
   all f: Read + Edit | no f.kinds & (Delete + Loss)
@@ -58,6 +60,8 @@ fun kept: set Kind { Guard + Loss }
 
 -- 直す前の分け方が、広げた範囲で見つけた種類。追えない移動（auto.tsの理由）を捨てていた
 fun lostBefore[r: Command]: set Kind { r.kinds - (LostMove in r.traits => Outside else none) }
+-- 直す前は、パスを初めのワイルドカードで切り、その手前がなければ調べなかった
+fun wildBefore[r: Command]: set Kind { r.kinds - (MayHide in r.traits => Guard else none) }
 
 -- コマンドの判定。ksは、広げた範囲で、種類の分け方が見つけた種類
 fun judgeAs[r: Command, ks: set Kind]: Effect {
@@ -141,6 +145,9 @@ pred lostMoveHeld[r: Command, got: Effect] {
 }
 assert lostMoveStopsBefore { all r: Command | lostMoveHeld[r, judgeAs[r, lostBefore[r]]] }
 assert lostMoveStops { all r: Command | lostMoveHeld[r, judge[r]] }
+-- A14 ワイルドカードで書いても、設定と記録を使うコマンドは、広げた範囲で確認なしには動かない
+assert wildGuardHoldsBefore { all r: Command | (wide[r] and MayHide in r.traits) implies judgeAs[r, wildBefore[r]] != Allow }
+assert wildGuardHolds { all r: Command | (wide[r] and MayHide in r.traits) implies judge[r] != Allow }
 
 -- 1つの求めの、すべての場合を調べるので、範囲は2で足りる
 check denyWins for 2
@@ -158,5 +165,7 @@ check fixNeverLooser for 2
 check guardReadAsks for 2
 check lostMoveStopsBefore for 2
 check lostMoveStops for 2
+check wildGuardHoldsBefore for 2
+check wildGuardHolds for 2
 -- 空のモデルになっていないことの確かめ
 run someAllow { some r: Command | wide[r] and some r.kinds and judge[r] = Allow } for 2

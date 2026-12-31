@@ -188,6 +188,31 @@ function isPlainGit(args: readonly string[]): boolean {
 export const isHidden = (rel: string): boolean =>
   rel.split('/').some((part) => /^\.(git|kiro|claude)$/i.test(part.replace(/[. ]+$/, '')));
 
+/** 「*」「?」「[…]」を使った1つの名前が、.git、.kiro、.claudeに合うことがあるか */
+function hides(part: string): boolean {
+  const name = part.replace(/[. ]+$/, '');
+  // 「*」だけの名前は、フォルダの中の全部。フォルダを名指しするのと同じなので、数えない
+  if (!/[*?[]/.test(name) || /^(\*+|\*\.\*)$/.test(name)) return false;
+  const body = name
+    .replaceAll(/[.+^$(){}|\\]/g, String.raw`\$&`)
+    .replaceAll(/\*+/g, '.*')
+    .replaceAll('?', '.')
+    .replaceAll('[!', '[^');
+  try {
+    const re = new RegExp(`^${body}$`, 'i');
+    return ['.git', '.kiro', '.claude'].some((n) => re.test(n));
+  } catch {
+    // 読めない書き方は、合うかもしれないものとする
+    return true;
+  }
+}
+
+/**
+ * ワイルドカードを広げると、.git、.kiro、.claudeを指すことがあるか。
+ * どのシェルで動くかを知らないので、「*」と「?」は、初めの「.」にも合うものとして読む
+ */
+export const mayHide = (text: string): boolean => text.split(/[\\/"'=:,;\s()<>|]/).some(hides);
+
 export const isMove = (c: Command): boolean =>
   /^(cd|set-location)$/.test(plainName(c.words[0]?.text ?? ''));
 

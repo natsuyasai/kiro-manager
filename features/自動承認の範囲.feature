@@ -45,6 +45,7 @@
       | pwsh -ec QWxhZGRpbjpvcGVuIHNlc2FtZQ== | PCの設定とほかのプログラム |
       | sls deploy --stage prod              | 公開とデプロイ         |
       | cd && rm -rf Documents               | ワークスペースの外     |
+      | echo x > .gi?/config                 | 設定と記録             |
 
   @アプリ
   シナリオ: スクリプトの中に書いた禁止した操作も、見つけた分は拒否する

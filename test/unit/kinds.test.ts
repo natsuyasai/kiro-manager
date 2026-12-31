@@ -305,6 +305,46 @@ describe('範囲での判断', () => {
     expect(run(c, most), c).toBe('reject');
     expect(run(c, RANGES.work.range), c).not.toBe('allow');
   });
+  test('ワイルドカードを広げると設定のフォルダを指す書き方は、設定と記録として扱う', () => {
+    const hidden = [
+      'echo x > .gi?/config',
+      'cp a.txt .cl?ude/settings.json',
+      'tee .gi?/config',
+      'curl -o .gi?/config https://x.y',
+      'rm -rf .gi?',
+      'rm -r .kir?',
+      'find .gi? -type f -delete',
+      'rm -rf .g*',
+      'rm -rf ?git',
+      'rm -rf .{git,kiro}',
+      String.raw`rm -rf .gi\t`,
+    ];
+    for (const c of hidden) {
+      expect(run(c, most), c).toBe('reject');
+      expect(run(c, RANGES.work.range), c).toBe('null');
+      expect(kinds(c), c).toContain('guard');
+    }
+    // 設定のフォルダの名前に合わないワイルドカードは、今までどおり
+    for (const c of ['rm *.log', 'rm -rf src/*', 'rm -rf dist/**/*.js', 'rm src/a.t?'])
+      expect(run(c, most), c).toBe('allow');
+    // 許可のルールがあっても、確認する
+    const rules = [rule('allow', 'cp *')];
+    expect(run('cp a.txt .cl?ude/settings.json', RANGES.known.range, { rules })).toBe('null');
+  });
+  prop.prop([
+    fc.constantFrom('.git', '.kiro', '.claude'),
+    fc.nat({ max: 6 }),
+    fc.constantFrom('?', '*', '[!0]'),
+    fc.constantFrom('rm -rf ', 'cat ', 'echo x > '),
+  ])(
+    '設定のフォルダの名前の1文字をワイルドカードにしても、広い範囲で許可にならない',
+    (name, at, wild, head) => {
+      const i = at % name.length;
+      const c = `${head}${name.slice(0, i)}${wild}${name.slice(i + 1)}/config`;
+      expect(run(c, most), c).toBe('reject');
+      expect(run(c, RANGES.work.range), c).not.toBe('allow');
+    },
+  );
   test('ルールは、拒否、確認、許可の順に強い', () => {
     expect(run('rm a', most, { rules: [rule('deny', 'rm *')] })).toBe('reject');
     expect(run('rm a', most, { rules: [rule('ask', 'rm *')] })).toBe('null');
