@@ -148,6 +148,20 @@ describe('取り込まないもの', () => {
   ])('読めないファイル %s は、全体を取り込まない', (text, why) => {
     expect(readClaudeRules(text, FOLDER)).toEqual({ ok: false, why });
   });
+  test.each(['deny', 'ask'])(
+    '長すぎるなど、このアプリで保存できない%sがあれば、全体を取り込まない',
+    (effect) => {
+      const long = `Bash(rm ${'x'.repeat(600)})`;
+      const got = readClaudeRules(file({ [effect]: [long], allow: ['Bash(rm:*)'] }), FOLDER);
+      expect(got.ok).toBe(false);
+      const lines = readClaudeRules(file({ [effect]: ['Bash(rm\n-rf)'], allow: ['Bash'] }), FOLDER);
+      expect(lines.ok).toBe(false);
+    },
+  );
+  test('このアプリで保存できない許可は、落とすだけで、ほかは取り込む', () => {
+    const all = { allow: [`Bash(echo ${'x'.repeat(600)})`, 'Bash(node *)'] };
+    expect(names(all)).toEqual(['許可 コマンド node *、node']);
+  });
   test('形の読めない許可は、落とすだけで、ほかは取り込む', () => {
     const all = { allow: ['Bash(ls *', 'Bash(node *)'] };
     expect(names(all)).toEqual(['許可 コマンド node *、node']);

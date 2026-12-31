@@ -100,6 +100,9 @@ const UNREADABLE: Record<string, string> = {
   permissionsがない: '{"model": "opus"}',
   拒否が文の一覧でない: '{"permissions": {"deny": "Bash(rm *)", "allow": ["Bash(node *)"]}}',
   拒否のルールの形が読めない: '{"permissions": {"deny": ["Bash(rm *"], "allow": ["Bash(node *)"]}}',
+  拒否のルールが長すぎる: JSON.stringify({
+    permissions: { deny: [`Bash(rm ${'x'.repeat(600)})`], allow: ['Bash(rm:*)'] },
+  }),
 };
 
 export const toolSteps: Steps<AppWorld> = {

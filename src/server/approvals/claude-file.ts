@@ -36,7 +36,11 @@ type Read = { body: RuleBody } | { skip: string } | { bad: string };
 const body = (capability: RuleTarget, effect: RuleEffect, match: string[]): Read => {
   const made = { capability, effect, match: [...new Set(match)], exclude: [] };
   const problem = ruleProblem(made);
-  return problem === null ? { body: made } : { skip: problem };
+  if (problem === null) return { body: made };
+  // 保存できない拒否と確認を落とすと、同じファイルの許可だけが残る
+  return effect === 'allow'
+    ? { skip: problem }
+    : { bad: `保存できないルールがあります（${problem.replace(/。$/, '')}）` };
 };
 
 /** コマンドのパターン。Claude Codeでは、終わりの「 *」は、何も続かないコマンドにも合う */
