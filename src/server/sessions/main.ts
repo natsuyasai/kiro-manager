@@ -501,7 +501,7 @@ export class MainSession {
         { quiet: true },
       );
     const tool = this.#core.toolOf(p);
-    if (old !== undefined && !old.agent.dead && !long && old.tool === tool) {
+    if (old !== undefined && !old.agent.leaving && !long && old.tool === tool) {
       if (this.#told.get(old) === mark) return { actor: old, text };
       this.#told.set(old, mark);
       const shown = '変更した指示を、メインセッションに渡しました。';

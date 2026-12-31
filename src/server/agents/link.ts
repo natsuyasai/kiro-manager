@@ -181,6 +181,10 @@ export abstract class Link implements Host {
     this.o.onWake?.(text);
   }
 
+  /** もう話しかけられない。終わったか、終わらせている途中 */
+  get leaving(): boolean {
+    return this.#dead !== null || this.#stopping !== null;
+  }
   get dead(): boolean {
     return this.#dead !== null;
   }

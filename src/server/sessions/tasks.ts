@@ -133,7 +133,7 @@ export class Tasks {
   async #taskActor(t: Task, w: Area, text: string): Promise<{ actor: Actor; text: string }> {
     const old = this.#parts.actors.running.get(t.id);
     const tool = this.#core.toolOf(this.#core.placeOf(t.place));
-    if (old !== undefined && !old.agent.dead && old.tool === tool) return { actor: old, text };
+    if (old !== undefined && !old.agent.leaving && old.tool === tool) return { actor: old, text };
     await this.#parts.actors.stopActor(t.id);
     this.#parts.own.forget(t.id);
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
