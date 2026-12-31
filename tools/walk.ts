@@ -49,7 +49,7 @@ async function tour(p: Page, key: string, text: string): Promise<void> {
 await part('first', async () => {
   const p = await page(1440, 860);
   await shot(p, 'a1-first');
-  await p.getByRole('dialog').getByRole('radio', { name: /^Claude Code/ }).click();
+  await p.getByRole('dialog').getByRole('radio', { name: 'Claude Code' }).click();
   await shot(p, 'a2-picked');
   await p.getByRole('dialog').getByRole('button', { name: 'Claude Codeで始める' }).click();
   await wait(1000);
@@ -57,7 +57,7 @@ await part('first', async () => {
   await shot(p, 'a3-started');
   await tour(p, 'c', '短い挨拶を返してください');
   await p.getByRole('button', { name: 'アプリ設定' }).click(); await wait(600);
-  await p.getByRole('radio', { name: /^Kiro/ }).click(); await wait(500);
+  await p.getByRole('radio', { name: 'Kiro' }).click(); await wait(500);
   await shot(p, 'b1-confirm');
   await p.getByRole('dialog').getByRole('button', { name: 'Kiroに変更' }).click(); await wait(1000);
   console.log(`CHECK changed ${String((await x.view()).settings.tool)}`);
