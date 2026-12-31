@@ -40,10 +40,10 @@ const p = await page(x, 1440, 900); await open(p);
 await part('main', async () => {
   await p.getByRole('tab', { name: 'プロジェクトの情報' }).click().catch(async () => await p.getByText('プロジェクトの情報').first().click());
   await shot(p, '1-kiro');
-  await p.getByRole('combobox', { name: 'メインセッションのツール' }).selectOption({ label: 'Claude Code' });
+  await p.getByRole('combobox', { name: 'メインセッションのツール' }).selectOption({ label: 'Claude Code' }); await wait(700); await p.getByRole('region', { name: 'モデルとエフォート', exact: true }).scrollIntoViewIfNeeded();
   await shot(p, '2-claude');
   await x.do('say', { project: x.project, text: '続きを、Claude Codeで進めてください' }); await wait(400); await settle();
-  await p.getByRole('region', { name: 'セッション', exact: true }).scrollIntoViewIfNeeded().catch(() => undefined);
+  await p.getByRole('region', { name: 'ツール', exact: true }).scrollIntoViewIfNeeded().catch(() => undefined);
   await shot(p, '3-session');
 });
 await part('ask', async () => {
