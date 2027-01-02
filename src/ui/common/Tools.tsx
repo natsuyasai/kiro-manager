@@ -9,7 +9,7 @@ const TOOL = {
   failed: { text: '拒否または失敗', icon: CircleSlash },
   left: { text: '途中で終了', icon: CircleSlash },
   in_progress: { text: '実行中', icon: LoaderCircle },
-  pending: { text: '待機中', icon: Hourglass },
+  pending: { text: '開始前', icon: Hourglass },
 } as const;
 const toolState = (s: string): (typeof TOOL)[keyof typeof TOOL] =>
   s === 'completed' || s === 'failed' || s === 'left' || s === 'in_progress'

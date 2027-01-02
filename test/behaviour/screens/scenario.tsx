@@ -1,4 +1,5 @@
 // features/ の @画面 のシナリオを、Storybookの見本にする。見本を開くと、手順が上から順に動く。
+import { useSyncExternalStore } from 'react';
 import type { ReactElement } from 'react';
 import { within } from 'storybook/test';
 import { scenarios } from 'virtual:features';
@@ -20,16 +21,22 @@ const VIEWPORTS: Record<string, string> = {
 
 let world = new ScreenWorld();
 
-export const meta = {
-  render: (): ReactElement => (
+/** 画面の全体。読み込み直す手順では、画面だけを作り直す。アプリの代わりは、そのまま続く */
+function Screen(): ReactElement {
+  const loads = useSyncExternalStore(world.onReload, world.loads);
+  return (
     <ShellContext value={world.shell}>
       <NotifierContext value={world.notifier}>
         <ClientContext value={world.client}>
-          <App />
+          <App key={loads} />
         </ClientContext>
       </NotifierContext>
     </ShellContext>
-  ),
+  );
+}
+
+export const meta = {
+  render: (): ReactElement => <Screen />,
   beforeEach: (): void => {
     // 前の見本の書きかけの文と、選んだシェルを、次に持ち込まない
     sessionStorage.clear();

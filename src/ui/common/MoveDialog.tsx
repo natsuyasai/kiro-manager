@@ -88,6 +88,16 @@ function MoveDialog({
   };
   const differs = look?.match === 'differs';
   const [first, ...notes] = look?.notes ?? [];
+  const failed = search.error !== null || action.error !== null;
+  /** まだ付け直せない時の、次にすること。欄の下に誤りが出ている時は、書かない */
+  const why =
+    look !== null
+      ? '「別のフォルダでも、ここに付け直す」にチェックを入れてください。'
+      : failed
+        ? ''
+        : dir.trim() === ''
+          ? '移動した後のフォルダのパスを入力してください。'
+          : '先に「フォルダを確認」を押してください。';
   return (
     <FormDialog
       title={
@@ -95,11 +105,12 @@ function MoveDialog({
           ? `「${project.name}」のフォルダを付け直す`
           : `ワークスペース「${place.name}」のフォルダを付け直す`
       }
-      action={look === null ? 'フォルダを確認' : 'このフォルダに付け直す'}
-      ready={look === null ? dir.trim() !== '' : !differs || sure}
+      action="このフォルダに付け直す"
+      ready={look !== null && (!differs || sure)}
+      why={why}
       busy={search.busy || action.busy}
       dirty={dir !== ''}
-      onSubmit={() => void (look === null ? check(dir) : save())}
+      onSubmit={() => void save()}
       onClose={onClose}
     >
       <p className="mut">
@@ -110,11 +121,20 @@ function MoveDialog({
         value={dir}
         onChange={type}
         onPick={(next) => void check(next)}
+        onEnter={() => {
+          if (!search.busy && dir.trim() !== '') void check(dir);
+        }}
         start={parentOf(old)}
         hint={`今の記録: ${old}`}
         error={search.errorOf('dir') ?? action.errorOf('dir')}
       />
-      {look === null ? null : (
+      {look === null ? (
+        <div className="actions">
+          <Button disabled={search.busy || dir.trim() === ''} onClick={() => void check(dir)}>
+            フォルダを確認
+          </Button>
+        </div>
+      ) : (
         <>
           <Course look={look} />
           {differs ? <Care>{first}</Care> : <p>{first}</p>}

@@ -27,7 +27,7 @@ export const 質問に選んで答える: Story = {
   play: async ({ canvas }) => {
     const send = canvas.getByRole('button', { name: '回答を送信' });
     await expect(send).toBeDisabled();
-    await expect(canvas.getByText(/メインセッションが回答案を作成しています/)).toBeVisible();
+    await expect(canvas.getByText(/メインセッションが回答の提案を作成しています/)).toBeVisible();
     await userEvent.click(canvas.getByRole('radio', { name: '12月27日' }));
     await userEvent.click(send);
     await expect(calls).toHaveBeenCalledWith('answer', { id: 't1', text: '12月27日' });

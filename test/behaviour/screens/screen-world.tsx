@@ -467,6 +467,19 @@ export class ScreenWorld {
   readonly notifier = this.window.notifier();
   readonly shell = new FakeShell();
   readonly guides = new FakeGuides();
+  /** 画面を読み込み直した回数。増えるたびに、画面を作り直す */
+  #loads = 0;
+  readonly #reloaded = new Set<() => void>();
+  readonly loads = (): number => this.#loads;
+  readonly onReload = (changed: () => void): (() => void) => {
+    this.#reloaded.add(changed);
+    return () => this.#reloaded.delete(changed);
+  };
+  /** ブラウザーの再読み込み。書きかけの文などは、ブラウザーに残したものだけが続く */
+  reload(): void {
+    this.#loads++;
+    for (const changed of this.#reloaded) changed();
+  }
   /** モデルの一覧を読み込めない理由 */
   noModels = '';
   /** 終了を断る理由 */

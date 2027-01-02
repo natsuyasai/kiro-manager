@@ -7,7 +7,7 @@ import type { ToolId } from '../../shared/tools.ts';
 import type { Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
-import { Alert, Button, Card, Care, Field } from '../common/parts.tsx';
+import { Alert, Button, Card, Care, Field, useSwap } from '../common/parts.tsx';
 import { useTool } from '../common/tool.tsx';
 
 /** 作業の進め方。どちらもなければ、1つの会話で進める */
@@ -84,6 +84,7 @@ interface Props {
 export function PlanCard({ task, place, onDone }: Props): ReactNode {
   const action = useAction();
   const [changing, setChanging] = useState(false);
+  const card = useSwap(changing);
   const [words, setWords] = useDraft(`plan:${task.id}`);
   const plan = task.report?.plan ?? [];
   /** 計画を出した後に、ワークフローのないツールへ変えた時は、計画のとおりには進められない */
@@ -98,7 +99,7 @@ export function PlanCard({ task, place, onDone }: Props): ReactNode {
     onDone();
   };
   return (
-    <Card title={`${place}: この計画でワークフローを開始しますか？`} since={task.since}>
+    <Card ref={card} title={`${place}: この計画でワークフローを開始しますか？`} since={task.since}>
       <p className="lines">{task.report?.summary}</p>
       <ol className="plain steps" aria-label="ワークフローの計画">
         {plan.map((p) => (
@@ -122,6 +123,7 @@ export function PlanCard({ task, place, onDone }: Props): ReactNode {
       {changing && can.flows ? (
         <form
           className="stack"
+          data-swap
           onSubmit={(e) => {
             e.preventDefault();
             void send();
@@ -148,7 +150,9 @@ export function PlanCard({ task, place, onDone }: Props): ReactNode {
               <Button tone="primary" disabled={action.busy} onClick={() => void answer(true)}>
                 計画を承認して開始
               </Button>
-              <Button onClick={() => setChanging(true)}>計画の変更を依頼</Button>
+              <Button opener onClick={() => setChanging(true)}>
+                計画の変更を依頼
+              </Button>
               <span className="far" />
             </>
           ) : null}

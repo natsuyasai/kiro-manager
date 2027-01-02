@@ -14,7 +14,7 @@ import { AutoBand } from './chat/Auto.tsx';
 import { BesideBand, LostBand } from './common/Bands.tsx';
 import type { Lost } from './common/Bands.tsx';
 import { ClientContext, Refused } from './common/client.ts';
-import { DraftContext, Drafts } from './common/drafts.ts';
+import { DraftContext, Drafts, keepHere, readHere } from './common/drafts.ts';
 import { FIRST_TOOL, TOOLS } from '../shared/tools.ts';
 import type { Client } from './common/client.ts';
 import { Chat } from './chat/Chat.tsx';
@@ -95,6 +95,7 @@ const paneStyle = (width: number): CSSProperties & Record<'--pane', string> => (
 });
 
 type Page = 'home' | 'work' | 'project-settings' | 'settings';
+const PAGES: readonly Page[] = ['home', 'work', 'project-settings', 'settings'];
 
 /** 詳細を会話の横に並べられる広さ */
 const WIDE = '(min-width: 1100px)';
@@ -369,16 +370,24 @@ function Over(): ReactNode {
 
 export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const client = useContext(ClientContext);
-  const [wanted, setPage] = useState<Page>(start);
-  const [chosen, setProject] = useState('');
+  const [drafts] = useState(() => new Drafts());
+  /** 読み込み直す前に開いていた所。書きかけの文と同じ所に残してある */
+  const [before] = useState(() => readHere(drafts, PAGES, start));
+  const [wanted, setPage] = useState<Page>(before.page);
+  const [chosen, setProject] = useState(before.project);
   /** 作ったばかりで、一覧に届くのを待っているプロジェクト */
   const [awaited, setAwaited] = useState('');
-  const [picked, setPicked] = useState<Selected | null>(null);
+  const [picked, setPicked] = useState<Selected | null>(before.picked);
+  /** 前に開いていたプロジェクトが、今もあるかを確かめた */
+  const [settled, setSettled] = useState(before.project === '');
+  useEffect(
+    () => keepHere(drafts, { page: wanted, project: chosen, picked }),
+    [drafts, wanted, chosen, picked],
+  );
   /** 右の一覧を絞る言葉。左の検索から開いた時は、同じ言葉で絞る */
   const [find, setFind] = useState('');
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [composing, setComposing] = useState(false);
-  const [drafts] = useState(() => new Drafts());
   const composed = useCallback(() => setComposing(false), []);
   const [paned, setPaned] = useState(() => matchMedia(WIDE).matches);
   usePaneRoom(paned, setPaned);
@@ -403,11 +412,21 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   /** 検索から記憶を開いた回数。設定のページを、その項目から開き直す */
   const [noted, setNoted] = useState(0);
   const [quitting, setQuitting] = useState(false);
+  /** 終了を頼んで、返事を待っている */
+  const [leaving, setLeaving] = useState(false);
   /** 終了を断られた理由 */
   const [refused, setRefused] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const { view, lost, refresh } = useView(client, chosen);
   const found = view?.projects.find((p) => p.id === chosen);
+  // 読み込み直す前のプロジェクトが、もうない。今までどおり、ホームから始める
+  if (!settled && view !== null) {
+    setSettled(true);
+    if (found === undefined) {
+      setPage(start);
+      setPicked(null);
+    }
+  }
   /** 作ったばかりで、まだ一覧に届いていない。届くまで、ほかのプロジェクトに戻さない */
   const coming = found === undefined && chosen !== '' && awaited === chosen;
   const project = found ?? (coming ? undefined : view?.projects[0]);
@@ -497,6 +516,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
       setNoted((n) => n + 1);
       setProject(of);
       setPage('project-settings');
+      // 狭い画面で、左の欄がページを隠したままにしない
+      setListed(false);
       return;
     }
     setFind('');
@@ -506,12 +527,14 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
     setSeek(id);
   };
   const quit = async (): Promise<void> => {
+    setLeaving(true);
     try {
       await client.do('quit', {});
     } catch (e) {
       // 断られた時だけ、まだ動いている。返事の前に切れた時は、終了している
       if (e instanceof Refused) {
         setRefused(e.message);
+        setLeaving(false);
         return;
       }
     }
@@ -755,7 +778,8 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
               {quitting ? (
                 <ConfirmDialog
                   title="アプリを終了しますか？"
-                  action="終了する"
+                  action="アプリを終了"
+                  busy={leaving}
                   onClose={() => {
                     setQuitting(false);
                     setRefused(null);

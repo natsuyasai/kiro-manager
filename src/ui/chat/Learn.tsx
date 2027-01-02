@@ -9,17 +9,19 @@ import { Wide } from '../settings/Rules.tsx';
 /** 入力が止まってから、調べるまで */
 const PAUSE_MS = 250;
 
-/** 選んだ内容。lookは、今の書き方を調べた結果。まだならnull */
+/** 選んだ内容。lookは、今の書き方を調べた結果。まだならnull。failedは、調べられなかった */
 export interface Learning {
   patterns: string[];
   app: boolean;
   look: LearnLook | null;
+  failed: boolean;
 }
 
 const without = (learn: Learn): Learning => ({
   patterns: learn.parts.map((p) => p.exact),
   app: false,
   look: null,
+  failed: false,
 });
 
 function Part({
@@ -104,7 +106,9 @@ export function LearnPart({
 }): ReactNode {
   const { run, error } = useAction();
   const where = useId();
-  const [seen, setSeen] = useState<(Omit<Learning, 'look'> & { look: LearnLook }) | null>(null);
+  const [seen, setSeen] = useState<
+    (Pick<Learning, 'patterns' | 'app'> & { look: LearnLook }) | null
+  >(null);
   const patterns = value?.patterns;
   const app = value?.app === true;
   useEffect(() => {
@@ -122,9 +126,11 @@ export function LearnPart({
   }, [patterns, app, run, ask.id]);
   // 調べた結果は、その書き方のままの間だけ使う
   const look = seen !== null && seen.patterns === patterns && seen.app === app ? seen.look : null;
+  const failed = error !== null;
   useEffect(() => {
-    if (value !== null && value.look !== look) onChange({ ...value, look });
-  }, [value, look, onChange]);
+    if (value !== null && (value.look !== look || value.failed !== failed))
+      onChange({ ...value, look, failed });
+  }, [value, look, failed, onChange]);
   if (learn.bar !== '')
     return <p className="mut">{`この確認は、許可のルールではなくせません。${learn.bar}`}</p>;
   return (

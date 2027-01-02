@@ -13,6 +13,7 @@ import type {
   ActorView,
   DeletePreview,
   Finish,
+  Found,
   FlowRun,
   FlowStep,
   Job,
@@ -1471,6 +1472,8 @@ export const screenSteps: Steps<ScreenWorld> = {
 
   // 計画
   'メインセッションが、計画「{}」を出している': (w, goal) => showPlan(w, leadPlan({ goal })),
+  'メインセッションが、進行中の計画への追加「{}」を出している': (w, goal) =>
+    showPlan(w, leadPlan({ goal, adds: 'n0' })),
   'メインセッションが、初めて使うフォルダでの計画「{}」を出している': (w, goal) =>
     showPlan(w, leadPlan({ goal, steps: [leadStep({ title: goal, place: null, look: look() })] })),
   'メインセッションが、プロジェクトのフォルダでの計画「{}」を出している': (w, goal) =>
@@ -2186,6 +2189,11 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() =>
       expect(sent('setAutoKeep')).toEqual([{ project: 'j1', on: on === 'オン' }]),
     ),
+  '「{}」のスイッチに、キーボードの位置がある': async (w, name) =>
+    await waitFor(
+      () => expect(w.canvas.getByRole('switch', { name: new RegExp(`^${name}`) })).toHaveFocus(),
+      SLOW,
+    ),
   '「{}」のスイッチは、もう出ていない': async (w, name) =>
     await waitFor(() => expect(w.canvas.queryByRole('switch', { name })).toBeNull()),
   '送信キーを「Ctrl＋Enter」にして、プロジェクト「{}」を開いている': async (w, name) => {
@@ -2307,6 +2315,12 @@ export const screenSteps: Steps<ScreenWorld> = {
       if (part === null) throw new Error(`図に「${name}」がありません`);
       void expect(shows(part, text)).toBe(true);
     }, SLOW),
+  '構成の図の「{}」に、「{}」とは出ていない': async (w, name, text) => {
+    const box = await w.canvas.findByRole('figure', { name: '構成の図' }, SLOW);
+    const part = box.querySelector(`[data-box="${name}"]`);
+    if (part === null) throw new Error(`図に「${name}」がありません`);
+    await expect(shows(part, text)).toBe(false);
+  },
   '窓の構成の図に、「{}」と出ている': async (w, text) =>
     await waitFor(() => {
       const dialog = within(w.canvas.getByRole('dialog'));
@@ -3066,6 +3080,15 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「{}」と入力したまま、画面を読み込み直している': (_w, text) =>
     sessionStorage.setItem('km-draft:say:j1', text),
+  画面を読み込み直す: async (w) => {
+    const old = one('.app');
+    w.reload();
+    // 作り直した画面に、初めの内容が届くまで待つ
+    await waitFor(() => {
+      if (one('.app') === old) throw new Error('画面が、まだ作り直されていません');
+      one('[role="tree"]');
+    }, SLOW);
+  },
   '読み込み直した後に出る、書きかけの文はない': async () =>
     await waitFor(() => expect(sessionStorage.getItem('km-draft:say:j1')).toBeNull()),
   ホームを開く: async (w) =>
@@ -3562,6 +3585,16 @@ export const screenSteps: Steps<ScreenWorld> = {
       const line = Number.parseFloat(getComputedStyle(name).lineHeight);
       void expect(name.getBoundingClientRect().height).toBeLessThanOrEqual(line * 2 + 2);
     }, SLOW),
+  '会話のカードは、会話の幅に収まっている': async () =>
+    await waitFor(() => {
+      const box = log().getBoundingClientRect();
+      const all = [...document.querySelectorAll('.turn .card')];
+      void expect(all.length).toBeGreaterThan(0);
+      for (const card of all) {
+        void expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+        void expect(card.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 1);
+      }
+    }, SLOW),
   画面は横にはみ出していない: async () => {
     const page = document.documentElement;
     await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
@@ -3762,6 +3795,17 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '検索には出るが、会話の記録にはもうない発言「{}」がある': (w, text) => {
     w.client.before = [said({ id: 'gone', text, at: ago(5000) })];
+  },
+  '検索に出る記憶「{}」がある': (w, text) => {
+    const note: Found = {
+      kind: 'note',
+      id: 'm1',
+      project: 'j1',
+      projectName: 'ECサイト',
+      text,
+      at: '',
+    };
+    w.client.find = async () => await Promise.resolve({ items: [note], cut: [] });
   },
   'Ctrl＋Kを押す': async () => {
     await userEvent.keyboard('{Control>}k{/Control}');

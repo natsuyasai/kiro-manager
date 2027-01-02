@@ -30,7 +30,8 @@ function Facts({ disk, git }: { disk: Disk; git?: string }): ReactNode {
 }
 
 function Work({ tasks }: { tasks: readonly TaskView[] }): ReactNode {
-  const waits = tasks.filter((t) => t.asking || needsUser(t)).length;
+  // マージ待ちは、ほかの画面と同じく、確認が必要なものに数えない
+  const waits = tasks.filter((t) => t.asking || (needsUser(t) && t.state !== 'ready')).length;
   const live = tasks.filter(
     (t) => !t.asking && (isLive(t.state) || t.checking || withMain(t)),
   ).length;

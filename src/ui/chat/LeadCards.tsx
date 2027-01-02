@@ -170,6 +170,8 @@ export function ProposedCard({
   const drop = async (): Promise<void> => {
     if ((await action.run('dropPlan', { id: plan.id })) !== null) over();
   };
+  /** 進行中の計画への追加。やめても、進行中の計画は続く */
+  const adding = plan.adds !== null;
   return (
     <Card
       title={
@@ -236,11 +238,15 @@ export function ProposedCard({
           {/* 初めて使うフォルダの設定は、読んでから許可してもらう。それ以外は、長い計画でもボタンを見せておく */}
           <div className={looks.length > 0 ? 'actions' : 'actions stuck'}>
             <Button type="submit" tone="primary" disabled={action.busy}>
-              {looks.length > 0 ? 'このフォルダの使用を許可して進める' : 'この計画で進める'}
+              {looks.length > 0
+                ? 'このフォルダの使用を許可して進める'
+                : adding
+                  ? '計画に追加して進める'
+                  : 'この計画で進める'}
             </Button>
             <span className="far" />
             <Button disabled={action.busy} onClick={() => void drop()}>
-              開始せずに中止
+              {adding ? '追加しない' : '開始せずに中止'}
             </Button>
           </div>
         </form>
@@ -280,7 +286,7 @@ export function PausedCard({
       <Alert>{action.error}</Alert>
       <div className="actions">
         <Button tone="primary" disabled={action.busy} onClick={() => void run('resumePlan')}>
-          依頼を再開
+          計画を再開
         </Button>
         <span className="far" />
         <Button disabled={action.busy} onClick={() => setDropping(true)}>

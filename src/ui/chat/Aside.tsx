@@ -17,7 +17,7 @@ export function whyNoAside(project: Pick<ProjectView, 'aside' | 'asideBar'>): st
   return project.asideBar === undefined ? '' : ASIDE_BAR[project.asideBar];
 }
 
-/** 会話から分けた相談の窓。閉じても、終わらせるまでは続きから話せる */
+/** 会話から分けた相談の窓。閉じても、終えるまでは続きから話せる */
 export function AsideDialog({
   project,
   at,
@@ -51,8 +51,8 @@ export function AsideDialog({
   if (dropping)
     return (
       <ConfirmDialog
-        title="相談を終わらせますか？"
-        action="相談を終わらせる"
+        title="相談を終えますか？"
+        action="相談を終える"
         danger
         busy={action.busy}
         onYes={() => void drop()}
@@ -72,14 +72,14 @@ export function AsideDialog({
       {bar === '' ? null : <Care>{bar}</Care>}
       {at === '' || aside === null || talk.length === 0 ? null : (
         <Care>
-          前に始めた相談の続きです。選んだ返事から始める時は、先に「相談を終わらせる」を押してください。
+          前に始めた相談の続きです。選んだ返事から始める時は、先に「相談を終える」を押してください。
         </Care>
       )}
       {talk.length === 0 ? null : (
         <ol className="plain aside-talk" aria-label="分けた相談">
           {talk.map((t, i) => (
             <li key={i} className={t.who}>
-              <span className="sub-label">{t.who === 'me' ? '自分' : name}</span>
+              <span className="sub-label">{t.who === 'me' ? 'あなた' : name}</span>
               {t.who === 'me' ? <p className="lines">{t.text}</p> : <Reply top={3}>{t.text}</Reply>}
             </li>
           ))}
@@ -102,7 +102,7 @@ export function AsideDialog({
       {aside?.state === 'failed' ? <Alert>{aside.why}</Alert> : null}
       {over ? (
         <Care>
-          元の会話が新しくなったため、この相談は続けられません。続ける時は、終わらせてから始め直してください。
+          元の会話が新しくなったため、この相談は続けられません。続ける時は、相談を終えてから始め直してください。
         </Care>
       ) : (
         <Field
@@ -135,7 +135,7 @@ export function AsideDialog({
               else setDropping(true);
             }}
           >
-            相談を終わらせる
+            相談を終える
           </Button>
         )}
         <Button onClick={onClose}>閉じる</Button>

@@ -83,7 +83,7 @@ export const 別の方法で変えられたファイル: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('heading', { name: /操作を許可しますか/ })).toBeVisible();
-    await userEvent.click(canvas.getByText('詳細を表示'));
+    await userEvent.click(canvas.getByText('操作の内容を表示'));
     await expect(canvas.getByText(/配送日を出す/)).toBeVisible();
   },
 };

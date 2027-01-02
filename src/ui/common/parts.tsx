@@ -1,6 +1,6 @@
 // どの画面でも使う、小さな部品。
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref, RefObject } from 'react';
 import { ChevronRight, Folder, TriangleAlert } from 'lucide-react';
 import { splitPaths } from '../../shared/prose.ts';
 import { KEY_HINT, onEnter as whatEnterDoes } from '../../shared/keys.ts';
@@ -13,6 +13,12 @@ export const SendKeyContext = createContext<SendKey>('enter');
 
 /** 1行の欄のEnterで送信しない。押すと作業が始まるなど、取り消せないことが起きるフォームで使う */
 export const QuietEnterContext = createContext(false);
+
+/** 会話の中の別のカードに答えた直後。カードの位置がずれるので、少しの間は押せない */
+export const SettlingContext = createContext(false);
+
+/** カードの中のボタンに、答えた直後であることを伝える。マウスだけでなく、キーボードでも押せなくする */
+const HeldContext = createContext(false);
 
 type Tone = 'primary' | 'plain' | 'danger' | 'quiet';
 
@@ -29,6 +35,9 @@ interface ButtonProps {
   label?: string;
   /** 選ぶボタンで、今これが選ばれているか */
   pressed?: boolean;
+  /** 押すと、ボタンの並びが入力欄に入れ替わる。やめた時に、ここへ戻る（useSwap） */
+  opener?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({
@@ -41,14 +50,19 @@ export function Button({
   first = false,
   label,
   pressed,
+  opener = false,
+  ref,
 }: ButtonProps): ReactNode {
+  const held = useContext(HeldContext);
   return (
     <button
+      ref={ref}
       data-first={first ? '' : undefined}
+      data-opener={opener ? '' : undefined}
       // oxlint-disable-next-line react/button-has-type -- 型でbuttonかsubmitだけに決めている
       type={type}
       className={`button ${tone}${small ? ' small' : ''}`}
-      disabled={disabled}
+      disabled={disabled || held}
       onClick={onClick}
       aria-label={label}
       aria-pressed={pressed}
@@ -210,6 +224,51 @@ export function Elapsed({ since }: { since: string }): ReactNode {
   return <time dateTime={since}>{duration(now - Date.parse(since))}</time>;
 }
 
+/**
+ * カードの中で、ボタンの並びと入れ替わる入力欄。開いたら初めの欄へ、やめたら開いたボタンへ、キーボードの位置を移す。
+ * 返したものをカードに付け、入力欄を囲む所に data-swap を、開くボタンに opener を付ける
+ */
+export function useSwap(open: boolean): RefObject<HTMLElement | null> {
+  const box = useRef<HTMLElement>(null);
+  const before = useRef(open);
+  useEffect(() => {
+    if (before.current === open) return;
+    before.current = open;
+    const to = open ? '[data-swap] :is(input, textarea)' : '[data-opener]';
+    box.current?.querySelector<HTMLElement>(to)?.focus();
+  }, [open]);
+  return box;
+}
+
+/** コピーできた知らせを出しておく時間と、できなかった知らせを出しておく時間 */
+const TOLD_MS = { ok: 2000, ng: 8000 } as const;
+
+/**
+ * コピーと、その結果の知らせ。知らせは、しばらくすると消える。
+ * toldは、結果と、コピーした文。copyは、できたかどうかを返す
+ */
+export function useCopy(): {
+  told: { done: 'ok' | 'ng'; text: string } | null;
+  copy: (text: string) => Promise<boolean>;
+} {
+  const [told, setTold] = useState<{ done: 'ok' | 'ng'; text: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async (text: string): Promise<boolean> => {
+    let done: 'ok' | 'ng' = 'ok';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      done = 'ng';
+    }
+    setTold({ done, text });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setTold(null), TOLD_MS[done]);
+    return done === 'ok';
+  };
+  return { told, copy };
+}
+
 /** 日付と時刻 */
 export const day = (at: string): string =>
   new Date(at).toLocaleString('ja-JP', {
@@ -366,7 +425,11 @@ interface ModalProps {
 
 const show = (dialog: HTMLDialogElement): void => {
   dialog.showModal();
-  dialog.querySelector<HTMLElement>('[data-first], input:not([type]), input, textarea')?.focus();
+  // ここから始めると決めた所（data-start）があれば、そこへ。なければ、初めの入力欄か、選んでおくボタンへ
+  const first =
+    dialog.querySelector<HTMLElement>('[data-start]') ??
+    dialog.querySelector<HTMLElement>('[data-first], input:not([type]), input, textarea');
+  first?.focus();
 };
 
 /** 前面に出す窓。閉じたら、開いたボタンへ戻る */
@@ -429,11 +492,15 @@ export function ConfirmDialog({
   return (
     <Modal title={title} onClose={onClose}>
       {children}
-      <div className="actions end">
+      {/* 入力する窓や会話のカードと同じに、することを左、やめることを右の端に置く */}
+      <div className={action === null ? 'actions end' : 'actions'}>
         {action === null ? null : (
-          <Button tone={danger ? 'danger' : 'primary'} disabled={busy} onClick={onYes ?? onClose}>
-            {action}
-          </Button>
+          <>
+            <Button tone={danger ? 'danger' : 'primary'} disabled={busy} onClick={onYes ?? onClose}>
+              {action}
+            </Button>
+            <span className="far" />
+          </>
         )}
         <Button first onClick={onClose}>
           {action === null ? '閉じる' : 'キャンセル'}
@@ -494,6 +561,24 @@ export function FormDialog({
     else if (dirty) setLeaving(true);
     else onClose();
   };
+  const warning = leaving && dirty;
+  const stay = useRef<HTMLButtonElement>(null);
+  const leaver = useRef<HTMLButtonElement>(null);
+  /** 確かめる文を出す前に、キーボードの位置があった所 */
+  const from = useRef<Element | null>(null);
+  // 押した「キャンセル」は、確かめる文と入れ替わって消える。キーボードの位置を「入力に戻る」へ移し、戻った時に元の所へ返す
+  useEffect(() => {
+    if (warning) {
+      from.current = document.activeElement ?? document.body;
+      stay.current?.focus();
+      return;
+    }
+    const before = from.current;
+    from.current = null;
+    if (before === null) return;
+    const back = before instanceof HTMLElement && before.isConnected && before !== document.body;
+    (back ? before : leaver.current)?.focus();
+  }, [warning]);
   return (
     <Modal title={title} onClose={close}>
       <form
@@ -504,7 +589,7 @@ export function FormDialog({
         }}
       >
         <QuietEnterContext value={quietEnter}>{children}</QuietEnterContext>
-        {leaving && dirty ? (
+        {warning ? (
           <div className="care" role="alert">
             <TriangleAlert size={16} aria-hidden="true" />
             <div className="stack">
@@ -513,7 +598,9 @@ export function FormDialog({
                 <Button tone="danger" onClick={onClose}>
                   {losing.yes}
                 </Button>
-                <Button onClick={() => setLeaving(false)}>{losing.no}</Button>
+                <Button ref={stay} onClick={() => setLeaving(false)}>
+                  {losing.no}
+                </Button>
               </div>
             </div>
           </div>
@@ -528,7 +615,9 @@ export function FormDialog({
             {ready || busy || why === '' ? null : <span className="mut">{why}</span>}
             {more}
             <span className="far" />
-            <Button onClick={close}>{leave}</Button>
+            <Button ref={leaver} onClick={close}>
+              {leave}
+            </Button>
           </div>
         )}
       </form>
@@ -545,16 +634,23 @@ export function Card({
   since,
   chip,
   children,
+  ref,
 }: {
   title: string;
   since?: string;
   chip?: ReactNode;
   children: ReactNode;
+  ref?: Ref<HTMLElement>;
 }): ReactNode {
   const id = useId();
   const owner = useContext(CardOwner);
+  const settling = useContext(SettlingContext);
   return (
-    <section className="card" aria-labelledby={owner === undefined ? id : `${owner} ${id}`}>
+    <section
+      ref={ref}
+      className="card"
+      aria-labelledby={owner === undefined ? id : `${owner} ${id}`}
+    >
       <p className="card-top">
         {chip ?? (
           <span className="yours">
@@ -572,7 +668,7 @@ export function Card({
       <h2 id={id} tabIndex={-1} data-turn>
         {title}
       </h2>
-      {children}
+      <HeldContext value={settling}>{children}</HeldContext>
     </section>
   );
 }

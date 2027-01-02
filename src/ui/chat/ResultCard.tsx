@@ -7,7 +7,16 @@ import { useDraft } from '../common/drafts.ts';
 import { DropTask } from '../common/DropTask.tsx';
 import { Counts } from '../detail/DiffView.tsx';
 import { TestResult } from '../detail/Changes.tsx';
-import { Alert, Button, Card, Care, Field, StatusChip } from '../common/parts.tsx';
+import {
+  Alert,
+  Button,
+  Card,
+  Care,
+  Field,
+  StatusChip,
+  useCopy,
+  useSwap,
+} from '../common/parts.tsx';
 import { MergedButtons, NotMerged } from './Merged.tsx';
 
 const SHOWN = 6;
@@ -70,8 +79,9 @@ const wayOf = (task: Task, area: Area | null): Way => {
 export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactNode {
   const action = useAction();
   const [back, setBack] = useState(false);
+  const card = useSwap(back);
   const [words, setWords] = useDraft(`fix:${task.id}`);
-  const [copied, setCopied] = useState('');
+  const { told, copy } = useCopy();
   /** マージが見つからなかった所。確かめるまで、完了にしない */
   const [missing, setMissing] = useState<OpResults['merged']['missing']>([]);
   const name = place?.name ?? '';
@@ -105,16 +115,9 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
     setWords('');
     onDone();
   };
-  const copy = async (text: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied('コピーしました');
-    } catch {
-      setCopied('コピーできませんでした。ブランチ名を選択してコピーしてください');
-    }
-  };
   return (
     <Card
+      ref={card}
       title={TITLE[way]}
       since={task.since}
       // マージ待ちは、上の「確認が必要です」の数に入れていない
@@ -133,13 +136,20 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
             <Button small onClick={() => void copy(area.branch)}>
               ブランチ名をコピー
             </Button>
-            <output>{copied}</output>
+            <output>
+              {told === null
+                ? ''
+                : told.done === 'ok'
+                  ? 'コピーしました'
+                  : 'コピーできませんでした。ブランチ名を選択してコピーしてください。'}
+            </output>
           </p>
         </div>
       ) : null}
       {back ? (
         <form
           className="box stack"
+          data-swap
           onSubmit={(e) => {
             e.preventDefault();
             void sendBack();
@@ -178,7 +188,7 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
               {YES[way][0]}
             </Button>
           )}
-          <Button disabled={action.busy} onClick={() => setBack(true)}>
+          <Button opener disabled={action.busy} onClick={() => setBack(true)}>
             修正を依頼
           </Button>
           <Button disabled={action.busy} onClick={() => void again()}>

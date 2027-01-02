@@ -27,7 +27,7 @@ import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
 import { isSub, subsIn } from '../../shared/subs.ts';
 import { shifted, timeline } from '../../shared/timeline.ts';
 import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
-import { AutoSwitch, SkipSwitch } from './Auto.tsx';
+import { Switches } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
 import { useFront } from '../browser/shell.ts';
 import { added } from '../../shared/kit.ts';
@@ -40,8 +40,8 @@ import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Menu } from '../common/Menu.tsx';
-import { Alert, Button, CardOwner, Field, PlaceTag } from '../common/parts.tsx';
-import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
+import { Alert, Button, CardOwner, Field, PlaceTag, SettlingContext } from '../common/parts.tsx';
+import { HOLD_MS, PermitCard } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { Subs } from '../common/Subs.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
@@ -344,6 +344,13 @@ function sendNote(to: string, title: string | undefined): string {
     ? '新しい依頼として送信します。'
     : `依頼「${title}」への指示として送信します。`;
 }
+
+/** 送信した文が、いつメインセッションに渡るか。右の詳細の入力欄と同じことを書く */
+const WHEN: Record<ProjectView['main'], string> = {
+  idle: '',
+  running: '今の応答が終わった後に渡します。',
+  stopped: '送信すると、メインセッションが続きから再開します。',
+};
 
 /** 返信先のカードについて、短い返事が何になるか */
 function cardNote(view: View, turn: Turn | undefined): string {
@@ -711,6 +718,8 @@ export function Chat({
     [state, msgs, calls],
   );
   const title = tied?.title ?? open.find((r) => r.job.id === to)?.job.title;
+  // 計画のカードへの短い返事は、アプリがその場で受け取る
+  const toPlan = replied !== undefined && view.plans.some((p) => p.id === replied.id);
   const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
   return (
     <main className="talk" aria-label="メインセッション" {...dropping.on}>
@@ -722,7 +731,7 @@ export function Chat({
           <button
             type="button"
             className="link one-line spaces"
-            title={`構成の図を表示: ${spaces.join('、')}`}
+            title={spaces.length === 0 ? '構成の図を表示' : `構成の図を表示: ${spaces.join('、')}`}
             onClick={onStructure}
           >
             ワークスペース: {spaces.length === 0 ? 'なし' : spaces.join('、')}
@@ -943,8 +952,8 @@ export function Chat({
             onSend={() => void send()}
             hint={
               chosen === null
-                ? sendNote(to, title)
-                : `${replyNote(tied, to, title)}${cardNote(view, replied)}`
+                ? `${sendNote(to, title)}${WHEN[project.main]}`
+                : `${replyNote(tied, to, title)}${cardNote(view, replied)}${toPlan ? '' : WHEN[project.main]}`
             }
             value={text}
             onChange={write}
@@ -964,8 +973,7 @@ export function Chat({
               }}
             />
             {canAside ? <AsideButton onOpen={() => setAsideAt('')} /> : null}
-            <AutoSwitch view={view} project={project} />
-            <SkipSwitch project={project} />
+            <Switches view={view} project={project} />
             {tied !== undefined ? (
               <p className="send-to">
                 送り先 <b className="one-line">{tied.title}</b>

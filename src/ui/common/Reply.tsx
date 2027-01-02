@@ -7,7 +7,7 @@ import type { Components, ExtraProps, Options } from 'react-markdown';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
 import { destinationOf, isHeavy, tellsHost } from '../../shared/replies.ts';
-import { Button, Prose } from './parts.tsx';
+import { Button, Prose, useCopy } from './parts.tsx';
 import { safeTree } from './reply-tree.ts';
 
 type Element = NonNullable<ExtraProps['node']>;
@@ -48,22 +48,20 @@ function Wide({ children, label }: { children: ReactNode; label: string }): Reac
 }
 
 function Code({ language, code }: { language: string; code: string }): ReactNode {
-  const [told, setTold] = useState('');
-  const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setTold('コピーしました');
-    } catch {
-      setTold('コピーできませんでした。コードを選択してコピーしてください');
-    }
-  };
+  const { told, copy } = useCopy();
   return (
     <div className="code-box">
       <div className="code-top">
         <span>{language}</span>
         <span className="far" />
-        <output>{told}</output>
-        <Button small tone="quiet" label="コードをコピー" onClick={() => void copy()}>
+        <output>
+          {told === null
+            ? ''
+            : told.done === 'ok'
+              ? 'コピーしました'
+              : 'コピーできませんでした。コードを選択してコピーしてください。'}
+        </output>
+        <Button small tone="quiet" label="コードをコピー" onClick={() => void copy(code)}>
           コピー
         </Button>
       </div>

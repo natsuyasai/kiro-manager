@@ -59,6 +59,39 @@ export class Drafts extends Map<string, string> {
   }
 }
 
+/** 開いている所。ページ、プロジェクト、詳細に出しているもの */
+export interface Here<P extends string> {
+  page: P;
+  project: string;
+  picked: string | null;
+}
+
+const HERE = 'here';
+
+/** 開いている所を残す。読み込み直した後に、同じ所から始める */
+export function keepHere(drafts: Map<string, string>, here: Here<string>): void {
+  drafts.set(HERE, JSON.stringify(here));
+}
+
+/** 読み込み直す前に開いていた所。残っていないか、読めない時は、初めのページから始める */
+export function readHere<P extends string>(
+  drafts: Map<string, string>,
+  pages: readonly P[],
+  start: P,
+): Here<P> {
+  const first: Record<keyof Here<P>, unknown> = { page: start, project: '', picked: null };
+  const kept = readForm(drafts.get(HERE) ?? '', first);
+  const page = pages.find((p) => p === kept.page);
+  // 知らないページが残っていたら、何も引き継がない
+  if (page === undefined || typeof kept.project !== 'string')
+    return { page: start, project: '', picked: null };
+  return {
+    page,
+    project: kept.project,
+    picked: typeof kept.picked === 'string' ? kept.picked : null,
+  };
+}
+
 /** アプリの画面だけが持ち、部品だけの見本では覚えない */
 export const DraftContext = createContext<Map<string, string> | null>(null);
 

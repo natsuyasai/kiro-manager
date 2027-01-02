@@ -1,7 +1,7 @@
 // 書きかけの文を、読み込み直した後も残す。
 import { describe, expect, test } from 'vitest';
 import { fc, test as prop } from '@fast-check/vitest';
-import { Drafts, readForm } from '../../src/ui/common/drafts.ts';
+import { Drafts, keepHere, readForm, readHere } from '../../src/ui/common/drafts.ts';
 import type { Shelf } from '../../src/ui/common/drafts.ts';
 import { sentence } from '../../src/ui/chat/PermitCard.tsx';
 import { whyNoAside } from '../../src/ui/chat/Aside.tsx';
@@ -79,6 +79,49 @@ describe('カードの書きかけ', () => {
       expect(readForm(text, first)).toBe(first);
     },
   );
+});
+
+describe('開いている所', () => {
+  const PAGES = ['home', 'work', 'settings'] as const;
+  test('読み込み直した後も、開いていたページ、プロジェクト、詳細に出していたものが残る', () => {
+    const shelf = new FakeShelf();
+    keepHere(new Drafts(shelf), { page: 'work', project: 'j2', picked: 't1' });
+    expect(readHere(new Drafts(shelf), PAGES, 'home')).toEqual({
+      page: 'work',
+      project: 'j2',
+      picked: 't1',
+    });
+  });
+  test('何も残っていなければ、初めのページから始める', () => {
+    expect(readHere(new Drafts(new FakeShelf()), PAGES, 'home')).toEqual({
+      page: 'home',
+      project: '',
+      picked: null,
+    });
+  });
+  test.each([
+    '壊れた文',
+    '{"page":"work"}',
+    '{"page":"ないページ","project":"j2","picked":null}',
+    '{"page":"work","project":3,"picked":null}',
+  ])('読めない記録「%s」では、何も引き継がない', (text) => {
+    const shelf = new FakeShelf();
+    shelf.setItem('km-draft:here', text);
+    expect(readHere(new Drafts(shelf), PAGES, 'home')).toEqual({
+      page: 'home',
+      project: '',
+      picked: null,
+    });
+  });
+  test('詳細に出していたものが読めなければ、プロジェクトのページだけを引き継ぐ', () => {
+    const shelf = new FakeShelf();
+    shelf.setItem('km-draft:here', '{"page":"work","project":"j2","picked":7}');
+    expect(readHere(new Drafts(shelf), PAGES, 'home')).toEqual({
+      page: 'work',
+      project: 'j2',
+      picked: null,
+    });
+  });
 });
 
 describe('画面に出す短い文', () => {
