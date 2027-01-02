@@ -119,8 +119,11 @@ export function FirstTool({ view }: { view: View }): ReactNode {
   );
 }
 
-export const TOOL_HINT =
-  '変更は、次の応答から効きます。これまでの記録を引き継いだ、新しいセッションで続けます。動いている応答は、今のツールのまま終わります。裏で動いているコマンドは止まります。モデルとエージェントは、ツールごとに覚えています。';
+/** 今のツールを変えると、いつから、何が変わるか */
+const toolHint = (now: ToolId | undefined): string =>
+  `変更は、次の応答から効きます。これまでの記録を引き継いだ、新しいセッションで続けます。動いている応答は、今のツールのまま終わります。${
+    now !== undefined && TOOLS[now].can.backs ? '裏で動いているコマンドは止まります。' : ''
+  }モデルとエージェントは、ツールごとに覚えています。`;
 
 /** アプリ設定の欄。変える前に、確かめる */
 export function AppToolSection({ view }: { view: View }): ReactNode {
@@ -148,7 +151,8 @@ export function AppToolSection({ view }: { view: View }): ReactNode {
       )}
       {now === undefined ? null : <Lost tool={now} />}
       <p className="hint">
-        メインセッションも、どのワークスペースの作業も、ここで選んだツールで進めます。{TOOL_HINT}
+        メインセッションも、どのワークスペースの作業も、ここで選んだツールで進めます。
+        {toolHint(now)}
       </p>
       <Alert>{action.error}</Alert>
       {next === null ? null : (
@@ -159,7 +163,7 @@ export function AppToolSection({ view }: { view: View }): ReactNode {
           onYes={() => void change(next)}
           onClose={() => setNext(null)}
         >
-          <p>{TOOL_HINT}</p>
+          <p>{toolHint(now)}</p>
           <Lost tool={next} />
         </ConfirmDialog>
       )}
