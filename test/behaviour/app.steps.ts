@@ -3287,6 +3287,13 @@ export const appSteps: Steps<AppWorld> = {
       [kindNamed(b)]: effectNamed(y),
     });
   },
+  '範囲を「{}」にした時の例では、「{}」は「{}」になる': async (w, name, command, effect) => {
+    const x = await w.tool();
+    const args = { project: x.project, range: rangeNamed(name), rules: [] };
+    const { samples } = await x.do('lookRange', args);
+    const after = samples.find((s) => s.command === command)?.after;
+    expect(after === undefined ? '' : EFFECT_LABEL[after]).toBe(effect);
+  },
   '相談のツールは、どのファイルも変えていない': async (w) => {
     const x = await w.tool();
     await x.until((v) => v.running === 0, '相談のKiroの終わり');
