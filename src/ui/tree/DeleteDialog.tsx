@@ -190,6 +190,9 @@ export function DeleteDialog({
             {preview.running === 0
               ? ''
               : `実行中のセッションが${preview.running}つあります。停止してから削除します。`}
+            {preview.terms === 0
+              ? ''
+              : `開いているターミナル${preview.terms}つも閉じ、中で動いているコマンドも終わります。`}
           </p>
           <Losses preview={preview} />
           <Goes preview={preview} />

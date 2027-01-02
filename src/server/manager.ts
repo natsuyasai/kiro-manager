@@ -6,7 +6,7 @@ import { flowActive, isLive } from '../shared/states.ts';
 import type {
   AttachedFile,
   FileContent,
-  Found,
+  FoundAll,
   Part,
   TermEvent,
   Thought,
@@ -239,7 +239,7 @@ export class Manager {
   past(project: string, before: string, from = '', part?: Part): Pick<View, 'msgs' | 'older'> {
     return this.#parts.overview.past(project, before, from, part);
   }
-  find(query: string): Found[] {
+  find(query: string): FoundAll {
     return new Finder(this.#core).find(query);
   }
   /** 画面から届いたファイル */

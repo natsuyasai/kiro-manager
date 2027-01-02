@@ -148,23 +148,46 @@ export class Removal {
     folder,
   }: Ops['deleteProject']): Promise<OpResults['deleteProject']> {
     const p = this.#core.projectOf(id);
-    if (!sure) return { preview: await this.#preview(p), changed: false, left: [] };
+    const first = await this.#preview(p);
+    if (!sure) return { preview: first, changed: false, left: [] };
+    const differs = (now: DeletePreview): boolean => {
+      const same = (part: 0 | 1): boolean => now.stamp.split(':')[part] === stamp.split(':')[part];
+      return !same(0) || (folder && !same(1));
+    };
+    // 動いているものがなければ、止める前に見比べる。動いている間は、止めるまで内容が変わり続ける
+    if (first.running === 0 && differs(first)) return { preview: first, changed: true, left: [] };
+    const auto = { on: this.#parts.permits.autoOn.has(id), last: p.autoLast };
+    let gone = false;
     this.#core.ending.add(id);
     try {
       await this.#stopAll(p);
       const now = await this.#preview(p);
-      const same = (part: 0 | 1): boolean => now.stamp.split(':')[part] === stamp.split(':')[part];
-      if (!same(0) || (folder && !same(1))) return { preview: now, changed: true, left: [] };
+      if (differs(now)) return { preview: now, changed: true, left: [] };
       const dir = folder && now.folder !== null ? now.folder : null;
       if (dir !== null) {
         must(dir.why === '', `プロジェクトのフォルダは削除できません。${dir.why}`);
         await mustBeUnused(dir.dir);
       }
+      gone = true;
       return { preview: null, changed: false, left: await this.#remove(p, dir?.dir ?? null) };
     } finally {
+      if (!gone) this.#stay(p, first, auto);
       this.#core.ending.delete(id);
       this.#core.touch();
     }
+  }
+
+  /** 削除しないで終わった。止めるために変えた設定を戻し、止めたものを会話に残す */
+  #stay(p: Project, was: DeletePreview, auto: { on: boolean; last: boolean | undefined }): void {
+    if (auto.on) this.#parts.permits.autoOn.add(p.id);
+    if (auto.last !== undefined) this.#core.setProject(p, { autoLast: auto.last });
+    const did = [
+      was.running === 0 ? '' : '実行中のセッションを停止しました',
+      was.terms === 0 ? '' : `ターミナルを${was.terms}つ閉じました`,
+    ].filter((x) => x !== '');
+    if (did.length === 0) return;
+    const text = `プロジェクトは、まだ削除していません。削除の準備で、${did.join('。')}。`;
+    this.#core.log(p.id, 'manager', 'main', text);
   }
 
   /** 削除の途中でアプリが終わっていたら、続きをする。プロジェクトのフォルダは、もう一度選ばれるまで消さない */
@@ -271,6 +294,7 @@ export class Removal {
       stamp: `${markOf([copies, backups])}:${folder.mark}`,
       running:
         tasks.filter((t) => isLive(t.state) || t.checking).length + (p.main === 'running' ? 1 : 0),
+      terms: this.#parts.terms.views.filter((t) => t.project === id).length,
       msgs: store.all('msg', (m) => m.project === id).length,
       jobs: p.jobs?.length ?? 0,
       tasks: tasks.length,

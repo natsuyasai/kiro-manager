@@ -356,6 +356,12 @@ export class Moves {
       !busy && (c.only !== null || c.p.main !== 'running'),
       'このフォルダを使う、実行中の作業があります。停止してから、付け直してください。',
     );
+    // 開いているターミナルは、元のフォルダで動き続ける。名前だけが新しい場所のものに見えてしまう
+    const { terms } = this.#parts;
+    must(
+      ![...terms.views, ...terms.ending].some((t) => within(c.from, t.dir)),
+      'このフォルダの中で、ターミナルを開いています。閉じてから、付け直してください。',
+    );
   }
 
   async relink({ sure, ...o }: Ops['relink']): Promise<void> {

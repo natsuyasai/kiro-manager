@@ -325,7 +325,7 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
   recheck: byId,
   approveAgreement: byId,
   accept: byId,
-  merged: byId,
+  merged: (a) => ({ ...byId(a), sure: yes(a, 'sure') }),
   undo: (a) => ({ ...files(a), force: yes(a, 'force') }),
   redo: files,
   cleanup: (a) => ({ ...byId(a), sure: yes(a, 'sure') }),

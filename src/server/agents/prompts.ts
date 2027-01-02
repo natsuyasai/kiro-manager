@@ -5,6 +5,8 @@
 import { HOLES, hole, render } from '../../shared/fixed.ts';
 import type { Fixed } from '../../shared/fixed.ts';
 import { STATE_LABEL } from '../../shared/states.ts';
+import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import type {
   Agreement,
   Area,
@@ -56,7 +58,7 @@ const filled = (text: string): { text: string }[] => (text === '' ? [] : [{ text
 
 export interface PlaceOutline {
   place: Place;
-  /** .kiroの中の文書の一覧 */
+  /** ツールが読む、フォルダの決まりの文書の一覧 */
   docs: string[];
 }
 
@@ -69,11 +71,12 @@ export function mainParts(
   max: number,
   lead: boolean,
   fixed?: Fixed,
+  tool: ToolId = FIRST_TOOL,
 ): GuidePart[] {
   const list = places.map(({ place, docs }) => {
     const about = place.about === '' ? '' : `: ${place.about}`;
     const git = place.git === null ? 'Gitなし' : `Gitあり、元のブランチ ${place.git.base}`;
-    return `- ${place.name}${about}（${slashes(place.dir)}、${git}）\n${orNone(docs, '  （.kiroの文書はなし）')}`;
+    return `- ${place.name}${about}（${slashes(place.dir)}、${git}）\n${orNone(docs, `  （${TOOLS[tool].docs.name}の文書はなし）`)}`;
   });
   const role = fixed?.('main-role') ?? MAIN_ROLE;
   const rules =
@@ -100,6 +103,10 @@ export const mainChange = (own: string): string =>
 /** 利用者が、役割の説明か、アプリの決まりを書き換えた時。続いている会話に、代わりの文を渡す */
 export const mainFixedChange = (fixed: string): string =>
   `利用者が、このアプリの設定で、会話の初めに渡した役割の説明と「このアプリの決まり」を書き換えました。初めに渡したものは取り消します。${fixed === '' ? '代わりの文はありません。' : `代わりに、次に従ってください。\n\n${fixed}`}`;
+
+/** 利用者が、同時に動かせる作業の数を変えた時 */
+export const mainMaxChange = (max: number): string =>
+  `利用者が、同時に動かせる作業の数を${max}に変えました。会話の初めに渡した数は取り消します。`;
 
 /** 利用者が書いた部分だけ */
 export const OWN_PARTS: readonly GuidePart[] = OWN;

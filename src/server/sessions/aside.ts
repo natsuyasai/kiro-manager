@@ -1,8 +1,9 @@
 // メインセッションの会話の写しでする、別の相談。元の会話には混ざらず、ファイルも変えない。
-import type { Aside, AsideSaid, Ops, ProjectView } from '../../shared/types.ts';
+import { ASIDE_BAR } from '../../shared/aside.ts';
+import type { Aside, AsideBar, AsideSaid, Ops, ProjectView } from '../../shared/types.ts';
 import { withoutBlocks } from '../../shared/replies.ts';
 import type { Core } from '../common/core.ts';
-import { must, reasonOf } from '../common/errors.ts';
+import { Bad, must, reasonOf } from '../common/errors.ts';
 import { mainId, random } from '../common/values.ts';
 import type { Session } from '../agents/talk.ts';
 import type { Actor } from '../agents/actors.ts';
@@ -69,9 +70,24 @@ export class Asides {
     return same ? marks.at : new Map();
   }
 
-  of(project: string): Pick<ProjectView, 'aside' | 'forks'> {
+  /** 今の会話から、新しい相談を始められない理由 */
+  #bar(project: string): AsideBar | null {
+    const actor = this.#parts.actors.running.get(mainId(project));
+    if (actor === undefined || actor.agent.dead)
+      return this.#core.projectOf(project).started ? 'asleep' : 'none';
+    // 起動の途中も、初めの応答が終わるまで待つ
+    return actor.session === null || actor.busy || actor.fresh || actor.packing !== null
+      ? 'busy'
+      : null;
+  }
+
+  of(project: string): Pick<ProjectView, 'aside' | 'asideBar' | 'forks'> {
     const ids = [...this.#from(project).keys()].slice(-MAX_FORKS);
-    const forks = ids.length === 0 ? {} : { forks: ids };
+    const bar = this.#bar(project);
+    const forks = {
+      ...(ids.length === 0 ? {} : { forks: ids }),
+      ...(bar === null ? {} : { asideBar: bar }),
+    };
     const going = this.#all.get(project);
     if (going === undefined) return forks;
     // 写しは、元の会話と同じKiroの中にある
@@ -95,7 +111,7 @@ export class Asides {
     must(old?.view.state !== 'thinking', '返事を待っています。');
     must(
       old === undefined || !old.actor.agent.dead,
-      '元の会話が新しくなったため、この相談は続けられません。閉じてから、始め直してください。',
+      '元の会話が新しくなったため、この相談は続けられません。「相談を終わらせる」を押してから、始め直してください。',
     );
     const first = old === undefined;
     const going = old ?? (await this.#begin(project, p.dir, from));
@@ -108,14 +124,8 @@ export class Asides {
   async #begin(project: string, cwd: string, from?: string): Promise<Going> {
     const { actors } = this.#parts;
     const actor = actors.running.get(mainId(project));
-    must(
-      actor !== undefined && !actor.agent.dead && actor.session !== null,
-      'メインセッションとの会話が、まだ始まっていません。先に、何か送信してください。',
-    );
-    must(
-      !actor.busy && actor.packing === null,
-      'メインセッションの応答が終わってから、始めてください。',
-    );
+    const bar = this.#bar(project);
+    if (bar !== null || actor === undefined) throw new Bad(ASIDE_BAR[bar ?? 'asleep']);
     const at = from === undefined ? '' : this.#from(project).get(from);
     must(at !== undefined, 'この返事の会話は、もう新しくなったため、ここからは分けられません。');
     const session = await actors.forkMain(actor, cwd, () => this.#core.touch(), at);

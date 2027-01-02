@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FOLLOW, NO_PICK, pickProblem, standardFor, standardProblem } from '../../shared/models.ts';
 import { isHome } from '../../shared/places.ts';
-import { FIRST_TOOL, pickedFor, toolFor, TOOLS } from '../../shared/tools.ts';
-import type { ToolId } from '../../shared/tools.ts';
-import type { KiroChat, KiroPick, ModelItem, Ops, Place, Project } from '../../shared/types.ts';
+import { FIRST_TOOL, picksOf, repicked, toolFor, TOOLS } from '../../shared/tools.ts';
+import type { Picked, ToolId } from '../../shared/tools.ts';
+import type { KiroChat, KiroPick, ModelItem, Ops, Project } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { Bad, must, reasonOf } from '../common/errors.ts';
 import type { Parts } from '../parts.ts';
@@ -95,27 +95,18 @@ export class Models {
   }
 
   /** その所で選んだモデル。別のツールの時に選んだものは、使わない */
-  pickAt(x: Pick<Project | Place, 'tool' | 'pick'>, tool: ToolId): Choice {
-    return this.choice(tool, pickedFor(x, tool) ? x.pick : undefined);
+  pickAt(x: Picked, tool: ToolId): Choice {
+    return this.choice(tool, picksOf(x, tool).pick);
   }
 
   /**
    * 会話に使う、選んだもの。途中で別のツールに変えられても、動いている会話には、そのツールで選んだものを使い続ける。
    * モデルもエージェントも、ツールごとに違う
    */
-  chosen(tool: ToolId, at: () => Pick<Project | Place, 'tool' | 'pick' | 'agent'>): Chosen {
-    // 覚えるのは、その時の内容の写し。所の記録そのものは、後から別のツールの内容に書き換わる
-    let last: ReturnType<typeof at> | null = null;
-    const now = (): typeof last => {
-      const x = at();
-      if (pickedFor(x, tool)) last = { ...x };
-      // このツールに戻した後は、別のツールで選んだものが残っていても、ここでは何も選んでいない
-      else if (this.#core.toolOf(x) === tool) last = null;
-      return last;
-    };
+  chosen(tool: ToolId, at: () => Picked): Chosen {
     return {
-      pick: () => this.choice(tool, now()?.pick),
-      agentName: () => now()?.agent ?? '',
+      pick: () => this.pickAt(at(), tool),
+      agentName: () => picksOf(at(), tool).agent ?? '',
     };
   }
 
@@ -145,7 +136,7 @@ export class Models {
   #save(
     project: string,
     place: string | null,
-    change: Pick<Project, 'pick' | 'tool' | 'agent'>,
+    change: Partial<Pick<Project, 'pick' | 'tool' | 'agent' | 'kept'>>,
   ): void {
     if (place === null) {
       this.#core.setProject(this.#core.projectOf(project), change);
@@ -163,9 +154,9 @@ export class Models {
     const tool = this.#core.toolOf(place === null ? p : this.#core.placeOf(place));
     const problem = pickProblem(pick, this.items[tool] ?? null);
     if (problem !== null) throw new Bad(problem);
-    // 選んだモデルは、このツールのもの。ツールも一緒に残す。別のツールで選んだエージェントは、消す
+    // 選んだモデルは、今のツールのもの。別のツールで選んであったものは、別に残す
     const at = place === null ? p : this.#core.placeOf(place);
-    this.#save(project, place, { pick, tool, ...(pickedFor(at, tool) ? {} : { agent: '' }) });
+    this.#save(project, place, repicked(at, tool, { pick }));
   }
 
   /**

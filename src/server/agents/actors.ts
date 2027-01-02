@@ -102,9 +102,21 @@ export interface Actor {
   aside: boolean;
   /** この会話に指定したエージェント。標準なら空。まだ文を渡していなければnull */
   cast: string | null;
-  /** hooksを使う形で起動した */
-  hooks: boolean;
+  /** 始める時にしか決められない設定。起動した時のもの */
+  setup: Setup;
 }
+
+/** ツールを起動する時にしか決められない、アプリ設定の値 */
+interface Setup {
+  hooks: boolean;
+  backs: boolean;
+  code: boolean;
+}
+const SETUP_NAME: readonly (readonly [keyof Setup, string])[] = [
+  ['hooks', 'hooks'],
+  ['backs', '時間のかかるコマンド'],
+  ['code', 'コードの索引'],
+];
 
 /** 初めは全文、次からは短い文 */
 function ruleFor(actor: Actor, session: Session, rule: Rule): string {
@@ -258,14 +270,14 @@ export class Actors {
           : '作業';
     const trace = this.trace.open(kind);
     trace.note(`起動 ${name} ${plainVersion(program.version)} アプリ ${VERSION}`);
-    const hooked = hooks && hooksOn(tool, this.#core.settings());
+    const setup = { ...this.#setupOf(tool), ...(hooks ? {} : { hooks: false }) };
     const agent = maker.start({
       program,
       data,
       practice,
       cwd,
       trace,
-      hooks: hooked,
+      ...setup,
       own: env,
       onAsk,
       onDone,
@@ -273,8 +285,6 @@ export class Actors {
       onSwapped,
       onCutShort,
       onWake,
-      backs: this.#core.settings().backs,
-      code: this.#core.settings().code,
       picturesIn: (text) => (isMain(id) ? this.#parts.attached.picturesIn(text) : []),
       onOffer: (offer) => this.#parts.models.note(tool, offer),
       onFlow: (kind, params) => {
@@ -326,7 +336,7 @@ export class Actors {
       packing: null,
       aside: false,
       cast: null,
-      hooks: hooked,
+      setup,
     };
     this.running.set(id, actor);
     try {
@@ -359,7 +369,9 @@ export class Actors {
       // Linuxでは、すぐに分かるので、残してから話し始める。始めた直後にアプリが落ちても、次に起動した時に片付けられる
       if (!WIN) await noted;
     } catch (e) {
-      await this.stopActor(id);
+      // 起動を待つ間に、同じ名前の別の会話が始まっていることがある。止めるのは、自分が始めたものだけ
+      if (this.running.get(id) === actor) await this.stopActor(id);
+      else await agent.stop();
       throw e;
     }
     if (maker.rewrites !== '' && fingerprint(agents) !== before) {
@@ -377,12 +389,29 @@ export class Actors {
     return agentOnce && can.agents && actor.cast !== null && actor.cast !== agent;
   }
 
+  /** 今の設定で始めたら、どうなるか。このツールにできないことは、設定にかかわらずfalse */
+  #setupOf(tool: ToolId): Setup {
+    const { can } = TOOLS[tool];
+    const s = this.#core.settings();
+    return { hooks: hooksOn(tool, s), backs: can.backs && s.backs, code: can.code && s.code };
+  }
+
   /**
-   * hooksを使うかの設定が、この会話を始めた時と違うか。Claude Codeは、始める時にしか決められない。
-   * その時は、記録を引き継いだ新しい会話で進める。オフにしたのに動き続けることがないようにする
+   * hooks、裏で続けること、コードの索引のうち、この会話を始めた時と設定が違うものの名前。なければ空。
+   * どれも、始める時にしか決められない。違えば、記録を引き継いだ新しい会話で進める。
+   * オフにしたのに動き続けることがないようにする
    */
-  rehooked(actor: Actor): boolean {
-    return actor.tool === 'claude' && actor.hooks !== hooksOn(actor.tool, this.#core.settings());
+  reset(actor: Actor): string {
+    const now = this.#setupOf(actor.tool);
+    return SETUP_NAME.filter(([key]) => now[key] !== actor.setup[key])
+      .map(([, name]) => name)
+      .join('と');
+  }
+
+  /** 裏で動いているコマンド。会話を始め直すと、一緒に止まる */
+  behind(actor: Actor | undefined): string[] {
+    const all = actor?.session?.backs.views ?? [];
+    return all.filter((b) => b.state === 'running').map((b) => b.title);
   }
 
   /** 後で片付けられるように、起動したプロセスを残す */
@@ -439,9 +468,10 @@ export class Actors {
     must(!actor.busy && !actor.flows.active, '応答が終わってから、もう一度押してください。');
     must(actor.packing === null, 'もう、まとめています。');
     // まとめる時にも、hooksは動く。設定と違う形で始めた会話では、まとめない
+    const changed = this.reset(actor);
     must(
-      !this.rehooked(actor),
-      'hooksの設定を変えたため、今のセッションでは会話をまとめられません。次の応答から、記録を引き継いだ新しいセッションで進めます。',
+      changed === '',
+      `${changed}の設定を変えたため、今のセッションでは会話をまとめられません。次の応答から、記録を引き継いだ新しいセッションで進めます。`,
     );
     actor.packing = session.compact();
     this.#core.touch();

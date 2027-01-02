@@ -4,7 +4,7 @@ import { VERSION } from '../../shared/version.ts';
 import type {
   AttachedFile,
   FileContent,
-  Found,
+  FoundAll,
   Op,
   OpError,
   OpResult,
@@ -29,7 +29,7 @@ export interface Client {
    */
   past(project: string, before: string, from?: string, part?: Part): Promise<Past>;
   /** すべてのプロジェクトから探す */
-  find(query: string, signal?: AbortSignal): Promise<Found[]>;
+  find(query: string, signal?: AbortSignal): Promise<FoundAll>;
   /** Kiroが考えた内容 */
   thought(id: string): Promise<Omit<Thought, 'id'>>;
   /** ファイルを渡す。アプリがコピーして残す */
@@ -113,8 +113,7 @@ export function httpClient(key: () => string): Client {
     },
     async find(q, signal) {
       const init = signal === undefined ? {} : { signal };
-      return (await call<{ items: Found[] }>(`/api/find?${new URLSearchParams({ q })}`, init))
-        .items;
+      return await call<FoundAll>(`/api/find?${new URLSearchParams({ q })}`, init);
     },
     async thought(id) {
       return await call(`/api/thought?${new URLSearchParams({ id })}`);

@@ -2,7 +2,7 @@
 import { Brain, Folder, MessageSquare, SquareCheck, SquarePen } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import type { Found } from '../../shared/types.ts';
+import type { Found, FoundAll } from '../../shared/types.ts';
 import { ClientContext, messageOf } from './client.ts';
 import { Alert, Button, day, Modal } from './parts.tsx';
 
@@ -35,21 +35,18 @@ function Line({ item }: { item: Found }): ReactNode {
 }
 
 /** 探した結果。言葉が変わったら、前の結果は、次が届くまで残す */
-function useFound(query: string): { of: string; items: readonly Found[]; error: string | null } {
+function useFound(query: string): FoundAll & { of: string; error: string | null } {
   const client = useContext(ClientContext);
-  const [found, setFound] = useState<{ of: string; items: readonly Found[] }>({
-    of: '',
-    items: [],
-  });
+  const [found, setFound] = useState<FoundAll & { of: string }>({ of: '', items: [], cut: [] });
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (query === '') return undefined;
     const stop = new AbortController();
     const look = async (): Promise<void> => {
       try {
-        const items = await client.find(query, stop.signal);
+        const all = await client.find(query, stop.signal);
         if (stop.signal.aborted) return;
-        setFound({ of: query, items });
+        setFound({ of: query, ...all });
         setError(null);
       } catch (e) {
         if (!stop.signal.aborted) setError(`検索できませんでした（${messageOf(e)}）。`);
@@ -61,7 +58,7 @@ function useFound(query: string): { of: string; items: readonly Found[]; error: 
       stop.abort();
     };
   }, [client, query]);
-  return query === '' ? { of: '', items: [], error: null } : { ...found, error };
+  return query === '' ? { of: '', items: [], cut: [], error: null } : { ...found, error };
 }
 
 export function Finder({
@@ -74,7 +71,7 @@ export function Finder({
   const [text, setText] = useState('');
   const [at, setAt] = useState(0);
   const query = text.trim();
-  const { of, items, error } = useFound(query);
+  const { of, items, cut, error } = useFound(query);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const chosen = items[Math.min(at, items.length - 1)];
@@ -118,8 +115,12 @@ export function Finder({
         {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 入力欄に位置を残したまま選ぶので、selectは使えない */}
         <div className="found" id={`${id}-list`} role="listbox" aria-label="検索の結果" ref={list}>
           {kinds.map((kind) => (
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 選ぶ一覧の中のまとまり
-            <div key={kind} role="group" aria-label={KIND[kind].name}>
+            <div
+              key={kind}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- 選ぶ一覧の中のまとまり
+              role="group"
+              aria-label={`${KIND[kind].name}${cut.includes(kind) ? '（ほかにもあります）' : ''}`}
+            >
               <h3 aria-hidden="true">{KIND[kind].name}</h3>
               {items
                 .filter((i) => i.kind === kind)
@@ -138,6 +139,11 @@ export function Finder({
                     <Line item={i} />
                   </div>
                 ))}
+              {cut.includes(kind) ? (
+                <p className="hint" aria-hidden="true">
+                  ほかにもあります。言葉を足すと絞れます。
+                </p>
+              ) : null}
             </div>
           ))}
         </div>

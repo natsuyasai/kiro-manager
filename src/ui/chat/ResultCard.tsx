@@ -1,12 +1,13 @@
 // 終わったと報告した作業の、変更とテストの結果。差分のすぐ下で決められるようにする。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Area, Place, Task } from '../../shared/types.ts';
+import type { Area, OpResults, Place, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Counts } from '../detail/DiffView.tsx';
 import { TestResult } from '../detail/Changes.tsx';
 import { Alert, Button, Card, Care, Field } from '../common/parts.tsx';
+import { MergedButtons, NotMerged } from './Merged.tsx';
 
 const SHOWN = 6;
 
@@ -70,6 +71,8 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
   const [back, setBack] = useState(false);
   const [words, setWords] = useDraft(`fix:${task.id}`);
   const [copied, setCopied] = useState('');
+  /** マージが見つからなかった所。確かめるまで、完了にしない */
+  const [missing, setMissing] = useState<OpResults['merged']['missing']>([]);
   const name = place?.name ?? '';
   const way = wayOf(task, area);
   const base = place?.git?.base ?? '';
@@ -79,15 +82,19 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
     plain: `${name}: この変更を承認しますか？`,
     check: `${name}: 注意点があります。この変更を承認しますか？`,
   };
-  const YES: Record<Way, [string, 'approveAgreement' | 'merged' | 'accept']> = {
+  const YES: Record<Exclude<Way, 'ready'>, [string, 'approveAgreement' | 'accept']> = {
     agree: ['共通仕様として承認', 'approveAgreement'],
-    ready: ['自分でマージしたので、完了にする', 'merged'],
     plain: ['承認して完了にする', 'accept'],
     check: ['承認してマージ待ちにする', 'accept'],
   };
-  const [yes, op] = YES[way];
-  const go = async (): Promise<void> => {
+  const go = async (op: 'approveAgreement' | 'accept'): Promise<void> => {
     if ((await action.run(op, { id: task.id })) !== null) onDone();
+  };
+  const merged = async (sure: boolean): Promise<void> => {
+    const result = await action.run('merged', { id: task.id, sure });
+    if (result === null) return;
+    setMissing(result.missing);
+    if (result.missing.length === 0) onDone();
   };
   const again = async (): Promise<void> => {
     await action.run('recheck', { id: task.id });
@@ -150,12 +157,21 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
           </div>
         </form>
       ) : null}
+      <NotMerged missing={missing} />
       <Alert>{action.general(['text'])}</Alert>
       {back ? null : (
         <div className="actions">
-          <Button tone="primary" disabled={action.busy} onClick={() => void go()}>
-            {yes}
-          </Button>
+          {way === 'ready' ? (
+            <MergedButtons
+              missing={missing}
+              busy={action.busy}
+              onMerged={(sure) => void merged(sure)}
+            />
+          ) : (
+            <Button tone="primary" disabled={action.busy} onClick={() => void go(YES[way][1])}>
+              {YES[way][0]}
+            </Button>
+          )}
           <Button disabled={action.busy} onClick={() => void again()}>
             もう一度検査
           </Button>

@@ -142,6 +142,11 @@ export const terminalSteps: Steps<AppWorld> = {
   'プロジェクトのフォルダで、ターミナルを{}つ開いている': async (w, count) => {
     for (let i = 0; i < Number(count); i++) await open(w, null);
   },
+  'プロジェクト「{}」のフォルダで、ターミナルを開く': async (w, name) => {
+    const x = await w.tool();
+    x.project = (await x.view()).projects.find((p) => p.name === name)?.id ?? '';
+    await open(w, null);
+  },
   'ワークスペース「{}」のフォルダで、ターミナルを開く': async (w, name) =>
     await open(w, (await placeOf(w, name)).id),
   '選べるシェルを1つずつ選んで、プロジェクトのフォルダでターミナルを開く': async (w) => {

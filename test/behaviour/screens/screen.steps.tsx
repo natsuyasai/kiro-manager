@@ -1608,6 +1608,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() =>
       expect(sent('mergedAll')).toEqual([{ project: 'j1', job: 'k1', sure: false }]),
     ),
+  '確かめた後の、作業1件のマージ済みが、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('merged').at(-1)).toEqual({ id: 't1', sure: true })),
   '確かめた後のマージ済みが、アプリに伝わる': async () =>
     await waitFor(() =>
       expect(sent('mergedAll').at(-1)).toEqual({ project: 'j1', job: 'k1', sure: true }),
@@ -3609,6 +3611,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     }));
     await waitFor(() => expect(leftBelow(log())).toBeLessThan(3), SLOW);
   },
+  '会話に、「返事です」を含む発言が{}件ある': (w, count) =>
+    w.client.change((v) => ({ ...v, msgs: talk(Number(count)) })),
   '会話が長く、画面に届いていない古い会話に「{}」という返事がある': async (w, text) => {
     w.client.before = [said({ id: 'wanted', text, at: ago(5000) }), ...talk(10, 4000).map(older)];
     w.client.change((v) => ({ ...v, msgs: talk(60), older: 11 }));

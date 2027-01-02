@@ -475,6 +475,12 @@ export class Lead {
       this.#parts.main.inform(p.id, why, '', true, about);
       return false;
     }
+    // 計画を待つ間に、ワークフローを使えないツールに変わった。返事を渡すと、計画を確かめないまま進んでしまう
+    if (t.state === 'plan' && t.next === undefined && !this.#parts.tasks.mayFlow(t)) {
+      const why = `作業 ${t.id} は、今のツールではワークフローを使えないため、計画を変えられません。どう進めるかは、利用者が選びます。`;
+      this.#parts.main.inform(p.id, why, '', true, about);
+      return false;
+    }
     // 止めた時に書き終わっていた返事は、捨てずに、計画を再開した時に渡す
     if (resting) {
       this.#parts.queue.add(t, text);

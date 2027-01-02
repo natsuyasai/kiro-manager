@@ -3,8 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isGoing, stepsOver } from '../shared/plan.ts';
 import { tailOf } from '../shared/replies.ts';
-import { NO_PICK } from '../shared/models.ts';
-import { pickedFor, TOOLS } from '../shared/tools.ts';
+import { picksOf, TOOLS } from '../shared/tools.ts';
 import type { ToolId } from '../shared/tools.ts';
 import { inPart, inTalk } from '../shared/talk.ts';
 import { askedNow, finishesOf, outcomes, requestState } from '../shared/requests.ts';
@@ -38,6 +37,7 @@ const MAX_TALK = 300;
 /** 探した発言の前に、一緒に渡す数 */
 const MARGIN = 20;
 const MAX_DONE = 30;
+const MAX_PERMS = 300;
 /** 画面が受け取るたびに渡す、書きかけの返事の長さ */
 const MAX_LIVE = 30_000;
 const DISK_MS = 5000;
@@ -367,8 +367,10 @@ export class Overview {
   }
 
   /** 別のツールの時に選んだモデルとエージェントは、選んでいないものとして見せる */
-  #mine<T extends Pick<Project, 'tool' | 'pick' | 'agent'>>(x: T): T {
-    return pickedFor(x, this.#core.toolOf(x)) ? x : { ...x, pick: NO_PICK, agent: '' };
+  #mine<T extends Pick<Project, 'tool' | 'pick' | 'agent' | 'kept'>>(x: T): T {
+    const { kept: _k, pick: _p, agent: _a, ...own } = x;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- なくてもよい項目だけを除いた
+    return { ...own, ...picksOf(x, this.#core.toolOf(x)) } as T;
   }
 
   #fixedTalk(project: string): { fixedTalk?: FixedTalk } {
@@ -379,6 +381,7 @@ export class Overview {
   view(project: string, temporary: boolean): View {
     const turns = this.#turns();
     const asks = [...this.#parts.permits.asks.values()].map((a) => a.view);
+    const perms = this.#core.store.all('perm', (p) => p.project === project);
     const msgs = Map.groupBy(this.#core.store.all('msg'), (m) => m.project);
     const projects = this.#core.store
       .all('project', (p) => !p.hidden)
@@ -456,7 +459,8 @@ export class Overview {
       ),
       main: this.#actorView(mainId(project)),
       ...recent(msgs.get(project) ?? []),
-      perms: this.#core.store.all('perm', (p) => p.project === project).slice(-300),
+      perms: perms.slice(-MAX_PERMS),
+      permsLeft: Math.max(0, perms.length - MAX_PERMS),
       areas: this.#core.store.all('area', (a) => a.project === project && a.mode !== 'read'),
       terms: this.#parts.terms.views,
       shells: this.#parts.terms.shells,

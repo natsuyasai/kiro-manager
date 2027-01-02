@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { FIXED, FIXED_IDS } from '../../src/shared/fixed.ts';
 import type { FixedId } from '../../src/shared/fixed.ts';
 import { compose } from '../../src/shared/guides.ts';
@@ -1031,6 +1031,18 @@ export const appSteps: Steps<AppWorld> = {
     expect((await x.do('lookCode', { project: x.project, task: null })).ok).toBe(false);
   },
   // できるまで繰り返す
+  '準備コマンドが一度だけ失敗する「{}」に、上限{}回で、できるまで繰り返すセッション「{}」を追加する':
+    async (w, name, rounds, goal) => {
+      const x = await w.tool();
+      const mark = path.join(x.data, 'prepared.txt').replaceAll('\\', '/');
+      const prepare = `node -e "const f=require('fs');if(!f.existsSync('${mark}')){f.writeFileSync('${mark}','x');process.exit(1)}"`;
+      const at = { ...(await w.folder(name)), prepare };
+      const { id } = await x.do('addPlace', { project: x.project, ...at });
+      await w.session({ place: id, goal, rounds: Number(rounds) });
+    },
+  '上限「{}」のゴールが、ツールに伝わる': async (w, rounds) => {
+    await vi.waitFor(async () => expect(await sets(w)).toContain(`goal=${rounds}`), 20_000);
+  },
   '指定を書き残すツールで、サンプルのフォルダを使っている': async (w) => {
     w.options = { bad: 'setlog' };
     await w.tool();
@@ -1072,6 +1084,9 @@ export const appSteps: Steps<AppWorld> = {
     expect((await backOf(w, command)).state).toBe('running'),
   '時間のかかるコマンドを、ツールの判断で裏で続けてよいことにする': async (w) => {
     await (await w.tool()).do('setSettings', { backs: true });
+  },
+  '時間のかかるコマンドを、ツールの判断では裏で続けないことにする': async (w) => {
+    await (await w.tool()).do('setSettings', { backs: false });
   },
   '「{}」の許可を求められる': async (w, command) => {
     expect((await w.asked()).command).toBe(command);
@@ -1448,7 +1463,21 @@ export const appSteps: Steps<AppWorld> = {
   },
   '作業「{}」をマージ済みにする': async (w, title) => {
     const { id } = await w.task(title);
-    await (await w.tool()).do('merged', { id });
+    await (await w.tool()).do('merged', { id, sure: true });
+  },
+  'マージする前に、作業「{}」をマージ済みにする': async (w, title) => {
+    const { missing } = await (
+      await w.tool()
+    ).do('merged', { id: (await w.task(title)).id, sure: false });
+    w.missing = missing.map((m) => m.place);
+  },
+  'マージした後に、作業「{}」をマージ済みにする': async (w, title) => {
+    const { id } = await w.task(title);
+    expect(await (await w.tool()).do('merged', { id, sure: false })).toEqual({ missing: [] });
+  },
+  '「{}」のマージが見つからず、作業「{}」は「マージ待ち」のまま': async (w, place, title) => {
+    expect(w.missing).toEqual([place]);
+    expect((await w.task(title)).state).toBe('ready');
   },
   '作業「{}」を停止する': async (w, title) => {
     const { id } = await w.task(title);
@@ -2088,6 +2117,9 @@ export const appSteps: Steps<AppWorld> = {
   },
 
   // 計画
+  '停止した作業「{}」を中止する': async (w, title) => {
+    await (await w.tool()).do('dropTask', { id: (await w.task(title)).id });
+  },
   '順番待ちの作業「{}」を中止する': async (w, title) => {
     await (await w.tool()).do('dropTask', { id: (await w.task(title)).id });
   },
@@ -2817,6 +2849,12 @@ export const appSteps: Steps<AppWorld> = {
       [1, 2, 3, 4, 5, 6, 7].map((n) => [`調査${n}`, 'done']),
     );
   },
+  '作業「{}」のツールは、もう動いていない': async (w, title) => {
+    const { id } = await w.task(title);
+    await (await w.tool()).until((v) => v.tasks.some((t) => t.id === id && t.act === null), '停止');
+  },
+  'メインセッションが受け取った文のうち、「{}」があるのは1つ': async (w, text) =>
+    expect((await received(w)).filter((q) => q.includes(text))).toHaveLength(1),
   同時に動かせる作業を3つにする: async (w) => {
     const x = await w.tool();
     await x.do('setSettings', { ...(await x.view()).settings, max: 3 });
@@ -3078,6 +3116,26 @@ export const appSteps: Steps<AppWorld> = {
     expect(perms.length).toBeGreaterThan(1);
     for (const p of perms) expect(p).toMatchObject({ by, yes: answer === '許可' });
   },
+  '許可の履歴が、前から{}件ある': async (w, count) => {
+    w.options = { home: fs.mkdtempSync(path.join(TMP, 'perms-')) };
+    w.options.args = ['--sample', '--kiro', fakeKiro(w.options.home ?? '')];
+    const { project } = await w.tool();
+    await w.close();
+    await ledger(w, (db) => {
+      const put = db.prepare("INSERT INTO doc (kind,id,json) VALUES ('perm',?,?)");
+      for (let i = 1; i <= Number(count); i++) {
+        const id = `p${String(i).padStart(7, '0')}`;
+        const perm = { id, project, actor: 'main', label: '', what: `${i}`, files: [], yes: true };
+        put.run(id, JSON.stringify({ ...perm, by: 'あなた', at: new Date().toISOString() }));
+      }
+    });
+    await w.restart();
+  },
+  '許可の履歴は新しい{}件で、古い{}件が残っていると分かる': async (w, count, left) => {
+    const { perms, permsLeft } = await w.view();
+    expect([perms.length, permsLeft]).toEqual([Number(count), Number(left)]);
+    expect(perms.at(-1)?.what).toBe(String(Number(count) + Number(left)));
+  },
   '自動承認を{}にする': async (w, on) => {
     const x = await w.tool();
     await x.do('setAuto', { project: x.project, on: on === 'オン' });
@@ -3261,6 +3319,12 @@ export const appSteps: Steps<AppWorld> = {
     const { state, plan, why: got } = await advised(w);
     expect({ state, plan }).toEqual({ state: 'failed', plan: null });
     expect(got).toContain(why);
+  },
+  '自動承認の相談を、返事を待たずに終えて、すぐに「{}」と相談し直す': async (w, text) => {
+    const x = await w.tool();
+    const closed = x.do('closeAdvice', { project: x.project });
+    await x.do('askAdvice', { project: x.project, text });
+    await closed;
   },
   '相談の案が届いたら、相談を終える': async (w) => {
     await advised(w);
@@ -4588,7 +4652,7 @@ export const appSteps: Steps<AppWorld> = {
     x.project = await projectId(w, name);
     const [t] = (await x.view()).tasks;
     await x.do('accept', { id: t?.id ?? '' });
-    await x.do('merged', { id: t?.id ?? '' });
+    await x.do('merged', { id: t?.id ?? '', sure: true });
     expect((await x.view()).tasks[0]?.state).toBe('done');
   },
   '{}「{}」のフォルダは、見つからないと分かる': async (w, kind, name) => {

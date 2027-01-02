@@ -1,16 +1,17 @@
 import { test as prop, fc } from '@fast-check/vitest';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 import {
   FIRST_TOOL,
   lostWith,
   named,
-  pickedFor,
+  picksOf,
+  repicked,
   TOOL_IDS,
   toolFor,
   toolNow,
   TOOLS,
 } from '../../src/shared/tools.ts';
-import type { ToolId } from '../../src/shared/tools.ts';
+import type { Picked, ToolId } from '../../src/shared/tools.ts';
 
 const tool = fc.constantFrom<ToolId>(...TOOL_IDS);
 const maybe = fc.option(tool, { nil: undefined });
@@ -42,19 +43,38 @@ describe('使うツール', () => {
   });
 });
 
+const full = (y: object): object => ({ pick: { model: '', effort: '' }, agent: '', ...y });
 describe('ツールごとに選ぶもの', () => {
-  prop.prop([maybe, tool])(
-    '選んだモデルとエージェントは、選んだ時のツールの会話にだけ使う',
-    (picked, talking) => {
-      expect(pickedFor(picked === undefined ? {} : { tool: picked }, talking)).toBe(
-        (picked ?? FIRST_TOOL) === talking,
-      );
+  const picks = fc.record({
+    pick: fc.record({ model: fc.string(), effort: fc.string() }),
+    agent: fc.string(),
+  });
+  const change = fc.oneof(
+    picks.map(({ pick }) => ({ pick })),
+    picks.map(({ agent }) => ({ agent })),
+    picks,
+  );
+  const steps = fc.array(fc.tuple(tool, change), { maxLength: 8 });
+
+  prop.prop([steps])(
+    'どの順に選び直しても、それぞれのツールで最後に選んだものが、そのまま残る',
+    (all) => {
+      let x: Picked = {};
+      const want: Record<ToolId, object> = { kiro: {}, claude: {} };
+      for (const [id, chosen] of all) {
+        x = { ...x, ...repicked(x, id, chosen) };
+        want[id] = { ...want[id], ...chosen };
+      }
+      // 空は、選んでいないのと同じ
+      for (const id of TOOL_IDS) expect(full(picksOf(x, id))).toEqual(full(want[id]));
     },
   );
 
-  test('2.51までの記録は、ツールの記録がなく、Kiroで選んだものとして扱う', () => {
-    expect(pickedFor({}, 'kiro')).toBe(true);
-    expect(pickedFor({}, 'claude')).toBe(false);
+  prop.prop([picks])('ツールの記録がない前の版の分は、Kiroで選んだものとして残る', (old) => {
+    expect(picksOf(old, 'claude')).toEqual({});
+    const next = { ...old, ...repicked(old, 'claude', { agent: 'x' }) };
+    expect(picksOf(next, 'kiro')).toEqual(picksOf(old, 'kiro'));
+    expect(old).toMatchObject(picksOf(next, 'kiro'));
   });
 });
 

@@ -30,6 +30,8 @@ export interface ToolInfo {
   folder: string;
   /** フォルダごとの決まりを書く所 */
   rules: string;
+  /** メインセッションに、ワークスペースごとに挙げる文書。フォルダから見た場所 */
+  docs: { name: string; files: readonly string[]; folders: readonly string[] };
   /** 利用量の呼び方 */
   unit: string;
   /** フォルダの中で、エージェント、保存した指示、スキルを置く所。フォルダから見た場所 */
@@ -49,6 +51,7 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     cli: 'Kiro CLI',
     folder: '.kiro',
     rules: '.kiro/steering',
+    docs: { name: '.kiro', files: [], folders: ['.kiro/steering', '.kiro/specs'] },
     unit: 'クレジット',
     kit: {
       agents: '.kiro/agents',
@@ -73,6 +76,11 @@ export const TOOLS: Record<ToolId, ToolInfo> = {
     cli: 'Claude Code',
     folder: '.claude',
     rules: 'CLAUDE.md',
+    docs: {
+      name: 'CLAUDE.mdなど',
+      files: ['CLAUDE.md', '.claude/CLAUDE.md'],
+      folders: ['.claude/rules'],
+    },
     unit: '利用量',
     kit: { agents: '.claude/agents', prompts: '.claude/commands', skills: ['.claude/skills'] },
     permits: 'settings.json',
@@ -123,12 +131,41 @@ export const toolNow = (
   here: readonly ToolId[],
 ): ToolId => app ?? toolFor(chosen, here);
 
-/** モデルやエージェントを選んだ所。toolは、それを選んだ時のツール */
-interface Picked {
-  tool?: ToolId;
+/** 選んだモデルとエージェント。どちらも、選んでいなければない */
+export interface Picks {
+  pick?: { model: string; effort: string };
+  agent?: string;
 }
-/** その所で選んだモデルとエージェントが、このツールのものか。ツールごとに違うので、別のツールの会話には使わない */
-export const pickedFor = (x: Picked, tool: ToolId): boolean => (x.tool ?? FIRST_TOOL) === tool;
+/**
+ * モデルやエージェントを選んだ所。pickとagentは、toolのツールで選んだもの。toolがなければKiro。
+ * 別のツールで選んだものは、keptにツールごとに残す
+ */
+export interface Picked extends Picks {
+  tool?: ToolId;
+  kept?: Partial<Record<ToolId, Picks>>;
+}
+
+const picksIn = ({ pick, agent }: Picks): Picks => ({
+  ...(pick === undefined ? {} : { pick }),
+  ...(agent === undefined ? {} : { agent }),
+});
+/** その所で、このツールのために選んだもの。ツールごとに違うので、別のツールで選んだものは返さない */
+export const picksOf = (x: Picked, tool: ToolId): Picks =>
+  (x.tool ?? FIRST_TOOL) === tool ? picksIn(x) : picksIn(x.kept?.[tool] ?? {});
+
+/** このツールで選び直した後の記録。別のツールで選んであったものは、keptに移す */
+export function repicked(
+  x: Picked,
+  tool: ToolId,
+  change: Picks,
+): Required<Omit<Picked, 'kept'>> & Pick<Picked, 'kept'> {
+  const old = x.tool ?? FIRST_TOOL;
+  const none = { pick: { model: '', effort: '' }, agent: '' };
+  const same = { tool, ...none, ...picksOf(x, tool), ...change };
+  if (old === tool) return same;
+  const { [tool]: _, ...others } = x.kept ?? {};
+  return { ...same, kept: { ...others, [old]: picksIn(x) } };
+}
 
 /** ツールを変えると、使えなくなること */
 const LOST: readonly [keyof Abilities, string][] = [

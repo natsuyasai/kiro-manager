@@ -62,6 +62,18 @@ export class Backs {
   }
 }
 
+const quoted = (titles: readonly string[]): string =>
+  titles.map((t) => `「${t.replaceAll(/\s+/g, ' ').slice(0, 100)}」`).join('、');
+
+/** 会話を始め直して、裏のコマンドも止まったことを、利用者に伝える文 */
+export const stoppedBacks = (titles: readonly string[]): string =>
+  `新しいセッションに移るため、裏で動いていたコマンドも止まりました: ${quoted(titles)}。まだ要る時は、もう一度動かすよう伝えてください。`;
+/** 同じことを、新しい会話のツールに伝える文 */
+export const stoppedBacksNote = (titles: readonly string[]): string =>
+  titles.length === 0
+    ? ''
+    : `前の会話の裏で動いていた次のコマンドは、止まっています: ${quoted(titles)}。動いているものとして扱わず、要る時だけ、もう一度始めてください。`;
+
 /** 出力の答えを、見せる文にする。長ければ、終わりのほうを残す */
 export function outputIn(answer: unknown): string {
   const lines = asList(dig(answer, 'lines')).filter((l) => typeof l === 'string');

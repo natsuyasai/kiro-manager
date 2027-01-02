@@ -302,6 +302,30 @@ export const toolSteps: Steps<AppWorld> = {
   },
   'メインセッションのモデルは、選んでいないと分かる': async (w) =>
     expect((await w.view()).projects[0]?.pick?.model ?? '').toBe(''),
+  'メインセッションのモデルは「{}」を選んであると分かる': async (w, model) =>
+    expect((await w.view()).projects[0]?.pick?.model).toBe(model),
+  '作業「{}」の計画は、「{}」という理由で、承認も変更の依頼もできない': async (w, title, why) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    await expect(x.do('answerPlan', { id, yes: true })).rejects.toThrow(why);
+    await expect(x.do('answer', { id, text: '見直しを足して' })).rejects.toThrow(why);
+    expect((await w.task(title)).state).toBe('plan');
+  },
+  'ワークスペース「{}」に、Kiroの文書「{}」と、Claude Codeの文書「{}」がある': async (
+    w,
+    name,
+    kiro,
+    claude,
+  ) => {
+    await open(w, {}, 'record');
+    await setFolder(w, name, 'Kiro');
+    const { dir } = await w.folder(name);
+    for (const file of [kiro, claude]) {
+      const at = path.join(dir, file);
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, '# 決まり\n');
+    }
+  },
   '両方のツールがあるまま、アプリを起動し直す': async (w) => {
     await w.restart();
   },

@@ -127,7 +127,10 @@ export class Areas {
 
   /** sureでなければ、消えるものを挙げるだけ */
   async cleanup({ id, sure }: Ops['cleanup']): Promise<{ preview: CleanupPreview | null }> {
-    const w = found(this.#core.store.get('area', id), '作業フォルダが見つかりません。');
+    const w = found(
+      this.#core.store.get('area', id),
+      '作業用コピーかバックアップの記録が見つかりません。',
+    );
     must(!w.gone && w.mode !== 'read', 'すでに削除されています。');
     // 順番を待つ続きの作業も、このフォルダの変更から始める
     const used = this.#core.store.all(

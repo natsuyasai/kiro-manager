@@ -2,12 +2,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { outcomes, requestsIn } from '../../shared/requests.ts';
-import type { Finish, OpResults, ProjectView, TaskView, View } from '../../shared/types.ts';
+import type { Finish, ProjectView, TaskView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Card, Care, PlaceTag, StatusChip } from '../common/parts.tsx';
+import { Alert, Button, Card, PlaceTag, StatusChip } from '../common/parts.tsx';
 import { placeName, spots } from '../common/select.ts';
-
-type Missing = OpResults['mergedAll']['missing'];
+import { MergedButtons, NotMerged } from './Merged.tsx';
+import type { Missing } from './Merged.tsx';
 
 /** 変わった場所1つ。テストの結果、変更の数、マージするブランチ */
 function Change({
@@ -122,18 +122,7 @@ export function FinishCard({
           このアプリは、マージとプッシュをしません。お使いのGitのツールで上のブランチをマージしてから、完了にしてください。
         </p>
       )}
-      {missing.length === 0 ? null : (
-        <Care>
-          {missing.map(({ place, base }) => (
-            <span className="line" key={`${place} ${base}`}>
-              {place} の {base} に、この変更は見つかりません。
-            </span>
-          ))}
-          <span className="line">
-            まだなら、先にマージしてください。スカッシュマージをした時は、マージ済みでも見つかりません。
-          </span>
-        </Care>
-      )}
+      <NotMerged missing={missing} />
       <Alert>{action.error}</Alert>
       <div className="actions">
         {merges === 0 ? (
@@ -142,20 +131,11 @@ export function FinishCard({
           </Button>
         ) : (
           <>
-            {missing.length === 0 ? (
-              <Button tone="primary" disabled={action.busy} onClick={() => void merged(false)}>
-                自分でマージしたので、完了にする
-              </Button>
-            ) : (
-              <>
-                <Button tone="primary" disabled={action.busy} onClick={() => void merged(false)}>
-                  マージをもう一度確かめる
-                </Button>
-                <Button disabled={action.busy} onClick={() => void merged(true)}>
-                  このまま完了にする
-                </Button>
-              </>
-            )}
+            <MergedButtons
+              missing={missing}
+              busy={action.busy}
+              onMerged={(sure) => void merged(sure)}
+            />
             <span className="far" />
             <Button disabled={action.busy} onClick={() => void close()}>
               確認済みにして、1件ずつ完了にする

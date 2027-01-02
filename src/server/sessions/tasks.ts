@@ -18,6 +18,7 @@ import { placesIn } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
 import type { Actor, ActorOptions } from '../agents/actors.ts';
+import { stoppedBacks, stoppedBacksNote } from '../agents/backs.ts';
 import { readReport } from '../agents/blocks.ts';
 import { reportRuleOf, wayOf } from '../agents/fixed.ts';
 import type { ReadReport, Unread } from '../agents/blocks.ts';
@@ -71,7 +72,9 @@ export class Tasks {
       windows: WIN,
       fixed,
     });
-    const way = wayOf(fixed, t.rounds !== undefined);
+    // 繰り返しは、始める1回だけ。止まった後は、ふつうの進め方で続ける
+    const over = t.rounds !== undefined && t.flow?.approved !== true;
+    const way = over ? '' : wayOf(fixed, t.rounds !== undefined);
     const flows = t.flow === undefined || way === '' ? [] : [{ text: way }];
     const past = t.flow === undefined ? '' : flowHandover(t.flow);
     const range = this.#parts.permits.range(t.project);
@@ -143,11 +146,11 @@ export class Tasks {
     this.#core.store.put('area', Object.assign(w, { prepared: true }));
   }
 
-  /** 選んだエージェントか、hooksの設定が、この会話を始めた時と違い、同じ会話では変えられない */
+  /** 選んだエージェントか、hooksなどの設定が、この会話を始めた時と違い、同じ会話では変えられない */
   #recast(old: Actor, t: Task): boolean {
     const { actors, models } = this.#parts;
     const { agentName } = models.chosen(old.tool, () => this.#core.placeOf(t.place));
-    return actors.outgrown(old, agentName()) || actors.rehooked(old);
+    return actors.outgrown(old, agentName()) || actors.reset(old) !== '';
   }
 
   /** 作業の会話。なければ始めて、これまでの経過を文に足す */
@@ -160,7 +163,10 @@ export class Tasks {
     if (old !== undefined && !old.agent.leaving && old.tool === tool && !this.#recast(old, t))
       return { actor: old, text };
     const fitted = this.#fit(t, tool);
+    const behind = this.#parts.actors.behind(old);
     await this.#parts.actors.stopActor(t.id);
+    if (behind.length > 0)
+      this.#core.log(t.project, 'manager', 'main', stoppedBacks(behind), { task: t.id });
     this.#parts.own.forget(t.id);
     const who = { actor: t.id, project: t.project, label: this.#core.placeName(t) };
     const keep = this.#parts.areas.keepOf(w);
@@ -249,7 +255,7 @@ export class Tasks {
       () => actor.session?.backs.going === true,
     );
     models.keepTool(t.project, t.place, tool);
-    const said = [text, fitted].filter((x) => x !== '').join('\n\n');
+    const said = [stoppedBacksNote(behind), text, fitted].filter((x) => x !== '').join('\n\n');
     const order = said === '' ? '' : `\n今回の指示:\n${said}`;
     return { actor, text: (await this.#taskText(t, w)) + order };
   }
@@ -285,7 +291,10 @@ export class Tasks {
     return done;
   }
 
-  /** 始まらなかった承認は、次に持ち越さない */
+  /**
+   * 始まらなかった承認は、次に持ち越さない。
+   * できるまで繰り返す作業は、始める操作がそのまま承認なので、文を渡す前に止まったのなら、再開した時に繰り返しで始める
+   */
   #spend(t: Task): void {
     if (t.flow?.approved === true) this.#core.setTask(t, { flow: { ...t.flow, approved: false } });
   }
@@ -305,6 +314,7 @@ export class Tasks {
 
   async #runTask(t: Task, order: string): Promise<void> {
     let talking: Actor | null = null;
+    let sent = false;
     try {
       const w = await this.#parts.areas.ensureArea(t);
       // 作業用コピーを作る間に止められた。準備コマンドは始めない
@@ -328,6 +338,7 @@ export class Tasks {
       this.#core.log(t.project, 'manager', t.id, text);
       this.#core.setTask(t, { state: 'running', begun: true });
       talking = actor;
+      sent = true;
       let done = await this.#talk(actor, t, text);
       /**
        * 止めた応答の途中で、指示がもう読まれていた。渡す指示は残っていないが、報告もない。
@@ -380,7 +391,7 @@ export class Tasks {
       const why = halt ?? reasonOf(e);
       const stuck = halt === null && talking?.cut === true;
       const goOn = this.#goOn.delete(t.id);
-      this.#spend(t);
+      if (sent || t.rounds === undefined) this.#spend(t);
       this.#core.setTask(t, { halt: null });
       if (t.state === 'dropped') return;
       this.#core.setTask(t, { state: 'stopped', why });
@@ -438,6 +449,8 @@ export class Tasks {
     if (state === 'done') {
       const result = r.body === '' ? report.summary : r.body;
       this.#core.setTask(t, { report, why, state, result });
+      // 終わった調査には、もう何も送れない。裏で動かしたままのコマンドも、ここで終える
+      void this.#parts.actors.stopActor(t.id);
       const from = `調査 ${t.id}（${this.#core.placeName(t)}「${t.title}」）が終わりました`;
       const body = `${report.summary}\n${cut(result, MAX_RESULT)}`;
       this.#parts.main.report(t, `${from}: ${body}`, `調査「${t.title}」が完了しました: ${body}`);
@@ -487,6 +500,7 @@ export class Tasks {
     must(text.trim() !== '', '内容を入力してください。', 'text');
     must(!isLive(t.state) && !t.checking, 'この作業は実行中です。終わってから送信してください。');
     must(isOpen(t.state) || t.state === 'queued', 'この作業は、もう完了しています。');
+    if (t.state === 'plan' && t.next === undefined) this.#mustFlow(t);
     const said = text.trim();
     const { since } = t;
     this.#core.log(t.project, own ? 'user' : 'lead', t.id, said);
@@ -560,11 +574,26 @@ export class Tasks {
     this.#core.setTask(this.#core.taskOf(id), { proposal: null });
   }
 
+  /** 今のツールで、ワークフローを使えるか */
+  mayFlow(t: Task): boolean {
+    return TOOLS[this.#core.toolOf(this.#core.placeOf(t.place))].can.flows;
+  }
+
+  /** 計画を待つ間に、ワークフローを使えないツールに変わっていれば、承認も計画の変更もできない */
+  #mustFlow(t: Task): void {
+    const { name } = TOOLS[this.#core.toolOf(this.#core.placeOf(t.place))];
+    must(
+      this.mayFlow(t),
+      `${name}ではワークフローを使えないため、この計画は開始も変更もできません。「ワークフローを使わずに進める」を選ぶか、この作業を中止してください。`,
+    );
+  }
+
   answerPlan({ id, yes }: Ops['answerPlan']): void {
     const t = this.#core.taskOf(id);
     const { since, report } = t;
     must(t.state === 'plan' && t.next === undefined, 'この計画の確認は、もう終わっています。');
     const plan = found(report?.plan, '計画の内容が見つかりません。');
+    if (yes) this.#mustFlow(t);
     const flow = { approved: yes, run: null };
     this.#parts.queue.add(t, yes ? planApproved(plan) : NO_FLOW, { flow });
     this.#core.chose(
@@ -580,7 +609,12 @@ export class Tasks {
     const { since } = t;
     this.#core.setTask(t, { retried: undefined });
     this.#parts.queue.add(t, t.begun ? GO_ON : '');
-    this.#core.chose(t, since, 'を再開しました。');
+    const over = t.rounds !== undefined && t.flow?.approved !== true;
+    this.#core.chose(
+      t,
+      since,
+      over ? 'を再開しました。繰り返しは使わず、ふつうの進め方で続けます。' : 'を再開しました。',
+    );
   }
 
   /** 計画の再開に合わせて続ける。まだ止め終わっていなければ、止まった後に続ける */
@@ -632,6 +666,7 @@ export class Tasks {
     if (t.kind === 'research') {
       const [last] = this.#core.messages((m) => m.project === t.project && m.who === t.id, 1);
       this.#core.setTask(t, { state: 'done', result: last?.text ?? '' });
+      void this.#parts.actors.stopActor(id);
       this.#parts.main.report(
         t,
         `調査 ${id} は、${summary}。\n${cut(t.result, MAX_RESULT)}`,

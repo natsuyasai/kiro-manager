@@ -223,7 +223,7 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
               : ({ files: true } as const);
       json(res, 200, m.past(param('project'), param('before'), param('from'), part));
     } else if (req.method === 'GET' && at === '/api/find') {
-      json(res, 200, { items: m.find(param('q')) });
+      json(res, 200, m.find(param('q')));
     } else if (req.method === 'GET' && at === '/api/thought') {
       json(res, 200, m.thought(param('id')));
     } else if (req.method === 'GET' && at === '/api/content') {

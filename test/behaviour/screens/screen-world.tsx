@@ -476,6 +476,7 @@ export class ScreenWorld {
         rule.effect === 'allow' && !sure
           ? { saved: false, wide: ['rm -r src'] }
           : { saved: true, wide: [] },
+      merged: ({ sure }) => ({ missing: sure ? [] : this.unmerged }),
       mergedAll: ({ sure }) => ({ missing: sure ? [] : this.unmerged }),
       findRules: () => ({ files: this.found === null ? [] : [this.found] }),
       memories: () => ({

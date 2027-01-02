@@ -64,9 +64,11 @@ export class Advisor {
   }
 
   async closeAdvice({ project }: Ops['closeAdvice']): Promise<void> {
+    const old = this.#all.get(project);
+    if (old === undefined) return;
     this.#all.delete(project);
     this.#core.touch();
-    await this.#parts.actors.stopActor(ADVISER + project);
+    await this.#parts.actors.stopActor(ADVISER + old.id);
   }
 
   #put(project: string, advice: Advice): void {
@@ -78,7 +80,8 @@ export class Advisor {
     const { actors, models } = this.#parts;
     // 利用者のフォルダの設定やhooksに触れない、空のフォルダで動かす
     const dir = path.join(this.#core.options.data, 'advice', asked.id);
-    const id = ADVISER + project;
+    // 相談ごとに別の名前にする。やめた相談の片付けが、すぐ後に始めた次の相談のツールを止めない
+    const id = ADVISER + asked.id;
     const tool = this.#core.toolOf(this.#core.projectOf(project));
     let next: Advice;
     try {
@@ -104,10 +107,8 @@ export class Advisor {
       next = { ...asked, state: 'failed', plan: null, why };
     }
     // やめた相談か、別の相談が始まっていれば、もう残さない
-    if (this.#all.get(project)?.id === asked.id) {
-      this.#put(project, next);
-      await actors.stopActor(id);
-    }
+    if (this.#all.get(project)?.id === asked.id) this.#put(project, next);
+    await actors.stopActor(id);
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 

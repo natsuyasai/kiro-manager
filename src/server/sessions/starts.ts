@@ -202,10 +202,15 @@ export class Starts {
     const t = this.#core.taskOf(id);
     must(!isLive(t.state) && !t.checking, '実行中の作業は中止できません。先に停止してください。');
     must(t.state !== 'done', 'この作業は、もう完了しています。');
+    const area = this.#core.store.get('area', t.area ?? '');
     const what =
       t.state === 'proposed'
         ? '開始せずに中止しました'
-        : '中止しました。変更は作業フォルダに残っています';
+        : area === undefined || area.mode === 'read'
+          ? '中止しました'
+          : area.mode === 'worktree'
+            ? '中止しました。変更は、作業用コピーとブランチに残っています'
+            : '中止しました。変更は、元のフォルダに残っています';
     const { since } = t;
     this.drop(t);
     this.#parts.main.report(

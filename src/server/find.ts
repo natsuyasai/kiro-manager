@@ -1,6 +1,6 @@
 // 検索。プロジェクト、依頼、作業、会話、記憶を、同じ言葉で探す。
 import { notesOf } from '../shared/memory.ts';
-import type { Found, Message, Project, Task } from '../shared/types.ts';
+import type { Found, FoundAll, Message, Project, Task } from '../shared/types.ts';
 import type { Core } from './common/core.ts';
 
 /** 種類ごとに返す数 */
@@ -47,9 +47,9 @@ export class Finder {
     this.#core = core;
   }
 
-  find(query: string): Found[] {
+  find(query: string): FoundAll {
     const hit = matcher(query);
-    if (hit === null) return [];
+    if (hit === null) return { items: [], cut: [] };
     const { store } = this.#core;
     const projects = store.all('project', (p) => !p.hidden);
     const byId = new Map(projects.map((p) => [p.id, p]));
@@ -94,7 +94,13 @@ export class Finder {
         })),
     );
     // どの種類も、新しいものから
-    return [named, requests, tasks, notes, talk].flatMap((all) => all.toReversed().slice(0, MOST));
+    const all = [named, requests, tasks, notes, talk];
+    return {
+      items: all.flatMap((found) => found.toReversed().slice(0, MOST)),
+      cut: all.flatMap(([first, ...more]) =>
+        first === undefined || more.length < MOST ? [] : [first.kind],
+      ),
+    };
   }
 
   #wordsOf(t: Task): string {

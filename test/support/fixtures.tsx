@@ -12,6 +12,7 @@ import type {
   AttachedFile,
   FileContent,
   Found,
+  FoundAll,
   Message,
   Check,
   GuideKind,
@@ -285,6 +286,7 @@ export const view = (o: Partial<View> = {}): View => ({
   ],
   older: 0,
   perms: [],
+  permsLeft: 0,
   areas: [area()],
   terms: [],
   shells: ['PowerShell 7', 'Windows PowerShell', 'cmd', 'Git Bash', 'WSL: Ubuntu'],
@@ -297,6 +299,7 @@ export const view = (o: Partial<View> = {}): View => ({
 export const deletion = (o: Partial<DeletePreview> = {}): DeletePreview => ({
   stamp: 'a:b',
   running: 0,
+  terms: 0,
   msgs: 12,
   jobs: 2,
   tasks: 3,
@@ -469,6 +472,7 @@ export class FakeClient implements Client {
         memories: () => ({ items: [] }),
         lookCode: () => ({ ok: true, why: '', servers: [], started: false }),
         backOut: () => ({ text: '' }),
+        merged: () => ({ missing: [] }),
         mergedAll: () => ({ missing: [] }),
         permit: () => ({ done: true, wide: [] }),
         lookLearn: ({ id, patterns }) => {
@@ -574,20 +578,21 @@ export class FakeClient implements Client {
   }
 
   /** 名前と会話だけを探す真似 */
-  async find(query: string): Promise<Found[]> {
+  async find(query: string): Promise<FoundAll> {
     const words = query.split(/\s+/);
     const hit = (text: string): boolean => words.every((w) => text.includes(w));
     const of = { project: 'j1', projectName: 'ECサイト' };
     const v = this.#view;
-    return await Promise.resolve([
+    const said = [...this.before, ...v.msgs].filter((m) => hit(m.text));
+    const items = [
       ...v.tasks
         .filter((t) => hit(t.title))
         .map((t): Found => ({ kind: 'task', id: t.id, ...of, text: t.title, at: t.since })),
-      ...[...this.before, ...v.msgs]
-        .filter((m) => hit(m.text))
+      ...said
         .map((m): Found => ({ kind: 'message', id: m.id, ...of, text: m.text, at: m.at }))
         .slice(0, 20),
-    ]);
+    ];
+    return await Promise.resolve({ items, cut: said.length > 20 ? ['message'] : [] });
   }
   /** 画面に渡していない、古い会話 */
   before: Message[] = [];

@@ -1,7 +1,8 @@
 // 検索の、言葉の合い方と、見せる文の切り出し方。
 import { fc, test as prop } from '@fast-check/vitest';
 import { describe, expect, it } from 'vitest';
-import { around, folded, matcher } from '../../src/server/find.ts';
+import type { Core } from '../../src/server/common/core.ts';
+import { around, Finder, folded, matcher } from '../../src/server/find.ts';
 
 const word = fc
   .string({ minLength: 1, maxLength: 8, unit: 'grapheme' })
@@ -29,4 +30,25 @@ describe('検索', () => {
     const text = `${'あ'.repeat(300)}配送日${'い'.repeat(300)}`;
     expect(around(text, '配送日')).toContain('配送日');
   });
+  prop.prop([fc.integer({ min: 0, max: 60 })])(
+    '見せきれない種類を、切り捨てずに伝える',
+    (count) => {
+      const rows: Record<string, object[]> = {
+        project: [{ id: 'j1', name: '店' }],
+        msg: Array.from({ length: count }, (_, i) => ({
+          id: `m${i}`,
+          project: 'j1',
+          who: 'user',
+          to: 'main',
+          text: `配送日 ${i}`,
+          at: '',
+        })),
+      };
+      const all = (kind: string, want: (x: object) => boolean = () => true): object[] =>
+        (rows[kind] ?? []).filter(want);
+      const { items, cut } = new Finder({ store: { all } } as unknown as Core).find('配送日');
+      expect(items.length < count).toBe(cut.length > 0);
+      expect(cut).toEqual(items.length < count ? ['message'] : []);
+    },
+  );
 });

@@ -342,12 +342,19 @@ export class Checks {
     this.#core.waitsForUser(t);
   }
 
-  async merged({ id }: Ops['merged']): Promise<void> {
+  /** 1件を完了にする。マージが見つからなければ、確かめるまで何も変えない */
+  async merged({ id, sure }: Ops['merged']): Promise<OpResults['merged']> {
     const t = this.#core.taskOf(id);
-    must(t.state === 'ready' && !t.checking, 'マージ待ちの作業だけで使える操作です。');
+    const mustWait = (): void =>
+      must(t.state === 'ready' && !t.checking, 'マージ待ちの作業だけで使える操作です。');
+    mustWait();
     const { base, inBase } = await this.#merge(t);
+    if (!inBase && !sure) return { missing: [{ place: this.#core.placeOf(t.place).name, base }] };
+    // 調べている間に、ほかの画面で完了にしたか、続きを始めたかもしれない
+    mustWait();
     this.#parts.queue.mustBeTold(t);
     this.#complete(t, mergeLine(base, inBase));
+    return { missing: [] };
   }
 
   /** 作業のコミットが、元のブランチに入っているか */

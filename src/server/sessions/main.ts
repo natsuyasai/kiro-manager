@@ -9,6 +9,7 @@ import { withoutBlocks } from '../../shared/replies.ts';
 import { cutShortText, follow, FULL } from '../../shared/usage.ts';
 import { isOpen, lastJob } from '../../shared/states.ts';
 import { TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import type { GuidePart, Job, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
 import { againText, Fail, isPassing, must, NO_FOLDER, reasonOf } from '../common/errors.ts';
@@ -17,6 +18,7 @@ import { CLOSED, mainId, now, STOPPED } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
 import type { Actor } from '../agents/actors.ts';
+import { stoppedBacks, stoppedBacksNote } from '../agents/backs.ts';
 import { managerBrief, readManager } from '../agents/blocks.ts';
 import { managerKind, managerRuleOf } from '../agents/fixed.ts';
 import { HOLES, render } from '../../shared/fixed.ts';
@@ -27,6 +29,7 @@ import {
   mainChange,
   mainFixedChange,
   mainHandover,
+  mainMaxChange,
   mainParts,
   OWN_PARTS,
 } from '../agents/prompts.ts';
@@ -66,9 +69,14 @@ const pick = (
   ...(job === undefined ? {} : { job: job.id }),
 });
 
-/** .kiroのsteeringとspecsにある文書を、見出しつきで並べる */
-function listDocs(root: string, max = 60): string[] {
+/** そのツールが読む、フォルダの決まりの文書を、見出しつきで並べる。Kiroなら .kiro のsteeringとspecs */
+function listDocs(root: string, tool: ToolId, max = 60): string[] {
   const out: string[] = [];
+  const add = (at: string): void => {
+    const text = fs.readFileSync(path.join(root, at), 'utf8').slice(0, 4000);
+    const title = /^#+\s*(.+)$/m.exec(text)?.[1] ?? '';
+    out.push(`  - ${at}${title === '' ? '' : `（${title.slice(0, 60)}）`}`);
+  };
   const walk = (dir: string): void => {
     let entries: fs.Dirent[] = [];
     try {
@@ -80,15 +88,13 @@ function listDocs(root: string, max = 60): string[] {
       if (out.length >= max) return;
       const at = `${dir}/${e.name}`;
       if (e.isDirectory()) walk(at);
-      else if (e.isFile() && e.name.endsWith('.md')) {
-        const text = fs.readFileSync(path.join(root, at), 'utf8').slice(0, 4000);
-        const title = /^#+\s*(.+)$/m.exec(text)?.[1] ?? '';
-        out.push(`  - ${at}${title === '' ? '' : `（${title.slice(0, 60)}）`}`);
-      }
+      else if (e.isFile() && e.name.endsWith('.md')) add(at);
     }
   };
-  walk('.kiro/steering');
-  walk('.kiro/specs');
+  const { files, folders } = TOOLS[tool].docs;
+  for (const f of files)
+    if (fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile() === true) add(f);
+  for (const d of folders) walk(d);
   return out;
 }
 
@@ -108,6 +114,8 @@ export class MainSession {
   readonly #told = new WeakMap<Actor, string>();
   /** 会話に渡してある、役割の説明とアプリの決まり。決まりは、任せ方ごとに覚える */
   readonly #toldFixed = new WeakMap<Actor, { role: string; rules: Map<FixedId, string> }>();
+  /** 会話に渡してある、同時に動かせる作業の数 */
+  readonly #toldMax = new WeakMap<Actor, number>();
 
   /** 今の応答 */
   readonly #turns = new Map<string, Talk>();
@@ -154,13 +162,17 @@ export class MainSession {
 
   /** 会話の初めに渡す文の部分 */
   parts(p: Project): GuidePart[] {
-    const places = this.#core.placesOf(p.id).map((place) => ({ place, docs: listDocs(place.dir) }));
+    const tool = this.#core.toolOf(p);
+    const places = this.#core
+      .placesOf(p.id)
+      .map((place) => ({ place, docs: listDocs(place.dir, tool) }));
     return mainParts(
       p,
       places,
       this.#core.settings().max,
       this.#parts.lead.leads(p),
       this.#parts.guides.fixed,
+      tool,
     );
   }
 
@@ -548,41 +560,46 @@ export class MainSession {
     const chosen = models.chosen(tool, () => this.#core.projectOf(p.id));
     const { actors } = this.#parts;
     const same = old !== undefined && old.tool === tool;
-    const rehooked = same && actors.rehooked(old);
-    const recast = (same && actors.outgrown(old, chosen.agentName())) || rehooked;
+    const reset = same ? actors.reset(old) : '';
+    const recast = (same && actors.outgrown(old, chosen.agentName())) || reset !== '';
     if (recast && !long)
       this.#core.log(
         p.id,
         'manager',
         'main',
-        `${rehooked ? 'hooksの設定' : 'エージェント'}を変えたため、記録を引き継いだ新しいセッションで進めます。`,
+        `${reset === '' ? 'エージェント' : `${reset}の設定`}を変えたため、記録を引き継いだ新しいセッションで進めます。`,
         { quiet: true },
       );
+    const { max } = this.#core.settings();
     if (old !== undefined && !old.agent.leaving && !long && old.tool === tool && !recast) {
       const rewritten = this.#rewritten(old, fixedNow);
+      // 決まりを渡し直す時は、その中に新しい数が入る
+      const more = !rewritten && (this.#toldMax.get(old) ?? max) !== max ? mainMaxChange(max) : '';
+      this.#toldMax.set(old, max);
       this.#noteFixed(old, fixedNow);
       const changes = [
         ...(this.#told.get(old) === mark ? [] : [mainChange(own)]),
         ...(rewritten
           ? [
               mainFixedChange(
-                [
-                  fixedNow.role,
-                  render(fixedNow.rules, { [HOLES.max]: String(this.#core.settings().max) }),
-                ]
+                [fixedNow.role, render(fixedNow.rules, { [HOLES.max]: String(max) })]
                   .filter((x) => x !== '')
                   .join('\n\n'),
               ),
             ]
           : []),
       ];
-      if (changes.length === 0) return { actor: old, text };
+      if (changes.length === 0)
+        return { actor: old, text: more === '' ? text : `${more}\n\n${text}` };
       this.#told.set(old, mark);
       const shown = '変更した指示を、メインセッションに渡しました。';
       this.#core.log(p.id, 'manager', 'main', shown);
-      return { actor: old, text: `${changes.join('\n\n')}\n\n${text}` };
+      const all = [...changes, more, text].filter((x) => x !== '');
+      return { actor: old, text: all.join('\n\n') };
     }
+    const behind = actors.behind(old);
     await this.#parts.actors.stopActor(id);
+    if (behind.length > 0) this.#core.log(p.id, 'manager', 'main', stoppedBacks(behind));
     this.#parts.own.forget(id);
     const who = { actor: id, project: p.id, label: 'メインセッション' };
     const { watch } = this.#parts.areas;
@@ -655,9 +672,11 @@ export class MainSession {
       : this.#intro(p);
     this.#told.set(actor, mark);
     this.#noteFixed(actor, fixedNow);
+    this.#toldMax.set(actor, max);
     models.keepTool(p.id, null, tool);
     this.#core.setProject(p, { started: true });
-    return { actor, text: [head, limits, text].filter((x) => x !== '').join('\n\n') };
+    const all = [head, limits, stoppedBacksNote(behind), text];
+    return { actor, text: all.filter((x) => x !== '').join('\n\n') };
   }
 
   /** メインセッションが、聞かずに読んでよいフォルダ。利用者が使用を許可した所と、その作業用コピー */

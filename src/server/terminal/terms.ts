@@ -94,12 +94,20 @@ export class Terms {
     return found(at, 'このワークスペースは、一覧にありません。');
   }
 
+  /** どのプロジェクトで、いくつ開いているか */
+  #whose(): string {
+    const count = Map.groupBy(this.views, (v) => v.project);
+    return [...count]
+      .map(([id, all]) => `「${this.#core.projectOf(id).name}」で${all.length}つ`)
+      .join('、');
+  }
+
   async openTerm({ project, place, shell: chosen }: Ops['openTerm']): Promise<{ id: string }> {
     const { name, dir } = this.#where(project, place);
     must(!this.#core.closing, 'アプリを終了しています。');
     must(
       this.#all.size < TERM_MAX,
-      `ターミナルを同時に開けるのは${TERM_MAX}つまでです。使っていないものを閉じてください。`,
+      `ターミナルを同時に開けるのは、全プロジェクトで${TERM_MAX}つまでです。使っていないものを閉じてください（${this.#whose()}）。`,
     );
     must(
       fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true,

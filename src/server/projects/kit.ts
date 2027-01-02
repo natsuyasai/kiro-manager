@@ -2,8 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { COMMON } from '../../shared/kit.ts';
-import { NO_PICK } from '../../shared/models.ts';
-import { pickedFor, TOOLS } from '../../shared/tools.ts';
+import { repicked, TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { KitItem, KitKind } from '../../shared/kit.ts';
 import type { OpResults, Ops } from '../../shared/types.ts';
@@ -220,8 +219,8 @@ export class Kit {
         );
       must(item.bad === '', item.bad);
     }
-    // エージェントは、今のツールのもの。別のツールで選んだモデルは、消す
-    const change = { agent, tool, ...(pickedFor(at ?? p, tool) ? {} : { pick: NO_PICK }) };
+    // エージェントは、今のツールのもの。別のツールで選んであったものは、別に残す
+    const change = repicked(at ?? p, tool, { agent });
     if (at === null) this.#core.setProject(p, change);
     else {
       this.#core.store.put('place', { ...at, ...change });

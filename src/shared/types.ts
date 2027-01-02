@@ -283,6 +283,8 @@ export interface Place {
   pick?: KiroPick;
   /** この中の作業を進めるエージェント。空か、2.45までの記録なら、Kiroの標準 */
   agent?: string;
+  /** 上とは別のツールで選んだ、モデルとエージェント。元のツールに戻すと、また使う。2.59までの記録と、選んでいない時はない */
+  kept?: Partial<Record<ToolId, { pick?: KiroPick; agent?: string }>>;
 }
 
 export interface Task {
@@ -605,6 +607,8 @@ export interface Project {
   pick?: KiroPick;
   /** メインセッションを進めるエージェント。空か、2.45までの記録なら、Kiroの標準 */
   agent?: string;
+  /** 上とは別のツールで選んだ、モデルとエージェント。元のツールに戻すと、また使う。2.59までの記録と、選んでいない時はない */
+  kept?: Partial<Record<ToolId, { pick?: KiroPick; agent?: string }>>;
   /** メインセッションの、いちばん新しい応答が使ったモデル */
   used?: KiroUse;
   /** メインセッションの、いちばん新しいKiroのセッション。2.27までの記録にはない */
@@ -748,6 +752,12 @@ export interface Found {
   /** 結果の文か、ワークスペースの名前 */
   more?: string;
   at: string;
+}
+
+/** 検索の結果。cutは、多すぎて一部だけを返した種類 */
+export interface FoundAll {
+  items: Found[];
+  cut: Found['kind'][];
 }
 
 /** 利用者が渡したファイル。中身は、アプリの記録の中のコピー */
@@ -1172,9 +1182,17 @@ export type ProjectView = Omit<Project, 'inbox'> & {
   fixedTalk?: FixedTalk;
   /** メインセッションの会話から分けた相談。なければない */
   aside?: Aside;
+  /** 今、分けた相談を始められない理由。始められる時はない */
+  asideBar?: AsideBar;
   /** そこから分けて相談できる、メインセッションの返事の番号。今の会話の分だけ */
   forks?: string[];
 };
+
+/**
+ * 分けた相談を始められない理由。文は shared/aside.ts。
+ * none: 会話がまだない。asleep: 会話はあるが、セッションが動いていない。busy: 応答中か、会話をまとめている
+ */
+export type AsideBar = 'none' | 'asleep' | 'busy';
 
 /** 画面に渡していない古い発言のある所 */
 export interface Cut {
@@ -1266,6 +1284,8 @@ export interface View {
   /** 長いため渡していない古い発言が、どの作業と依頼にあるか */
   cut: Cut;
   perms: Permission[];
+  /** 上に入れていない、もっと古い許可の履歴の数 */
+  permsLeft: number;
   areas: Area[];
   /** 開いているターミナル。すべてのプロジェクトの分 */
   terms: TermView[];
@@ -1327,6 +1347,8 @@ export interface DeletePreview {
   stamp: string;
   /** 停止する作業とメインセッションの数 */
   running: number;
+  /** 閉じるターミナルの数 */
+  terms: number;
   msgs: number;
   jobs: number;
   tasks: number;
@@ -1568,7 +1590,8 @@ export interface Ops {
   recheck: ById;
   approveAgreement: ById;
   accept: ById;
-  merged: ById;
+  /** sureでなければ、マージが見つからない時は何も変えずに、その場所を返す */
+  merged: { id: string; sure: boolean };
   undo: { id: string; files: string[]; force: boolean };
   redo: { id: string; files: string[] };
   cleanup: { id: string; sure: boolean };
@@ -1623,6 +1646,7 @@ export interface OpResults {
   guides: Record<GuideKind, GuideView>;
   undo: UndoResult;
   redo: UndoResult;
+  merged: { missing: { place: string; base: string }[] };
   mergedAll: { missing: { place: string; base: string }[] };
   /** 片付けた後はnull */
   cleanup: { preview: CleanupPreview | null };
