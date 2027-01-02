@@ -356,9 +356,13 @@ export class Plans {
     const mine = this.#core.tasksOf(project).filter((t) => t.job === job);
     const busy = mine.filter((t) => isLive(t.state) || t.checking);
     const waiting = this.#parts.queue.loose(project).filter((t) => t.job === job);
+    // メインセッションが応答しているだけの依頼は、ここでは止められない。止め方を伝える
+    const talking = this.#core.projectOf(project).main === 'running';
     must(
       plan?.state === 'active' || busy.length > 0 || waiting.length > 0,
-      'この依頼で動いているものは、今はありません。',
+      talking
+        ? 'この依頼では、メインセッションが応答しているところです。止める時は、入力欄の上の「応答を停止」を押してください。'
+        : 'この依頼で動いているものは、今はありません。',
     );
     if (plan !== undefined) this.pause(plan, 'stop', STOPPED);
     this.#stopWaiting(waiting);

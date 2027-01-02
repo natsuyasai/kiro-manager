@@ -2896,6 +2896,15 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.do('stopRequest', { project: x.project, job: await requestId(w, title) });
   },
+  'メインセッションが応答している間に、その依頼を停止しようとすると、「{}」と断られる': async (
+    w,
+    why,
+  ) => {
+    const x = await w.tool();
+    const v = await x.until((n) => n.projects[0]?.main === 'running' && n, '応答');
+    const job = requestList(v, x.project).at(-1)?.job.id ?? '';
+    await expect(x.do('stopRequest', { project: x.project, job })).rejects.toThrow(why);
+  },
   '依頼「{}」を再開する': async (w, title) => {
     const x = await w.tool();
     const job = await requestId(w, title);
