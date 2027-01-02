@@ -157,6 +157,7 @@ export class Removal {
     // 動いているものがなければ、止める前に見比べる。動いている間は、止めるまで内容が変わり続ける
     if (first.running === 0 && differs(first)) return { preview: first, changed: true, left: [] };
     const auto = { on: this.#parts.permits.autoOn.has(id), last: p.autoLast };
+    const talks = this.#talking(id);
     let gone = false;
     this.#core.ending.add(id);
     try {
@@ -171,19 +172,35 @@ export class Removal {
       gone = true;
       return { preview: null, changed: false, left: await this.#remove(p, dir?.dir ?? null) };
     } finally {
-      if (!gone) this.#stay(p, first, auto);
+      if (!gone) this.#stay(p, first, auto, talks);
       this.#core.ending.delete(id);
       this.#core.touch();
     }
   }
 
+  /** 自動承認、指示の書き換え、会話から分けた相談のどれかが開いている。削除の準備で、閉じる */
+  #talking(id: string): boolean {
+    const { advisor, guides, asides } = this.#parts;
+    return (
+      advisor.of(id) !== undefined ||
+      guides.talkOf(id) !== undefined ||
+      asides.of(id).aside !== undefined
+    );
+  }
+
   /** 削除しないで終わった。止めるために変えた設定を戻し、止めたものを会話に残す */
-  #stay(p: Project, was: DeletePreview, auto: { on: boolean; last: boolean | undefined }): void {
+  #stay(
+    p: Project,
+    was: DeletePreview,
+    auto: { on: boolean; last: boolean | undefined },
+    talks: boolean,
+  ): void {
     if (auto.on) this.#parts.permits.autoOn.add(p.id);
     if (auto.last !== undefined) this.#core.setProject(p, { autoLast: auto.last });
     const did = [
       was.running === 0 ? '' : '実行中のセッションを停止しました',
       was.terms === 0 ? '' : `ターミナルを${was.terms}つ閉じました`,
+      talks ? '開いていた相談を閉じました' : '',
     ].filter((x) => x !== '');
     if (did.length === 0) return;
     const text = `プロジェクトは、まだ削除していません。削除の準備で、${did.join('。')}。`;
@@ -312,7 +329,8 @@ export class Removal {
   /** 動いているものをすべて止め、途中の処理が書き終わるまで待つ */
   async #stopAll(p: Project): Promise<void> {
     const { actors, checks } = this.#parts;
-    this.#parts.permits.forget(p.id);
+    // 削除をやめるかもしれないので、プッシュの止め方は、消すと決まるまで外さない
+    this.#parts.permits.autoOff(p.id);
     await this.#parts.terms.closeAll(p.id);
     await this.#parts.advisor.closeAdvice({ project: p.id });
     await this.#parts.guides.closeFixed({ project: p.id });
@@ -350,6 +368,7 @@ export class Removal {
     const { store } = this.#core;
     const { id } = p;
     const agreements = [...(p.deleting?.agreements ?? []), ...this.#agreements(p)];
+    this.#parts.permits.forget(id);
     store.refuse(id);
     this.#core.setProject(p, {
       hidden: true,

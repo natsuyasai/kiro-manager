@@ -23,6 +23,7 @@ import { TRUST, trustOf } from '../../src/shared/trust.ts';
 import { haveText } from '../../src/shared/wire.ts';
 import type { Wire } from '../../src/shared/wire.ts';
 import { judge } from '../../src/server/approvals/policy.ts';
+import { STOPPED_BY } from '../../src/server/approvals/push-stop.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
   askedNow,
@@ -3618,6 +3619,11 @@ export const appSteps: Steps<AppWorld> = {
     const { preview, changed } = await (await w.tool()).do('deleteProject', args);
     expect(changed).toBe(true);
     if (preview !== null) w.loss = { id, preview };
+  },
+  'プッシュを止めるGitの設定は、外れていない': async (w) => {
+    const x = await w.tool();
+    const file = path.join(x.data, 'git-push', `${x.project}.gitconfig`);
+    expect(fs.readFileSync(file, 'utf8')).toContain(STOPPED_BY);
   },
   'プロジェクト「{}」の記録は、1つも残っていない': async (w, name) => {
     expect(await recorded(w, name)).toEqual([]);

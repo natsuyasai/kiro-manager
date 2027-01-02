@@ -83,7 +83,11 @@ export class Permits {
     this.#push.set(project, rangeOf(this.#core.projectOf(project)).push === 'deny');
     return this.#push.env(project, process.env);
   }
-  /** プロジェクトを削除した */
+  /** 削除の準備。自動承認だけをオフにする。プッシュの止め方は、動いているツールが止まるまで残す */
+  autoOff(project: string): void {
+    this.autoOn.delete(project);
+  }
+  /** プロジェクトを削除した。動いているツールは、もうない */
   forget(project: string): void {
     this.autoOn.delete(project);
     this.#push.drop(project);
