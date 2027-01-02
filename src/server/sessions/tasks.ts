@@ -617,6 +617,8 @@ export class Tasks {
       since,
       yes ? 'の計画を承認しました。' : 'をワークフローを使わずに進めます。',
     );
+    // 進め方が決まらずに止まった計画は、ほかのカードに答えた時と同じに、また任せる
+    this.#parts.plans.answered(t);
   }
 
   resume({ id }: Ops['resume']): void {
@@ -631,6 +633,7 @@ export class Tasks {
       since,
       over ? 'を再開しました。繰り返しは使わず、ふつうの進め方で続けます。' : 'を再開しました。',
     );
+    this.#parts.plans.answered(t);
   }
 
   /** 計画の再開に合わせて続ける。まだ止め終わっていなければ、止まった後に続ける */
