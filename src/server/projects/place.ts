@@ -47,17 +47,22 @@ export function within(top: string, where: string, p: Flavor = path): boolean {
 
 const SECRET = new Set(['.git', '.ssh', '.aws', '.gnupg', '.kiro', '.claude']);
 
+/** 初めから書いたパスにしてもらう文。書き方は、PCの種類で違う */
+export const fullPath = (p: Flavor = path): string =>
+  `${p.sep === '/' ? '/' : 'C:\\'} から始まるパスを入力してください。`;
+
 /** 書き方だけで分かる、使えない理由。ネットワークの先に触る前に確かめる */
 export function badPath(dir: string, p: Flavor = path): string | null {
   if (dir === '') return 'フォルダのパスを入力してください。';
   if (/^[\\/]{2}/.test(dir))
     return 'ネットワーク上のフォルダは使えません。このPCの中のフォルダを指定してください。';
-  return p.isAbsolute(dir) ? null : 'C:\\ から始まるパスを入力してください。';
+  return p.isAbsolute(dir) ? null : fullPath(p);
 }
 
 const isSystem = (at: string, g: Grounds, p: Flavor): boolean =>
   g.system.some((s) => within(s, at, p));
-const SYSTEM = 'Windowsやプログラムのフォルダは使えません。別のフォルダを指定してください。';
+const system = (p: Flavor): string =>
+  `${p.sep === '/' ? 'システム' : 'Windowsやプログラム'}のフォルダは使えません。別のフォルダを指定してください。`;
 const OWN = 'このアプリが記録や作業用コピーに使うフォルダです。別のフォルダを指定してください。';
 const ROOT =
   '既定のフォルダと同じか、それを含むフォルダは使えません。別のフォルダを指定してください。';
@@ -75,8 +80,8 @@ function commonRefusal(dir: string, g: Grounds, p: Flavor): string | null {
   if (bad !== null) return bad;
   const at = p.resolve(dir);
   if (at === p.parse(at).root)
-    return 'ドライブ全体は使えません。その中のフォルダを指定してください。';
-  if (isSystem(at, g, p)) return SYSTEM;
+    return `${p.sep === '/' ? 'いちばん上のフォルダ（/）' : 'ドライブ全体'}は使えません。その中のフォルダを指定してください。`;
+  if (isSystem(at, g, p)) return system(p);
   if (within(at, g.home, p)) {
     return 'ユーザーフォルダ全体は使えません。その中のフォルダを指定してください。';
   }
@@ -167,7 +172,7 @@ export function rootRefusal(dir: string, g: Grounds, p: Flavor = path): string |
   const bad = badPath(dir, p);
   if (bad !== null) return bad;
   const at = p.resolve(dir);
-  if (isSystem(at, g, p)) return SYSTEM;
+  if (isSystem(at, g, p)) return system(p);
   const secret = secretIn(at);
   if (secret !== null) return secret;
   if (g.own.some((o) => within(o, at, p))) return OWN;

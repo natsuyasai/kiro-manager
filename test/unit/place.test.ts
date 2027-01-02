@@ -35,6 +35,27 @@ const G: Grounds = {
 };
 const at = (...p: string[]): string => win.join(...p);
 
+describe('使わせない場所（Linuxの書き方）', () => {
+  const g: Grounds = {
+    ...G,
+    home: '/home/me',
+    system: ['/etc'],
+    own: [],
+    root: '/p',
+    projects: [],
+    places: [],
+  };
+  test.each([
+    ['/', 'いちばん上のフォルダ（/）は使えません'],
+    ['/etc/x', 'システムのフォルダは使えません'],
+    ['work', '/ から始まるパスを入力してください'],
+  ])('「%s」を断る文に、Windowsのことを書かない', (dir, why) => {
+    const said = refusal(dir, g, path.posix);
+    expect(said).toContain(why);
+    expect(said).not.toMatch(/Windows|ドライブ|C:/);
+  });
+});
+
 describe('使わせない場所（Windowsの書き方）', () => {
   prop.prop([relPath, fc.constantFrom('C:\\work', 'D:\\資料', 'C:\\Users\\me\\src', 'E:\\a')])(
     'ふつうのフォルダは、深さや名前によらず使える',

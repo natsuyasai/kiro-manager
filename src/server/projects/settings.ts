@@ -7,7 +7,15 @@ import type { Core } from '../common/core.ts';
 import { Bad, must } from '../common/errors.ts';
 import { foldPath } from '../common/proc.ts';
 import type { Parts } from '../parts.ts';
-import { badPath, plainPath, realAhead, rootRefusal, storeRefusal, within } from './place.ts';
+import {
+  badPath,
+  fullPath,
+  plainPath,
+  realAhead,
+  rootRefusal,
+  storeRefusal,
+  within,
+} from './place.ts';
 
 const isNew = (a: string, b: string): boolean => foldPath(a) !== foldPath(b);
 
@@ -86,9 +94,8 @@ export class SettingsKeeper {
       `同時に実行する作業の数は、1から${MAX_AT_ONCE}までです。`,
       'max',
     );
-    const full = 'C:\\ から始まるパスを入力してください。';
-    must(path.isAbsolute(wtRoot), full, 'wtRoot');
-    must(path.isAbsolute(root), full, 'root');
+    must(path.isAbsolute(wtRoot), fullPath(), 'wtRoot');
+    must(path.isAbsolute(root), fullPath(), 'root');
     const paths = { wtRoot: path.resolve(wtRoot), root: path.resolve(root) };
     must(
       !within(paths.root, paths.wtRoot) && !within(paths.wtRoot, paths.root),
