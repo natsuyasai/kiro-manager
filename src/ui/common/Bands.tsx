@@ -53,8 +53,8 @@ export function LostBand({ lost, onRetry }: { lost: Lost; onRetry: () => void })
         {lost.why === 'key'
           ? `${entry('start')} が開いた画面を使うか、URLを貼り付けてください。`
           : lost.why === 'old'
-            ? '再読み込みすると、書きかけの文は消えます。残したい文は、先にコピーしてください。'
-            : '入力中の文は、この画面に残っています。'}
+            ? '再読み込みしても、書きかけの文は残ります。送信していない添付は、もう一度付けてください。'
+            : `${lost.why === 'cut' ? 'つながるまで、自動で試しています。' : ''}入力中の文は、この画面に残っています。`}
       </p>
       {lost.why === 'key' ? (
         <KeyForm onTaken={onRetry} />

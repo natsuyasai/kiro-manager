@@ -19,12 +19,14 @@ import type {
 } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import type { Action } from '../common/client.ts';
+import { useFormDraft } from '../common/drafts.ts';
 import {
   Alert,
   Button,
   Card,
   Care,
   Checkbox,
+  ConfirmDialog,
   Fold,
   PathText,
   PlaceTag,
@@ -146,12 +148,18 @@ export function ProposedCard({
       plan.steps.flatMap(({ look }) => (look === null ? [] : [[look.dir, look]])),
     ).values(),
   ];
-  const [inputs, setInputs] = useState<Record<string, PlaceInput>>(() =>
-    Object.fromEntries(looks.map((l) => [l.dir, inputOf(l)])),
+  const written = useFormDraft<{ inputs: Record<string, PlaceInput>; flows: readonly string[] }>(
+    `plan-start:${plan.id}`,
+    {
+      inputs: Object.fromEntries(looks.map((l) => [l.dir, inputOf(l)])),
+      flows: plan.steps.filter((s) => s.flow === true).map((s) => s.id),
+    },
   );
-  const [flows, setFlows] = useState<readonly string[]>(() =>
-    plan.steps.filter((s) => s.flow === true).map((s) => s.id),
-  );
+  const { inputs, flows } = written.now;
+  const over = (): void => {
+    written.reset();
+    onDone();
+  };
   const places = looks.map((l) => ({ ...(inputs[l.dir] ?? inputOf(l)), dir: l.dir }));
   const reads = (l: Look): boolean =>
     plan.steps.every((s) => s.look?.dir !== l.dir || s.kind === 'research');
@@ -164,10 +172,10 @@ export function ProposedCard({
   const able = plan.steps.filter((s) => s.kind !== 'agree' && toolFor(s).can.flows);
   const approve = async (): Promise<void> => {
     if ((await action.run('approvePlan', { id: plan.id, places, flows: [...flows] })) !== null)
-      onDone();
+      over();
   };
   const drop = async (): Promise<void> => {
-    if ((await action.run('dropPlan', { id: plan.id })) !== null) onDone();
+    if ((await action.run('dropPlan', { id: plan.id })) !== null) over();
   };
   return (
     <Card
@@ -194,7 +202,7 @@ export function ProposedCard({
               look={l}
               reads={reads(l)}
               value={inputs[l.dir] ?? inputOf(l)}
-              onChange={(v) => setInputs({ ...inputs, [l.dir]: v })}
+              onChange={(v) => written.change({ inputs: { ...inputs, [l.dir]: v } })}
               action={action}
             />
           ))}
@@ -220,7 +228,9 @@ export function ProposedCard({
                   key={s.id}
                   checked={flows.includes(s.id)}
                   onChange={(on) =>
-                    setFlows(on ? [...flows, s.id] : flows.filter((id) => id !== s.id))
+                    written.change({
+                      flows: on ? [...flows, s.id] : flows.filter((id) => id !== s.id),
+                    })
                   }
                 >
                   {s.title}
@@ -237,7 +247,7 @@ export function ProposedCard({
             </Button>
             <span className="far" />
             <Button disabled={action.busy} onClick={() => void drop()}>
-              計画を中止
+              開始せずに中止
             </Button>
           </div>
         </form>
@@ -256,6 +266,7 @@ export function PausedCard({
   onDone: () => void;
 }): ReactNode {
   const action = useAction();
+  const [dropping, setDropping] = useState(false);
   const run = async (op: 'resumePlan' | 'dropPlan'): Promise<void> => {
     if ((await action.run(op, { id: plan.id })) !== null) onDone();
   };
@@ -279,10 +290,25 @@ export function PausedCard({
           続きから再開
         </Button>
         <span className="far" />
-        <Button disabled={action.busy} onClick={() => void run('dropPlan')}>
+        <Button disabled={action.busy} onClick={() => setDropping(true)}>
           計画を中止
         </Button>
       </div>
+      {dropping ? (
+        <ConfirmDialog
+          title={`計画「${plan.goal}」を中止しますか？`}
+          action="計画を中止"
+          danger
+          busy={action.busy}
+          onClose={() => setDropping(false)}
+          onYes={() => void run('dropPlan')}
+        >
+          <p>
+            中止した計画は再開できません。ここまでの変更は残ります。始めていない手順は始まりません。途中の作業は、1つずつカードで確認します。
+          </p>
+          <Alert>{action.error}</Alert>
+        </ConfirmDialog>
+      ) : null}
     </Card>
   );
 }

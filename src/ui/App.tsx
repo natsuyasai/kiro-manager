@@ -14,7 +14,7 @@ import { AutoBand } from './chat/Auto.tsx';
 import { BesideBand, LostBand } from './common/Bands.tsx';
 import type { Lost } from './common/Bands.tsx';
 import { ClientContext, Refused } from './common/client.ts';
-import { DraftContext } from './common/drafts.ts';
+import { DraftContext, Drafts } from './common/drafts.ts';
 import { FIRST_TOOL, TOOLS } from '../shared/tools.ts';
 import type { Client } from './common/client.ts';
 import { Chat } from './chat/Chat.tsx';
@@ -378,7 +378,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [find, setFind] = useState('');
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [composing, setComposing] = useState(false);
-  const [drafts] = useState(() => new Map<string, string>());
+  const [drafts] = useState(() => new Drafts());
   const composed = useCallback(() => setComposing(false), []);
   const [paned, setPaned] = useState(() => matchMedia(WIDE).matches);
   usePaneRoom(paned, setPaned);

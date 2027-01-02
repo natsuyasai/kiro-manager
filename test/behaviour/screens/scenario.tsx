@@ -31,6 +31,8 @@ export const meta = {
     </ShellContext>
   ),
   beforeEach: (): void => {
+    // 前の見本の書きかけの文を、次に持ち込まない
+    sessionStorage.clear();
     world = new ScreenWorld();
   },
 };
