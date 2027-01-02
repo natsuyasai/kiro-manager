@@ -1,7 +1,7 @@
 // 更新のためのGitの操作。手元の変更を消す操作は使わない。
 import fs from 'node:fs';
 import path from 'node:path';
-import { GIT_HELP, pleaseOf } from '../server/common/entry.ts';
+import { AGAIN, GIT_HELP, pleaseOf } from '../server/common/entry.ts';
 import { run } from '../server/common/proc.ts';
 import type { RunResult } from '../server/common/proc.ts';
 import { Stop } from './stop.ts';
@@ -64,7 +64,7 @@ export class Repo {
     const branch = await this.#text('rev-parse', '--abbrev-ref', 'HEAD');
     if (branch !== BRANCH) {
       throw new Stop(`${BRANCH} 以外のブランチを開いています（今は ${branch}）。`, [
-        `git switch ${BRANCH} を実行してから、もう一度開いてください。`,
+        `git switch ${BRANCH} を実行してから、${AGAIN}。`,
       ]);
     }
     const lock = path.resolve(
@@ -73,7 +73,7 @@ export class Repo {
     );
     if (fs.existsSync(lock)) {
       throw new Stop('ほかのGitの操作が終わっていません。', [
-        'Gitを使っているプログラム（エディターなど）の操作が終わってから、もう一度開いてください。',
+        `Gitを使っているプログラム（エディターなど）の操作が終わってから、${AGAIN}。`,
         `何も動いていないのに続く時は、途中で止まった操作の跡です。次のファイルを消してください: ${lock}`,
       ]);
     }
@@ -83,7 +83,7 @@ export class Repo {
         ...listed(changed),
         '残したい時: 変更したファイルを、ほかのフォルダにコピーしておきます。',
         '元に戻す時: git restore --staged --worktree "ファイル" を実行します。変更は消えます。',
-        '元に戻してから、もう一度開いてください。',
+        `元に戻してから、${AGAIN}。`,
       ]);
     }
   }
@@ -95,7 +95,7 @@ export class Repo {
     if (r.code !== 0) {
       throw new Stop(
         'GitHubから新しい版を取得できませんでした。',
-        ['ネットワークの接続を確認して、もう一度開いてください。'],
+        [`ネットワークの接続を確認して、${AGAIN}。`],
         r.err.toString(),
       );
     }
@@ -121,7 +121,7 @@ export class Repo {
     if (met.length > 0) {
       throw new Stop('新しい版と同じ名前のファイルが手元にあります。', [
         ...listed(met),
-        '名前を変えるか、ほかのフォルダへ移してから、もう一度開いてください。',
+        `名前を変えるか、ほかのフォルダへ移してから、${AGAIN}。`,
       ]);
     }
   }

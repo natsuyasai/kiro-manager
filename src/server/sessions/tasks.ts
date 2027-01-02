@@ -390,7 +390,7 @@ export class Tasks {
       actor.onLate = (late) => {
         const waiting = t.state === 'check' || t.state === 'ready' || t.state === 'unread';
         if (!waiting || t.checking) return;
-        this.#core.log(t.project, t.id, 'manager', `${late.body}\n\n（返信の後に届いた報告）`);
+        this.#core.log(t.project, t.id, 'manager', `${late.body}\n\n（返事の後に届いた報告）`);
         void this.#received(t, w, late, 0);
       };
       this.#said(t, done);
@@ -582,7 +582,7 @@ export class Tasks {
 
   sendProposal({ id, text }: Ops['sendProposal']): void {
     const t = this.#core.taskOf(id);
-    const proposal = found(t.proposal, 'メインセッションの返信案は、もうありません。');
+    const proposal = found(t.proposal, 'メインセッションの提案は、もうありません。');
     this.#send(t, text, text.trim() !== proposal.trim());
   }
 

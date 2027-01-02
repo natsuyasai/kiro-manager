@@ -33,6 +33,17 @@ const OPENAPI = {
 
 const PACKAGE = '{ "type": "module", "private": true, "scripts": { "test": "node test.mjs" } }\n';
 
+const API_RULES = `# API の決まり
+
+- 日付は YYYY-MM-DD の文字列で返す。
+- 項目を足す時は openapi.json も合わせる。
+`;
+
+const UI_RULES = `# 画面の決まり
+
+- 値がない項目は「未定」と出す。
+`;
+
 const BACKEND: Record<string, string> = {
   'package.json': PACKAGE,
   'openapi.json': `${JSON.stringify(OPENAPI, null, 2)}\n`,
@@ -46,11 +57,9 @@ export function toJson(o) {
 if (toJson(orders[0]).name !== 'りんご') { console.log('不合格: 名前が違います'); process.exit(1); }
 console.log('テスト合格');
 `,
-  '.kiro/steering/api.md': `# API の決まり
-
-- 日付は YYYY-MM-DD の文字列で返す。
-- 項目を足す時は openapi.json も合わせる。
-`,
+  '.kiro/steering/api.md': API_RULES,
+  // Claude Codeが読む決まり。Kiroのものと同じ内容にする
+  'CLAUDE.md': API_RULES,
 };
 
 const FRONTEND: Record<string, string> = {
@@ -64,10 +73,8 @@ export function orderRow(o) {
 if (!orderRow({ id: 1, name: 'りんご' }).startsWith('1 りんご')) { console.log('不合格: 行の形が違います'); process.exit(1); }
 console.log('テスト合格');
 `,
-  '.kiro/steering/ui.md': `# 画面の決まり
-
-- 値がない項目は「未定」と出す。
-`,
+  '.kiro/steering/ui.md': UI_RULES,
+  'CLAUDE.md': UI_RULES,
 };
 
 const NOTES: Record<string, string> = {

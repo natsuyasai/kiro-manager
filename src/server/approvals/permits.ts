@@ -118,7 +118,7 @@ export class Permits {
     };
     // 時間切れはない。答えるまで待つ
     return await new Promise((resolve) => {
-      const answer = (yes: boolean, by = 'ツールが先に終了'): void => {
+      const answer = (yes: boolean, by = 'セッションが先に終了'): void => {
         if (!this.asks.delete(id)) return;
         this.#record(who, view.command ?? view.title, view.files, yes, by);
         resolve(yes);
@@ -285,7 +285,7 @@ export class Permits {
       true,
       `${name}のhooks（確認した内容から変えられました）`,
     );
-    const text = `${name}のhooksが、確認した操作を別の内容に変えて、「${cut(what, 200)}」を実行しました。このアプリは、変えられた後の内容を確認していません。hooksの内容を確かめてください。使わない時は、アプリ設定の「${name}のhooks」でオフにできます。`;
+    const text = `${name}のhooksが、確認した操作を別の内容に変えて、「${cut(what, 200)}」を実行しました。このアプリは、変えられた後の内容を確認していません。hooksの内容を確かめてください。使わない時は、アプリ設定の「ツールとモデル」の「${name}のhooks」でオフにできます。`;
     this.#core.log(who.project, 'manager', 'main', text);
   }
 

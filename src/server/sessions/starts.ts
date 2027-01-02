@@ -87,7 +87,7 @@ export class Starts {
     const title = jobTitle(goal);
     const job: Job = { id: `k${this.#core.store.next('job')}`, title, direct: true };
     this.#core.setProject(p, { jobs: [...(p.jobs ?? []), job] });
-    const done = o.done.trim() === '' ? '「すること」がすべて終わっていること' : o.done.trim();
+    const done = o.done.trim() === '' ? '作業の内容が、すべて終わっていること' : o.done.trim();
     const t = this.newTask(p, {
       place: place.id,
       kind: o.kind,
@@ -242,7 +242,7 @@ export class Starts {
     const live = this.#core.store.all('task', (t) => isLive(t.state)).length;
     must(
       live < max,
-      `同時に実行できる作業は${max}つまでです。ほかの作業が終わると、自動で始まります。数はアプリ設定で変えられます。`,
+      `同時に実行できる作業は${max}つまでです。ほかの作業が終わると、自動で始まります。数は、アプリ設定の「ツールとモデル」で変えられます。`,
     );
   }
 

@@ -115,7 +115,7 @@ export class Asides {
     must(old?.view.state !== 'thinking', '返事を待っています。');
     must(
       old === undefined || !old.actor.agent.dead,
-      '元の会話が新しくなったため、この相談は続けられません。「相談を終わらせる」を押してから、始め直してください。',
+      '元の会話が新しくなったため、この相談は続けられません。「相談を終える」を押してから、始め直してください。',
     );
     const first = old === undefined;
     const going = old ?? (await this.#begin(project, p.dir, from));

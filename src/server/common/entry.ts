@@ -8,3 +8,9 @@ export const thenOf = (name: Entry): string => entryThen(name, WIN);
 export const pleaseOf = (name: Entry): string => entryPlease(name, WIN);
 export const CONSOLE = consoleName(WIN);
 export const GIT_HELP = gitHelp(WIN);
+
+/** 直した後に、同じファイルをもう一度使ってもらう時の文。「もう一度開いてください」 */
+export const AGAIN = WIN ? 'もう一度開いてください' : 'もう一度実行してください';
+
+/** 更新を動かしている、文字の画面の呼び名 */
+export const HERE = WIN ? 'ウィンドウ' : 'ターミナル';

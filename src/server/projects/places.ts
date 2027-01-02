@@ -195,14 +195,17 @@ export class Places {
     );
     must(
       used.length === 0,
-      'このワークスペースに、終わっていない作業があります。完了か中止にしてから外してください。',
+      'このワークスペースに、終わっていない作業があります。完了か中止にしてから、使用許可を取り消してください。',
     );
     const { project, name, dir } = this.#core.placeOf(id);
     const { plans } = this.#parts;
     const uses = [...plans.going(project), ...plans.proposed(project)].some((p) =>
       p.steps.some((s) => s.place === id),
     );
-    must(!uses, '計画で使うワークスペースです。計画が終わるか、中止してから外してください。');
+    must(
+      !uses,
+      '計画で使うワークスペースです。計画が終わるか、中止してから、使用許可を取り消してください。',
+    );
     const left = this.#core.store.all('area', (a) => a.place === id && !a.gone);
     must(
       left.length === 0,

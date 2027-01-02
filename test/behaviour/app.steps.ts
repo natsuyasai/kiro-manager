@@ -988,7 +988,7 @@ export const appSteps: Steps<AppWorld> = {
     const x = await w.tool();
     await x.do('stopMain', { project: x.project });
   },
-  分けた相談を終わらせる: async (w) => {
+  分けた相談を終える: async (w) => {
     const x = await w.tool();
     await x.do('closeAside', { project: x.project });
   },

@@ -207,7 +207,7 @@ export class Keep {
   #now(rel: string): Hash {
     const st = fs.lstatSync(this.#full(rel), { throwIfNoEntry: false });
     if (st === undefined) return null;
-    if (!st.isFile()) throw new Error('ふつうのファイルではありません');
+    if (!st.isFile()) throw new Error('通常のファイルではありません');
     return createHash('sha256')
       .update(fs.readFileSync(this.#full(rel)))
       .digest('hex');
@@ -217,7 +217,7 @@ export class Keep {
   #store(rel: string): Hash {
     const st = fs.lstatSync(this.#full(rel), { throwIfNoEntry: false });
     if (st === undefined) return null;
-    if (!st.isFile()) throw new Error('ふつうのファイルではありません');
+    if (!st.isFile()) throw new Error('通常のファイルではありません');
     return this.#keepBody(fs.readFileSync(this.#full(rel)));
   }
 

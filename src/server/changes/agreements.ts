@@ -52,7 +52,7 @@ export class Agreements {
     const s = await this.#parts.checks.changes(w);
     must(
       s.dirty.length === 0,
-      'コミットしていない変更があります。「修正を依頼」でコミットを頼んでから、承認してください。',
+      'コミットしていない変更があります。「修正を依頼」でコミットを依頼してから、承認してください。',
     );
     const files = s.files.filter((f) => !f.undone).map((f) => f.file);
     must(files.length > 0, '変更がないため、承認できません。');

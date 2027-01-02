@@ -136,7 +136,7 @@ function openStore(data: string): Store {
     const why = messageOf(e);
     return stop(
       /locked|busy/i.test(why)
-        ? 'このアプリはすでに起動しています。先に開いた画面か、インストールしたアプリを使ってください。'
+        ? 'このアプリはすでに起動しています。先に開いた画面か、インストールしたウィンドウを使ってください。'
         : `記録のファイルを開けません。別のプログラムが使っていないか確認してください: ${why}`,
     );
   }
@@ -268,7 +268,7 @@ async function main(): Promise<void> {
 `);
   if (address.temporary && address.wanted !== null) {
     say(`  注意: いつものアドレス（http://127.0.0.1:${address.wanted}）を、ほかのプログラムが使っているため、今回だけ別のアドレスで開きました。
-  インストールしたアプリからは開けません。ほかのプログラムを終了してから起動し直すと、元に戻ります。
+  インストールしたウィンドウからは開けません。ほかのプログラムを終了してから起動し直すと、元に戻ります。
   戻らない時は、${entry('start')} --port 番号 で、いつものアドレスを変えられます。
 `);
   }
@@ -280,7 +280,7 @@ async function main(): Promise<void> {
   const risky = manager.riskyDir();
   if (risky !== null) {
     say(`  注意: プロジェクトが、このアプリを展開したフォルダの中（${risky}）にあります。
-  そのフォルダを消すと、プロジェクトも消えます。移し方は、docs/setup.md の「新しい版に入れ替える」にあります。
+  そのフォルダを削除すると、プロジェクトも失われます。新しい版に入れ替える時は、docs/setup.md の「新しい版に入れ替える」の手順で移動してください。
 `);
   }
   if (!flag('--no-open')) openBrowser(url);

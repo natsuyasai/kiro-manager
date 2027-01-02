@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { entry, pleaseOf, thenOf } from '../server/common/entry.ts';
+import { AGAIN, entry, HERE, pleaseOf, thenOf } from '../server/common/entry.ts';
 import { messageOf } from '../server/common/errors.ts';
 import { appRunning } from '../server/common/home.ts';
 import { asText, dig, parseJson } from '../server/common/json.ts';
@@ -42,7 +42,7 @@ async function waitForQuit(): Promise<void> {
   say();
   say('アプリが起動中です。アプリを終了すると、続きを自動で行います。');
   say('実行中の作業は、アプリを終了すると停止します。次に起動した時に再開できます。');
-  say('今は終了したくない時は、このウィンドウを閉じてください。アプリは今の版のまま使えます。');
+  say(`今は終了したくない時は、この${HERE}を閉じてください。アプリは今の版のまま使えます。`);
   while (appRunning()) await sleep(POLL_MS);
   say();
 }
@@ -64,7 +64,7 @@ async function install(): Promise<void> {
   if (!r.ok) {
     throw new Stop(
       '必要なパッケージを取得できませんでした。',
-      ['ネットワークの接続とディスクの空き容量を確認して、もう一度開いてください。'],
+      [`ネットワークの接続とディスクの空き容量を確認して、${AGAIN}。`],
       r.text,
     );
   }
@@ -89,7 +89,7 @@ async function prepare(commit: string, source: string): Promise<string> {
   if (!r.ok) {
     throw new Stop(
       '新しい版をビルドできませんでした。',
-      ['新しい版の側に問題がある時は、直った版が出てから、もう一度開いてください。'],
+      [`新しい版の側に問題がある時は、直った版が出てから、${AGAIN}。`],
       r.text,
     );
   }
@@ -98,7 +98,7 @@ async function prepare(commit: string, source: string): Promise<string> {
   if (parsed.code !== 0 || !fs.existsSync(path.join(made, 'pages', 'index.html'))) {
     throw new Stop(
       '新しい版が、このPCで起動できる形になりませんでした。',
-      ['直った版が出てから、もう一度開いてください。'],
+      [`直った版が出てから、${AGAIN}。`],
       parsed.err.toString(),
     );
   }
@@ -111,7 +111,7 @@ function checkNode(source: string): void {
   if (Number.parseInt(process.versions.node, 10) >= Number(needed)) return;
   throw new Stop(
     `新しい版には Node.js ${needed} 以上が必要です（今は ${process.versions.node}）。`,
-    ['https://nodejs.org/ から新しいNode.jsをインストールして、もう一度開いてください。'],
+    [`https://nodejs.org/ から新しいNode.jsをインストールして、${AGAIN}。`],
   );
 }
 
@@ -204,7 +204,7 @@ function explain(e: unknown): void {
 
 async function main(): Promise<boolean> {
   if ((await alone(ROOT)) === null) {
-    throw new Stop('ほかのウィンドウで更新しています。', ['そちらが終わるのを待ってください。']);
+    throw new Stop(`ほかの${HERE}で更新しています。`, ['そちらが終わるのを待ってください。']);
   }
   if (await builds.repair()) say('前の更新が途中で止まっていたため、元の版に戻しました。');
   return process.argv.includes('--back') ? await back() : await update();

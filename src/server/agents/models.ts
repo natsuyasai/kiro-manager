@@ -69,7 +69,7 @@ export class Models {
       // 会話の中で使う分には、「設定に従う」を表すものも入っている。選ぶ一覧は、知らせの分を使う
       const items = this.items[tool] ?? [];
       if (items.length === 0)
-        throw new Bad(`この${TOOLS[tool].name}は、モデルの一覧を送りませんでした`);
+        throw new Bad(`${TOOLS[tool].name}から、モデルの一覧が届きませんでした。`);
     } catch (e) {
       throw new Bad(
         `モデルの一覧を受け取れませんでした（${reasonOf(e)}）。サインインしているかを確認して、もう一度試してください。`,

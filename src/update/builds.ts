@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { AGAIN } from '../server/common/entry.ts';
 import { asJson, parseJson } from '../server/common/json.ts';
+import { WIN } from '../server/common/proc.ts';
 import { Stop } from './stop.ts';
 
 /** ウイルス対策などが、ファイルを短い間だけ使っていることがある */
@@ -74,7 +76,7 @@ export class Builds {
           throw new Stop(
             '起動するファイルのフォルダ（dist）を入れ替えられませんでした。',
             [
-              'dist の中のファイルを開いているプログラム（エディター、エクスプローラーなど）を閉じて、もう一度開いてください。',
+              `dist の中のファイルを開いているプログラム（${WIN ? 'エディター、エクスプローラーなど' : 'エディターなど'}）を閉じて、${AGAIN}。`,
             ],
             code,
           );

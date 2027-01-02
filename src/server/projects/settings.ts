@@ -121,7 +121,7 @@ export class SettingsKeeper {
   }
 
   setPane({ width }: Ops['setPane']): void {
-    must(Number.isFinite(width), '詳細パネルの幅が正しくありません。');
+    must(Number.isFinite(width), '詳細の幅が正しくありません。');
     this.#core.store.put('kv', { ...this.#core.settings(), pane: paneWidth(width) });
     this.#core.touch();
   }

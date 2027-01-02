@@ -408,4 +408,16 @@ describe('調べるだけの作業と、メインセッション', () => {
     });
     expect(judge(file('read', 'a'), { root, edits: 'ask' }).auto).toBe('allow');
   });
+  test('バックアップを作れなかった編集は、自動承認がオフでも、元に戻せないと伝えて聞く', () => {
+    for (const auto of [false, true]) {
+      const v = judge(file('edit', 'a'), { root, edits: 'ask', noBackup: true, auto });
+      expect(v.auto === null && v.care.join('')).toContain('後で元に戻せません');
+    }
+  });
+  test('ファイルの移動は、元の場所からなくなると伝えて聞く', () => {
+    const moved = judge(file('move', 'a'), { root });
+    expect(moved.auto === null && moved.care.join('')).toContain('移動しようとしています');
+    const deleted = judge(file('delete', 'a'), { root });
+    expect(deleted.auto === null && deleted.care.join('')).toContain('削除しようとしています');
+  });
 });

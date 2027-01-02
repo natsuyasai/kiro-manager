@@ -428,6 +428,8 @@ function judgeWide(
 }
 
 const NO_WAY_BACK = 'バックアップがなく、後で元に戻せません';
+const DELETING = 'ファイルを削除しようとしています';
+const MOVING = 'ファイルを移動しようとしています。元の場所からはなくなります';
 const MAY_SEARCH = '読み取りを拒否か確認にしたファイルも、探すかもしれません';
 /** 変更前のバックアップを作れなかった編集。1つずつ確認すると、利用者に伝えてある */
 const unsaved = ({ edits, noBackup }: Scope): boolean => edits === 'ask' && noBackup === true;
@@ -445,7 +447,7 @@ function toolKinds(tool: Json, scope: Scope, ruledIn: boolean): Found[] {
   if (!ruledIn && files.some((f) => inside(scope.root, f) === null))
     add('outside', 'ワークスペースの外にあるファイルです');
   if (kind === 'delete' || kind === 'move') {
-    add('delete', 'ファイルを削除しようとしています');
+    add('delete', kind === 'move' ? MOVING : DELETING);
     if (scope.noBackup === true) add('loss', NO_WAY_BACK);
   }
   if (kind === 'edit' && unsaved(scope)) add('loss', NO_WAY_BACK);
@@ -636,11 +638,12 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
   }
   const mixes = kind === 'read' ? null : mixing(tool, scope);
   if (mixes !== null) return ask(mixes);
-  if (kind === 'delete') return ask('ファイルを削除しようとしています');
+  if (kind === 'delete') return ask(DELETING);
+  if (kind === 'move') return ask(MOVING);
   const out = places.includes(null);
   if (kind === 'edit' && edits === 'free')
     return { auto: 'allow', note: out && allowed !== null ? allowed.note : '自動' };
-  if (kind === 'edit' && scope.auto === true && unsaved(scope)) return ask(NO_WAY_BACK);
+  if (kind === 'edit' && unsaved(scope)) return ask(NO_WAY_BACK);
   // 自動承認でも、種類の分からない操作は確認する
   return kind === 'edit' && scope.auto === true && !out ? { auto: 'allow', note: AUTO } : ask();
 }

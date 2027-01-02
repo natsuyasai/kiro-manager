@@ -1,5 +1,6 @@
 // 新しい版のフォルダで、pnpmを動かす。
 import { spawn } from 'node:child_process';
+import { AGAIN } from '../server/common/entry.ts';
 import { run, WIN } from '../server/common/proc.ts';
 import { Stop } from './stop.ts';
 
@@ -49,7 +50,7 @@ export async function pnpm(command: string, cwd: string): Promise<PnpmResult> {
 export async function checkPnpm(wanted: string, cwd: string): Promise<void> {
   const major = /^pnpm@(\d+)/.exec(wanted)?.[1] ?? '';
   const help = [
-    `次を実行してから、もう一度開いてください: npm install -g pnpm@${major}`,
+    `次を実行してから、${AGAIN}: npm install -g pnpm@${major}`,
     'ほかの入れ方は https://pnpm.io/installation にあります。',
   ];
   if ((await run(WIN ? 'where' : 'which', ['pnpm'])).code !== 0) {

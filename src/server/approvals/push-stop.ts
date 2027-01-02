@@ -6,11 +6,11 @@ import path from 'node:path';
 /** 送り先のアドレスの前に付く。Gitは知らない方式なので、つなぐ前に失敗する */
 export const STOPPED_BY = 'kiro-manager-stops-push';
 
-const STOP = `# kiro-manager: プッシュを止める設定。利用者が自動承認の範囲で「プッシュ」を拒否している間だけ入る
+const STOP = `# Agent Projects（kiro-manager）: プッシュを止める設定。利用者が自動承認の範囲で「プッシュ」を拒否している間だけ入る
 [url "${STOPPED_BY}://"]
 	pushInsteadOf = ""
 `;
-const OPEN = '# kiro-manager: プッシュは止めていない\n';
+const OPEN = '# Agent Projects（kiro-manager）: プッシュは止めていない\n';
 
 export class PushStop {
   readonly #dir: string;

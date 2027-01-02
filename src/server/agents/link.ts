@@ -109,7 +109,7 @@ export abstract class Link implements Host {
     child.on('exit', (code) => {
       o.trace.note(`終了 code=${code}`);
       // こちらから終わらせた時は、途中で終了したことにしない。自動で再開させてしまう
-      const fallen = new Fail(fell(o.name), `code=${code}`);
+      const fallen = new Fail(fell(o.name), `終了コード ${code}`);
       this.#die(this.#stopping === null ? fallen : new Fail(STOPPED));
     });
     const reader = new LineReader();

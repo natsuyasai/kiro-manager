@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0start.cmd" --sample
+call "%~dp0start.cmd" --sample %*

@@ -9,7 +9,7 @@ import { HOME_NAME } from '../../shared/places.ts';
 import { TERM_FIRST, TERM_MAX, termSize } from '../../shared/term.ts';
 import type { Ops, TermEvent, TermView } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { Bad, found, must } from '../common/errors.ts';
+import { Bad, found, missingFolder, must } from '../common/errors.ts';
 import { asJson } from '../common/json.ts';
 import { WIN } from '../common/proc.ts';
 import type { Parts } from '../parts.ts';
@@ -109,10 +109,7 @@ export class Terms {
       this.#all.size < TERM_MAX,
       `ターミナルを同時に開けるのは、全プロジェクトで${TERM_MAX}つまでです。使っていないものを閉じてください（${this.#whose()}）。`,
     );
-    must(
-      fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true,
-      `フォルダが見つかりません: ${dir}`,
-    );
+    must(fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true, missingFolder(dir));
     const shell = found(
       this.#shells.find((s) => chosen === null || s.name === chosen),
       chosen === null ? '使えるシェルが見つかりません。' : `シェルが見つかりません: ${chosen}`,

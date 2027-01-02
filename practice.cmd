@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0start.cmd" --practice
+call "%~dp0start.cmd" --practice %*
