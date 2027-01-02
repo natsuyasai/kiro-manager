@@ -1431,6 +1431,9 @@ export const appSteps: Steps<AppWorld> = {
     const { jobs = [] } = (await w.view()).projects[0] ?? {};
     expect((await w.task(title)).job).toBe(jobs[0]?.id);
   },
+  'フォルダ「{}」の元にするブランチを、ほかの名前に変える': async (w, name) => {
+    git(await w.dir(name), 'branch', '-m', 'main', 'trunk');
+  },
   '作業「{}」を開始する': async (w, title) => await w.start(title),
   '作業「{}」を、テストコマンドなしで開始する': async (w, title) =>
     await w.start(title, { test: '' }),
@@ -1888,6 +1891,9 @@ export const appSteps: Steps<AppWorld> = {
   },
   作業用コピーは作られていない: async (w) => {
     expect((await w.view()).areas).toEqual([]);
+  },
+  '作業「{}」の作業用コピーは、作られていない': async (w, title) => {
+    expect((await w.task(title)).area).toBeNull();
   },
   元のフォルダは変わっていない: (w) => w.untouched(),
   '内容が空のセッションは、追加できない': async (w) => {

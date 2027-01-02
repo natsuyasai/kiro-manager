@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { addWorktree, removeWorktree } from '../../src/server/changes/git.ts';
+import { unkept } from '../../src/server/changes/areas.ts';
+import { addWorktree, git as runGit, removeWorktree } from '../../src/server/changes/git.ts';
+import { Bad, reasonOf } from '../../src/server/common/errors.ts';
 import { WIN } from '../../src/server/common/proc.ts';
 
 const TMP = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'km-tree-')));
@@ -29,11 +31,35 @@ async function copy(name: string): Promise<{ dir: string; remove: () => Promise<
   return { dir, remove: async () => await removeWorktree(place, { dir, ...made }) };
 }
 
+describe('Gitとバックアップの失敗', () => {
+  test('Gitの失敗は、アプリの内部のエラーとせずに、Gitの理由を添えて伝える', async () => {
+    const e = await runGit(TMP, ['rev-parse', '--verify', 'ない']).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Bad);
+    expect(reasonOf(e)).toMatch(/^Gitの操作に失敗しました（rev-parse）: /);
+  });
+  test('バックアップを作れない時は、利用者にできることを書く', () => {
+    expect(unkept('ENOSPC: no space left on device, write')).toBe(
+      'ディスクの空き容量が足りないため、変更前のバックアップを作成できません。空き容量を増やしてから、もう一度操作してください。',
+    );
+    expect(unkept("EACCES: permission denied, open 'a'")).toContain(
+      "確認してから、もう一度操作してください（EACCES: permission denied, open 'a'）。",
+    );
+  });
+});
+
 describe('作業用コピーの削除', () => {
   test('Gitが断ったら、フォルダを消さない', async () => {
     const { dir, remove } = await copy('locked');
     git(path.join(TMP, 'locked'), 'worktree', 'lock', dir);
     await expect(remove()).rejects.toThrow('worktree');
+    expect(fs.existsSync(path.join(dir, 'a.txt'))).toBe(true);
+  });
+  test('コミットしていない変更があれば、理由を伝えて消さない', async () => {
+    const { dir, remove } = await copy('dirty');
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'b\n');
+    const e = await remove().catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Bad);
+    expect(reasonOf(e)).toBe('コミットしていない変更があるため、削除できません。');
     expect(fs.existsSync(path.join(dir, 'a.txt'))).toBe(true);
   });
   // 使われているフォルダを消せないのは、Windowsだけ

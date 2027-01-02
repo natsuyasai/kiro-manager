@@ -5,7 +5,7 @@ import { isOpen } from '../../shared/states.ts';
 import { contentOf } from './preview.ts';
 import type { Area, CleanupPreview, FileContent, Ops, Project, Task } from '../../shared/types.ts';
 import type { Core } from '../common/core.ts';
-import { found, missingFolder, must } from '../common/errors.ts';
+import { Bad, found, messageOf, missingFolder, must } from '../common/errors.ts';
 import { random } from '../common/values.ts';
 import type { Progress } from '../agents/prompts.ts';
 import type { Parts } from '../parts.ts';
@@ -13,6 +13,16 @@ import { realDir } from '../projects/place.ts';
 import * as Git from './git.ts';
 import { Keep, LIMITS } from './keep.ts';
 import { Watch } from './watch.ts';
+
+/** バックアップを作れない時は、英語の理由のままにせず、利用者にできることを書く */
+export const unkept = (why: string): string =>
+  /ENOSPC|full/i.test(why)
+    ? 'ディスクの空き容量が足りないため、変更前のバックアップを作成できません。空き容量を増やしてから、もう一度操作してください。'
+    : `変更前のバックアップを作成できません。フォルダのファイルを読めるか、記録のフォルダに書き込めるかを確認してから、もう一度操作してください（${why}）。`;
+
+/** 元にするブランチが、登録した後になくなった */
+export const noBase = (place: string, base: string): string =>
+  `元にするブランチ「${base}」が見つかりません。プロジェクト設定の「ワークスペースとモデル」で、ワークスペース「${place}」の「作業用コピーの元にするブランチ」を変更してください。`;
 
 export class Areas {
   readonly #core: Core;
@@ -49,12 +59,15 @@ export class Areas {
       let bytes = 0;
       if (mode === 'plain') {
         const skip = this.#parts.own.skipped({ place: place.id, dir: place.dir });
-        const keep = Keep.take(place.dir, this.#keepDir(id), LIMITS, skip);
+        const keep = this.#take(place.dir, id, skip);
         this.keeps.set(id, keep);
         ({ bytes } = keep);
       }
       area = { ...common, ...here, mode, bytes };
     } else {
+      // なくなったブランチは、Gitの英語の理由で止めずに、どこを変えるかを伝える
+      const { top, base } = place.git;
+      must(await Git.hasBranch(top, base), noBase(place.name, base));
       const name = `${id}-${random()}`;
       const branch = `kiro/${name}`;
       const dir = path.join(this.#core.settings().wtRoot, name);
@@ -71,14 +84,7 @@ export class Areas {
   /** メインセッションが自分で書く時の、プロジェクトのフォルダの記録。skipは、別に記録するフォルダ */
   ownArea(p: Project, skip: readonly string[]): Area {
     const id = `f${this.#core.store.next('area')}`;
-    const dir = this.#keepDir(id);
-    let keep: Keep;
-    try {
-      keep = Keep.take(p.dir, dir, LIMITS, skip);
-    } catch (e) {
-      fs.rmSync(dir, { recursive: true, force: true });
-      throw e;
-    }
+    const keep = this.#take(p.dir, id, skip);
     this.keeps.set(id, keep);
     return this.#core.store.put('area', {
       id,
@@ -94,6 +100,17 @@ export class Areas {
       bytes: keep.bytes,
       gone: false,
     });
+  }
+
+  /** 始める前のバックアップ。作れなければ、途中までの分を残さずに、理由を伝える */
+  #take(root: string, id: string, skip: readonly string[]): Keep {
+    const dir = this.#keepDir(id);
+    try {
+      return Keep.take(root, dir, LIMITS, skip);
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw e instanceof Bad ? e : new Bad(unkept(messageOf(e)));
+    }
   }
 
   /** 何も変わらなかった記録を消す */
