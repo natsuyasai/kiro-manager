@@ -1399,6 +1399,10 @@ export const appSteps: Steps<AppWorld> = {
   'コマンドの許可に、すべて「許可」と答える': (w) => w.answerAll(() => true),
   'コミットだけを拒否し、ほかは許可する': (w) =>
     w.answerAll((a) => !/commit/.test(a.command ?? '')),
+  'フォルダ「{}」は、Gitで管理していない': async (w, name) => {
+    await w.tool();
+    fs.rmSync(path.join(await w.dir(name), '.git'), { recursive: true, force: true });
+  },
   'フォルダ「{}」に、MCPサーバーの登録がある': async (w, name) => {
     const dir = await w.dir(name);
     fs.mkdirSync(path.join(dir, '.kiro/settings'), { recursive: true });
@@ -1515,9 +1519,10 @@ export const appSteps: Steps<AppWorld> = {
   },
   '作業「{}」をもう一度検査する': async (w, title) => {
     const x = await w.tool();
-    const { id } = await w.task(title);
+    const { id, state } = await w.task(title);
     await x.do('recheck', { id });
-    await x.task(id, 'check');
+    // 共通仕様は、検査の後も、承認を待つ状態に戻る
+    await x.task(id, state === 'agree' ? 'agree' : 'check');
   },
   '作業「{}」をもう一度検査し、その途中でアプリが落ちて、もう一度起動する': async (w, title) => {
     const { id } = await w.task(title);
@@ -1527,6 +1532,10 @@ export const appSteps: Steps<AppWorld> = {
   '作業「{}」は、「{}」という理由で承認できない': async (w, title, why) => {
     const { id } = await w.task(title);
     await expect((await w.tool()).do('accept', { id })).rejects.toThrow(why);
+  },
+  '作業「{}」は、「{}」という理由で、共通仕様にできない': async (w, title, why) => {
+    const { id } = await w.becomes(title, '共通仕様の承認待ち');
+    await expect((await w.tool()).do('approveAgreement', { id })).rejects.toThrow(why);
   },
   'フォルダ「{}」を、ワークスペースに追加する': async (w, name) => {
     const x = await w.tool();

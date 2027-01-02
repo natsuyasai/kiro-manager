@@ -435,6 +435,14 @@ export class Keep {
     });
   }
 
+  /** 最後に調べた時の、変わったファイルと中身の印。見せた後に変わったかを、これで見分ける */
+  digest(): string {
+    const { after, undone } = this.#book;
+    return createHash('sha256')
+      .update(JSON.stringify([sorted(after), sorted(undone)]))
+      .digest('hex');
+  }
+
   #lines(hash: Hash): string[] | null {
     if (hash === null) return [];
     const body = fs.readFileSync(this.#kept(hash));
@@ -590,6 +598,9 @@ export class Keep {
     });
   }
 }
+
+const sorted = (o: Record<string, Hash>): [string, Hash][] =>
+  Object.entries(o).toSorted(([a], [b]) => (a < b ? -1 : 1));
 
 const same = (a: Record<string, Hash>, b: Record<string, Hash>): boolean =>
   Object.keys(a).length === Object.keys(b).length &&

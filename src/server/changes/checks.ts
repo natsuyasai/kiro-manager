@@ -214,7 +214,8 @@ export class Checks {
     this.#parts.areas.watch.settle(w.id);
     const files = keep?.scan(this.#parts.own.skipped(w)) ?? [];
     this.#core.store.put('area', Object.assign(w, { bytes: keep?.bytes ?? 0 }));
-    return { files, log: [], head: '', dirty: [] };
+    // コミットの代わりに、調べた中身の印を残す。見せた後に変わっていれば、承認の前に気付ける
+    return { files, log: [], head: keep?.digest() ?? '', dirty: [] };
   }
 
   #checkNotes(
