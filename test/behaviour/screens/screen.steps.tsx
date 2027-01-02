@@ -2961,6 +2961,10 @@ export const screenSteps: Steps<ScreenWorld> = {
     const tab = w.canvas.getByRole('button', { name: new RegExp(`^${name}`) });
     await expect(tab.textContent).toBe(name);
   },
+  '「{}」と入力したまま、画面を読み込み直している': (_w, text) =>
+    sessionStorage.setItem('km-draft:say:j1', text),
+  '読み込み直した後に出る、書きかけの文はない': async () =>
+    await waitFor(() => expect(sessionStorage.getItem('km-draft:say:j1')).toBeNull()),
   ホームを開く: async (w) =>
     await userEvent.click(w.canvas.getByRole('button', { name: /^ホーム/ })),
   'ホームで、「{}」の確認を選ぶ': async (w, name) => {
@@ -3863,6 +3867,8 @@ export const screenSteps: Steps<ScreenWorld> = {
       ),
     }));
   },
+  '分けた相談の終わりが、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('closeAside')).toEqual([{ project: 'j1' }])),
   // Claude Codeのhooks
   'Claude Codeのhooksを使う印は、付いていない': async (w) =>
     await expect(

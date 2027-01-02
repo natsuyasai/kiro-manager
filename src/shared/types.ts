@@ -1172,6 +1172,8 @@ export type ProjectView = Omit<Project, 'inbox'> & {
   fixedTalk?: FixedTalk;
   /** メインセッションの会話から分けた相談。なければない */
   aside?: Aside;
+  /** 今は相談を始められない理由。new: まだ会話がない / asleep: メインセッションが動いていない / busy: 応答している。始められればない */
+  asideBar?: 'new' | 'asleep' | 'busy';
   /** そこから分けて相談できる、メインセッションの返事の番号。今の会話の分だけ */
   forks?: string[];
 };

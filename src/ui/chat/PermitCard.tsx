@@ -13,6 +13,9 @@ export const HOLD_MS = 1000;
 /** 会話の中の別のカードに答えた直後。カードの位置がずれるので、少しの間は押せない */
 export const SettlingContext = createContext(false);
 
+/** 理由は、句点のない短い言い方でも届く。並べた時に、終わり方をそろえる */
+export const sentence = (text: string): string => (/[。！？]$/u.test(text) ? text : `${text}。`);
+
 interface Props {
   ask: Ask;
   onDone: () => void;
@@ -46,7 +49,7 @@ export function PermitCard({ ask, onDone }: Props): ReactNode {
       {ask.command === null ? <p>{ask.title}</p> : <pre className="command">{ask.command}</pre>}
       {explained === null ? null : <p className="mut">{explained}</p>}
       {ask.care.map((c) => (
-        <Care key={c}>{c}</Care>
+        <Care key={c}>{sentence(c)}</Care>
       ))}
       <dl>
         <dt>実行するフォルダ</dt>
