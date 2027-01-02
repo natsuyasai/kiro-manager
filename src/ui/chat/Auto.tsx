@@ -5,8 +5,9 @@ import type { ReactNode } from 'react';
 import { TRUST, trustOf } from '../../shared/trust.ts';
 import type { ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { PROJECT_PARTS } from '../settings/Groups.tsx';
 import { rangeLabel, RangeColumns } from '../settings/Range.tsx';
-import { rangeName, rangeOf } from '../../shared/range.ts';
+import { pushEffect, rangeName, rangeOf } from '../../shared/range.ts';
 import { Alert, Button, Care, ConfirmDialog } from '../common/parts.tsx';
 
 /** どのページでも、いちばん上に出す。1回押せばオフになる */
@@ -77,7 +78,7 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
           <p>操作の許可を求められた時に、確認を表示せず、自動で「今回だけ許可」を返します。</p>
           <p>
             今の範囲は「{rangeLabel(project)}
-            」です。「プロジェクト設定」の「任せ方と自動承認」で変えられます。
+            」です。「プロジェクト設定」の「{PROJECT_PARTS.trust}」で変えられます。
           </p>
           {known ? null : <RangeColumns range={rangeOf(project)} />}
           <dl>
@@ -87,10 +88,11 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
                 <dd>
                   ワークスペースの外を使う、削除する、外部と通信する、Gitの履歴を変えるコマンドと、内容を判断できないコマンド。作業の開始、質問、結果の承認。
                 </dd>
-                <dt>常に拒否</dt>
-                <dd>プッシュ。</dd>
               </>
             ) : null}
+            {/* プッシュの拒否は、自動承認がオフの時も効く。変えてあれば、今の値を出す */}
+            <dt>プッシュ</dt>
+            <dd>{pushEffect(rangeOf(project))}。</dd>
             <dt>オフに戻る時</dt>
             <dd>
               {project.autoKeep === true

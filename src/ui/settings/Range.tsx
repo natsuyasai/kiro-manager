@@ -1,14 +1,17 @@
 // 自動承認の範囲。用意した範囲から選ぶか、操作の種類ごとに決める。緩くなる時は、何が起きるかを確かめる。
-import { useId, useState } from 'react';
+import { use, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ALWAYS_ASKS,
   BLIND,
-  KIND_LIST,
+  FIRST_RANGE,
   KINDS,
+  kindsFor,
   kindsWith,
+  kindText,
   loosened,
   OWN_RANGE,
+  pushNow,
   RANGE_NAMES,
   rangeName,
   rangeOf,
@@ -16,9 +19,10 @@ import {
   rangeTitle,
 } from '../../shared/range.ts';
 import { EFFECT_LABEL, isEffect } from '../../shared/rules.ts';
+import { named } from '../../shared/tools.ts';
 import type { AutoRange, OpKind, ProjectView, RuleEffect } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { useTool } from '../common/tool.tsx';
+import { ToolContext, useTool } from '../common/tool.tsx';
 import { Alert, Care, ConfirmDialog, Fold, StatusChip } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
 
@@ -29,10 +33,10 @@ const COLUMNS: readonly [RuleEffect, string][] = [
   ['deny', '拒否する'],
 ];
 
-/** 今のツールで起こる操作の種類か。ワークフローのないツールでは、その種類を出さない */
+/** 今のツールで起こる操作の種類か。ワークフローのないツールでは、その開始だけを出さない */
 export const useKinds = (): ((kind: OpKind) => boolean) => {
-  const { can } = useTool();
-  return (kind) => can.flows || KINDS[kind].flow !== true;
+  const shown = kindsFor(useTool().can);
+  return (kind) => shown.includes(kind);
 };
 
 /** 種類を、答えごとに3つの列に分けて見せる */
@@ -73,7 +77,8 @@ export function EffectSelect({
   onChange: (effect: RuleEffect) => void;
 }): ReactNode {
   const id = useId();
-  const { name, about, sample, can } = KINDS[kind];
+  const { name, can } = KINDS[kind];
+  const { about, sample } = kindText(kind, use(ToolContext));
   return (
     <li className="range-row">
       <div>
@@ -107,6 +112,7 @@ export function EffectSelect({
 /** 見つけられないことがあるもの。広げる前に、必ず見せる */
 export function Blind(): ReactNode {
   const tool = useTool();
+  const id = use(ToolContext);
   return (
     <>
       <Care>
@@ -118,9 +124,7 @@ export function Blind(): ReactNode {
           (b) => tool.permits === 'permissions.yaml' || !b.includes('permissions.yaml'),
         ).map((b) => (
           <li key={b}>
-            {b
-              .replace('ツール', tool.name)
-              .replace('Kiroの permissions.yaml など', 'permissions.yaml')}
+            {named(b, id).replace('Kiroの permissions.yaml など', 'permissions.yaml')}
           </li>
         ))}
       </ul>
@@ -204,7 +208,7 @@ export function RangeChoice({
   plain: boolean;
 }): ReactNode {
   const action = useAction();
-  const shown = useKinds();
+  const tool = useTool();
   const [asking, setAsking] = useState<AutoRange | null>(null);
   const range = rangeOf(project);
   const now = rangeName(range);
@@ -235,6 +239,7 @@ export function RangeChoice({
             />
             <span>
               {RANGES[name].name}
+              {name === FIRST_RANGE ? '（初めの値）' : ''}
               <span className="mut under">{RANGES[name].about}</span>
             </span>
           </label>
@@ -250,9 +255,11 @@ export function RangeChoice({
         ) : null}
       </fieldset>
       <RangeColumns range={range} />
+      {/* プッシュの拒否は、自動承認がオフの時も効く。オンの間の範囲とは別に、今の値を出す */}
+      <p className="hint">{pushNow(range)}変える時は、下の「1つずつ決める」で選びます。</p>
       <Fold title="1つずつ決める">
         <ul className="plain">
-          {KIND_LIST.filter(shown).map((kind) => (
+          {kindsFor(tool.can).map((kind) => (
             <EffectSelect
               key={kind}
               kind={kind}

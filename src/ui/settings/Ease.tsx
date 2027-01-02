@@ -7,6 +7,7 @@ import { AutoSwitch } from '../chat/Auto.tsx';
 import { useAction } from '../common/client.ts';
 import { Alert, Care, Checkbox, ConfirmDialog } from '../common/parts.tsx';
 import { AdvicePanel } from './Advice.tsx';
+import { PROJECT_PARTS } from './Groups.tsx';
 import { RangeChoice } from './Range.tsx';
 
 const CHOICES: readonly [Trust, string][] = [
@@ -51,7 +52,13 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
           </label>
         ))}
         <p className="hint">
-          どれを選んでも、初めて使うフォルダ、元に戻せない変更、マージは確認します。コマンドなどの操作を確認するかどうかは、下の「自動承認」と、「許可のルール」の項目で決まります。
+          初めは「{TRUST.plan}
+          」です。変更は、次の計画から効きます。進行中の計画は、そのまま最後まで進みます。
+        </p>
+        <p className="hint">
+          どれを選んでも、初めて使うフォルダ、元に戻せない変更、マージは確認します。コマンドなどの操作を確認するかどうかは、下の「自動承認」と、「
+          {PROJECT_PARTS.rules}
+          」の項目で決まります。
         </p>
       </fieldset>
       {asking ? (
@@ -102,8 +109,7 @@ export function AutoSection({ view, project }: { view: View; project: ProjectVie
       <div>
         <AutoSwitch view={view} project={project} />
       </div>
-      <RangeChoice project={project} plain={plain} />
-      <AdvicePanel project={project} plain={plain} />
+      {/* スイッチのふるまいを変える設定なので、スイッチのすぐ下に置く */}
       <div>
         <Checkbox
           checked={project.autoKeep === true}
@@ -116,13 +122,15 @@ export function AutoSection({ view, project }: { view: View; project: ProjectVie
           自動承認を、起動し直しても残す
         </Checkbox>
         <p className="hint">
-          自動承認をオンにしたまま終了すると、次に起動した時もオンで始まります。この設定だけでは、オンになりません。
+          初めはオフです。自動承認をオンにしたまま終了すると、次に起動した時もオンで始まります。この設定だけでは、オンになりません。
         </p>
       </div>
+      <RangeChoice project={project} plain={plain} />
+      <AdvicePanel project={project} plain={plain} />
       {asking ? (
         <ConfirmDialog
           title={`「${project.name}」の自動承認を、起動し直しても残しますか？`}
-          action="残す"
+          action="オンのまま残す"
           busy={action.busy}
           onClose={() => setAsking(false)}
           onYes={() => void set(true)}

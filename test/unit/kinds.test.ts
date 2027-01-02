@@ -9,7 +9,11 @@ import type { Scope } from '../../src/server/approvals/policy.ts';
 import {
   KIND_LIST,
   KINDS,
+  kindsFor,
+  kindText,
   loosened,
+  pushEffect,
+  pushNow,
   RANGE_NAMES,
   rangeName,
   rangeOf,
@@ -17,6 +21,7 @@ import {
   RANGES,
   readRange,
 } from '../../src/shared/range.ts';
+import { TOOL_IDS, TOOLS } from '../../src/shared/tools.ts';
 import type { AutoRange, OpKind } from '../../src/shared/types.ts';
 import { tempDir } from '../support/places.ts';
 
@@ -462,6 +467,29 @@ describe('範囲の値', () => {
     const commands = KIND_LIST.filter((k) => KINDS[k].flow !== true);
     expect(commands.length).toBeGreaterThan(0);
     for (const k of commands) expect(kinds(KINDS[k].sample), k).toContain(k);
+  });
+  test('画面に出す例も、どのツールでも、その種類に当たる', () => {
+    for (const tool of TOOL_IDS) {
+      for (const k of KIND_LIST.filter((x) => KINDS[x].flow !== true))
+        expect(kinds(kindText(k, tool).sample), `${tool} ${k}`).toContain(k);
+      expect(kindText('guard', tool).sample).toContain(TOOLS[tool].folder);
+      for (const k of KIND_LIST) expect(kindText(k, tool).about, k).not.toContain('ツール');
+    }
+    expect(kindText('guard', 'claude').about).toContain('Claude Codeが自分の許可を広げられます');
+  });
+  test('ワークフローのないツールでは、ワークフローの開始だけを出さない', () => {
+    expect(kindsFor(TOOLS.kiro.can)).toEqual(KIND_LIST);
+    expect(TOOLS.claude.can.flows).toBe(false);
+    expect(kindsFor(TOOLS.claude.can)).toEqual(KIND_LIST.filter((k) => k !== 'flow'));
+    // 計画にない作業の追加は、どのツールでも起こる。隠すと、広げた時に知らないまま任せることになる
+    expect(kindsFor(TOOLS.claude.can)).toContain('extra');
+  });
+  test('プッシュの今の扱いは、拒否がオフの時も効くことと、許可がオンの間だけのことを書く', () => {
+    const range = rangeOf({});
+    expect(pushNow(range)).toBe('プッシュ: 拒否（自動承認がオフの時も効きます）。');
+    expect(pushEffect(range)).toBe('拒否（自動承認がオフの時も）');
+    expect(pushNow({ ...range, push: 'ask' })).toBe('プッシュ: 確認（自動承認がオフの時も）。');
+    expect(pushNow({ ...range, push: 'allow' })).toContain('オンの間だけ');
   });
 });
 

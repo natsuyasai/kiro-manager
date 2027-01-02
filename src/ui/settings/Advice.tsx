@@ -214,7 +214,7 @@ export function AdvicePanel({
           ))}
         </ul>
       )}
-      {thinking ? <output>{tool}が考えています。</output> : null}
+      {thinking ? <output>{tool}が考えています…</output> : null}
       {advice?.state === 'failed' ? <Alert>{advice.why}</Alert> : null}
       {advice !== null && !thinking && advice.plan !== null ? (
         <PlanEditor

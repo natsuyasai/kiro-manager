@@ -1,6 +1,8 @@
 // 自動承認の範囲。操作の種類ごとに、確認せずに許可するか、確認するか、拒否するかを決める。
 // 記録には、選んだ範囲の名前ではなく、種類ごとの値を残す。用意した範囲の中身を後の版で変えても、
 // 使っている人の範囲が、知らない間に広がらないようにするため。
+import { named, TOOLS } from './tools.ts';
+import type { ToolId } from './tools.ts';
 import type { AutoRange, OpKind, RuleEffect } from './types.ts';
 
 export interface KindInfo {
@@ -13,6 +15,8 @@ export interface KindInfo {
   can: readonly RuleEffect[];
   /** コマンドではなく、作業の進め方の確認 */
   flow?: boolean;
+  /** ワークフローのあるツールでだけ起こる。ないツールでは、画面に出さない */
+  needsFlows?: boolean;
 }
 
 const ALL: readonly RuleEffect[] = ['allow', 'ask', 'deny'];
@@ -93,6 +97,7 @@ export const KINDS: Readonly<Record<OpKind, KindInfo>> = {
     sample: 'ワークフローの計画',
     can: NO_DENY,
     flow: true,
+    needsFlows: true,
   },
   extra: {
     name: '計画にない作業の追加',
@@ -106,6 +111,19 @@ export const KINDS: Readonly<Record<OpKind, KindInfo>> = {
 
 export const isKind = (v: string): v is OpKind => Object.hasOwn(KINDS, v);
 export const KIND_LIST: readonly OpKind[] = Object.keys(KINDS).filter(isKind);
+
+/**
+ * そのツールで起こる操作の種類。ワークフローのないツールでは、その開始だけを外す。
+ * 「計画にない作業の追加」は、どのツールでも起こるので、外さない
+ */
+export const kindsFor = (can: { flows: boolean }): OpKind[] =>
+  KIND_LIST.filter((k) => can.flows || KINDS[k].needsFlows !== true);
+
+/** 画面に出す、種類の説明と例。「ツール」は選んだツールの名前にし、設定フォルダの例もそのツールのものにする */
+export const kindText = (kind: OpKind, tool: ToolId): { about: string; sample: string } => ({
+  about: named(KINDS[kind].about, tool),
+  sample: kind === 'guard' ? `cat ${TOOLS[tool].folder}/settings.json` : KINDS[kind].sample,
+});
 
 const every = (effect: RuleEffect, but: Partial<AutoRange>): AutoRange => ({
   delete: effect,
@@ -125,6 +143,8 @@ const every = (effect: RuleEffect, but: Partial<AutoRange>): AutoRange => ({
 });
 
 export type RangeName = 'known' | 'work' | 'most';
+/** 選んでいない時の範囲 */
+export const FIRST_RANGE: RangeName = 'known';
 
 /** 用意した範囲。初めは、2.31までと同じknown */
 export const RANGES: Readonly<
@@ -176,9 +196,22 @@ export function readRange(v: Readonly<Record<string, unknown>>): AutoRange | nul
 
 /** 今の範囲。決めていない種類は、確認が残る初めの値にする */
 export const rangeOf = (p: { range?: Partial<AutoRange> }): AutoRange => ({
-  ...RANGES.known.range,
+  ...RANGES[FIRST_RANGE].range,
   ...p.range,
 });
+
+/** プッシュの今の扱い。拒否は、自動承認がオフの時も効く。許可は、オンの間だけ効く */
+const PUSH_NOW: Readonly<Record<RuleEffect, string>> = {
+  deny: '拒否（自動承認がオフの時も）',
+  ask: '確認（自動承認がオフの時も）',
+  allow: '許可（自動承認がオンの間だけ。オフの時は確認）',
+};
+/** 自動承認の説明と設定の両方に、同じ言葉で出す */
+export const pushEffect = (range: AutoRange): string => PUSH_NOW[range.push];
+export const pushNow = (range: AutoRange): string =>
+  range.push === 'deny'
+    ? 'プッシュ: 拒否（自動承認がオフの時も効きます）。'
+    : `プッシュ: ${pushEffect(range)}。`;
 
 export const sameRange = (a: AutoRange, b: AutoRange): boolean =>
   KIND_LIST.every((k) => a[k] === b[k]);
