@@ -13,6 +13,7 @@ import type {
   ActorView,
   DeletePreview,
   Finish,
+  Found,
   FlowRun,
   FlowStep,
   Job,
@@ -3011,6 +3012,15 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「{}」と入力したまま、画面を読み込み直している': (_w, text) =>
     sessionStorage.setItem('km-draft:say:j1', text),
+  画面を読み込み直す: async (w) => {
+    const old = one('.app');
+    w.reload();
+    // 作り直した画面に、初めの内容が届くまで待つ
+    await waitFor(() => {
+      if (one('.app') === old) throw new Error('画面が、まだ作り直されていません');
+      one('[role="tree"]');
+    }, SLOW);
+  },
   '読み込み直した後に出る、書きかけの文はない': async () =>
     await waitFor(() => expect(sessionStorage.getItem('km-draft:say:j1')).toBeNull()),
   ホームを開く: async (w) =>
@@ -3675,6 +3685,17 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '検索には出るが、会話の記録にはもうない発言「{}」がある': (w, text) => {
     w.client.before = [said({ id: 'gone', text, at: ago(5000) })];
+  },
+  '検索に出る記憶「{}」がある': (w, text) => {
+    const note: Found = {
+      kind: 'note',
+      id: 'm1',
+      project: 'j1',
+      projectName: 'ECサイト',
+      text,
+      at: '',
+    };
+    w.client.find = async () => await Promise.resolve({ items: [note], cut: [] });
   },
   'Ctrl＋Kを押す': async () => {
     await userEvent.keyboard('{Control>}k{/Control}');
