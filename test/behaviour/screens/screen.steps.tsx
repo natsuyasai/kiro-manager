@@ -1468,6 +1468,8 @@ export const screenSteps: Steps<ScreenWorld> = {
 
   // 計画
   'メインセッションが、計画「{}」を出している': (w, goal) => showPlan(w, leadPlan({ goal })),
+  'メインセッションが、進行中の計画への追加「{}」を出している': (w, goal) =>
+    showPlan(w, leadPlan({ goal, adds: 'n0' })),
   'メインセッションが、初めて使うフォルダでの計画「{}」を出している': (w, goal) =>
     showPlan(w, leadPlan({ goal, steps: [leadStep({ title: goal, place: null, look: look() })] })),
   'メインセッションが、プロジェクトのフォルダでの計画「{}」を出している': (w, goal) =>
