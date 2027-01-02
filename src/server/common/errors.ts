@@ -49,6 +49,9 @@ export class Bad extends Error {
   }
 }
 
+/** そのツールにない操作を頼んだ時の理由。nameは、画面でのツールの名前 */
+export const unable = (name: string): string => `この操作は、${name}では使えません`;
+
 /** メインセッションが、フォルダがなくて止まった理由 */
 export const NO_FOLDER = 'プロジェクトのフォルダが見つからない';
 /** 利用者が動かしたか、名前を変えたか、ドライブが外れている */

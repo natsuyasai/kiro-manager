@@ -2,8 +2,9 @@
 import { ASIDE_BAR } from '../../shared/aside.ts';
 import type { Aside, AsideBar, AsideSaid, Ops, ProjectView } from '../../shared/types.ts';
 import { withoutBlocks } from '../../shared/replies.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import type { Core } from '../common/core.ts';
-import { Bad, must, reasonOf } from '../common/errors.ts';
+import { Bad, must, reasonOf, unable } from '../common/errors.ts';
 import { mainId, random } from '../common/values.ts';
 import type { Session } from '../agents/talk.ts';
 import type { Actor } from '../agents/actors.ts';
@@ -107,6 +108,9 @@ export class Asides {
     const said = text.trim();
     must(said !== '', '相談の内容を入力してください。', 'text');
     must(said.length <= MAX_TEXT, `${MAX_TEXT}文字までにしてください。`, 'text');
+    // 会話を写せないツールでは、ツールに頼む前に断る
+    const tool = this.#parts.actors.running.get(mainId(project))?.tool ?? this.#core.toolOf(p);
+    must(TOOLS[tool].can.aside, `${unable(TOOLS[tool].name)}。`);
     const old = this.#all.get(project);
     must(old?.view.state !== 'thinking', '返事を待っています。');
     must(
