@@ -671,6 +671,8 @@ export class MainSession {
         watch.ended(id, tool);
       },
     });
+    // 起動した時に、ツールがエージェントの設定を書き換えた。作業と同じに、気づけるようにする
+    if (actor.note !== '') this.#core.log(p.id, 'manager', 'main', actor.note);
     watch.join(
       id,
       { dir: p.dir, cwd: p.dir },

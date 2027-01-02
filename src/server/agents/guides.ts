@@ -20,15 +20,13 @@ import type { Core } from '../common/core.ts';
 import { must, reasonOf } from '../common/errors.ts';
 import { random } from '../common/values.ts';
 import type { Parts } from '../parts.ts';
-import { ADVISER } from './actors.ts';
+import { FIXED_ADVISER } from './actors.ts';
 import { first as firstFixed, managerRuleOf, reportRuleOf, wayOf } from './fixed.ts';
 import { fixedAdvicePrompt, fixedAdviceRule, readFixedAdvice } from './fixed-prompts.ts';
 import { FIRST, mainParts, taskParts } from './prompts.ts';
 
 const MAX_ASK = 4000;
 const MAX_TALK = 40;
-/** 相談するツールの名前の初め。自動承認の相談と同じく、作業にもメインセッションにも数えない */
-const FIXED_ADVISER = `${ADVISER}fixed-`;
 const many = (n: number): string => n.toLocaleString('en-US');
 
 /** 設定で見せる例で、毎回変わる所に入れる文 */

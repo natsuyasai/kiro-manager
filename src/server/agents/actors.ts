@@ -51,6 +51,8 @@ const TEACH_EVERY = 12;
 
 /** 自動承認の範囲を相談するKiroの名前の初め */
 export const ADVISER = 'advice-';
+/** 指示の書き換えを相談するツールの名前の初め */
+export const FIXED_ADVISER = `${ADVISER}fixed-`;
 /** 作業でもメインセッションでもない、短く使うKiro */
 const isAside = (id: string): boolean => id.startsWith(LISTER) || id.startsWith(ADVISER);
 
@@ -263,11 +265,13 @@ export class Actors {
     let actor: Actor;
     const kind = id.startsWith(LISTER)
       ? 'モデルの一覧'
-      : isAside(id)
-        ? '自動承認の相談'
-        : isMain(id)
-          ? 'メインセッション'
-          : '作業';
+      : id.startsWith(FIXED_ADVISER)
+        ? '指示の書き換えの相談'
+        : isAside(id)
+          ? '自動承認の相談'
+          : isMain(id)
+            ? 'メインセッション'
+            : '作業';
     const trace = this.trace.open(kind);
     trace.note(`起動 ${name} ${plainVersion(program.version)} アプリ ${VERSION}`);
     const setup = { ...this.#setupOf(tool), ...(hooks ? {} : { hooks: false }) };
