@@ -6,6 +6,7 @@ import type { ToolId } from '../../shared/tools.ts';
 import type { View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Care, ConfirmDialog, Modal } from '../common/parts.tsx';
+import { APP_PARTS } from './Groups.tsx';
 
 const versionOf = (view: View, id: ToolId): string | undefined =>
   view.tools.find((t) => t.id === id)?.version;
@@ -104,7 +105,7 @@ export function FirstTool({ view }: { view: View }): ReactNode {
           前の版で、メインセッションやワークスペースごとに選んだツールは使わなくなり、ここで選んだツールにそろいます。進行中の会話は、次の応答から、記録を引き継いだ新しいセッションで続けます。
         </p>
       )}
-      <p className="hint">あとから、アプリ設定の「ツールとモデル」で変えられます。</p>
+      <p className="hint">後から、アプリ設定の「{APP_PARTS.tool}」で変えられます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions end">
         <Button
@@ -136,10 +137,11 @@ export function AppToolSection({ view }: { view: View }): ReactNode {
   };
   return (
     <section className="stack" aria-label="使うツール">
+      <h2>使うツール</h2>
       <Choices
         view={view}
         now={now}
-        legend="使うツール"
+        legend="会話を進めるツール"
         disabled={action.busy}
         onPick={(tool) => (now === undefined ? void change(tool) : setNext(tool))}
       />

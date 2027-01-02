@@ -6,6 +6,7 @@ import {
   effortLabel,
   effortLocked,
   EFFORTS,
+  FIRST_PICK,
   FOLLOW,
   followText,
   modelLabel,
@@ -20,6 +21,7 @@ import { FIRST_TOOL, TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { KiroPick, ModelItem, View } from '../../shared/types.ts';
 import { useAction } from './client.ts';
+import { APP_PARTS } from '../settings/Groups.tsx';
 import { Alert, Button, Care } from './parts.tsx';
 
 /** 一覧をツールから受け取るボタン。againなら、もう一度受け取る */
@@ -158,8 +160,7 @@ export function ModelPicker({
   );
 }
 
-export const MODEL_HINT =
-  'エフォートは、考える深さです。高いほど時間と利用量を多く使います。変更は、次の応答から効きます。既定は、「アプリ設定」の「ツールとモデル」で変えられます。';
+export const MODEL_HINT = `エフォートは、考える深さです。高いほど時間と利用量を多く使います。変更は、次の応答から効きます。既定は、「アプリ設定」の「${APP_PARTS.tool}」で変えられます。`;
 
 /** 詳細に出す、1つ分の欄 */
 export function ModelSection({
@@ -245,6 +246,10 @@ export function StandardSection({
       <h2>既定のモデルとエフォート</h2>
       <p className="mut">
         メインセッションやワークスペースで選んでいない時に使います。全プロジェクトで共通です。
+        {auto
+          ? `初めは、モデルがAuto、エフォートが${effortLabel(FIRST_PICK.effort)}です。`
+          : `初めは「${followText(tool)}」です。`}
+        変更は、選んでいない所の、次の応答から効きます。
       </p>
       <div className="model-pick">
         <div>

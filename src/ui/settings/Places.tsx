@@ -33,6 +33,7 @@ import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
 import { Groups, PROJECT_PARTS } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
 import { AutoSection, TrustChoice } from './Ease.tsx';
+import { AskingGuide } from './SettingsPage.tsx';
 import { toolOf, ToolScope } from '../common/tool.tsx';
 import { ProjectMemory } from './Memory.tsx';
 import { isOwn, placeSpot, spots } from '../common/select.ts';
@@ -91,11 +92,12 @@ function PlaceRow({
           </dl>
           <Alert>{action.error}</Alert>
           <div className="actions">
-            <Button label={`${place.name}で新しいセッションを追加`} onClick={onSession}>
-              新しいセッションを追加
-            </Button>
             <Button label={`${place.name}の設定を編集`} onClick={() => setInput(inputOf(place))}>
               設定を編集
+            </Button>
+            {/* 作業を始めるボタン。設定ではないので、設定の編集より後ろに置く */}
+            <Button label={`${place.name}で新しいセッションを追加`} onClick={onSession}>
+              新しいセッションを追加
             </Button>
             {place.disk.found ? <MoveButton project={project} place={place} /> : null}
             <span className="far" />
@@ -107,7 +109,11 @@ function PlaceRow({
               使用許可を取り消す
             </Button>
           </div>
-          <ModelPicker key={tool} target={{ ...target, pick: place.pick }} view={view} />
+          {/* ワークスペースの数だけ並ぶ。同じ名前の区画を増やさないよう、見出しだけを付ける */}
+          <div className="stack">
+            <h3>モデルとエフォート</h3>
+            <ModelPicker key={tool} target={{ ...target, pick: place.pick }} view={view} />
+          </div>
           {TOOLS[tool].can.agents ? (
             <AgentPicker target={{ ...target, agent: place.agent }} headed />
           ) : null}
@@ -272,7 +278,7 @@ function ProjectName({ view, project }: { view: View; project: ProjectView }): R
   const others = view.projects.filter((p) => p.id !== id);
   const folder = folderOf(project.dir);
   return (
-    <section className="stack" aria-label="プロジェクトの名前">
+    <section className="stack" aria-label="プロジェクトの名前とフォルダ">
       <h2>プロジェクトの名前とフォルダ</h2>
       <p className="mut">メインセッションは、プロジェクトのフォルダで動きます。</p>
       <Rename
@@ -338,7 +344,10 @@ function MainPart({ view, project }: { view: View; project: ProjectView }): Reac
       </p>
       <LoadModels tool={tool} again={view.models[tool] !== undefined} />
       <div className="box stack">
-        <ModelPicker key={tool} target={{ ...target, pick: project.pick }} view={view} />
+        <div className="stack">
+          <h3>モデルとエフォート</h3>
+          <ModelPicker key={tool} target={{ ...target, pick: project.pick }} view={view} />
+        </div>
         {TOOLS[tool].can.agents ? (
           <AgentPicker target={{ ...target, agent: project.agent }} headed />
         ) : null}
@@ -447,6 +456,7 @@ export function ProjectSettings({
           [
             PROJECT_PARTS.trust,
             <>
+              <AskingGuide tool={toolOf(view, project)} />
               <TrustChoice project={project} />
               <ToolScope tool={toolOf(view, project)}>
                 <AutoSection view={view} project={project} />
@@ -495,17 +505,23 @@ export function ProjectSettings({
             PROJECT_PARTS.data,
             <>
               <ProjectName view={view} project={project} />
-              {areas.length === 0 ? null : (
-                <section className="stack" aria-label="不要なデータの削除">
-                  <h2>不要なデータの削除</h2>
-                  <p className="mut">完了した作業の、作業用コピーと変更前のバックアップです。</p>
-                  <ul className="plain">
-                    {areas.map((a) => (
-                      <Cleanup key={a.id} area={a} name={name(a)} />
-                    ))}
-                  </ul>
-                </section>
-              )}
+              <section className="stack" aria-label="不要なデータの削除">
+                <h2>不要なデータの削除</h2>
+                {areas.length === 0 ? (
+                  <p className="mut">
+                    削除できるデータは、ありません。完了した作業の、作業用コピーと変更前のバックアップが、ここに出ます。
+                  </p>
+                ) : (
+                  <>
+                    <p className="mut">完了した作業の、作業用コピーと変更前のバックアップです。</p>
+                    <ul className="plain">
+                      {areas.map((a) => (
+                        <Cleanup key={a.id} area={a} name={name(a)} />
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
               <Remove project={project} onGone={onGone} />
             </>,
           ],

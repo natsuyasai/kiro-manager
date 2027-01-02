@@ -1002,6 +1002,8 @@ export const screenSteps: Steps<ScreenWorld> = {
       areas: [area(), area({ id: 'f2', place: homeId('j1'), mode: 'plain', branch: '' })],
     }));
   },
+  '作業用コピーと変更前のバックアップは、1つも残っていない': (w) =>
+    w.client.change((v) => ({ ...v, areas: [] })),
   '不要なデータの一覧は「{}」になる': async (w, names) =>
     await waitFor(() => {
       const box = w.canvas.getByRole('region', { name: '不要なデータの削除' });
@@ -3926,6 +3928,8 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.click(
       await w.canvas.findByRole('checkbox', { name: /^Claude Codeのhooksを使う/ }),
     ),
+  'Claude Codeのhooksの設定は、まだアプリに伝わっていない': async () =>
+    await expect(sent('setSettings')).toEqual([]),
   'Claude Codeのhooksの設定「オン」が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('setSettings')).toEqual([{ claudeHooks: true }])),
   // コードの索引

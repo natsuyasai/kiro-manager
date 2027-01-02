@@ -4,6 +4,7 @@ import { KEY_HINT } from '../../shared/keys.ts';
 import { MAX_AT_ONCE } from '../../shared/plan.ts';
 import { standardFor } from '../../shared/models.ts';
 import { hooksOn, TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import type { Ops, SendKey, Theme, View } from '../../shared/types.ts';
 import { AppToolSection } from './AppTool.tsx';
 import { GuideSection } from './Guides.tsx';
@@ -16,7 +17,16 @@ import type { Action } from '../common/client.ts';
 import { StandardSection } from '../common/Models.tsx';
 import { appTool } from '../common/tool.tsx';
 import { FolderField } from '../common/FolderField.tsx';
-import { Alert, Button, Care, Checkbox, Fold, megabytes, PathText } from '../common/parts.tsx';
+import {
+  Alert,
+  Button,
+  Care,
+  Checkbox,
+  ConfirmDialog,
+  Fold,
+  megabytes,
+  PathText,
+} from '../common/parts.tsx';
 
 const RULES: readonly [string, string][] = [
   [
@@ -33,11 +43,11 @@ const RULES: readonly [string, string][] = [
   ],
   [
     'コマンド',
-    '許可のルールに合うもののほかは、毎回確認し、回答するまで待ちます。許可したコマンドがワークスペースの外で行う操作は、防げません。',
+    'フォルダの中を読むだけと分かるコマンドと、許可のルールに合うもののほかは、毎回確認し、回答するまで待ちます。許可したコマンドがワークスペースの外で行う操作は、防げません。',
   ],
   [
     '自動承認',
-    'プロジェクトごとにオンにできます。どこまで確認せずに進めるかは、「プロジェクト設定」の「任せ方と自動承認」で、操作の種類ごとに決めます。初めは、知っているコマンドを、ワークスペースの中だけで使う時に限ります。',
+    `プロジェクトごとにオンにできます。どこまで確認せずに進めるかは、「プロジェクト設定」の「${PROJECT_PARTS.trust}」で、操作の種類ごとに決めます。初めは、知っているコマンドを、ワークスペースの中だけで使う時に限ります。`,
   ],
   [
     '許可のルール',
@@ -45,7 +55,7 @@ const RULES: readonly [string, string][] = [
   ],
   [
     'プッシュとマージ',
-    'このアプリは行いません。セッションからのプッシュは、初めは拒否します。「プロジェクト設定」の「任せ方と自動承認」にある「1つずつ決める」で変えられます。',
+    `このアプリは行いません。セッションからのプッシュは、初めは拒否します。自動承認がオフの時も拒否します。「プロジェクト設定」の「${PROJECT_PARTS.trust}」にある「1つずつ決める」で、プロジェクトごとに変えられます。`,
   ],
 ];
 
@@ -55,7 +65,7 @@ const SHORTCUTS: readonly [string, string][] = [
   ['F6', '確認が必要な、いちばん古いカードへ移る'],
   ['Shift+F6', '右の「依頼と作業」の一覧へ移る'],
   ['↑ ↓', '左のツリー、会話の発言、右の一覧で、前後へ移る'],
-  ['Esc', '窓やメニューを閉じる。入力欄では、返信先を取り消す'],
+  ['Esc', '窓やメニューを閉じる。入力欄では、返信をキャンセル'],
 ];
 const KEYS: readonly SendKey[] = ['enter', 'ctrl-enter'];
 const COUNTS = Array.from({ length: MAX_AT_ONCE }, (_, i) => i + 1);
@@ -171,6 +181,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           items={themes()}
           now={s.theme}
           line
+          hint={`初めは「${themes().find(([t]) => t === 'system')?.[1] ?? ''}」です。`}
           onPick={(theme) => void action.run('setTheme', { theme })}
         />
         <Pick
@@ -178,7 +189,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           name="sendKey"
           items={KEYS.map((k) => [k, KEY_HINT[k]] as const)}
           now={s.sendKey}
-          hint="日本語の変換を確定するEnterでは、どちらの設定でも送信しません。"
+          hint={`初めは「${KEY_HINT.enter}」です。日本語の変換を確定するEnterでは、どちらの設定でも送信しません。`}
           onPick={(sendKey) => void action.run('setSettings', { sendKey })}
         />
         <Alert>{action.error}</Alert>
@@ -204,6 +215,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
 function Ability({
   name,
   checked,
+  about = '',
   first,
   busy,
   label,
@@ -212,6 +224,8 @@ function Ability({
 }: {
   name: string;
   checked: boolean;
+  /** その機能が何かを、ひとことで。名前だけでは分からないものに付ける */
+  about?: string;
   /** 初めの値 */
   first: boolean;
   busy: boolean;
@@ -226,8 +240,28 @@ function Ability({
         {label}
       </Checkbox>
       <p className="mut">
-        初めは{first ? 'オン' : 'オフ'}です。{children}
+        {about}初めは{first ? 'オン' : 'オフ'}です。{children}
       </p>
+    </section>
+  );
+}
+
+/** 同時に実行する作業の数。保存できなかった時は、この欄のすぐ下に出す */
+function AtOnce({ now }: { now: number }): ReactNode {
+  const action = useAction();
+  return (
+    <section className="stack" aria-label="同時に実行する作業">
+      <h2>同時に実行する作業</h2>
+      <Pick
+        legend="同時に実行する作業の数（全プロジェクトの合計）"
+        name="max"
+        items={COUNTS.map((n) => [n, `${n}つ`] as const)}
+        now={now}
+        line
+        hint="初めは2つです。変更は、次に開始する作業から効きます。実行中の作業は停止しません。増やすと、並んで進む分だけ利用量が速く増え、PCの動作も重くなります。"
+        onPick={(max) => void action.run('setSettings', { max })}
+      />
+      <Alert>{action.error}</Alert>
     </section>
   );
 }
@@ -238,6 +272,13 @@ function ToolPart({ view, action }: { view: View; action: Action }): ReactNode {
   const id = appTool(view);
   const { name, can, folder } = TOOLS[id];
   const set = (change: Ops['setSettings']): void => void action.run('setSettings', change);
+  /** Claude Codeのhooksをオンにする前に、確かめている */
+  const [asking, setAsking] = useState(false);
+  const turnOn = async (): Promise<void> => {
+    if ((await action.run('setSettings', { claudeHooks: true })) !== null) setAsking(false);
+  };
+  /** hooksが何かを、初めに書く */
+  const hooksAre = `hooksは、決まった時（操作の前後など）に、${name}が自動で実行するコマンドの設定です。`;
   return (
     <>
       <AppToolSection view={view} />
@@ -248,18 +289,7 @@ function ToolPart({ view, action }: { view: View; action: Action }): ReactNode {
         pick={standardFor(id, s)}
         models={view.models[id] ?? null}
       />
-      <section className="stack" aria-label="同時に実行する作業">
-        <h2>同時に実行する作業</h2>
-        <Pick
-          legend="同時に実行する作業の数（全プロジェクトの合計）"
-          name="max"
-          items={COUNTS.map((n) => [n, `${n}つ`] as const)}
-          now={s.max}
-          line
-          hint="初めは2つです。増やすと、並んで進む分だけ利用量が速く増え、PCの動作も重くなります。"
-          onPick={(max) => set({ max })}
-        />
-      </section>
+      <AtOnce now={s.max} />
       <section className="stack" aria-label={`${name}の機能`}>
         <h2>{name}の機能</h2>
         <p className="mut">
@@ -270,10 +300,15 @@ function ToolPart({ view, action }: { view: View; action: Action }): ReactNode {
           <Ability
             name={`${name}のhooks`}
             checked={hooksOn(id, s)}
+            about={hooksAre}
             first={false}
             busy={action.busy}
             label={`${name}のhooksを使う`}
-            onChange={(claudeHooks) => set({ claudeHooks })}
+            onChange={(on) => {
+              // 確認が減るほうに変える時だけ、何が起きるかを確かめる
+              if (on) setAsking(true);
+              else set({ claudeHooks: false });
+            }}
           >
             オンにすると、フォルダの {folder}{' '}
             の設定、ユーザー全体の設定、プラグインのhooksが、確認なしで実行されます。
@@ -282,15 +317,21 @@ function ToolPart({ view, action }: { view: View; action: Action }): ReactNode {
           <Ability
             name={`${name}のhooks`}
             checked={hooksOn(id, s)}
+            about={hooksAre}
             first
             busy={action.busy}
             label={`${name}のhooksを使う`}
             onChange={(hooks) => set({ hooks })}
           >
-            オンの間は、ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます。
+            オンの間は、フォルダの {folder}{' '}
+            の設定と、ユーザー全体のhooksが、確認なしで実行されます。
           </Ability>
         )}
-        {id === 'claude' ? <ClaudeHooksNote /> : null}
+        {id === 'claude' ? (
+          <Care>
+            <ClaudeHooksNote />
+          </Care>
+        ) : null}
         {can.backs ? (
           <Ability
             name="時間のかかるコマンド"
@@ -315,7 +356,25 @@ function ToolPart({ view, action }: { view: View; action: Action }): ReactNode {
             関数や型の名前から、定義や使われている所を探せるようになります。ワークスペースの中を探す操作は、確認なしで実行されます。
           </Ability>
         ) : null}
-        <Alert>{action.error}</Alert>
+        {asking ? null : <Alert>{action.error}</Alert>}
+        {asking ? (
+          <ConfirmDialog
+            title={`${name}のhooksを使いますか？`}
+            action="hooksを使う"
+            busy={action.busy}
+            onClose={() => setAsking(false)}
+            onYes={() => void turnOn()}
+          >
+            <p>
+              オンにすると、フォルダの {folder}{' '}
+              の設定、ユーザー全体の設定、プラグインのhooksが、確認なしで実行されます。どのプロジェクトのフォルダのhooksも動きます。
+            </p>
+            <Care>
+              <ClaudeHooksNote />
+            </Care>
+            <Alert>{action.error}</Alert>
+          </ConfirmDialog>
+        ) : null}
       </section>
     </>
   );
@@ -341,8 +400,8 @@ function DataPart({ view }: { view: View }): ReactNode {
           now={s.wtRoot}
           hint={
             onWindows()
-              ? 'Gitの作業用コピーを、この中に作成します。パスが長いと失敗することがあるため、短いパスをお勧めします。'
-              : 'Gitの作業用コピーを、この中に作成します。'
+              ? 'Gitの作業用コピーを、この中に作成します。今ある作業用コピーは移動しません。パスが長いと失敗することがあるため、短いパスをお勧めします。'
+              : 'Gitの作業用コピーを、この中に作成します。今ある作業用コピーは移動しません。'
           }
         />
       </section>
@@ -365,12 +424,31 @@ function DataPart({ view }: { view: View }): ReactNode {
   );
 }
 
-/** Claude Codeのhooksをオンにすると、何が起きるか。初めはオフ */
+/** Claude Codeのhooksをオンにすると、何が起きるか。初めはオフ。欄と、オンにする前の窓に、同じ文を出す */
 function ClaudeHooksNote(): ReactNode {
   return (
-    <Care>
+    <>
       hooksは、このアプリの確認を通らずにコマンドを動かせます。このアプリが許可した操作を、別の内容に変えて実行することもできます。変えられた時は、実行の後で、会話と許可の履歴に出します。止めることはできません。このアプリが拒否した操作は、hooksが許可しても動きません。プラグインのhooksだけを外すことはできません。
-    </Care>
+    </>
+  );
+}
+
+/** 任せ方、自動承認、範囲、ルールが、どう組み合わさるか。アプリ設定とプロジェクト設定の両方に、同じものを出す */
+export function AskingGuide({ tool }: { tool: ToolId }): ReactNode {
+  const { can } = TOOLS[tool];
+  return (
+    <Fold title="確認と許可の進め方">
+      <section aria-label="確認と許可の進め方">
+        <dl>
+          {RULES.filter(([name]) => can.flows || name !== 'ワークフロー').map(([name, text]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </Fold>
   );
 }
 
@@ -384,7 +462,6 @@ export function SettingsPage({
 }): ReactNode {
   const look = useAction();
   const run = useAction();
-  const { can } = TOOLS[appTool(view)];
   /** 開いているプロジェクト。送信する全文の例と、書き換えの相談に使う */
   const opened = view.projects.find((p) => p.id === project);
   return (
@@ -400,20 +477,7 @@ export function SettingsPage({
             APP_PARTS.rules,
             <>
               <RuleSection view={view} project={null} tryIn={project} />
-              <Fold title="確認と許可の進め方">
-                <section aria-label="確認と許可の進め方">
-                  <dl>
-                    {RULES.filter(([name]) => can.flows || name !== 'ワークフロー').map(
-                      ([name, text]) => (
-                        <div key={name}>
-                          <dt>{name}</dt>
-                          <dd>{text}</dd>
-                        </div>
-                      ),
-                    )}
-                  </dl>
-                </section>
-              </Fold>
+              <AskingGuide tool={appTool(view)} />
             </>,
           ],
           [

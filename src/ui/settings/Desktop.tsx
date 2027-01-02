@@ -65,7 +65,7 @@ export function NotifySection(): ReactNode {
     <section className="stack" aria-label="デスクトップ通知">
       <h2>デスクトップ通知</h2>
       <p>
-        画面を見ていない時に、確認が必要になったことと、作業の完了や停止を知らせます。設定は、このブラウザーだけに効きます。
+        画面を見ていない時に、確認が必要になったことと、作業の完了や停止を知らせます。初めはオフです。設定は、このブラウザーだけに効きます。
       </p>
       {permission === 'none' ? (
         <Care>このブラウザーでは、デスクトップ通知を使えません。</Care>
@@ -85,7 +85,7 @@ export function NotifySection(): ReactNode {
             通知をオンにする
           </Button>
         )}
-        <output>{on ? 'オンです。' : ''}</output>
+        <output>{on ? '今はオンです。' : '今はオフです。'}</output>
       </div>
       {on ? (
         <Checkbox checked={names} onChange={(next) => notifier.setNames(next)}>

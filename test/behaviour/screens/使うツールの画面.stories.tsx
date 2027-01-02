@@ -63,7 +63,7 @@ export const 選んだツールがPCになければ_アプリ設定で先に伝�
   '使うツールの画面',
   '選んだツールがPCになければ、止まることをアプリ設定で先に伝える',
 );
-export const ClaudeCodeのhooksは_初めはオフで_読んでからオンにできる = scenario(
+export const ClaudeCodeのhooksは_初めはオフで_窓で確かめてからオンにする = scenario(
   '使うツールの画面',
-  'Claude Codeのhooksは、初めはオフで、何が起きるかを読んでからオンにできる',
+  'Claude Codeのhooksは、初めはオフで、何が起きるかを窓で確かめてからオンにする',
 );
