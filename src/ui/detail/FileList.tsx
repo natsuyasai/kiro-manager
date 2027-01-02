@@ -122,7 +122,7 @@ function Reader({
       await navigator.clipboard.writeText(content?.path ?? '');
       setCopied(true);
     } catch {
-      setError('コピーできませんでした。パスを選んでコピーしてください。');
+      setError('コピーできませんでした。パスを選択してコピーしてください');
     }
   };
   return (

@@ -20,10 +20,10 @@ export type StepLook = FlowStep['state'] | 'asking' | 'mute' | 'unrun' | 'cut' |
 export const LOOK_LABEL: Record<StepLook, string> = {
   ...FLOW_LABEL,
   asking: '許可待ち',
-  mute: '知らせなし',
+  mute: '応答なし',
   unrun: '実行せず',
   cut: '途中で停止',
-  lost: '結果の知らせなし',
+  lost: '結果が届いていない',
 };
 
 /** 全体が終わった後は、途中のまま残った段を「実行中」と見せない */

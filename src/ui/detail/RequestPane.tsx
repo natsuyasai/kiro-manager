@@ -14,7 +14,7 @@ import type { Selected } from '../common/select.ts';
 import type { Work } from '../common/works.ts';
 import { OlderNote, useOlder } from './older.tsx';
 import { TalkFoot, TalkLog } from './Talk.tsx';
-import { Inside, RequestActs, RequestFacts } from './Works.tsx';
+import { Inside, Outcome, RequestActs, RequestFacts } from './Works.tsx';
 
 /** いちばん下を見ているとみなす幅 */
 const NEAR = 40;
@@ -52,12 +52,14 @@ function partnersOf(view: View, tasks: readonly TaskView[], chosen: string | nul
   return [
     ...sessions.flatMap((task): Partner[] => {
       const live = isLive(task.state);
-      const steps = stepsOf(view, task).filter((s) => s.state === 'running');
+      const steps = stepsOf(view, task).filter(
+        (s) => s.state === 'running' || chosen === `${task.id}:${s.id}`,
+      );
       return [
         ...steps.map((step) => ({
           key: `${task.id}:${step.id}`,
           name: `${task.title}（段「${step.title}」）`,
-          live,
+          live: live && step.state === 'running',
           task,
           step,
         })),
@@ -190,6 +192,7 @@ export function RequestPane({
   top,
   onOpen,
   onShow,
+  onModel,
 }: {
   view: View;
   project: ProjectView;
@@ -198,6 +201,8 @@ export function RequestPane({
   top: ReactNode;
   onOpen: (task: string) => void;
   onShow: (now: Selected, turn?: string) => void;
+  /** 作業のモデルを選ぶ所を開く */
+  onModel: (task: TaskView) => void;
 }): ReactNode {
   /** 選ぶか書き始めるまでは、動いているセッションを追いかける */
   const [chosen, setChosen] = useState<string | null>(null);
@@ -222,6 +227,7 @@ export function RequestPane({
           <RequestFacts view={view} work={work} />
         </p>
         <div className="request-steps">
+          <Outcome work={work} />
           <Inside view={view} work={work} onOpen={onOpen} />
         </div>
         <RequestActs project={project} work={work} onShow={onShow} />
@@ -249,7 +255,18 @@ export function RequestPane({
         {task === undefined ? (
           <MainFoot key={work.id} project={project} work={work} />
         ) : (
-          <TalkFoot key={partner.key} view={view} task={task} step={step} />
+          <TalkFoot
+            key={task.id}
+            view={view}
+            task={task}
+            step={step}
+            onModel={() => onModel(task)}
+            onward={{
+              text: '続きは、メインセッションに送信します。',
+              action: 'メインセッションに切り替える',
+              go: () => setChosen(MAIN),
+            }}
+          />
         )}
       </div>
     </section>

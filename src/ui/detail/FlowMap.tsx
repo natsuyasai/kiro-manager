@@ -85,7 +85,7 @@ function Step({
   const use = task.act?.stepUses.find((u) => u.title === step.title)?.use;
   const facts = [
     took === '' ? '' : going ? `開始から${took}` : `かかった時間 ${took}`,
-    muted === null || silent ? '' : `最後の知らせ ${duration(muted)}前`,
+    muted === null || silent ? '' : `最後の応答 ${duration(muted)}前`,
     step.round === undefined ? '' : `${step.round}回目`,
     step.loop === true ? '繰り返す段' : '',
     step.lead === true ? `${name}が、計画の段を並べる段` : '',
@@ -146,12 +146,12 @@ function Sign({
   if (silence !== null)
     return (
       <Care>
-        {duration(silence.ms)}、{name}から知らせがありません。{silence.answer}
+        {duration(silence.ms)}、{name}から応答がありません。{silence.answer}
         続くようなら、停止してから再開してください。
       </Care>
     );
   if (sign === undefined || run.state !== 'running') return null;
-  return <p className="mut">最後の知らせ: {duration(now - Date.parse(sign.heard))}前</p>;
+  return <p className="mut">最後の応答: {duration(now - Date.parse(sign.heard))}前</p>;
 }
 
 export function FlowMap(props: Props): ReactNode {
@@ -174,7 +174,9 @@ export function FlowMap(props: Props): ReactNode {
           {waits ? '開始を待っています' : silent ? LOOK_LABEL.mute : FLOW_LABEL[run.state]}
         </StatusChip>
         <span>{doneText(run)}</span>
-        {took === '' ? null : <span className="mut">{over ? `かかった時間 ${took}` : took}</span>}
+        {took === '' ? null : (
+          <span className="mut">{over ? `かかった時間 ${took}` : `開始から${took}`}</span>
+        )}
       </div>
       {waits ? (
         <p className="mut">

@@ -34,7 +34,13 @@ export const STATE_LABEL: Record<TaskState, string> = {
 export const KIND_LABEL: Record<TaskKind, string> = {
   agree: '共通仕様を決める',
   work: 'ファイルを変更する',
-  research: '調査だけ（変更しない）',
+  research: '調査だけ（ファイルを変更しない）',
+};
+/** 札など、狭い所での短い呼び方 */
+export const KIND_SHORT: Record<TaskKind, string> = {
+  agree: KIND_LABEL.agree,
+  work: 'ファイルを変更',
+  research: '調査だけ',
 };
 
 const LIVE: ReadonlySet<TaskState> = new Set(['preparing', 'running']);

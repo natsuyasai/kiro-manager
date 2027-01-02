@@ -1,16 +1,16 @@
 // 詳細の「ターミナル」。フォルダを選んで開き、自分でコマンドを実行する。
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { HOME_NAME } from '../../shared/places.ts';
 import type { ProjectView, TermView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Care, IconButton, PathText } from '../common/parts.tsx';
+import { Alert, Button, Care, ConfirmDialog, IconButton, PathText } from '../common/parts.tsx';
 import { TermScreen } from './TermScreen.tsx';
 import { termNames } from './term-names.ts';
 
 /** プロジェクトのフォルダを選んだ時の値 */
-const HOME = '';
+export const HOME = '';
 
 export const termsOf = (view: View, project: ProjectView): TermView[] =>
   view.terms.filter((t) => t.project === project.id);
@@ -20,8 +20,10 @@ export function Terms({
   project,
   picked,
   shell: chosen,
+  place,
   onPick,
   onShell,
+  onPlace,
 }: {
   view: View;
   project: ProjectView;
@@ -29,11 +31,13 @@ export function Terms({
   picked: string | null;
   /** 選んだシェル。なければ、初めのもの */
   shell: string | null;
+  /** 選んだワークスペース。空なら、プロジェクトのフォルダ */
+  place: string;
   onPick: (id: string | null) => void;
   onShell: (name: string) => void;
+  onPlace: (place: string) => void;
 }): ReactNode {
   const action = useAction();
-  const [place, setPlace] = useState(HOME);
   const terms = termsOf(view, project);
   const names = termNames(terms, view.shells[0]);
   const shell = view.shells.find((s) => s === chosen) ?? view.shells[0] ?? null;
@@ -48,13 +52,35 @@ export function Terms({
     });
     if (made !== null) onPick(made.id);
   };
+  const box = useRef<HTMLElement>(null);
+  /** 閉じるかを確かめているターミナル */
+  const [asking, setAsking] = useState<TermView | null>(null);
+  /** ここで閉じた。なくなったら、キーボードの位置を決める */
+  const closed = useRef<string | null>(null);
+  const close = async (id: string): Promise<void> => {
+    closed.current = id;
+    const ok = await action.run('closeTerm', { id });
+    setAsking(null);
+    if (ok === null) closed.current = null;
+  };
+  useEffect(() => {
+    if (closed.current === null || asking !== null || terms.some((t) => t.id === closed.current))
+      return;
+    closed.current = null;
+    // 残りがあれば、今見ているものの名前へ。なければ、開くボタンへ
+    const at = box.current;
+    (
+      at?.querySelector<HTMLElement>('.term-tabs .tab[aria-pressed="true"]') ??
+      at?.querySelector<HTMLElement>('.term-open .button')
+    )?.focus();
+  }, [terms, asking]);
   return (
-    <section className="terms" aria-label="ターミナル">
+    <section className="terms" aria-label="ターミナル" ref={box}>
       <div className="stack">
         <div className="term-open">
           <label className="send-to">
             開くフォルダ
-            <select value={at?.id ?? HOME} onChange={(e) => setPlace(e.target.value)}>
+            <select value={at?.id ?? HOME} onChange={(e) => onPlace(e.target.value)}>
               <option value={HOME}>{HOME_NAME}</option>
               {places.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -99,7 +125,7 @@ export function Terms({
                 </button>
                 <IconButton
                   label={`ターミナル「${names.get(t.id) ?? ''}」を閉じる`}
-                  onClick={() => void action.run('closeTerm', { id: t.id })}
+                  onClick={() => (t.over === null ? setAsking(t) : void close(t.id))}
                 >
                   <X size={16} aria-hidden="true" />
                 </IconButton>
@@ -114,8 +140,20 @@ export function Terms({
       {now === undefined ? null : <TermScreen key={now.id} term={now} focus={now.id === picked} />}
       <p className="mut small-text">
         自分で操作する{now === undefined ? 'ターミナル' : now.shell}
-        です。打ったコマンドは、確認なしでこのPCで動きます。許可のルールと自動承認は、セッションのコマンドにだけ効きます。
+        です。打ったコマンドは、確認なしでこのPCで動きます。許可のルールと自動承認は、セッションのコマンドにだけ効きます。Shift+F6で、ターミナルの外へ移ります。
       </p>
+      {asking === null ? null : (
+        <ConfirmDialog
+          title={`ターミナル「${names.get(asking.id) ?? ''}」を閉じますか？`}
+          action="ターミナルを閉じる"
+          danger
+          busy={action.busy}
+          onYes={() => void close(asking.id)}
+          onClose={() => setAsking(null)}
+        >
+          <p>中で動いているコマンドも終わります。</p>
+        </ConfirmDialog>
+      )}
     </section>
   );
 }

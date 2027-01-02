@@ -1,5 +1,5 @@
 // コンテキスト使用量とクレジットの見せ方と、メインセッションを新しくする決まり。
-import { FIRST_TOOL } from './tools.ts';
+import { FIRST_TOOL, TOOLS } from './tools.ts';
 import type { ToolId } from './tools.ts';
 import type { ContextKind, CutShort, KiroChat, SandboxState } from './types.ts';
 
@@ -43,14 +43,17 @@ export interface ChatNow {
   sandbox: SandboxState | null;
 }
 
-export const PART_LABEL: Record<ContextKind, string> = {
-  files: '初めに読む文書（KiroのsteeringやClaude CodeのCLAUDE.mdなど）',
-  tools: '道具の説明',
+const PART_LABEL: Record<ContextKind, string> = {
+  files: '初めに読む文書',
+  tools: '使える操作の説明',
   memory: '記憶',
   replies: '返事と操作',
   sent: '渡した文',
   read: '読んだファイル',
 };
+/** 使用量の内訳の名前。初めに読む文書は、そのツールが読むものを添える */
+export const partLabel = (kind: ContextKind, tool: ToolId): string =>
+  kind === 'files' ? `${PART_LABEL.files}（${TOOLS[tool].rules} など）` : PART_LABEL[kind];
 
 export const SANDBOX_LABEL: Record<SandboxState, string> = {
   active: '有効。コマンドは、ツールの隔離の中で動きます',

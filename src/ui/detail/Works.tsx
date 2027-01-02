@@ -246,6 +246,19 @@ export function RequestFacts({ view, work }: { view: View; work: Work }): ReactN
   );
 }
 
+/** 終わった依頼の結果。終わっていないか、書くことがなければ何も出さない */
+export function Outcome({ work }: { work: Work }): ReactNode {
+  const { job, tasks } = work;
+  if (!isOver(work)) return null;
+  const result = job?.result ?? '';
+  return (
+    <>
+      {result === '' ? null : <p className="work-result">{result}</p>}
+      {tasks.length === 0 ? <p className="mut">メインセッションだけで進めた依頼です。</p> : null}
+    </>
+  );
+}
+
 const isOver = ({ state }: Work): boolean => state === 'done' || state === 'merge';
 
 /** 依頼1つ。押すと、その場でやり取りできるページが開く。作業をたたんでも、今の作業は分かる */
@@ -264,7 +277,7 @@ function RequestWork({
   open: boolean;
   onToggle: (open: boolean) => void;
 }): ReactNode {
-  const { title, tasks, at, job } = work;
+  const { title, tasks, at } = work;
   const steps = progressOf(work, view);
   const over = isOver(work);
   const doing = tasks.filter((t) => isLive(t.state)).map((t) => t.title);
@@ -303,13 +316,8 @@ function RequestWork({
         </button>
       </div>
       <div className="work-in" hidden={!open}>
-        {over && job?.result !== undefined && job.result !== '' ? (
-          <p className="work-result">{job.result}</p>
-        ) : null}
+        <Outcome work={work} />
         <Inside view={view} work={work} onOpen={onOpen} />
-        {tasks.length === 0 && over ? (
-          <p className="mut">メインセッションだけで進めた依頼です。</p>
-        ) : null}
       </div>
       <RequestActs project={project} work={work} onShow={onShow} />
     </section>

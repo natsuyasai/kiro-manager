@@ -62,6 +62,8 @@ class Acting extends FakeClient {
   /** 答えた後に、すぐに届く次の許可 */
   next: Ask | null = null;
   text = DIFF;
+  /** 差分を読み込めない */
+  noDiff = false;
   /** 削除する前に見せるもの */
   loss = deletion();
   /** 削除しようとした時に、変わっている内容 */
@@ -90,6 +92,7 @@ class Acting extends FakeClient {
   }
 
   override async diff(): Promise<string> {
+    if (this.noDiff) throw new Error('接続が切れました。');
     return await Promise.resolve(this.text);
   }
 
@@ -470,6 +473,8 @@ export class ScreenWorld {
   };
   /** フォルダの .kiro にあるもの */
   kit: KitItem[] = [];
+  /** 一覧を読めない時の理由 */
+  noKit = '';
   readonly client = new Acting({
     answers: {
       saveRule: ({ rule, sure }) =>
@@ -489,7 +494,7 @@ export class ScreenWorld {
         started: false,
       }),
       backOut: () => ({ text: 'ready in 300 ms\nLocal: http://localhost:5173/' }),
-      kit: () => ({ items: this.kit }),
+      kit: () => (this.noKit === '' ? { items: this.kit } : refuse(this.noKit)),
       readRules: () => this.preview,
       importRules: () => ({ changed: false }),
       tryRule: () => ({ effect: 'ask', why: ['ルール: 確認「git reset *」（アプリ全体）'] }),

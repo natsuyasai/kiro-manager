@@ -88,6 +88,9 @@ export const turnOf = (view: View, project: string, now: Selected): Turn | undef
 /** 詳細の中の、依頼の場所 */
 export const requestSpot = (job: string): string => `request-${job}`;
 
+/** プロジェクト設定の中の、ワークスペースの場所 */
+export const placeSpot = (place: string): string => `place-${place}`;
+
 /** 会話に出せる段。動いている間はKiroから、終わった後は記録から */
 export function stepsOf(view: View, task: TaskView): StepTalk[] {
   const live = task.talk?.steps ?? [];

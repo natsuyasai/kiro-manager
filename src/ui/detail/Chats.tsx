@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { isLive, isOpen } from '../../shared/states.ts';
 import { FIRST_TOOL, named, TOOLS } from '../../shared/tools.ts';
+import type { ToolId } from '../../shared/tools.ts';
 import type { ContextPart, KiroChat, ProjectView, TaskView, View } from '../../shared/types.ts';
 import {
   chatNote,
@@ -10,7 +11,7 @@ import {
   creditText,
   filledText,
   FULL,
-  PART_LABEL,
+  partLabel,
   SANDBOX_LABEL,
   totalCost,
   totalCredits,
@@ -24,7 +25,15 @@ import { isOwn } from '../common/select.ts';
 const share = (percent: number): string => (percent < 1 ? '1%未満' : `${Math.floor(percent)}%`);
 
 /** 使用量の内訳。いちばん多い種類の長さを、帯の幅いっぱいにする */
-function Parts({ parts, name }: { parts: readonly ContextPart[]; name: string }): ReactNode {
+function Parts({
+  parts,
+  name,
+  tool,
+}: {
+  parts: readonly ContextPart[];
+  name: string;
+  tool: ToolId;
+}): ReactNode {
   const most = parts[0]?.percent ?? 0;
   if (most === 0) return null;
   return (
@@ -32,7 +41,7 @@ function Parts({ parts, name }: { parts: readonly ContextPart[]; name: string })
       <ul className="plain parts" aria-label={`${name}の使用量の内訳`}>
         {parts.map(({ kind, percent }) => (
           <li key={kind}>
-            <span>{PART_LABEL[kind]}</span>
+            <span>{partLabel(kind, tool)}</span>
             <span className="part-bar" aria-hidden="true">
               <span style={{ inlineSize: `${(percent / most) * 100}%` }} />
             </span>
@@ -128,7 +137,7 @@ export function ChatFacts({
         )}
         <span className={filled === null ? 'mut' : 'num'}>{filledText(filled)}</span>
       </p>
-      <Parts parts={parts} name={name} />
+      <Parts parts={parts} name={name} tool={tool} />
       <p>
         <span className="mut">セッションID</span>
         <code>{chat.id}</code>
@@ -175,13 +184,30 @@ export function ChatFacts({
   );
 }
 
+/** 1つのセッションを、1行にたたんだもの。使用量だけは、開かなくても分かる */
+function ChatFold(props: Parameters<typeof ChatFacts>[0]): ReactNode {
+  return (
+    <Fold
+      className="chat-fold"
+      title={
+        <>
+          セッションの情報 <span className="mut">使用量 {filledText(props.chat.filled)}</span>
+        </>
+      }
+    >
+      <ChatFacts key={props.chat.id} {...props} />
+    </Fold>
+  );
+}
+
+/** 作業か、その中の段の、セッションの情報。会話に高さを譲るため、初めはたたんでおく */
 export function TaskChat({ task, step }: { task: TaskView; step?: string }): ReactNode {
   if (step !== undefined) {
     const chat = task.stepChats?.[step];
     const now = task.flow?.run?.steps.find((s) => s.id === step)?.state;
     const live = task.act?.session !== undefined && (now === 'running' || now === 'paused');
     return chat === undefined ? null : (
-      <ChatFacts key={chat.id} chat={chat} state={live ? 'live' : 'over'} name="この段" />
+      <ChatFold chat={chat} state={live ? 'live' : 'over'} name="この段" />
     );
   }
   const { chat, act } = task;
@@ -191,12 +217,7 @@ export function TaskChat({ task, step }: { task: TaskView; step?: string }): Rea
   const pack = idle
     ? { project: task.project, task: task.id, going: act?.packing === true }
     : undefined;
-  return (
-    <>
-      <ChatFacts key={chat.id} chat={chat} state={state} name={task.title} pack={pack} />
-      <Backs target={{ project: task.project, task: task.id }} act={act} name={task.title} />
-    </>
-  );
+  return <ChatFold chat={chat} state={state} name={task.title} pack={pack} />;
 }
 
 /** メインセッションと、終わっていない作業のセッションを並べる */
@@ -268,6 +289,7 @@ export function ChatList({
               {t.title}
             </button>
             <TaskChat task={t} />
+            <Backs target={{ project: t.project, task: t.id }} act={t.act} name={t.title} />
           </li>
         ))}
       </ul>

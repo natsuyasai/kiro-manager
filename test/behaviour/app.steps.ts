@@ -18,7 +18,7 @@ import type { SubTool } from '../../src/shared/subs.ts';
 import { entriesOf, pastSubs } from '../../src/shared/talk.ts';
 import { timeline } from '../../src/shared/timeline.ts';
 import { FIRST_TOOL } from '../../src/shared/tools.ts';
-import { filledText, PART_LABEL, SANDBOX_LABEL } from '../../src/shared/usage.ts';
+import { filledText, partLabel, SANDBOX_LABEL } from '../../src/shared/usage.ts';
 import { TRUST, trustOf } from '../../src/shared/trust.ts';
 import { haveText } from '../../src/shared/wire.ts';
 import type { Wire } from '../../src/shared/wire.ts';
@@ -2550,7 +2550,7 @@ export const appSteps: Steps<AppWorld> = {
   'メインセッションの使用量の内訳は、「{}」「{}」「{}」の順で始まる': async (w, ...wanted) => {
     const x = await w.tool();
     const parts = await x.until((v) => v.projects[0]?.chat?.parts, '使用量の内訳');
-    const texts = parts.map((p) => `${PART_LABEL[p.kind]} ${p.percent}%`);
+    const texts = parts.map((p) => `${partLabel(p.kind, 'kiro')} ${p.percent}%`);
     expect(texts.slice(0, wanted.length)).toEqual(wanted);
   },
   'メインセッションの会話を、今まとめる': async (w) => {

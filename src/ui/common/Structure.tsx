@@ -7,6 +7,7 @@ import { TOOLS } from '../../shared/tools.ts';
 import type { Disk, Place, PlaceView, ProjectView, TaskView } from '../../shared/types.ts';
 import { Button, PathText, StatusChip, TaskChip } from './parts.tsx';
 import { ToolContext } from './tool.tsx';
+import { factsOf } from './works.ts';
 
 export const gitText = (p: Pick<Place, 'git'>): string =>
   p.git === null ? 'Gitなし' : `Gitあり（${p.git.base}）`;
@@ -43,14 +44,6 @@ function Work({ tasks }: { tasks: readonly TaskView[] }): ReactNode {
 
 const MAX_NOW = 3;
 
-/** テストと変更の結果を短く */
-function resultText({ check }: Pick<TaskView, 'check'>): string {
-  if (check === null) return '';
-  const { test } = check;
-  const files = `変更${check.files.length}ファイル`;
-  return test === null ? files : `テスト${test.ok ? '合格' : '不合格'}、${files}`;
-}
-
 /** このワークスペースで、今進めている作業 */
 function Now({ tasks }: { tasks: readonly TaskView[] }): ReactNode {
   const open = tasks.filter((t) => isOpen(t.state) || t.state === 'queued').toReversed();
@@ -62,7 +55,7 @@ function Now({ tasks }: { tasks: readonly TaskView[] }): ReactNode {
           <span className="one-line">{t.title}</span>
           <span className="row">
             <TaskChip task={t} />
-            <span className="mut">{resultText(t)}</span>
+            <span className="mut">{factsOf([t])}</span>
           </span>
         </span>
       ))}

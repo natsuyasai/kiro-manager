@@ -1,6 +1,6 @@
 // 画面の右。何も選んでいなければ、依頼と作業の一覧。作業を選ぶと、その様子、やり取り、変更。確認に答えるのは、中央の会話。
 import { ArrowLeft, ChevronLeft, ChevronRight, GitBranch, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { isLive, isOpen, KIND_LABEL, PANE, paneWidth } from '../../shared/states.ts';
 import type {
@@ -29,7 +29,7 @@ import {
 import { changeAhead, NO_PICK, standardFor, usageText } from '../../shared/models.ts';
 import { Reply } from '../common/Reply.tsx';
 import { DropTask } from '../common/DropTask.tsx';
-import { AgentSection } from '../common/Kit.tsx';
+import { AgentPicker } from '../common/Kit.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { Changes } from './Changes.tsx';
 import { ChatList, TaskChat } from './Chats.tsx';
@@ -39,8 +39,9 @@ import { LaterSection } from './Later.tsx';
 import { PlacePane } from './PlacePane.tsx';
 import { RequestPane } from './RequestPane.tsx';
 import { TalkFoot, TalkLog } from './Talk.tsx';
+import { panelOf, TabList } from '../common/Tabs.tsx';
 import { Structure } from '../common/Structure.tsx';
-import { Terms, termsOf } from './Terms.tsx';
+import { HOME, Terms, termsOf } from './Terms.tsx';
 import { MANY, WorkList } from './Works.tsx';
 import type { Many } from './Works.tsx';
 import { grouped, sought, worksOf } from '../common/works.ts';
@@ -226,6 +227,7 @@ function TaskPane({
   onPick,
   onShow,
   onRequest,
+  onModel,
 }: {
   view: View;
   project: ProjectView;
@@ -236,7 +238,10 @@ function TaskPane({
   onShow: (now: Selected, turn?: string) => void;
   /** この作業の依頼を開く。依頼の記録がなければundefined */
   onRequest: (() => void) | undefined;
+  /** この作業のモデルを選ぶ所を開く */
+  onModel: () => void;
 }): ReactNode {
+  const id = useId();
   const flow = flowShown(task);
   // ワークフローの間は、段ごとの様子から見せる。会話へは、そこから入れる
   const [picked, setTab] = useState<Tab>(
@@ -286,19 +291,13 @@ function TaskPane({
             計画と一緒に止まっています。計画の続きから再開すると、この作業も進みます。
           </Waiting>
         )}
-        <div className="row tabs">
-          {tabs.map(([id, name]) => (
-            <button
-              key={id}
-              type="button"
-              className="tab"
-              aria-pressed={tab === id}
-              onClick={() => setTab(id)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+        <TabList
+          id={id}
+          label="作業の見せ方"
+          items={tabs.map(([to, name]) => ({ id: to, name }))}
+          now={tab}
+          onPick={setTab}
+        />
         {tab === 'talk' ? (
           <Partner
             view={view}
@@ -315,34 +314,50 @@ function TaskPane({
           <TaskChat task={task} />
         )}
       </div>
-      {tab === 'talk' ? (
-        <TalkLog key={step?.id ?? WHOLE} view={view} task={task} step={step} />
-      ) : (
-        <div className="pane-scroll">
-          {tab === 'flow' && flow !== null ? (
-            <ToolScope tool={toolOfTask(view, task)}>
-              <FlowMap
-                task={task}
-                flow={flow}
-                talks={new Set(steps.map((s) => s.id))}
-                onTalk={(id) => {
-                  setChosen(id);
-                  setTab('talk');
-                }}
-              />
-            </ToolScope>
-          ) : (
-            <Info view={view} task={task} area={area} />
-          )}
-        </div>
-      )}
-      <TalkFoot
-        view={view}
-        task={task}
-        step={tab === 'talk' ? step : undefined}
-        away={tab !== 'talk'}
-        onRequest={onRequest}
-      />
+      <div {...panelOf(id, tab)} className="pane-body">
+        {tab === 'talk' ? (
+          <TalkLog key={step?.id ?? WHOLE} view={view} task={task} step={step} />
+        ) : (
+          <div className="pane-scroll">
+            {tab === 'flow' && flow !== null ? (
+              <ToolScope tool={toolOfTask(view, task)}>
+                <FlowMap
+                  task={task}
+                  flow={flow}
+                  talks={new Set(steps.map((s) => s.id))}
+                  onTalk={(id) => {
+                    setChosen(id);
+                    setTab('talk');
+                  }}
+                />
+              </ToolScope>
+            ) : (
+              <Info view={view} task={task} area={area} />
+            )}
+          </div>
+        )}
+      </div>
+      {/* 書いている間に段が替わっても、相手が入れ替わらないようにする */}
+      <div
+        className="foot-hold"
+        onFocusCapture={(e) => {
+          if (tab === 'talk' && e.target instanceof HTMLTextAreaElement)
+            setChosen(step?.id ?? WHOLE);
+        }}
+      >
+        <TalkFoot
+          view={view}
+          task={task}
+          step={tab === 'talk' ? step : undefined}
+          away={tab !== 'talk'}
+          onModel={onModel}
+          onward={
+            onRequest === undefined
+              ? undefined
+              : { text: '続きは、依頼に送信します。', action: '依頼を開く', go: onRequest }
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -385,10 +400,20 @@ function Info({ view, task, area }: { view: View; task: TaskView; area: Area | n
           {task.merged === '' ? null : <p className="mut">{task.merged}</p>}
         </section>
       ) : null}
-      {task.check === null || task.checking || area?.gone === true ? null : (
+      {task.kind === 'research' || task.state === 'proposed' ? null : (
         <section className="stack" aria-label="変更">
           <h3>変更</h3>
-          <Changes task={task} area={area} main={mainOf(view, task)} />
+          {task.checking ? (
+            <p className="mut">検査が終わると、変更したファイルがここに並びます。</p>
+          ) : task.check === null ? (
+            <p className="mut">
+              {task.state === 'done'
+                ? '変更の記録はありません。'
+                : 'まだありません。作業が終わると、変更したファイルがここに並びます。'}
+            </p>
+          ) : (
+            <Changes task={task} area={area} main={mainOf(view, task)} />
+          )}
         </section>
       )}
       {perms.length === 0 ? null : (
@@ -420,14 +445,11 @@ function OwnPane({ view, task }: { view: View; task: TaskView }): ReactNode {
     <section className="stack" aria-label="成果物">
       <p>メインセッションが、プロジェクトのフォルダで変更したファイルです。</p>
       <Changes task={task} area={area} main={mainOf(view, task)} />
-      {area?.gone === true ? (
-        <p className="mut">変更前のバックアップは削除済みのため、元に戻せません。</p>
-      ) : null}
     </section>
   );
 }
 
-/** 何も選んでいない時に見せるもの。works: 依頼と作業の一覧 / files: ファイルの一覧 / info: IDと使用量、構成、モデル / term: ターミナル */
+/** 何も選んでいない時に見せるもの。works: 依頼と作業の一覧 / files: ファイルの一覧 / info: モデル、構成、IDと使用量 / term: ターミナル */
 export type Side = 'works' | 'files' | 'info' | 'term';
 
 export const SIDE_LABEL: Record<Side, string> = {
@@ -437,35 +459,7 @@ export const SIDE_LABEL: Record<Side, string> = {
   term: 'ターミナル',
 };
 
-/** 何も選んでいない時に、見せるものを切り替える */
-function SideTabs({
-  side,
-  terms,
-  onSide,
-}: {
-  side: Side;
-  /** 開いているターミナルの数 */
-  terms: number;
-  onSide: (side: Side) => void;
-}): ReactNode {
-  return (
-    <div className="row tabs side-tabs">
-      {(['works', 'files', 'info', 'term'] as const).map((id) => (
-        <button
-          key={id}
-          type="button"
-          className="tab"
-          aria-pressed={side === id}
-          aria-label={id === 'term' && terms > 0 ? `${SIDE_LABEL.term} ${terms}つ` : undefined}
-          onClick={() => onSide(id)}
-        >
-          {SIDE_LABEL[id]}
-          {id === 'term' && terms > 0 ? <span className="mut"> {terms}</span> : null}
-        </button>
-      ))}
-    </div>
-  );
-}
+const SIDES = ['works', 'files', 'info', 'term'] as const;
 
 /** 何も選んでいない時。進み具合の一覧、ファイル、プロジェクトの情報のどれか */
 function Overview({
@@ -535,7 +529,7 @@ function Overview({
   );
 }
 
-/** プロジェクトの情報。IDと使用量、構成の図、モデル */
+/** プロジェクトの情報。変えられるもの（モデル、エージェント）を先に、次に構成の図、終わりにIDと使用量 */
 function ProjectInfo({
   view,
   project,
@@ -559,42 +553,37 @@ function ProjectInfo({
   const use = view.main?.use ?? project.used;
   return (
     <>
-      <ChatList view={view} project={project} onOpen={onOpen} />
-      <Fold
-        key={mapped}
-        open={mapped > 0 || idle}
-        title={
-          <>
-            <b>構成</b>{' '}
-            <span className="mut">
-              {places.length === 0 ? 'ワークスペースなし' : `ワークスペース ${places.length}つ`}
-            </span>
-          </>
-        }
-      >
-        <Structure
-          dir={project.dir}
-          disk={project.disk}
-          main={project.main}
-          places={places}
-          tasks={view.tasks}
-          empty="ありません。なくても、メインセッションだけで依頼を進められます。追加するか、依頼に書いたフォルダを許可すると、ここに出ます。"
-          onPick={onOpen}
-          onAdd={onAddPlace}
-        />
-      </Fold>
       <ModelSection key={tool} target={{ ...target, pick: project.pick }} view={view}>
         {use === undefined ? null : <Used use={use} tool={tool} pick={project.pick} view={view} />}
       </ModelSection>
       {TOOLS[tool].can.agents ? (
-        <AgentSection
-          name="メインセッション"
-          project={project.id}
-          place={null}
-          agent={project.agent}
-          tool={tool}
-        />
+        <AgentPicker target={{ ...target, agent: project.agent }} headed />
       ) : null}
+      <div data-map="">
+        <Fold
+          key={mapped}
+          open={mapped > 0 || idle}
+          title={
+            <>
+              <b>構成</b>{' '}
+              <span className="mut">
+                {places.length === 0 ? 'ワークスペースなし' : `ワークスペース ${places.length}つ`}
+              </span>
+            </>
+          }
+        >
+          <Structure
+            dir={project.dir}
+            disk={project.disk}
+            main={project.main}
+            places={places}
+            tasks={view.tasks}
+            empty="ありません。なくても、メインセッションだけで依頼を進められます。追加するか、依頼に書いたフォルダを許可すると、ここに出ます。"
+            onPick={onOpen}
+            onAdd={onAddPlace}
+          />
+        </Fold>
+      </div>
       {agreement === null ? null : (
         <section className="stack" aria-label="共通仕様">
           <h3>共通仕様</h3>
@@ -603,6 +592,7 @@ function ProjectInfo({
           </p>
         </section>
       )}
+      <ChatList view={view} project={project} onOpen={onOpen} />
     </>
   );
 }
@@ -675,7 +665,8 @@ interface Props {
   onAddPlace: () => void;
   /** ワークスペースで、セッションを直接追加する */
   onSession: (place: string) => void;
-  onSettings: () => void;
+  /** プロジェクト設定の、このワークスペースを開く */
+  onSettings: (place: string) => void;
 }
 
 type Hop = 'back' | 'next';
@@ -743,7 +734,7 @@ export function Pane({
         : (hops.find((b) => b.dataset['hop'] === was.hop) ?? hops[0]);
     if (button !== undefined) button.focus();
     else if (!backTo(box.current, was.from))
-      box.current.querySelector<HTMLElement>('.back, .tab')?.focus();
+      box.current.querySelector<HTMLElement>('.back, .tab[aria-selected="true"]')?.focus();
   }, [now]);
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   /** 完了を並べている数。作業を開いて戻っても、同じ所まで並べる */
@@ -751,6 +742,16 @@ export function Pane({
   /** 選んだターミナル */
   const [term, setTerm] = useState<string | null>(null);
   const [shell, setShell] = useState<string | null>(null);
+  /** ターミナルを開くフォルダ */
+  const [folder, setFolder] = useState(HOME);
+  const id = useId();
+  useEffect(() => {
+    if (mapped === 0) return;
+    // 「構成の図を表示」を押した時は、開いた図を見える所へ出す
+    const map = box.current?.querySelector('[data-map]');
+    map?.scrollIntoView({ block: 'start' });
+    map?.querySelector('summary')?.focus({ preventScroll: true });
+  }, [mapped]);
   const task = view.tasks.find((t) => t.id === now);
   const place = view.places.find((p) => p.id === now);
   const works = worksOf(view, project);
@@ -769,15 +770,31 @@ export function Pane({
         ? { to: parent.id, name: '依頼' }
         : { to: MAIN, name: SIDE_LABEL[side] };
   const tabs = (
-    <SideTabs
-      side={side}
-      terms={termsOf(view, project).length}
-      onSide={(to) => {
+    <TabList
+      id={id}
+      label="詳細に出すもの"
+      className="row tabs side-tabs"
+      items={SIDES.map((to) => ({
+        id: to,
+        name: SIDE_LABEL[to],
+        ...(to === 'term' ? { count: termsOf(view, project).length } : {}),
+      }))}
+      now={side}
+      onPick={(to) => {
         onFind('');
         onSide(to);
       }}
     />
   );
+  /** 作業のモデルを選ぶ所。プロジェクトのフォルダの作業は、メインセッションと同じものを使う */
+  const showModel = ({ place: at }: TaskView): void => {
+    if (view.places.some((p) => p.id === at)) walk(at ?? MAIN);
+    else {
+      onFind('');
+      onSide('info');
+      walk(MAIN);
+    }
+  };
   const title = task?.title ?? place?.name ?? request?.title;
   // 一覧に見えている順に、前後のものへ移る
   const row = Object.values(grouped(find.trim() === '' ? works : sought(works, find, view))).flat();
@@ -843,6 +860,7 @@ export function Pane({
           onPick={talkTo}
           onShow={onShow}
           onRequest={parent === undefined ? undefined : () => walk(parent.id)}
+          onModel={() => showModel(task)}
         />
       ) : request !== undefined ? (
         <RequestPane
@@ -853,19 +871,24 @@ export function Pane({
           top={top}
           onOpen={walk}
           onShow={onShow}
+          onModel={showModel}
         />
       ) : task === undefined && place === undefined && side === 'term' ? (
         <div className="pane-term">
           {top}
           {tabs}
-          <Terms
-            view={view}
-            project={project}
-            picked={term}
-            shell={shell}
-            onPick={setTerm}
-            onShell={setShell}
-          />
+          <div {...panelOf(id, side)} className="pane-body">
+            <Terms
+              view={view}
+              project={project}
+              picked={term}
+              shell={shell}
+              place={folder}
+              onPick={setTerm}
+              onShell={setShell}
+              onPlace={setFolder}
+            />
+          </div>
         </div>
       ) : (
         <div className="pane-scroll" key={now}>
@@ -879,7 +902,8 @@ export function Pane({
               tasks={view.tasks.filter((t) => t.place === place.id && visible(t))}
               onOpen={walk}
               onSession={() => onSession(place.id)}
-              onSettings={onSettings}
+              onSettings={() => onSettings(place.id)}
+              shell={shell}
               onTerm={(id) => {
                 setTerm(id);
                 onSide('term');
@@ -888,22 +912,24 @@ export function Pane({
               }}
             />
           ) : task === undefined && side !== 'term' ? (
-            <Overview
-              view={view}
-              project={project}
-              works={works}
-              side={side}
-              mapped={mapped}
-              find={find}
-              onFind={onFind}
-              toggled={toggled}
-              onToggle={(id, open) => setToggled((m) => new Map(m).set(id, open))}
-              onOpen={walk}
-              onShow={onShow}
-              onAddPlace={onAddPlace}
-              many={many}
-              onMany={setMany}
-            />
+            <div {...panelOf(id, side)} className="side-panel">
+              <Overview
+                view={view}
+                project={project}
+                works={works}
+                side={side}
+                mapped={mapped}
+                find={find}
+                onFind={onFind}
+                toggled={toggled}
+                onToggle={(id, open) => setToggled((m) => new Map(m).set(id, open))}
+                onOpen={walk}
+                onShow={onShow}
+                onAddPlace={onAddPlace}
+                many={many}
+                onMany={setMany}
+              />
+            </div>
           ) : task === undefined ? null : (
             <OwnPane key={task.id} view={view} task={task} />
           )}

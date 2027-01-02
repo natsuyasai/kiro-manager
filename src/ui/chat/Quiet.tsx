@@ -9,6 +9,7 @@ import type { ActorView, ProjectView, View } from '../../shared/types.ts';
 import { toolOf } from '../common/tool.tsx';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, duration } from '../common/parts.tsx';
+import { Fronts } from '../detail/Backs.tsx';
 
 /** 応答に使っているモデル。まだ届いていなければ、指定しようとしているもの */
 function usedName(view: View, project: ProjectView): string {
@@ -80,10 +81,13 @@ function Notice({ view, project, main }: Props & { main: ActorView }): ReactNode
       <p>
         <Timer size={16} aria-hidden="true" />{' '}
         <b>
-          {duration(main.quiet * 1000)}、{name}から何も届いていません。
+          {duration(main.quiet * 1000)}、{name}から応答がありません。
         </b>
         {quietNote(main, name)}
       </p>
+      {TOOLS[main.tool ?? toolOf(view, project)].can.backs ? (
+        <Fronts target={{ project: project.id, task: null }} act={main} />
+      ) : null}
       <p className="mut">
         {used === '' ? null : <>使っているモデル: {used}。</>}
         再開しても、送信した文は残り、もう一度渡します。
