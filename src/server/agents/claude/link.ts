@@ -194,10 +194,10 @@ export class ClaudeLink extends Link {
    */
   override async become(_session: string, agent: string): Promise<void> {
     if (this.#begun) throw new Fail('エージェントを、会話の途中で変えようとした', ONCE);
-    await this.#call({
-      subtype: 'apply_flag_settings',
-      settings: { agent: agent === '' ? null : agent },
-    });
+    await this.#call(
+      { subtype: 'apply_flag_settings', settings: { agent: agent === '' ? null : agent } },
+      BOOT_MS,
+    );
   }
 
   async #turnOf(content: unknown): Promise<unknown> {
@@ -238,11 +238,11 @@ export class ClaudeLink extends Link {
 
   async choose(_session: Session, id: OptionId, value: string): Promise<void> {
     if (id === 'model') {
-      await this.#call({ subtype: 'set_model', model: value });
+      await this.#call({ subtype: 'set_model', model: value }, BOOT_MS);
       this.#model = value;
     } else {
       const effortLevel = value === '' ? null : value;
-      await this.#call({ subtype: 'apply_flag_settings', settings: { effortLevel } });
+      await this.#call({ subtype: 'apply_flag_settings', settings: { effortLevel } }, BOOT_MS);
       this.#effort = value;
     }
     this.#offer();
