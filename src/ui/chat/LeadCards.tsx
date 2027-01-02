@@ -2,7 +2,7 @@
 import { ChevronRight, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { isLive } from '../../shared/states.ts';
+import { isLive, KIND_SHORT } from '../../shared/states.ts';
 import { countText, isHalted, stepsOver } from '../../shared/plan.ts';
 import { REQUEST_LABEL } from '../../shared/requests.ts';
 import type {
@@ -13,7 +13,6 @@ import type {
   Plan,
   ProjectView,
   RequestState,
-  TaskKind,
   TaskView,
   View,
 } from '../../shared/types.ts';
@@ -39,12 +38,6 @@ import { openRequests, spots } from '../common/select.ts';
 import type { Request } from '../common/select.ts';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
 
-const KIND: Record<TaskKind, string> = {
-  agree: '共通仕様を決める',
-  work: 'ファイルを変更',
-  research: '調べるだけ',
-};
-
 /** 同じ言葉を1つにして並べる。「Kiro」「KiroとClaude Code」 */
 const several = (words: readonly string[]): string => [...new Set(words)].join('と');
 
@@ -61,7 +54,7 @@ function PlanSteps({ plan, places }: { plan: Plan; places: readonly Place[] }): 
             <b>{s.title}</b>
             <span className="row mut">
               <PlaceTag>{placeOf(s, places)?.name ?? s.look?.name ?? ''}</PlaceTag>
-              <span>{KIND[s.kind]}</span>
+              <span>{KIND_SHORT[s.kind]}</span>
               {s.flow === true ? <span>ワークフローを使う</span> : null}
             </span>
           </span>
@@ -276,7 +269,7 @@ export function PausedCard({
       <Alert>{action.error}</Alert>
       <div className="actions">
         <Button tone="primary" disabled={action.busy} onClick={() => void run('resumePlan')}>
-          続きから再開
+          依頼を再開
         </Button>
         <span className="far" />
         <Button disabled={action.busy} onClick={() => void run('dropPlan')}>

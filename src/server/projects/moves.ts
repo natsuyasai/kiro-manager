@@ -347,7 +347,7 @@ export class Moves {
 
   #planNotes(p: Project, only: Place | null): string[] {
     if (only !== null || !this.#parts.plans.all(p.id).some(isGoing)) return [];
-    return ['進行中の計画は一時停止にします。会話のカードの「続きから再開」で進みます。'];
+    return ['進行中の計画は一時停止にします。会話のカードの「依頼を再開」で進みます。'];
   }
 
   #mustRest(c: Course): void {

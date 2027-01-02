@@ -33,7 +33,7 @@ function Line({ task, onOpen }: { task: TaskView; onOpen: (task: string) => void
         <FlowBar run={run} talks={talks} />
         {silence === null ? <span className="over mut">{doneText(run)}</span> : null}
         <span className="at">
-          {silence === null ? at.text : `${duration(silence.ms)}、${name}から知らせがありません`}
+          {silence === null ? at.text : `${duration(silence.ms)}、${name}から応答がありません`}
         </span>
         <span className="far" />
         {waits ? null : <span className="mut">{duration(now - Date.parse(run.at))}</span>}

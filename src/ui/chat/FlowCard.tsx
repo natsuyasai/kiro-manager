@@ -1,7 +1,7 @@
 // ワークフローを使うかの選択と、始める前の計画の承認。
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { FIRST_ROUNDS, ROUNDS } from '../../shared/states.ts';
+import { FIRST_ROUNDS, KIND_SHORT, ROUNDS } from '../../shared/states.ts';
 import { TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { Task } from '../../shared/types.ts';
@@ -91,7 +91,7 @@ export function PlanCard({ task, place, onDone }: Props): ReactNode {
           <li key={p.id}>
             <span className="row">
               <b>{p.title}</b>
-              <span className="tag">{p.changes ? 'ファイルを変更' : '読むだけ'}</span>
+              <span className="tag">{p.changes ? KIND_SHORT.work : KIND_SHORT.research}</span>
             </span>
             <span className="mut lines">{p.what}</span>
           </li>

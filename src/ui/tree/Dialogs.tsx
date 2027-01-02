@@ -8,6 +8,7 @@ import {
   labelProblem,
   suggestFolder,
 } from '../../shared/names.ts';
+import { KIND_LABEL } from '../../shared/states.ts';
 import type {
   Look,
   NewSession,
@@ -215,8 +216,8 @@ export function RenameDialog({
 }
 
 const KINDS: readonly [NewSession['kind'], string][] = [
-  ['work', 'ファイルを変更する'],
-  ['research', '調査だけ（ファイルを変更しない）'],
+  ['work', KIND_LABEL.work],
+  ['research', KIND_LABEL.research],
 ];
 
 /** 新しいフォルダを選ぶ値。ワークスペースの番号とは重ならない */

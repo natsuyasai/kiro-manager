@@ -61,6 +61,15 @@ export function resolvePick(pick: KiroPick, standard: KiroPick, items: Items): K
   return { model, effort: item === undefined ? '' : fitEffort(standard.effort, item) };
 }
 
+/** モデルが既定に従っている間に、エフォートだけは選べない理由。ほかの訳は、欄の中に出るので空にする */
+export function effortLocked(pick: KiroPick, standard: KiroPick, items: Items): string {
+  if (items === null) return 'モデルの一覧を読み込むと選べます。';
+  if (pick.model !== '') return '';
+  return (itemOf(standard.model, items)?.levels.length ?? 0) > 0
+    ? 'エフォートを変える時は、先にモデルを選びます。'
+    : '';
+}
+
 /** 選べない理由。itemsは、Kiroから受け取った一覧。まだなければnull */
 export function pickProblem({ model, effort }: KiroPick, items: Items): string | null {
   if (model === '' || model === FOLLOW) {
