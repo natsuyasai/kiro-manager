@@ -4,9 +4,10 @@ import type { ReactNode } from 'react';
 import type { Area, Place, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
+import { DropTask } from '../common/DropTask.tsx';
 import { Counts } from '../detail/DiffView.tsx';
 import { TestResult } from '../detail/Changes.tsx';
-import { Alert, Button, Card, Care, Field } from '../common/parts.tsx';
+import { Alert, Button, Card, Care, Field, StatusChip } from '../common/parts.tsx';
 
 const SHOWN = 6;
 
@@ -106,7 +107,12 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
     }
   };
   return (
-    <Card title={TITLE[way]} since={task.since}>
+    <Card
+      title={TITLE[way]}
+      since={task.since}
+      // マージ待ちは、上の「確認が必要です」の数に入れていない
+      {...(way === 'ready' ? { chip: <StatusChip tone="ok">マージ待ち</StatusChip> } : {})}
+    >
       <p className="lines">{task.report?.summary}</p>
       <Brief task={task} onOpen={onOpen} />
       {way === 'ready' && area !== null ? (
@@ -156,13 +162,14 @@ export function ResultCard({ task, place, area, onDone, onOpen }: Props): ReactN
           <Button tone="primary" disabled={action.busy} onClick={() => void go()}>
             {yes}
           </Button>
+          <Button disabled={action.busy} onClick={() => setBack(true)}>
+            修正を依頼
+          </Button>
           <Button disabled={action.busy} onClick={() => void again()}>
             もう一度検査
           </Button>
           <span className="far" />
-          <Button disabled={action.busy} onClick={() => setBack(true)}>
-            修正を依頼
-          </Button>
+          <DropTask task={task} area={area} onDone={onDone} />
         </div>
       )}
     </Card>

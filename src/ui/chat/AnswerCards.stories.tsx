@@ -91,7 +91,7 @@ export const 報告を読めない: Story = {
     <ReplyCard task={task({ state: 'unread', why: '枠がない' })} place="backend" onDone={onDone} />
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /作業は終わっている/ }));
+    await userEvent.click(canvas.getByRole('button', { name: '終わったものとして検査する' }));
     await expect(calls).toHaveBeenCalledWith('asDone', { id: 't1' });
   },
 };
