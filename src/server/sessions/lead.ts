@@ -461,6 +461,12 @@ export class Lead {
   #send(p: Project, t: Task, text: string): boolean {
     const about = { quiet: true, job: t.job };
     if (t.led !== true) {
+      // 利用者が、もうカードに答えている。案を残すと、次の別の質問のカードに、古い案が出る
+      if (isLive(t.state) || t.checking || t.next !== undefined) {
+        const why = `作業 ${t.id} には、利用者がもう答えています。返事の案は使いませんでした。`;
+        this.#parts.main.inform(p.id, why, '', true, about);
+        return false;
+      }
       this.#core.setTask(t, { proposal: text });
       return true;
     }

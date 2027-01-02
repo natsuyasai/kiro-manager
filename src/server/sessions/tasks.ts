@@ -422,6 +422,8 @@ export class Tasks {
   }
 
   async #received(t: Task, w: Area, r: ReadReport | Unread, open: number): Promise<void> {
+    // 前の質問への返事の案は、新しい報告には合わない
+    if (t.proposal !== null) this.#core.setTask(t, { proposal: null });
     if (!r.ok) {
       this.#core.setTask(t, { state: 'unread', why: `決められた形式の報告がない（${r.why}）` });
       if (t.led === true) {

@@ -1444,6 +1444,9 @@ export const appSteps: Steps<AppWorld> = {
     const text = await x.until((v) => v.tasks.find((t) => t.id === id)?.proposal, '回答の提案');
     await x.do('sendProposal', { id, text });
   },
+  '作業「{}」に、メインセッションの提案は付いていない': async (w, title) => {
+    expect((await w.task(title)).proposal).toBeNull();
+  },
   '作業「{}」に「{}」と修正を依頼する': async (w, title, text) => {
     const { id } = await w.task(title);
     await (await w.tool()).do('answer', { id, text });
