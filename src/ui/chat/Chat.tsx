@@ -345,6 +345,13 @@ function sendNote(to: string, title: string | undefined): string {
     : `依頼「${title}」への指示として送信します。`;
 }
 
+/** 送信した文が、いつメインセッションに渡るか。右の詳細の入力欄と同じことを書く */
+const WHEN: Record<ProjectView['main'], string> = {
+  idle: '',
+  running: '今の応答が終わった後に渡します。',
+  stopped: '送信すると、メインセッションが続きから再開します。',
+};
+
 /** 返信先のカードについて、短い返事が何になるか */
 function cardNote(view: View, turn: Turn | undefined): string {
   if (turn === undefined) return '';
@@ -711,6 +718,8 @@ export function Chat({
     [state, msgs, calls],
   );
   const title = tied?.title ?? open.find((r) => r.job.id === to)?.job.title;
+  // 計画のカードへの短い返事は、アプリがその場で受け取る
+  const toPlan = replied !== undefined && view.plans.some((p) => p.id === replied.id);
   const spaces = view.places.filter((p) => p.project === project.id).map((p) => p.name);
   return (
     <main className="talk" aria-label="メインセッション" {...dropping.on}>
@@ -722,7 +731,7 @@ export function Chat({
           <button
             type="button"
             className="link one-line spaces"
-            title={`構成の図を表示: ${spaces.join('、')}`}
+            title={spaces.length === 0 ? '構成の図を表示' : `構成の図を表示: ${spaces.join('、')}`}
             onClick={onStructure}
           >
             ワークスペース: {spaces.length === 0 ? 'なし' : spaces.join('、')}
@@ -943,8 +952,8 @@ export function Chat({
             onSend={() => void send()}
             hint={
               chosen === null
-                ? sendNote(to, title)
-                : `${replyNote(tied, to, title)}${cardNote(view, replied)}`
+                ? `${sendNote(to, title)}${WHEN[project.main]}`
+                : `${replyNote(tied, to, title)}${cardNote(view, replied)}${toPlan ? '' : WHEN[project.main]}`
             }
             value={text}
             onChange={write}
