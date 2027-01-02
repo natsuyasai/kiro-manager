@@ -206,12 +206,25 @@ export class Plans {
       });
   }
 
-  dropPlan({ id }: Ops['dropPlan']): void {
+  async dropPlan({ id }: Ops['dropPlan']): Promise<void> {
     const plan = this.of(id);
-    must(
-      plan.state === 'proposed' || plan.state === 'paused',
-      '進行中の計画は、先にすべて停止してから中止してください。',
+    const droppable = (): void =>
+      must(
+        plan.state === 'proposed' || plan.state === 'paused',
+        '進行中の計画は、先にすべて停止してから中止してください。',
+      );
+    droppable();
+    // 上限で一時停止した計画では、作業がまだ動いている。中止した後も、ファイルを変え続けないようにする
+    const busy = this.tasks(plan).filter((t) => isLive(t.state) || t.checking);
+    await Promise.all(
+      busy.map(async (t) => {
+        this.keepForResume(t);
+        await this.#parts.tasks.stop({ id: t.id });
+      }),
     );
+    // 止めている間に、再開されたかもしれない
+    droppable();
+    const isAdded = (x: Plan): boolean => x.id === plan.adds;
     const { since } = plan;
     this.set(plan, { state: 'over', pause: null });
     this.release(plan);
@@ -219,10 +232,16 @@ export class Plans {
       if (t.state === 'queued') this.#parts.starts.drop(t);
       else if (t.next !== undefined) this.#core.setTask(t, { next: undefined });
     }
+    // 進行中の計画への追加を断っただけなら、元の計画は、そのまま進む
+    const base = plan.adds === null ? undefined : this.going(plan.project).find(isAdded);
     this.#parts.main.inform(
       plan.project,
-      `利用者が計画「${plan.goal}」を中止しました。残りの作業は始めないでください。`,
-      `計画「${plan.goal}」を中止しました。`,
+      base === undefined
+        ? `利用者が計画「${plan.goal}」を中止しました。残りの作業は始めないでください。`
+        : `利用者が、計画「${base.goal}」への追加「${plan.goal}」を取りやめました。追加の手順は始めないでください。元の計画は、そのまま進めてください。`,
+      base === undefined
+        ? `計画「${plan.goal}」を中止しました。`
+        : `計画「${base.goal}」への追加を取りやめました。`,
       true,
       { asked: since, job: plan.job },
     );

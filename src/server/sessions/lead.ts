@@ -278,7 +278,7 @@ export class Lead {
     }
     if (how === 'stop') return true;
     const left = [plans.goingOf(p.id, job.id), plans.proposed(p.id).find((x) => x.job === job.id)];
-    for (const plan of left) if (plan !== undefined) plans.dropPlan({ id: plan.id });
+    for (const plan of left) if (plan !== undefined) await plans.dropPlan({ id: plan.id });
     return true;
   }
 

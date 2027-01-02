@@ -2215,6 +2215,9 @@ export const appSteps: Steps<AppWorld> = {
   計画を中止する: async (w) => {
     await (await w.tool()).do('dropPlan', { id: (await w.planned()).id });
   },
+  一時停止した計画を中止する: async (w) => {
+    await (await w.tool()).do('dropPlan', { id: (await w.going('paused')).id });
+  },
   計画を再開する: async (w) => {
     await (await w.tool()).do('resumePlan', { id: (await w.going('paused')).id });
   },

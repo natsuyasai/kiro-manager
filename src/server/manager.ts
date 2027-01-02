@@ -120,7 +120,7 @@ const doerOf = (p: Parts): Doer => ({
   moveBack: async ({ project, task, id }) => await p.actors.moveBack(task ?? mainId(project), id),
   stopMain: async (a) => await p.main.stopMain(a),
   approvePlan: async (a) => await p.plans.approvePlan(a),
-  dropPlan: (a) => p.plans.dropPlan(a),
+  dropPlan: async (a) => await p.plans.dropPlan(a),
   resumePlan: (a) => p.plans.resumePlan(a),
   stopAll: async (a) => await p.plans.stopAll(a),
   resumeAll: (a) => p.plans.resumeAll(a),
