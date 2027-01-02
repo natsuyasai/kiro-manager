@@ -6,7 +6,13 @@ import { tailOf } from '../shared/replies.ts';
 import { picksOf, TOOLS } from '../shared/tools.ts';
 import type { ToolId } from '../shared/tools.ts';
 import { inPart, inTalk } from '../shared/talk.ts';
-import { askedNow, finishesOf, outcomes, requestState } from '../shared/requests.ts';
+import {
+  askedNow,
+  finishesOf,
+  outcomes,
+  questionLabel,
+  requestState,
+} from '../shared/requests.ts';
 import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
 import type {
   ActorView,
@@ -255,7 +261,7 @@ export class Overview {
       add('main', `${p.id}-main`, 'メインセッションが停止中', p.mainWhy, at);
     for (const q of askedNow(p)) {
       const id = `${p.id}-question-${q.id ?? ''}`;
-      add('question', id, 'メインセッションからの質問', q.text, q.at ?? at, { job: q.job });
+      add('question', id, questionLabel(q), q.text, q.at ?? at, { job: q.job });
     }
     for (const f of finishesOf(p))
       add('finish', `${p.id}-finish-${f.job}`, '依頼の完了', f.text, f.at, {

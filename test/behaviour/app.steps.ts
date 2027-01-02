@@ -28,6 +28,7 @@ import {
   askedNow,
   finishesOf,
   pressing,
+  questionsOf,
   REQUEST_LABEL,
   requestsIn,
   requestState,
@@ -2419,6 +2420,11 @@ export const appSteps: Steps<AppWorld> = {
   },
   'メインセッションが「{}」と質問する': async (w, text) => {
     await (await w.tool()).until((v) => v.projects[0]?.question?.text === text, text, 40_000);
+  },
+  '質問のカードは、1つも出ていない': async (w) => {
+    const v = await w.view();
+    expect(v.projects.flatMap((p) => questionsOf(p))).toEqual([]);
+    expect(v.turns.filter((t) => t.kind === 'question')).toEqual([]);
   },
   'メインセッションの質問に「{}」と回答する': async (w, answer) => {
     const x = await w.tool();

@@ -25,6 +25,11 @@ const MAX_EXTRA = 5;
 
 /** 上限に届いた時の質問の答え */
 const GO_ON = '続ける';
+/** 上限に届いた時に、アプリが出す確認。画面の文と、ツールに渡す時の文 */
+const SOLO_ASK = `あなたの返事なしで続けて進められる回数（${MAX_SOLO}回）に届きました。続けますか？`;
+const SOLO_TOLD = `利用者の返事なしで続けて進められる回数（${MAX_SOLO}回）に届いたため、アプリが、続けるかを利用者に確認しました。`;
+/** 利用者の答えに入った確認の文を、ツールに渡す形にする。ツールに渡す文では、「あなた」はツールのこと */
+export const soloAskForTool = (text: string): string => text.replaceAll(SOLO_ASK, SOLO_TOLD);
 
 const STUCK = 'メインセッションが、次に進める方法を決められませんでした';
 
@@ -115,8 +120,9 @@ export class Lead {
       if (solo === MAX_SOLO + 1) {
         this.#core.setProject(p, { solo });
         this.#parts.jobs.ask(p, this.#parts.jobs.find(p, job), {
-          text: `あなたの返事なしで続けて進められる回数（${MAX_SOLO}回）に届きました。続けますか？`,
+          text: SOLO_ASK,
           options: [GO_ON],
+          by: 'app',
         });
       }
       return false;
@@ -278,6 +284,8 @@ export class Lead {
     if (how === 'stop') return true;
     const left = [plans.goingOf(p.id, job.id), plans.proposed(p.id).find((x) => x.job === job.id)];
     for (const plan of left) if (plan !== undefined) await plans.dropPlan({ id: plan.id });
+    // 計画のない依頼でも、中止したら、質問のカードは残さない
+    this.#parts.jobs.dropQuestions(p, job.id);
     return true;
   }
 
@@ -560,6 +568,8 @@ export class Lead {
       return false;
     }
     // 任せた作業がなければ、結果はもう会話にある。押すだけのカードは出さない
+    // 終わった依頼の、前から出ていた質問は、もう答えを待たない
+    this.#parts.jobs.dropQuestions(p, job?.id, talk.questions);
     if (plan === undefined && p.pace !== 'each') {
       this.#core.log(p.id, 'main', 'user', summary, job === undefined ? {} : { job: job.id });
       this.#parts.jobs.set(p.id, job?.id, { over: now(), nudged: undefined, result: summary });

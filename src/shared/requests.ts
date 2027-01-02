@@ -13,6 +13,27 @@ export const withQuestions = (all: readonly Question[]): Pick<Project, 'question
   more: all.slice(1),
 });
 
+/**
+ * 質問を足す。数の上限を超えたら、新しい質問を残して、古いものから捨てる。
+ * アプリが出した確認は、答えないと先に進めないので、捨てない
+ */
+export function withNewQuestion(
+  all: readonly Question[],
+  q: Question,
+  max: number,
+): Question[] {
+  const out = [...all, q];
+  while (out.length > max) {
+    const oldest = out.findIndex((x) => x.by !== 'app');
+    out.splice(Math.max(oldest, 0), 1);
+  }
+  return out;
+}
+
+/** 質問のカードの見出し。アプリが出した確認は、メインセッションの質問と分ける */
+export const questionLabel = (q: Pick<Question, 'by'>): string =>
+  q.by === 'app' ? 'アプリからの確認' : 'メインセッションからの質問';
+
 /** 今、答えてほしい質問。1つの依頼につき、いちばん古い1つ */
 export const askedNow = (p: Pick<Project, 'question' | 'more'>): Question[] => {
   const all = questionsOf(p);

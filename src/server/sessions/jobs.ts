@@ -9,6 +9,7 @@ import {
   requestsIn,
   requestState,
   REQUEST_LABEL,
+  withNewQuestion,
   withQuestions,
 } from '../../shared/requests.ts';
 import type { Around } from '../../shared/requests.ts';
@@ -129,11 +130,14 @@ export class Jobs {
       this.#core.setProject(p, { finishes: finishes.filter((f) => f.job !== job) });
   }
 
-  ask(p: Project, job: Job | undefined, question: Pick<Question, 'text' | 'options'>): void {
+  ask(
+    p: Project,
+    job: Job | undefined,
+    question: Pick<Question, 'text' | 'options' | 'by'>,
+  ): void {
     const id = `q${this.#core.store.next('question')}`;
     const q = { ...question, id, at: now(), ...(job === undefined ? {} : { job: job.id }) };
-    const all = [...questionsOf(p), q].slice(0, MAX_QUESTIONS);
-    this.#core.setProject(p, withQuestions(all));
+    this.#core.setProject(p, withQuestions(withNewQuestion(questionsOf(p), q, MAX_QUESTIONS)));
   }
 
   /**
@@ -156,6 +160,18 @@ export class Jobs {
   settled(p: Project, job: string, before: ReadonlySet<string>): void {
     const rest = questionsOf(p).filter((q) => q.job !== job || !before.has(q.id ?? ''));
     if (rest.length !== questionsOf(p).length) this.#core.setProject(p, withQuestions(rest));
+  }
+
+  /**
+   * 終わった依頼か、中止した依頼の質問は、もう答えを待たない。
+   * beforeを渡した時は、その中の質問だけを片づける。同じ応答で出した質問は残す
+   */
+  dropQuestions(p: Project, job: string | undefined, before?: ReadonlySet<string>): void {
+    const all = questionsOf(p);
+    const rest = all.filter(
+      (q) => q.job !== job || (before !== undefined && !before.has(q.id ?? '')),
+    );
+    if (rest.length !== all.length) this.#core.setProject(p, withQuestions(rest));
   }
 
   finish(p: Project, job: Job | undefined, text: string): void {

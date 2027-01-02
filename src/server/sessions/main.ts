@@ -36,6 +36,7 @@ import {
 import { rangeNote } from '../agents/range-prompts.ts';
 import { subsOnly } from '../agents/spoken.ts';
 import type { Parts } from '../parts.ts';
+import { soloAskForTool } from './lead.ts';
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */
 export interface Talk {
@@ -294,10 +295,12 @@ export class MainSession {
         return;
       }
     }
-    const whole = [text.trim(), this.#parts.attached.note(project, files)]
-      .filter((x) => x !== '')
-      .join('\n\n');
-    const quote = target === null ? '' : replies.quote(p, target, lead.leads(p));
+    // アプリが出した確認の文は、利用者に向けて書いてある。答えに入っていれば、ツールに渡す形に直す
+    const whole = soloAskForTool(
+      [text.trim(), this.#parts.attached.note(project, files)].filter((x) => x !== '').join('\n\n'),
+    );
+    const quote =
+      target === null ? '' : soloAskForTool(replies.quote(p, target, lead.leads(p)));
     jobs.readOn(p);
     const job = o.job ?? target?.job;
     const route = jobs.route(p, { ...o, ...(job === undefined ? {} : { job }) });

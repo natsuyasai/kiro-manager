@@ -236,6 +236,9 @@ export class Plans {
     }
     // 進行中の計画への追加を断っただけなら、元の計画は、そのまま進む
     const base = plan.adds === null ? undefined : this.going(plan.project).find(isAdded);
+    // 中止した依頼の質問は、もう答えを待たない
+    if (base === undefined)
+      this.#parts.jobs.dropQuestions(this.#core.projectOf(plan.project), plan.job);
     this.#parts.main.inform(
       plan.project,
       base === undefined
