@@ -513,6 +513,8 @@ export class Tasks {
   #send(t: Task, text: string, own: boolean): void {
     must(text.trim() !== '', '内容を入力してください。', 'text');
     must(!isLive(t.state) && !t.checking, 'この作業は実行中です。終わってから送信してください。');
+    must(t.state !== 'dropped', 'この作業は、もう中止しています。');
+    must(t.state !== 'proposed', 'まだ開始していません。開始してから送信してください。');
     must(isOpen(t.state) || t.state === 'queued', 'この作業は、もう完了しています。');
     if (t.state === 'plan' && t.next === undefined) this.#mustFlow(t);
     const said = text.trim();

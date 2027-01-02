@@ -2124,6 +2124,12 @@ export const appSteps: Steps<AppWorld> = {
   '停止した作業「{}」を中止する': async (w, title) => {
     await (await w.tool()).do('dropTask', { id: (await w.task(title)).id });
   },
+  '中止した作業「{}」には、もう一度の中止も、送信も、「{}」と断られる': async (w, title, why) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    await expect(x.do('dropTask', { id })).rejects.toThrow(why);
+    await expect(x.do('answer', { id, text: '続けて' })).rejects.toThrow(why);
+  },
   '順番待ちの作業「{}」を中止する': async (w, title) => {
     await (await w.tool()).do('dropTask', { id: (await w.task(title)).id });
   },

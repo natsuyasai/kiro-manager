@@ -202,6 +202,8 @@ export class Starts {
     const t = this.#core.taskOf(id);
     must(!isLive(t.state) && !t.checking, '実行中の作業は中止できません。先に停止してください。');
     must(t.state !== 'done', 'この作業は、もう完了しています。');
+    // 2回押しても、記録とメインセッションへの知らせを重ねない
+    must(t.state !== 'dropped', 'この作業は、もう中止しています。');
     const area = this.#core.store.get('area', t.area ?? '');
     const what =
       t.state === 'proposed'
