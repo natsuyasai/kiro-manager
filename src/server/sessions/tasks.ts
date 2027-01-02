@@ -14,7 +14,7 @@ import { againText, Fail, found, isPassing, must, reasonOf } from '../common/err
 import { WIN, killTree } from '../common/proc.ts';
 import { asText } from '../common/json.ts';
 import { cut } from '../common/text.ts';
-import { placesIn } from '../common/values.ts';
+import { forTool, placesIn } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
 import type { Actor, ActorOptions } from '../agents/actors.ts';
@@ -413,7 +413,7 @@ export class Tasks {
         this.#parts.queue.add(t, GO_ON);
         return;
       }
-      const text = `作業 ${t.id} が停止しました。理由: ${why}。再開は利用者が行います。`;
+      const text = `作業 ${t.id} が停止しました。理由: ${forTool(why)}。再開は利用者が行います。`;
       this.#parts.main.report(t, text, `作業「${t.title}」が停止しました。理由: ${why}`, {
         hold: halt !== null,
       });
@@ -661,7 +661,7 @@ export class Tasks {
     const t = this.#core.taskOf(id);
     must(t.state === 'unread' && !t.checking, '報告を読み取れなかった作業だけで使える操作です。');
     this.#parts.queue.mustBeTold(t);
-    const summary = '利用者が返信を読み、作業が終わったと判断しました';
+    const summary = '返事を読んで、完了と判断しました';
     const report = { status: 'done', summary, question: '', options: [] } as const;
     const { since } = t;
     this.#core.setTask(t, { report: { ...report, options: [] }, why: '' });
@@ -671,7 +671,7 @@ export class Tasks {
       void this.#parts.actors.stopActor(id);
       this.#parts.main.report(
         t,
-        `調査 ${id} は、${summary}。\n${cut(t.result, MAX_RESULT)}`,
+        `調査 ${id} は、利用者が返事を読んで、完了と判断しました。\n${cut(t.result, MAX_RESULT)}`,
         `調査「${t.title}」を完了にしました。`,
         { asked: since },
       );

@@ -16,7 +16,7 @@ import type {
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { unchecked } from '../changes/checks.ts';
-import { now, STOPPED } from '../common/values.ts';
+import { forTool, now, STOPPED } from '../common/values.ts';
 import type { Action } from '../agents/blocks.ts';
 import { planApproved, planNow, planResumed } from '../agents/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
@@ -285,7 +285,7 @@ export class Plans {
     const name = (at: string | null): string => (at === null ? '' : this.#core.placeOf(at).name);
     this.#parts.main.inform(
       plan.project,
-      planResumed(pause?.why ?? '', planNow(plan, this.tasks(plan), name)),
+      planResumed(forTool(pause?.why ?? ''), planNow(plan, this.tasks(plan), name)),
       `計画「${plan.goal}」を再開しました。`,
       false,
       { asked: since, job: plan.job },

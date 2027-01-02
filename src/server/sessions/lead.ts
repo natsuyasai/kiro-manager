@@ -9,7 +9,7 @@ import { trustOf } from '../../shared/trust.ts';
 import type { Core } from '../common/core.ts';
 import { Bad } from '../common/errors.ts';
 import type { Action } from '../agents/blocks.ts';
-import { now } from '../common/values.ts';
+import { forTool, LIMIT, now } from '../common/values.ts';
 import { nudge, planNow } from '../agents/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
 import type { Talk } from './main.ts';
@@ -26,7 +26,6 @@ const MAX_EXTRA = 5;
 /** 上限に届いた時の質問の答え */
 const GO_ON = '続ける';
 
-const LIMIT = '利用者の返事なしで続けて進められる回数に届いたため、確認します';
 const STUCK = 'メインセッションが、次に進める方法を決められませんでした';
 
 const NOT_NOW =
@@ -645,7 +644,7 @@ export class Lead {
     const left = open.map((t) => {
       const last = [t.why, t.report?.question, t.report?.summary, t.state];
       const why = last.find((x) => x !== undefined && x !== '') ?? '';
-      return `- 作業 ${t.id}「${t.title}」: ${why}`;
+      return `- 作業 ${t.id}「${t.title}」: ${forTool(why)}`;
     });
     this.#parts.main.inform(
       p.id,
