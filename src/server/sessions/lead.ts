@@ -545,11 +545,10 @@ export class Lead {
 
   /** 終わったという言葉だけでは完了にしない */
   #finish(p: Project, summary: string, job: Job | undefined, talk: Talk): boolean {
-    // 利用者が結果を確かめる作業も、終わるまでは、依頼の残り
+    // 利用者が結果を確かめる作業も、終わるまでは、依頼の残り。開始の許可を待っている作業も、残り
     const mine = this.#core.tasksOf(p.id).filter((t) => t.own !== true && t.job === job?.id);
-    const left = mine.filter(
-      (t) => t.state === 'queued' || (isOpen(t.state) && t.state !== 'ready'),
-    );
+    const waits = (t: Task): boolean => t.state === 'queued' || t.state === 'proposed';
+    const left = mine.filter((t) => waits(t) || (isOpen(t.state) && t.state !== 'ready'));
     const about = { quiet: true, job: job?.id };
     if (left.length > 0) {
       const text = `まだ終わっていない作業があるため、完了にできません: ${left.map((t) => t.id).join('、')}`;
