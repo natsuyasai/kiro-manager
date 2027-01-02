@@ -1,4 +1,5 @@
 // 詳細の、ワークスペースを選んだ時の中身。
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { TOOLS } from '../../shared/tools.ts';
 import type { PlaceView, ProjectView, TaskView, View } from '../../shared/types.ts';
@@ -37,6 +38,7 @@ export function PlacePane({
   onTerm: (id: string) => void;
 }): ReactNode {
   const action = useAction();
+  const id = useId();
   const tool = toolOf(view, place);
   const target = { name: place.name, project: place.project, place: place.id, tool };
   const openTerm = async (): Promise<void> => {
@@ -50,8 +52,8 @@ export function PlacePane({
   return (
     <>
       <MissingPlace project={project} place={place} />
-      <section className="stack" aria-label="このワークスペースの作業">
-        <h3>作業</h3>
+      <section className="stack" aria-labelledby={`${id}-works`}>
+        <h3 id={`${id}-works`}>作業</h3>
         <TaskGroups view={view} tasks={tasks} onOpen={onOpen} />
         <div className="actions">
           <Button label={`${place.name}で新しいセッションを追加`} onClick={onSession}>
@@ -59,8 +61,8 @@ export function PlacePane({
           </Button>
         </div>
       </section>
-      <section className="stack" aria-label="ワークスペースの内容">
-        <h3>フォルダと設定</h3>
+      <section className="stack" aria-labelledby={`${id}-folder`}>
+        <h3 id={`${id}-folder`}>フォルダと設定</h3>
         <p>
           作業をするフォルダです。
           {place.git === null

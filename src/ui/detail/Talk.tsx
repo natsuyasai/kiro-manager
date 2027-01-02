@@ -11,7 +11,17 @@ import type { Message, StepTalk, TaskView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
-import { Alert, Button, Care, clock, duration, Field, Fold, Prose } from '../common/parts.tsx';
+import {
+  Alert,
+  Button,
+  Care,
+  clock,
+  ConfirmDialog,
+  duration,
+  Field,
+  Fold,
+  Prose,
+} from '../common/parts.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { Subs } from '../common/Subs.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
@@ -109,26 +119,30 @@ function Now({
   const stop = async (): Promise<void> => {
     await action.run('stop', { id: task.id });
   };
-  const now = waits
-    ? '順番を待っています'
-    : task.asking
-      ? '許可を待っています'
-      : task.checking
-        ? 'このアプリが、変更とテスト結果を検査しています'
-        : task.state === 'preparing'
-          ? `作業の準備をして、${name}を起動しています`
-          : step !== undefined && step.state !== 'running'
-            ? 'この段は終わり、ほかの段が進んでいます'
-            : `${name}が作業を実行しています`;
+  /** 止めている途中。止まるまでに、少し時間がかかることがある */
+  const halting = action.busy || task.halt !== null;
+  const now = halting
+    ? '停止しています…'
+    : waits
+      ? '順番を待っています'
+      : task.asking
+        ? '許可を待っています'
+        : task.checking
+          ? 'このアプリが、変更とテスト結果を検査しています'
+          : task.state === 'preparing'
+            ? `作業の準備をして、${name}を起動しています`
+            : step !== undefined && step.state !== 'running'
+              ? 'この段は終わり、ほかの段が進んでいます'
+              : `${name}が作業を実行しています`;
   return (
     <>
       <p className="with-button thinking">
         <span>
           <StateIcon mark={waits ? 'end' : task.asking ? 'you' : 'run'} /> {now}
         </span>
-        <Button small disabled={action.busy} onClick={() => void stop()}>
+        <Button small disabled={halting} onClick={() => void stop()}>
           <Square size={12} aria-hidden="true" />
-          停止
+          {halting ? '停止しています…' : '停止'}
         </Button>
       </p>
       {waits && task.why !== '' ? <p className="mut">{task.why}</p> : null}
@@ -183,7 +197,7 @@ function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean, name
   if (step !== undefined && step.state !== 'running')
     return 'この段は動いていないため、ワークフローが終わった後に渡します。';
   if (task.talk?.steers === false)
-    return `この${name}は途中で受け取れないため、今の応答が終わった後に渡します。`;
+    return `今の版の${name}は、応答の途中では指示を受け取れないため、今の応答が終わった後に渡します。`;
   return task.asking
     ? `作業を止めずに渡します。${name}は、許可に答えた後に読みます。`
     : `作業を止めずに渡します。${name}は、今の操作が終わると読みます。`;
@@ -192,12 +206,14 @@ function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean, name
 /** 送信する前に、セッションが終わった。書いた文をなくさずに、ほかへ移せるようにする */
 function Unsent({ text, onDrop }: { text: string; onDrop: () => void }): ReactNode {
   const [told, setTold] = useState('');
+  /** 削除する前に確かめている */
+  const [asking, setAsking] = useState(false);
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(text);
       setTold('コピーしました');
     } catch {
-      setTold('コピーできませんでした。文を選択してコピーしてください');
+      setTold('コピーできませんでした。文を選択してコピーしてください。');
     }
   };
   return (
@@ -208,11 +224,22 @@ function Unsent({ text, onDrop }: { text: string; onDrop: () => void }): ReactNo
         <Button small onClick={() => void copy()}>
           文をコピー
         </Button>
-        <Button small tone="quiet" onClick={onDrop}>
+        <Button small tone="quiet" onClick={() => setAsking(true)}>
           文を削除
         </Button>
         <output className="mut">{told}</output>
       </div>
+      {asking ? (
+        <ConfirmDialog
+          title="送信していない文を削除しますか？"
+          action="文を削除"
+          danger
+          onYes={onDrop}
+          onClose={() => setAsking(false)}
+        >
+          <p className="lines unsent">{text}</p>
+        </ConfirmDialog>
+      ) : null}
     </section>
   );
 }
@@ -297,35 +324,57 @@ export function TalkLog({
   view,
   task,
   step,
+  shown = true,
 }: {
   view: View;
   task: TaskView;
   /** 段の会話を見ている時だけ */
   step: StepTalk | undefined;
+  /** ほかの欄を見ている間は、消さずに隠してある。隠れている間は、高さがない */
+  shown?: boolean;
 }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   /** 前の会話を読んでいる間は、続きが増えても動かさない */
   const stick = useRef(true);
   /** 前の会話を足す前の、読んでいた所。下の端からの距離で覚える */
   const held = useRef<number | null>(null);
+  /** 読んでいた所。隠している間に、ブラウザーが忘れても戻せるようにする */
+  const top = useRef(0);
   const live = isLive(task.state);
   const older = useOlder(view, task.project, 'task', task.id);
   const entries = entriesOf(older.msgs, task, step?.id);
   const last = view.msgs.findLast((m) => m.who === task.id);
   const first = entries[0]?.id;
+  /** 前に描いた時に、見えていたか */
+  const was = useRef(shown);
   useLayoutEffect(() => {
-    if (box.current === null || held.current === null) return;
-    box.current.scrollTop = box.current.scrollHeight - held.current;
-    held.current = null;
-  }, [first]);
+    const at = box.current;
+    const back = shown && !was.current;
+    was.current = shown;
+    // 隠れている間に届いた分は、見せる時に合わせる
+    if (at === null || !shown) return;
+    if (held.current !== null) {
+      at.scrollTop = at.scrollHeight - held.current;
+      held.current = null;
+    } else if (back && !stick.current) {
+      // 見せ直した時は、前を読んでいた所へ戻す
+      at.scrollTop = top.current;
+    }
+    top.current = at.scrollTop;
+  }, [first, shown]);
   // 記録は上限までしか届かないので、数だけでは、増えたことが分からない
   const size = `${entries.at(-1)?.id ?? ''}:${(step ?? task.talk)?.text.length ?? 0}:${entries.length}`;
   useLayoutEffect(() => {
-    if (box.current !== null && stick.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [size]);
+    const at = box.current;
+    if (at === null || !shown || !stick.current) return;
+    at.scrollTop = at.scrollHeight;
+    top.current = at.scrollTop;
+  }, [size, shown]);
   const measure = useCallback((): void => {
     const at = box.current;
-    if (at !== null) stick.current = at.scrollHeight - at.scrollTop - at.clientHeight < NEAR;
+    // 隠れている間は高さがなく、下の端にいるように見えてしまう
+    if (at === null || at.clientHeight === 0) return;
+    stick.current = at.scrollHeight - at.scrollTop - at.clientHeight < NEAR;
   }, []);
   return (
     <div
@@ -337,7 +386,9 @@ export function TalkLog({
       aria-label="このセッションの会話"
       onScroll={(e) => {
         const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+        if (clientHeight === 0) return;
         stick.current = scrollHeight - scrollTop - clientHeight < NEAR;
+        top.current = scrollTop;
       }}
     >
       <OlderNote
@@ -348,7 +399,11 @@ export function TalkLog({
           held.current = at === null ? null : at.scrollHeight - at.scrollTop;
         }}
       />
-      {entries.length === 0 && !older.missing ? <p className="mut">まだありません。</p> : null}
+      {entries.length === 0 && !older.missing ? (
+        <p className="mut">
+          このセッションとの会話は、まだありません。始まると、返事と操作がここに並びます。
+        </p>
+      ) : null}
       <ol className="plain">
         <ReadingContext value={measure}>
           <ToolScope tool={toolOfTask(view, task)}>

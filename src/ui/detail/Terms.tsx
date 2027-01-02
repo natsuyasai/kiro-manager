@@ -19,6 +19,7 @@ export function Terms({
   view,
   project,
   picked,
+  focus,
   shell: chosen,
   place,
   onPick,
@@ -29,6 +30,8 @@ export function Terms({
   project: ProjectView;
   /** 選んだターミナル。なければ、いちばん新しいもの */
   picked: string | null;
+  /** 選んだターミナルを出した時に、キーボードの位置をそこへ移す */
+  focus: boolean;
   /** 選んだシェル。なければ、初めのもの */
   shell: string | null;
   /** 選んだワークスペース。空なら、プロジェクトのフォルダ */
@@ -137,10 +140,12 @@ export function Terms({
           <Care>シェルが終わりました（終了コード {now.over}）。</Care>
         )}
       </div>
-      {now === undefined ? null : <TermScreen key={now.id} term={now} focus={now.id === picked} />}
+      {now === undefined ? null : (
+        <TermScreen key={now.id} term={now} focus={focus && now.id === picked} />
+      )}
       <p className="mut small-text">
         自分で操作する{now === undefined ? 'ターミナル' : now.shell}
-        です。打ったコマンドは、確認なしでこのPCで動きます。許可のルールと自動承認は、セッションのコマンドにだけ効きます。Shift+F6で、ターミナルの外へ移ります。
+        です。打ったコマンドは、確認なしでこのPCで動きます。許可のルールと自動承認は、セッションのコマンドにだけ効きます。Shift+F6で、「依頼と作業」の一覧へ移ります。ターミナルは開いたまま残ります。
       </p>
       {asking === null ? null : (
         <ConfirmDialog

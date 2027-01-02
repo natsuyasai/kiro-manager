@@ -14,6 +14,9 @@ import type {
 } from '../../shared/types.ts';
 import { placeName, requestRows, turnsOf, visible } from './select.ts';
 
+/** メインセッションの成果物の記録を、依頼の題名を使わずに呼ぶ時の名前 */
+export const OWN_NAME = 'メインセッションの成果物';
+
 export interface Work {
   id: string;
   /** 依頼。メインセッションを通さない作業と、依頼の記録がない作業では、undefined */

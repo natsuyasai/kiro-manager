@@ -28,6 +28,7 @@ import {
   factsOf,
   GROUP_LABEL,
   grouped,
+  OWN_NAME,
   progressOf,
   single,
   sought,
@@ -74,7 +75,7 @@ const MARK = {
 } as const satisfies Record<RequestState, string>;
 
 /** 今の状態になってからの長さ。終わったものは、終わった日時 */
-function When({ at, over }: { at: string; over: boolean }): ReactNode {
+export function When({ at, over }: { at: string; over: boolean }): ReactNode {
   if (at === '') return null;
   return (
     <time className="mut when" dateTime={at} title={day(at)}>
@@ -97,15 +98,20 @@ export function TaskLine({
   view,
   task,
   step = false,
+  inRequest = false,
   onOpen,
 }: {
   view: View;
   task: TaskView;
   /** 計画の手順として並べている */
   step?: boolean;
+  /** 依頼の中に並べている */
+  inRequest?: boolean;
   onOpen: (task: string) => void;
 }): ReactNode {
   const own = isOwn(task);
+  /** メインセッションの成果物の記録は、依頼と同じ題名になる。依頼の中では、題名を繰り返さない */
+  const plain = own && (inRequest || task.title === OWN_NAME);
   const facts = factsOf([task]);
   const { talk } = task;
   const note = subsNote([...(talk?.marks ?? []), ...(talk?.steps ?? []).flatMap((s) => s.marks)]);
@@ -114,15 +120,19 @@ export function TaskLine({
       type="button"
       className="item work"
       data-work={task.id}
-      aria-label={own ? task.title : undefined}
+      aria-label={
+        own ? (task.title === OWN_NAME ? OWN_NAME : `${task.title}（${OWN_NAME}）`) : undefined
+      }
       onClick={() => onOpen(task.id)}
     >
       <span className="work-top">
-        <span className="work-name">{task.title}</span>
+        <span className="work-name">{plain ? OWN_NAME : task.title}</span>
         <When at={task.since} over={task.state === 'done'} />
       </span>
       {own ? (
-        <span className="mut one-line">メインセッションの成果物: {ownFiles(task)}</span>
+        <span className="mut one-line">
+          {plain ? ownFiles(task) : `${OWN_NAME}: ${ownFiles(task)}`}
+        </span>
       ) : (
         <span className="row">
           <span data-step={step ? '' : undefined}>
@@ -171,14 +181,14 @@ export function Inside({
                 </span>
               </div>
             ) : (
-              <TaskLine view={view} task={task} step onOpen={onOpen} />
+              <TaskLine view={view} task={task} step inRequest onOpen={onOpen} />
             )}
           </li>
         );
       })}
       {others.toReversed().map((t) => (
         <li key={t.id}>
-          <TaskLine view={view} task={t} onOpen={onOpen} />
+          <TaskLine view={view} task={t} inRequest onOpen={onOpen} />
         </li>
       ))}
     </ul>
@@ -201,7 +211,7 @@ function Halt({ project, work }: { project: ProjectView; work: Work }): ReactNod
     <>
       <Button small label={`${name}: ${title}`} disabled={action.busy} onClick={() => void run()}>
         {paused ? <Play size={12} aria-hidden="true" /> : <Square size={12} aria-hidden="true" />}
-        {name}
+        {action.busy && !paused ? '停止しています…' : name}
       </Button>
       <Alert>{action.error}</Alert>
     </>
@@ -485,7 +495,12 @@ export function TaskGroups({
   onOpen: (task: string) => void;
 }): ReactNode {
   const [many, setMany] = useState(MANY);
-  if (tasks.length === 0) return <p className="mut">まだありません。</p>;
+  if (tasks.length === 0)
+    return (
+      <p className="mut">
+        このワークスペースの作業は、まだありません。依頼するか、下の「新しいセッションを追加」で始められます。
+      </p>
+    );
   return (
     <Groups works={tasks.map((t) => single(t, []))} opened={false} many={many} onMany={setMany}>
       {(w) => w.tasks.map((t) => <TaskLine key={t.id} view={view} task={t} onOpen={onOpen} />)}

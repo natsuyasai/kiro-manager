@@ -1974,6 +1974,10 @@ dialog:has(.large-picture) {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
 }
+/* 見ていない欄は、消さずに隠す。読んでいた所や、開いた差分を残す */
+.pane-body[hidden] {
+  display: none;
+}
 .side-panel {
   display: grid;
   gap: 20px;
