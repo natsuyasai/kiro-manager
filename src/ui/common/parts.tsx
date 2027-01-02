@@ -449,6 +449,8 @@ interface FormProps {
   /** 押すと起きることを書く。nullなら、決めるボタンは中身の側に置き、下は閉じるだけにする */
   action: string | null;
   ready: boolean;
+  /** まだ押せない時の理由。欄の下に誤りが出ている時は、書かない */
+  why?: string;
   busy: boolean;
   /** 入力した文がある。閉じる前に確かめる */
   dirty: boolean;
@@ -476,6 +478,7 @@ export function FormDialog({
   children,
   action,
   ready,
+  why = '',
   busy,
   dirty,
   more,
@@ -522,6 +525,7 @@ export function FormDialog({
                 {action}
               </Button>
             )}
+            {ready || busy || why === '' ? null : <span className="mut">{why}</span>}
             {more}
             <span className="far" />
             <Button onClick={close}>{leave}</Button>

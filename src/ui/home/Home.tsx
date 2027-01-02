@@ -13,6 +13,7 @@ import type {
 import { RequestChip } from '../chat/LeadCards.tsx';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, Care, day, Elapsed, PathText, StatusChip } from '../common/parts.tsx';
+import { sampleDir } from '../common/host.ts';
 import type { Selected } from '../common/select.ts';
 import { Structure } from '../common/Structure.tsx';
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
@@ -33,13 +34,14 @@ function State({ project, turns }: { project: ProjectView; turns: number }): Rea
   return <StatusChip tone="end">実行中の作業なし</StatusChip>;
 }
 
-const EXAMPLE = ['frontend', 'backend'].map((name) => ({
-  id: name,
-  name,
-  dir: `C:\\work\\shop\\${name}`,
-  git: { top: '', sub: '', base: 'main' },
-  disk: { found: true, kiro: true, claude: false },
-}));
+const exampleIn = (shop: string): Pick<PlaceView, 'id' | 'name' | 'dir' | 'git' | 'disk'>[] =>
+  ['frontend', 'backend'].map((name) => ({
+    id: name,
+    name,
+    dir: `${shop}${shop.includes('\\') ? '\\' : '/'}${name}`,
+    git: { top: '', sub: '', base: 'main' },
+    disk: { found: true, kiro: true, claude: false },
+  }));
 
 /** 初めての時の案内。手順と、できあがる構成の例 */
 function Guide({
@@ -94,9 +96,9 @@ function Guide({
           <h2>{project === undefined ? 'できあがる構成の例' : '今の構成'}</h2>
           {project === undefined ? (
             <Structure
-              dir={String.raw`C:\work\shop`}
+              dir={sampleDir('shop')}
               disk={{ found: true, kiro: false, claude: false }}
-              places={EXAMPLE}
+              places={exampleIn(sampleDir('shop'))}
             />
           ) : (
             <Structure dir={project.dir} disk={project.disk} places={places} />
@@ -160,7 +162,7 @@ function Shelved({ project }: { project: ShelfProject }): ReactNode {
   );
 }
 
-/** 依頼1つ。押すと、その報告か、会話を開く */
+/** 依頼1つ。押すと、その報告か、右の詳細の、その依頼を開く */
 function RequestLine({ item, onOpen }: { item: RequestItem; onOpen: OpenProject }): ReactNode {
   const { state, steps, doing, report, result, files, merges, tested } = item;
   const over = !isRunning(state);
@@ -176,7 +178,7 @@ function RequestLine({ item, onOpen }: { item: RequestItem; onOpen: OpenProject 
         type="button"
         className="item wide"
         onClick={() =>
-          onOpen(item.project, item.task ?? (report === undefined ? null : 'main'), true, report)
+          onOpen(item.project, item.task ?? (report === undefined ? item.id : 'main'), true, report)
         }
       >
         <span className="row">

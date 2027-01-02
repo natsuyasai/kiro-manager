@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Folders } from '../../shared/types.ts';
 import { useAction } from './client.ts';
+import { onWindows } from './host.ts';
 import { Alert, Button, Field, PathText } from './parts.tsx';
 
 /** フォルダの一覧。ブラウザーの選択の窓では本当のパスが分からないので、アプリに聞きながら進む */
@@ -52,13 +53,21 @@ export function FolderPicker({
     <section className="box picker" aria-label="フォルダの一覧">
       <p ref={head} tabIndex={-1}>
         <span className="mut">今のフォルダ: </span>
-        {at === undefined || at === '' ? 'このPC' : <PathText>{at}</PathText>}
+        {at === undefined || at === '' ? (
+          onWindows() ? (
+            'このPC'
+          ) : (
+            'いちばん上'
+          )
+        ) : (
+          <PathText>{at}</PathText>
+        )}
       </p>
       <Alert>{error}</Alert>
       {at === undefined || at === '' ? null : (
         <div className="actions">
           <Button small onClick={() => void open('')}>
-            ドライブの一覧へ
+            {onWindows() ? 'ドライブの一覧へ' : 'いちばん上の一覧へ'}
           </Button>
         </div>
       )}

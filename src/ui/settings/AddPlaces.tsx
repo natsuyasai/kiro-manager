@@ -6,6 +6,7 @@ import { foldName } from '../../shared/names.ts';
 import type { FolderItem, Look, PlaceInput, ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { FolderField } from '../common/FolderField.tsx';
+import { sampleDir } from '../common/host.ts';
 import { Alert, Button, FormDialog } from '../common/parts.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { useTool } from '../common/tool.tsx';
@@ -111,7 +112,7 @@ export function AddPlacesDialog({
         <h3>追加するフォルダ</h3>
         {look === null ? (
           <p>
-            作業をするフォルダを選びます。フロントとバックのように、別々のフォルダをいくつでも追加できます。それぞれのフォルダにある
+            作業をするフォルダを選びます。frontendとbackendのように、別々のフォルダをいくつでも追加できます。それぞれのフォルダにある
             {tool.name}
             の設定フォルダ（{tool.folder}）を、その作業の{tool.name}が読み込みます。
           </p>
@@ -134,7 +135,7 @@ export function AddPlacesDialog({
           </section>
         )}
         <FolderField
-          label="フォルダのパス（例: C:\work\api）"
+          label={`フォルダのパス（例: ${sampleDir('api')}）`}
           value={dir}
           start={project.dir}
           onChange={(v) => show(v, null)}

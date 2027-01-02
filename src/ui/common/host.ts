@@ -15,3 +15,7 @@ const hostWin = (): boolean => known ?? /Windows/i.test(navigator.userAgent);
 export const entry = (name: Entry): string => entryFile(name, hostWin());
 export const consoleHere = (): string => consoleName(hostWin());
 export const onWindows = (): boolean => hostWin();
+
+/** 欄の名前や見本に書く、フォルダの例 */
+export const sampleDir = (name: string): string =>
+  onWindows() ? `C:\\work\\${name}` : `/home/me/work/${name}`;
