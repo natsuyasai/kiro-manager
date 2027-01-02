@@ -9,8 +9,9 @@ import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { toolOf } from '../common/tool.tsx';
 import { Alert, Button, ConfirmDialog, day, Field, FormDialog } from '../common/parts.tsx';
+import { APP_PARTS } from './Groups.tsx';
 
-const SAVED = '保存しました。次に送信するメッセージと、次に開始する作業から使います。';
+const SAVED = '保存しました。次に送信するメッセージ、次に開始する作業、再開する作業から使います。';
 
 function ProjectGuide({ project }: { project: ProjectView }): ReactNode {
   const action = useAction();
@@ -40,7 +41,7 @@ function ProjectGuide({ project }: { project: ProjectView }): ReactNode {
         rows={4}
         value={text}
         onChange={(next) => keep(next === saved ? '' : `=${next}`)}
-        hint={`メインセッションと、すべての作業に渡します。書き方の決まり、使う言葉、してほしくないことなど。${GUIDE_MAX.toLocaleString('en-US')}文字までです。`}
+        hint={`メインセッションと、すべての作業に渡します。「アプリ設定」の「${APP_PARTS.guides}」と合わせて送信します。書き方の決まり、使う言葉、してほしくないことなど。${GUIDE_MAX.toLocaleString('en-US')}文字までです。`}
         error={guideProblem(tidy(text)) ?? action.errorOf('text')}
       />
       <Alert>{action.general(['text'])}</Alert>
@@ -135,7 +136,8 @@ function NoteRow({
       {dropping ? (
         <ConfirmDialog
           title="この記憶を削除しますか？"
-          action="削除"
+          action="記憶を削除"
+          danger
           onYes={() => void drop()}
           onClose={() => setDropping(false)}
         >

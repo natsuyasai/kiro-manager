@@ -385,6 +385,8 @@ export function SettingsPage({
   const look = useAction();
   const run = useAction();
   const { can } = TOOLS[appTool(view)];
+  /** 開いているプロジェクト。送信する全文の例と、書き換えの相談に使う */
+  const opened = view.projects.find((p) => p.id === project);
   return (
     <div className="page">
       <h1>アプリ設定</h1>
@@ -419,7 +421,8 @@ export function SettingsPage({
             <GuideSection
               key="guides"
               project={project}
-              talk={view.projects.find((p) => p.id === project)?.fixedTalk}
+              name={opened?.name}
+              talk={opened?.fixedTalk}
             />,
           ],
           [

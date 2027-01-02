@@ -1,5 +1,5 @@
 // アプリ設定のうち、セッションへの指示。変えられる部分を書き、送信する全文を確かめる。
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { GUIDE_MAX, lineChanges, pieces, tidy } from '../../shared/guides.ts';
 import type { FixedTalk, GuideKind, GuideSlot, GuideView } from '../../shared/types.ts';
@@ -7,6 +7,7 @@ import type { ToolInfo } from '../../shared/tools.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Care, Field, Fold } from '../common/parts.tsx';
+import { panelOf, TabList } from '../common/Tabs.tsx';
 import { useTool } from '../common/tool.tsx';
 import { FIXED_TITLE, FixedParts } from './FixedParts.tsx';
 
@@ -63,10 +64,13 @@ function Whole({
   guide,
   base,
   extra,
+  name,
 }: {
   guide: GuideView;
   base: string;
   extra: string;
+  /** 例に使ったプロジェクトの名前。開いていなければない */
+  name: string | undefined;
 }): ReactNode {
   const [at, setAt] = useState(0);
   const sample = guide.samples[at] ?? guide.samples[0];
@@ -86,6 +90,9 @@ function Whole({
           </label>
         )}
         <p className="hint">
+          {name === undefined
+            ? 'プロジェクトを開いていない時の例です。'
+            : `プロジェクト「${name}」での例です。`}
           会話の初めに、上から順に送信します。再開した時は、この後にこれまでの記録が続きます。
         </p>
         <ol className="whole">
@@ -105,12 +112,14 @@ function Editor({
   kind,
   guide,
   project,
+  name,
   talk,
   onSaved,
 }: {
   kind: GuideKind;
   guide: GuideView;
   project: string;
+  name: string | undefined;
   talk: FixedTalk | undefined;
   onSaved: () => Promise<void>;
 }): ReactNode {
@@ -184,7 +193,7 @@ function Editor({
           error={action.errorOf('extra')}
         />
         <Alert>{action.general(['base', 'extra'])}</Alert>
-        <Whole guide={guide} base={base} extra={extra} />
+        <Whole guide={guide} base={base} extra={extra} name={name} />
         <div className="actions">
           <Button type="submit" tone="primary" disabled={action.busy || !changed}>
             指示を保存
@@ -199,13 +208,17 @@ function Editor({
 
 export function GuideSection({
   project,
+  name,
   talk,
 }: {
   project: string;
+  /** 開いているプロジェクトの名前。送信する全文の例は、このプロジェクトで作る */
+  name?: string | undefined;
   /** 開いているプロジェクトでの、書き換えの相談 */
   talk?: FixedTalk | undefined;
 }): ReactNode {
   const tool = useTool();
+  const id = useId();
   const { run, error } = useAction();
   const [views, setViews] = useState<Views | null>(null);
   const [kind, setKind] = useState<GuideKind>('main');
@@ -230,26 +243,28 @@ export function GuideSection({
       <p>
         このアプリが、依頼と一緒に送信する文です。進め方や書き方を変えられます。アプリが動くために入れている文も書き換えられますが、変更は非推奨です。
       </p>
-      <fieldset className="choices line">
-        <legend>指示を送信する相手</legend>
-        {KINDS.map(([k, name]) => (
-          <label key={k}>
-            <input type="radio" name="guide" checked={kind === k} onChange={() => setKind(k)} />
-            <span>{name}</span>
-          </label>
-        ))}
-      </fieldset>
-      <Alert>{error}</Alert>
-      {views === null ? null : (
-        <Editor
-          key={kind}
-          kind={kind}
-          guide={views[kind]}
-          project={project}
-          talk={talk}
-          onSaved={reload}
-        />
-      )}
+      {/* 見る相手を切り替えるだけで、何も保存しない。選ぶ欄ではなく、切り替えの見出しにする */}
+      <TabList
+        id={id}
+        label="指示を送信する相手"
+        items={KINDS.map(([k, text]) => ({ id: k, name: text }))}
+        now={kind}
+        onPick={setKind}
+      />
+      <div {...panelOf(id, kind)} className="stack">
+        <Alert>{error}</Alert>
+        {views === null ? null : (
+          <Editor
+            key={kind}
+            kind={kind}
+            guide={views[kind]}
+            project={project}
+            name={name}
+            talk={talk}
+            onSaved={reload}
+          />
+        )}
+      </div>
       <dl>
         {facts(tool).map(([name, text]) => (
           <div key={name}>

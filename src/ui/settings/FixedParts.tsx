@@ -123,7 +123,7 @@ function Consult({
           ))}
         </ul>
       )}
-      {thinking ? <output>{tool}が考えています。</output> : null}
+      {thinking ? <output>{tool}が考えています…</output> : null}
       {mine?.state === 'failed' ? <Alert>{mine.why}</Alert> : null}
       {plan === null || diff === null ? null : (
         <section className="stack" aria-label={`${tool}の案`}>

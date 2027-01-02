@@ -2000,7 +2000,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   '全文の「{}」を「{}」にする': async (w, label, name) =>
     await userEvent.selectOptions(await w.canvas.findByLabelText(label), name),
   '「{}」の指示を選ぶ': async (w, name) =>
-    await userEvent.click(await w.canvas.findByRole('radio', { name })),
+    await userEvent.click(await w.canvas.findByRole('tab', { name })),
   '「{}」は空': async (w, label) =>
     await expect(await w.canvas.findByLabelText(label)).toHaveValue(''),
   '「{}」に、{}文字を貼り付ける': async (w, label, count) => {
@@ -2020,7 +2020,8 @@ export const screenSteps: Steps<ScreenWorld> = {
   'キーボードの「→」で、次の設定の項目へ移る': async () => await userEvent.keyboard('{ArrowRight}'),
   '設定には、「{}」の中だけが出ている': async (w, name) =>
     await waitFor(() => {
-      const shown = w.canvas.getAllByRole('tabpanel');
+      // 項目の中にも、切り替えの枠がある（セッションへの指示の、送信する相手）。項目の枠だけを数える
+      const shown = w.canvas.getAllByRole('tabpanel').filter((p) => p.matches('.group'));
       void expect(shown).toEqual([w.canvas.getByRole('tabpanel', { name })]);
       void expect(w.canvas.getByRole('tab', { name, selected: true })).toBeVisible();
     }, SLOW),
