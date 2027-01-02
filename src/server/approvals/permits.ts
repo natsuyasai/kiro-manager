@@ -16,7 +16,7 @@ import { asJson, asList, asText, dig } from '../common/json.ts';
 import type { Json } from '../common/json.ts';
 import { cut } from '../common/text.ts';
 import { MAX_SHOWN, now, placesIn, random } from '../common/values.ts';
-import { refusedNote } from '../agents/range-prompts.ts';
+import { refusedNote, stoppedNote } from '../agents/range-prompts.ts';
 import type { Parts } from '../parts.ts';
 import { doubtsAbout } from './auto.ts';
 import { learnable, lookAt, rulesFrom } from './learn.ts';
@@ -193,7 +193,7 @@ export class Permits {
       const { stray } = v;
       const why = stray === undefined ? v.tell : this.#parts.own.turnedAway(who, stray);
       // 続けて何度も断られても、会話とKiroに伝えるのは、応答ごとに1度だけ
-      if (why !== '') this.#refused(who, tool, v.note, why, tell);
+      if (why !== '') this.#refused(who, tool, v.note, why, tell, v.stop === true);
     }
     const touches = ['edit', 'delete', 'move'].includes(asText(tool['kind']));
     if (v.auto === 'allow' && touches && keep !== null) {
@@ -226,8 +226,15 @@ export class Permits {
     return v.auto === 'allow';
   }
 
-  /** 範囲で拒否したことを、会話に残し、Kiroにも理由を伝える */
-  #refused(who: Who, tool: Json, note: string, why: string, tell: (text: string) => void): void {
+  /** 確認せずに拒否したことを、会話に残し、ツールにも理由を伝える。stopなら、別の方法では続けさせない */
+  #refused(
+    who: Who,
+    tool: Json,
+    note: string,
+    why: string,
+    tell: (text: string) => void,
+    stop = false,
+  ): void {
     const what = cut(commandOf(tool) ?? asText(tool['title']), 200);
     const t = this.#core.store.get('task', who.actor);
     this.#core.log(
@@ -237,7 +244,7 @@ export class Permits {
       `${t === undefined ? 'メインセッション' : `作業「${t.title}」`}の操作を拒否しました（${note.replace('自動承認の範囲: ', '')}）: ${what}`,
       { quiet: true, ...(t === undefined ? {} : { task: t.id }) },
     );
-    tell(refusedNote(why));
+    tell(stop ? stoppedNote(why) : refusedNote(why));
   }
 
   /**
