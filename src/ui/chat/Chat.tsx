@@ -27,7 +27,7 @@ import { withoutBlock, withoutHalf } from '../../shared/replies.ts';
 import { isSub, subsIn } from '../../shared/subs.ts';
 import { shifted, timeline } from '../../shared/timeline.ts';
 import { MainQuestionCard, MainStoppedCard, ReplyCard, StoppedCard } from './AnswerCards.tsx';
-import { AutoSwitch, SkipSwitch } from './Auto.tsx';
+import { Switches } from './Auto.tsx';
 import { FinishCard } from './FinishCard.tsx';
 import { useFront } from '../browser/shell.ts';
 import { added } from '../../shared/kit.ts';
@@ -40,8 +40,8 @@ import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { StateIcon } from '../common/icons.tsx';
 import { Menu } from '../common/Menu.tsx';
-import { Alert, Button, CardOwner, Field, PlaceTag } from '../common/parts.tsx';
-import { HOLD_MS, PermitCard, SettlingContext } from './PermitCard.tsx';
+import { Alert, Button, CardOwner, Field, PlaceTag, SettlingContext } from '../common/parts.tsx';
+import { HOLD_MS, PermitCard } from './PermitCard.tsx';
 import { Reply } from '../common/Reply.tsx';
 import { Subs } from '../common/Subs.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
@@ -973,8 +973,7 @@ export function Chat({
               }}
             />
             {canAside ? <AsideButton onOpen={() => setAsideAt('')} /> : null}
-            <AutoSwitch view={view} project={project} />
-            <SkipSwitch project={project} />
+            <Switches view={view} project={project} />
             {tied !== undefined ? (
               <p className="send-to">
                 送り先 <b className="one-line">{tied.title}</b>

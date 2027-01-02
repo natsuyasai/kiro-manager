@@ -5,7 +5,7 @@ import type { Area, ProjectView, Question, Task, View } from '../../shared/types
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
 import { DropTask } from '../common/DropTask.tsx';
-import { Alert, Button, Card, clock, Field, StatusChip } from '../common/parts.tsx';
+import { Alert, Button, Card, clock, Field, Prose, StatusChip } from '../common/parts.tsx';
 import { ResumeModel } from './Quiet.tsx';
 
 const OWN = '自分で入力';
@@ -154,7 +154,7 @@ export function ReplyCard({
         <p className="lines">{task.why === '' ? report?.summary : task.why}</p>
       )}
       {isQuestion && proposal === null && thinking ? (
-        <p className="mut">メインセッションが回答案を作成しています。待たずに回答できます。</p>
+        <p className="mut">メインセッションが回答の提案を作成しています。待たずに回答できます。</p>
       ) : null}
       {task.state === 'unread' ? (
         <div className="actions">
@@ -210,7 +210,9 @@ export function StoppedCard({ task, place, area = null, onDone }: TaskProps): Re
     >
       <dl>
         <dt>理由</dt>
-        <dd>{task.why}</dd>
+        <dd>
+          <Prose>{task.why}</Prose>
+        </dd>
         <dt>停止した時刻</dt>
         <dd>{clock(task.since)}</dd>
         <dt>変更の状態</dt>
@@ -295,7 +297,9 @@ export function MainStoppedCard({ project, view, onDone }: MainProps & { view?: 
         {project.mainWhy === '' ? null : (
           <>
             <dt>理由</dt>
-            <dd>{project.mainWhy}</dd>
+            <dd>
+              <Prose>{project.mainWhy}</Prose>
+            </dd>
           </>
         )}
         <dt>再開すると</dt>

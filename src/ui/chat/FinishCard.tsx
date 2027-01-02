@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { outcomes, requestsIn } from '../../shared/requests.ts';
 import type { Finish, ProjectView, TaskView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
-import { Alert, Button, Card, PlaceTag, StatusChip } from '../common/parts.tsx';
+import { Alert, Button, Card, PlaceTag, StatusChip, useCopy } from '../common/parts.tsx';
 import { placeName, spots } from '../common/select.ts';
 import { MergedButtons, NotMerged } from './Merged.tsx';
 import type { Missing } from './Merged.tsx';
@@ -74,7 +74,7 @@ export function FinishCard({
 }): ReactNode {
   const action = useAction();
   const [missing, setMissing] = useState<Missing>([]);
-  const [copied, setCopied] = useState('');
+  const { told, copy } = useCopy();
   const title = requestsIn(project).find((j) => j.id === finish.job)?.title;
   const job = finish.job === '' ? undefined : finish.job;
   const made = outcomes(job, view.tasks);
@@ -88,14 +88,6 @@ export function FinishCard({
     if (result === null) return;
     setMissing(result.missing);
     if (result.missing.length === 0) onDone();
-  };
-  const copy = async (branch: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(branch);
-      setCopied(`${branch} をコピーしました`);
-    } catch {
-      setCopied('コピーできませんでした。ブランチ名を選択してコピーしてください');
-    }
   };
   return (
     <Card
@@ -116,7 +108,13 @@ export function FinishCard({
           ))}
         </ul>
       )}
-      <output className="mut">{copied}</output>
+      <output className="mut">
+        {told === null
+          ? ''
+          : told.done === 'ok'
+            ? `${told.text} をコピーしました`
+            : 'コピーできませんでした。ブランチ名を選択してコピーしてください。'}
+      </output>
       {merges === 0 ? null : (
         <p className="mut">
           このアプリは、マージとプッシュをしません。お使いのGitのツールで上のブランチをマージしてから、完了にしてください。

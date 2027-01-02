@@ -2168,6 +2168,11 @@ export const screenSteps: Steps<ScreenWorld> = {
     await waitFor(() =>
       expect(sent('setAutoKeep')).toEqual([{ project: 'j1', on: on === 'オン' }]),
     ),
+  '「{}」のスイッチに、キーボードの位置がある': async (w, name) =>
+    await waitFor(
+      () => expect(w.canvas.getByRole('switch', { name: new RegExp(`^${name}`) })).toHaveFocus(),
+      SLOW,
+    ),
   '「{}」のスイッチは、もう出ていない': async (w, name) =>
     await waitFor(() => expect(w.canvas.queryByRole('switch', { name })).toBeNull()),
   '送信キーを「Ctrl＋Enter」にして、プロジェクト「{}」を開いている': async (w, name) => {
@@ -3490,6 +3495,16 @@ export const screenSteps: Steps<ScreenWorld> = {
       if (name === undefined) throw new Error(`「${title}」の名前が見つかりません`);
       const line = Number.parseFloat(getComputedStyle(name).lineHeight);
       void expect(name.getBoundingClientRect().height).toBeLessThanOrEqual(line * 2 + 2);
+    }, SLOW),
+  '会話のカードは、会話の幅に収まっている': async () =>
+    await waitFor(() => {
+      const box = log().getBoundingClientRect();
+      const all = [...document.querySelectorAll('.turn .card')];
+      void expect(all.length).toBeGreaterThan(0);
+      for (const card of all) {
+        void expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+        void expect(card.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 1);
+      }
     }, SLOW),
   画面は横にはみ出していない: async () => {
     const page = document.documentElement;

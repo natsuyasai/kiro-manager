@@ -1,10 +1,10 @@
 // 発言への返信。発言に合わせると出るボタン、入力欄の返信先、送信した返信に付く元の発言。
 import { Check, Copy, CornerUpLeft, Ellipsis, X } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { Target } from '../../shared/reply-to.ts';
 import type { ReplyTo } from '../../shared/types.ts';
-import { IconButton } from '../common/parts.tsx';
+import { IconButton, useCopy } from '../common/parts.tsx';
 
 /** 発言のメニューの項目と、その名前 */
 export type SayItem = readonly ['request' | 'task' | 'aside', string];
@@ -36,7 +36,7 @@ export const ReplyContext = createContext<ReplyTools>({
   onGo: nothing,
 });
 
-const CANNOT = 'コピーできませんでした。文を選択してコピーしてください';
+const CANNOT = 'コピーできませんでした。文を選択してコピーしてください。';
 
 const WHO: Record<ReplyTo['who'], string> = {
   user: 'あなた',
@@ -106,9 +106,8 @@ export function SayBar({
   folded?: boolean;
 }): ReactNode {
   const { stop, onStop, onReply, open, menuOf, onMenu } = useContext(ReplyContext);
-  const [told, setTold] = useState<'' | 'ok' | 'ng'>('');
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const copying = useCopy();
+  const told = copying.told?.done ?? '';
   const { id, text } = target.to;
   const shared = {
     tabIndex: folded || stop === id ? 0 : -1,
@@ -117,17 +116,6 @@ export function SayBar({
     },
     onKeyDown: move,
   } as const;
-  const copy = async (): Promise<void> => {
-    let done: 'ok' | 'ng' = 'ok';
-    try {
-      await navigator.clipboard.writeText(words ?? '');
-    } catch {
-      done = 'ng';
-    }
-    setTold(done);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setTold(''), done === 'ok' ? 2000 : 8000);
-  };
   return (
     <span className="say-bar">
       <button
@@ -147,7 +135,7 @@ export function SayBar({
           className="icon say-copy"
           aria-label={`コピー: ${text}`}
           title="文をコピー"
-          onClick={() => void copy()}
+          onClick={() => void copying.copy(words)}
         >
           {told === 'ok' ? (
             <Check size={16} aria-hidden="true" />

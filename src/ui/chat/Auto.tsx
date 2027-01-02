@@ -1,13 +1,14 @@
 // 自動承認のスイッチと、オンの間ずっと見せる帯。
 import { ShieldOff } from 'lucide-react';
-import { useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { TRUST, trustOf } from '../../shared/trust.ts';
 import type { ProjectView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { rangeLabel, RangeColumns } from '../settings/Range.tsx';
 import { rangeName, rangeOf } from '../../shared/range.ts';
 import { Alert, Button, Care, ConfirmDialog } from '../common/parts.tsx';
+import { HOLD_MS } from './PermitCard.tsx';
 
 /** どのページでも、いちばん上に出す。1回押せばオフになる */
 export function AutoBand({ projects }: { projects: readonly ProjectView[] }): ReactNode {
@@ -38,7 +39,18 @@ export function AutoBand({ projects }: { projects: readonly ProjectView[] }): Re
 }
 
 /** 入力欄のそばのスイッチ。初めてオンにする時だけ、何が起きるかを確かめる */
-export function AutoSwitch({ view, project }: { view: View; project: ProjectView }): ReactNode {
+export function AutoSwitch({
+  view,
+  project,
+  held = false,
+  ref,
+}: {
+  view: View;
+  project: ProjectView;
+  /** 隣のスイッチを押した直後。キーボードの位置が移ってきたばかりの間は、押しても切り替えない */
+  held?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+}): ReactNode {
   const action = useAction();
   const [asking, setAsking] = useState(false);
   const plain = view.places.some((p) => p.git === null);
@@ -54,12 +66,14 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
   return (
     <>
       <button
+        ref={ref}
         type="button"
         role="switch"
         aria-checked={project.auto}
+        aria-disabled={held ? true : undefined}
         className="switch"
         disabled={action.busy}
-        onClick={press}
+        onClick={held ? undefined : press}
       >
         <span className="knob" aria-hidden="true" />
         自動承認
@@ -113,25 +127,65 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
   );
 }
 
-/** 計画も任せている間だけ、入力欄のそばに出す。1回押せば、承認を待つようになる */
-export function SkipSwitch({ project }: { project: ProjectView }): ReactNode {
+/** 計画も任せている間だけ、入力欄のそばに出す。1回押せば、承認を待つようになる。ここからオンにはできない */
+export function SkipSwitch({
+  project,
+  onOff,
+}: {
+  project: ProjectView;
+  /** このスイッチでオフにした後 */
+  onOff?: () => void;
+}): ReactNode {
   const action = useAction();
-  if (trustOf(project) !== 'all') return null;
+  /** このスイッチでオフにした。スイッチは消えるので、読み上げで伝える */
+  const [told, setTold] = useState(false);
+  const on = trustOf(project) === 'all';
+  const turnOff = async (): Promise<void> => {
+    if ((await action.run('setTrust', { project: project.id, trust: 'plan' })) === null) return;
+    setTold(true);
+    onOff?.();
+  };
   return (
     <>
-      <button
-        type="button"
-        role="switch"
-        aria-checked
-        className="switch"
-        disabled={action.busy}
-        onClick={() => void action.run('setTrust', { project: project.id, trust: 'plan' })}
-      >
-        <span className="knob" aria-hidden="true" />
-        {TRUST.all}
-        <span aria-hidden="true">オン</span>
-      </button>
-      <Alert>{action.error}</Alert>
+      {on ? (
+        <button
+          type="button"
+          role="switch"
+          aria-checked
+          className="switch"
+          disabled={action.busy}
+          onClick={() => void turnOff()}
+        >
+          <span className="knob" aria-hidden="true" />
+          {TRUST.all}
+          <span aria-hidden="true">オン</span>
+        </button>
+      ) : null}
+      <output className="sr">{told && !on ? '計画の承認を待つように戻しました' : ''}</output>
+      {on ? <Alert>{action.error}</Alert> : null}
+    </>
+  );
+}
+
+/**
+ * 入力欄のそばの、2つのスイッチ。「計画も任せる」をオフにすると、そのスイッチは消える。
+ * キーボードの位置は、隣の自動承認のスイッチへ移す。続けて押したキーで自動承認まで切り替わらないよう、少しの間は押せなくする
+ */
+export function Switches({ view, project }: { view: View; project: ProjectView }): ReactNode {
+  const [held, setHeld] = useState(false);
+  const auto = useRef<HTMLButtonElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const moved = useCallback((): void => {
+    setHeld(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setHeld(false), HOLD_MS);
+    auto.current?.focus();
+  }, []);
+  return (
+    <>
+      <AutoSwitch ref={auto} view={view} project={project} held={held} />
+      <SkipSwitch project={project} onOff={moved} />
     </>
   );
 }

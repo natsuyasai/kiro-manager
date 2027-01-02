@@ -204,7 +204,7 @@ export function KitButton({
               onInsert(textOf(item));
             }}
           />
-          <div className="actions">
+          <div className="actions end">
             <Button onClick={() => setOpen(false)}>閉じる</Button>
           </div>
         </Modal>

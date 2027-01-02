@@ -325,6 +325,8 @@ export function NewSessionDialog({
                 type="radio"
                 name="place"
                 checked={picked === id}
+                // 窓を開いた時は、選んであるワークスペースから始める
+                data-start={picked === id ? '' : undefined}
                 onChange={() => setPicked(id)}
               />
               <span>

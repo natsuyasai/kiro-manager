@@ -1015,6 +1015,10 @@ legend {
   border-radius: var(--round-large);
   background: var(--raise);
 }
+/* 題名や理由に、区切りのない長いパスが入ることがある。カードの幅で折り返す */
+.card :is(h2, dd) {
+  overflow-wrap: anywhere;
+}
 .command {
   padding: 12px 16px;
   font-size: 14px;

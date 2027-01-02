@@ -6,7 +6,16 @@ import type { ToolId } from '../../shared/tools.ts';
 import type { AreaMode, Look, Place, PlaceInput, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useFormDraft } from '../common/drafts.ts';
-import { Alert, Button, Card, Care, Field, Fold, QuietEnterContext } from '../common/parts.tsx';
+import {
+  Alert,
+  Button,
+  Card,
+  Care,
+  Field,
+  Fold,
+  QuietEnterContext,
+  useSwap,
+} from '../common/parts.tsx';
 import { FlowChoice } from './FlowCard.tsx';
 import type { Way } from './FlowCard.tsx';
 import { inputOf, PlaceFields, WhatChanges } from '../settings/PlaceFields.tsx';
@@ -54,6 +63,7 @@ export function StartCard({
   const { title, goal, done, way, input } = written.now;
   const reworded = title !== task.title || goal !== task.goal || done !== task.done;
   const [editing, setEditing] = useState(reworded);
+  const card = useSwap(editing);
   const over = (): void => {
     written.reset();
     onDone();
@@ -69,7 +79,7 @@ export function StartCard({
   };
   const name = place?.name ?? task.look?.name ?? '';
   return (
-    <Card title={`${name}: ${TITLE[task.kind]}`} since={task.since}>
+    <Card ref={card} title={`${name}: ${TITLE[task.kind]}`} since={task.since}>
       <QuietEnterContext value>
         <form
           className="stack"
@@ -79,7 +89,7 @@ export function StartCard({
           }}
         >
           {open ? (
-            <div className="stack">
+            <div className="stack" data-swap>
               <Field
                 label="作業名"
                 value={title}
@@ -174,8 +184,10 @@ export function StartCard({
             <Button type="submit" tone="primary" disabled={action.busy}>
               {isNew ? 'このフォルダの使用を許可して開始' : '作業を開始'}
             </Button>
+            {/* 同じ場所で入れ替わる。続けて押したEnterが、次のボタンに届かないよう、別のボタンとして作り直す */}
             {open ? (
               <Button
+                key="revert"
                 disabled={action.busy}
                 onClick={() => {
                   written.change(words);
@@ -185,7 +197,9 @@ export function StartCard({
                 元の内容に戻す
               </Button>
             ) : (
-              <Button onClick={() => setEditing(true)}>内容を編集</Button>
+              <Button key="edit" opener onClick={() => setEditing(true)}>
+                内容を編集
+              </Button>
             )}
             <span className="far" />
             <Button disabled={action.busy} onClick={() => void drop()}>
