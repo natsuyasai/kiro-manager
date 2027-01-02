@@ -3,6 +3,7 @@ import { within } from 'storybook/test';
 import type {
   Ask,
   DeletePreview,
+  FileContent,
   Message,
   MoveLook,
   Op,
@@ -64,6 +65,8 @@ class Acting extends FakeClient {
   text = DIFF;
   /** 差分を読み込めない */
   noDiff = false;
+  /** ファイルの中身を読み込めない */
+  noContent = false;
   /** 削除する前に見せるもの */
   loss = deletion();
   /** 削除しようとした時に、変わっている内容 */
@@ -94,6 +97,11 @@ class Acting extends FakeClient {
   override async diff(): Promise<string> {
     if (this.noDiff) throw new Error('接続が切れました。');
     return await Promise.resolve(this.text);
+  }
+
+  override async content(of: string, file: string): Promise<FileContent> {
+    if (this.noContent) throw new Error('接続が切れました。');
+    return await super.content(of, file);
   }
 
   override async do<K extends Op>(op: K, args: Ops[K]): Promise<OpResult<K>> {
@@ -197,6 +205,29 @@ class Acting extends FakeClient {
       this.#answered(args.id, 'running', (t) => `作業「${t}」を再開しました。`);
     else if (op === 'dropTask')
       this.#answered(args.id, 'dropped', (t) => `「${t}」を中止しました。`);
+    // 本物と同じように、止まりきるまでは、止めている途中として見せる
+    else if (op === 'stop')
+      this.change((v) => ({
+        ...v,
+        tasks: v.tasks.map((t) => (t.id === args.id ? { ...t, halt: '停止しました' } : t)),
+      }));
+    else if (op === 'undo')
+      this.change((v) => ({
+        ...v,
+        tasks: v.tasks.map((t) =>
+          t.id !== args.id || t.check === null
+            ? t
+            : {
+                ...t,
+                check: {
+                  ...t.check,
+                  files: t.check.files.map((f) =>
+                    args.files.includes(f.file) ? { ...f, undone: true } : f,
+                  ),
+                },
+              },
+        ),
+      }));
     else if (op === 'say') {
       const m = said({ who: 'user', to: 'main', text: args.text, ...this.#filesOf(args.files) });
       this.change((v) => ({
@@ -494,6 +525,7 @@ export class ScreenWorld {
         started: false,
       }),
       backOut: () => ({ text: 'ready in 300 ms\nLocal: http://localhost:5173/' }),
+      undo: ({ files }) => ({ done: files, changed: [], failed: [] }),
       kit: () => (this.noKit === '' ? { items: this.kit } : refuse(this.noKit)),
       readRules: () => this.preview,
       importRules: () => ({ changed: false }),

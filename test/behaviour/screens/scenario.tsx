@@ -31,8 +31,9 @@ export const meta = {
     </ShellContext>
   ),
   beforeEach: (): void => {
-    // 前の見本の書きかけの文を、次に持ち込まない
+    // 前の見本の書きかけの文と、選んだシェルを、次に持ち込まない
     sessionStorage.clear();
+    localStorage.removeItem('kiro-manager-shell');
     world = new ScreenWorld();
   },
 };
