@@ -130,11 +130,7 @@ export class Jobs {
       this.#core.setProject(p, { finishes: finishes.filter((f) => f.job !== job) });
   }
 
-  ask(
-    p: Project,
-    job: Job | undefined,
-    question: Pick<Question, 'text' | 'options' | 'by'>,
-  ): void {
+  ask(p: Project, job: Job | undefined, question: Pick<Question, 'text' | 'options' | 'by'>): void {
     const id = `q${this.#core.store.next('question')}`;
     const q = { ...question, id, at: now(), ...(job === undefined ? {} : { job: job.id }) };
     this.#core.setProject(p, withQuestions(withNewQuestion(questionsOf(p), q, MAX_QUESTIONS)));

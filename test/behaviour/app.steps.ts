@@ -2409,7 +2409,10 @@ export const appSteps: Steps<AppWorld> = {
     expect(REQUEST_LABEL[item?.state ?? 'talk']).toBe(label);
     expect(item?.report).toBeDefined();
   },
-  'メインセッションが応答している間、ホームで「進行中」と出る依頼は「{}」だけ': async (w, title) => {
+  'メインセッションが応答している間、ホームで「進行中」と出る依頼は「{}」だけ': async (
+    w,
+    title,
+  ) => {
     const x = await w.tool();
     const v = await x.until((n) => n.projects[0]?.main === 'running' && n, '応答');
     expect(v.requests.filter((r) => r.state === 'run').map((r) => r.title)).toEqual([title]);

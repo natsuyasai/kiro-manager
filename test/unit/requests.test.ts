@@ -74,14 +74,15 @@ describe('質問', () => {
   );
 });
 
+const q = (id: string, by?: 'app'): Question => ({
+  text: id,
+  options: [],
+  id,
+  ...(by === undefined ? {} : { by }),
+});
+const ids = (all: readonly Question[]): string[] => all.map((x) => x.id ?? '');
+
 describe('質問を足す', () => {
-  const q = (id: string, by?: 'app'): Question => ({
-    text: id,
-    options: [],
-    id,
-    ...(by === undefined ? {} : { by }),
-  });
-  const ids = (all: readonly Question[]): string[] => all.map((x) => x.id ?? '');
   test('上限までは、そのまま後ろに足す', () => {
     expect(ids(withNewQuestion([q('a'), q('b')], q('c'), 3))).toEqual(['a', 'b', 'c']);
   });

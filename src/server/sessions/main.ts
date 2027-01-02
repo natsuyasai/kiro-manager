@@ -299,8 +299,7 @@ export class MainSession {
     const whole = soloAskForTool(
       [text.trim(), this.#parts.attached.note(project, files)].filter((x) => x !== '').join('\n\n'),
     );
-    const quote =
-      target === null ? '' : soloAskForTool(replies.quote(p, target, lead.leads(p)));
+    const quote = target === null ? '' : soloAskForTool(replies.quote(p, target, lead.leads(p)));
     jobs.readOn(p);
     const job = o.job ?? target?.job;
     const route = jobs.route(p, { ...o, ...(job === undefined ? {} : { job }) });

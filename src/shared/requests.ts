@@ -17,11 +17,7 @@ export const withQuestions = (all: readonly Question[]): Pick<Project, 'question
  * 質問を足す。数の上限を超えたら、新しい質問を残して、古いものから捨てる。
  * アプリが出した確認は、答えないと先に進めないので、捨てない
  */
-export function withNewQuestion(
-  all: readonly Question[],
-  q: Question,
-  max: number,
-): Question[] {
+export function withNewQuestion(all: readonly Question[], q: Question, max: number): Question[] {
   const out = [...all, q];
   while (out.length > max) {
     const oldest = out.findIndex((x) => x.by !== 'app');

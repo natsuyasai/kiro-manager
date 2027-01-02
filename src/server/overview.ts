@@ -6,13 +6,7 @@ import { tailOf } from '../shared/replies.ts';
 import { picksOf, TOOLS } from '../shared/tools.ts';
 import type { ToolId } from '../shared/tools.ts';
 import { inPart, inTalk } from '../shared/talk.ts';
-import {
-  askedNow,
-  finishesOf,
-  outcomes,
-  questionLabel,
-  requestState,
-} from '../shared/requests.ts';
+import { askedNow, finishesOf, outcomes, questionLabel, requestState } from '../shared/requests.ts';
 import { STATE_LABEL, isLive, lastJob, needsUser } from '../shared/states.ts';
 import type {
   ActorView,
