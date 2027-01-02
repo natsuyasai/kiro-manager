@@ -1,0 +1,36 @@
+name: views
+on:
+  push:
+    branches: ['whole-check-5-views']
+permissions:
+  contents: read
+jobs:
+  views:
+    name: views-${{ matrix.shot }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shot: old, ref: main }
+          - { shot: new, ref: whole-check-5 }
+    env:
+      SHOT: ${{ matrix.shot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - run: git fetch -q --depth=1 origin whole-check-5-views && git checkout -q FETCH_HEAD -- tools/walk.ts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+      - run: sudo apt-get install -y -q fonts-noto-cjk && pnpm exec playwright install --with-deps chromium
+      - run: pnpm run build
+      - run: node --disable-warning=ExperimentalWarning tools/walk.ts
