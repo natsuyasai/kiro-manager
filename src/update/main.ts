@@ -204,7 +204,7 @@ function explain(e: unknown): void {
 
 async function main(): Promise<boolean> {
   if ((await alone(ROOT)) === null) {
-    throw new Stop(`ほかの${HERE}で更新しています。`, ['そちらが終わるのを待ってください。']);
+    throw new Stop('ほかのウィンドウで更新しています。', ['そちらが終わるのを待ってください。']);
   }
   if (await builds.repair()) say('前の更新が途中で止まっていたため、元の版に戻しました。');
   return process.argv.includes('--back') ? await back() : await update();

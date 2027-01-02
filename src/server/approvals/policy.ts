@@ -429,7 +429,7 @@ function judgeWide(
 
 const NO_WAY_BACK = 'バックアップがなく、後で元に戻せません';
 const DELETING = 'ファイルを削除しようとしています';
-const MOVING = 'ファイルを移動しようとしています。元の場所からはなくなります';
+const MOVING = 'ファイルを移動しようとしています。元のファイルはなくなります';
 const MAY_SEARCH = '読み取りを拒否か確認にしたファイルも、探すかもしれません';
 /** 変更前のバックアップを作れなかった編集。1つずつ確認すると、利用者に伝えてある */
 const unsaved = ({ edits, noBackup }: Scope): boolean => edits === 'ask' && noBackup === true;
