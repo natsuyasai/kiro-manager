@@ -37,7 +37,7 @@ import {
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
-import { PROJECT_PARTS } from './Groups.tsx';
+import { APP_PARTS, PROJECT_PARTS } from './Groups.tsx';
 
 type Home = string | null;
 
@@ -193,7 +193,7 @@ function RuleDialog({
         error={problem ?? action.errorOf('match')}
       />
       <Field
-        label="除くパターン（省略可）"
+        label="除くパターン（任意）"
         rows={2}
         value={exclude}
         onChange={change(setExclude)}
@@ -202,6 +202,59 @@ function RuleDialog({
       {wide.length === 0 ? null : <Wide examples={wide} />}
       <Alert>{action.general(['match'])}</Alert>
     </FormDialog>
+  );
+}
+
+/** 1つのルールの中身。編集できる行と、見るだけの行で、同じ形に出す */
+function RuleLook({ rule }: { rule: Rule }): ReactNode {
+  const { effect, capability, match, exclude, source } = rule;
+  return (
+    <>
+      <p className="row">
+        <StatusChip tone={TONE[effect]}>{EFFECT_LABEL[effect]}</StatusChip>
+        <span>{TARGET_LABEL[capability]}</span>
+      </p>
+      <p className="lines">
+        {match.length === 0 ? 'すべて' : <code>{match.join('\n')}</code>}
+        {exclude.length === 0 ? null : (
+          <>
+            {'\n除く: '}
+            <code>{exclude.join('、')}</code>
+          </>
+        )}
+      </p>
+      {source === undefined ? null : (
+        <p className="mut">
+          {/\.json$/i.test(source) ? 'settings.json' : 'permissions.yaml'}から取り込み
+        </p>
+      )}
+    </>
+  );
+}
+
+/** プロジェクト設定に出す、アプリ設定のルール。ここでは見るだけ */
+function AppRules({ rules }: { rules: readonly Rule[] }): ReactNode {
+  const shown = rules.slice(0, FIRST);
+  return (
+    <Fold title={`アプリ設定のルール（${rules.length}件）`}>
+      <section className="stack" aria-label="アプリ設定のルール">
+        {rules.length === 0 ? (
+          <p>ありません。</p>
+        ) : (
+          <ul className="plain">
+            {shown.map((r) => (
+              <li key={r.id} className="box">
+                <RuleLook rule={r} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="hint">
+          {shown.length === rules.length ? '' : `ほかに${rules.length - shown.length}件あります。`}
+          ここでは見るだけです。変える時は、「アプリ設定」の「{APP_PARTS.rules}」で編集します。
+        </p>
+      </section>
+    </Fold>
   );
 }
 
@@ -216,7 +269,7 @@ function RuleRow({
 }): ReactNode {
   const action = useAction();
   const [dropping, setDropping] = useState(false);
-  const { effect, capability, match, exclude, source } = rule;
+  const { effect } = rule;
   const drop = async (): Promise<void> => {
     setDropping(false);
     await action.run('dropRule', { project, id: rule.id });
@@ -224,24 +277,7 @@ function RuleRow({
   return (
     <li className="box note-row">
       <div>
-        <p className="row">
-          <StatusChip tone={TONE[effect]}>{EFFECT_LABEL[effect]}</StatusChip>
-          <span>{TARGET_LABEL[capability]}</span>
-        </p>
-        <p className="lines">
-          {match.length === 0 ? 'すべて' : <code>{match.join('\n')}</code>}
-          {exclude.length === 0 ? null : (
-            <>
-              {'\n除く: '}
-              <code>{exclude.join('、')}</code>
-            </>
-          )}
-        </p>
-        {source === undefined ? null : (
-          <p className="mut">
-            {/\.json$/i.test(source) ? 'settings.json' : 'permissions.yaml'}から取り込み
-          </p>
-        )}
+        <RuleLook rule={rule} />
         <Alert>{action.error}</Alert>
       </div>
       <div className="actions">
@@ -260,7 +296,7 @@ function RuleRow({
       {dropping ? (
         <ConfirmDialog
           title="このルールを削除しますか？"
-          action="削除"
+          action="ルールを削除"
           danger={effect !== 'allow'}
           onYes={() => void drop()}
           onClose={() => setDropping(false)}
@@ -335,7 +371,7 @@ function ImportDialog({
       <Alert>{error}</Alert>
       {seen === null ? (
         error === null ? (
-          <p className="mut">読み込み中…</p>
+          <p className="mut">読み込んでいます…</p>
         ) : null
       ) : seen.bad === '' ? (
         <>
@@ -399,8 +435,8 @@ function FileRow({ file, onOpen }: { file: RuleFile; onOpen: () => void }): Reac
       ) : null}
       {file.state === 'gone' ? null : (
         <div className="actions">
-          <Button small label={`内容を見る: ${file.file}`} onClick={onOpen}>
-            内容を見る
+          <Button small label={`内容を表示: ${file.file}`} onClick={onOpen}>
+            内容を表示
           </Button>
         </div>
       )}
@@ -454,7 +490,7 @@ function ToolFiles({
       <Alert>{error}</Alert>
       {files === null ? (
         error === null ? (
-          <p className="mut">読み込み中…</p>
+          <p className="mut">読み込んでいます…</p>
         ) : null
       ) : mine.length === 0 ? (
         <p>見つかりませんでした。</p>
@@ -485,7 +521,7 @@ function ToolFiles({
         }}
         beside={
           <Button disabled={typed.trim() === ''} onClick={() => setOpen(typed)}>
-            ファイルを読む
+            ファイルを読み込む
           </Button>
         }
       />
@@ -537,7 +573,7 @@ function TryRule({
         error={action.errorOf('text')}
         beside={
           <Button disabled={action.busy || text.trim() === ''} onClick={() => void look()}>
-            判定を見る
+            判定を表示
           </Button>
         }
       />
@@ -591,6 +627,8 @@ export function RuleSection({
           ? 'どのプロジェクトでも使います。'
           : `このプロジェクトだけで使います。アプリ設定のルール（${view.ruleSet.rules.length}件）と合わせて当てはめます。`}
         合うものがいくつもある時は、拒否、確認、許可の順に強く効きます。
+        {project === null ? '' : 'アプリ設定で拒否した操作は、ここで許可しても実行しません。'}
+        保存すると、次の確認から効きます。
       </p>
       {rules.length === 0 ? (
         <p>まだありません。</p>
@@ -609,11 +647,12 @@ export function RuleSection({
           </Button>
         )}
       </div>
+      {project === null ? null : <AppRules rules={view.ruleSet.rules} />}
       <Fold title="ルールでは変えられないこと">
         <ul className="notes">
           <li>
-            プッシュの拒否。「プロジェクト設定」の「{PROJECT_PARTS.trust}
-            」で、プロジェクトごとに変えます。
+            プッシュの拒否。自動承認がオフの時も効きます。「プロジェクト設定」の「
+            {PROJECT_PARTS.trust}」にある「1つずつ決める」で、プロジェクトごとに変えます。
           </li>
           <li>
             Gitと{tool.name}の設定フォルダ（{tool.folder}
@@ -626,7 +665,14 @@ export function RuleSection({
           </li>
         </ul>
       </Fold>
-      {tried === undefined ? null : (
+      {tried === undefined ? (
+        <section className="stack" aria-label="ルールを試す">
+          <h3>ルールを試す</h3>
+          <p className="hint">
+            試すのは、プロジェクトを開いている時にできます。開いているプロジェクトのフォルダで、どう判定するかを表示するためです。
+          </p>
+        </section>
+      ) : (
         <TryRule project={tried.id} name={project === null ? tried.name : null} mark={mark} />
       )}
       <ToolFiles key={id} id={id} project={project} mark={set.sources.map((s) => s.stamp).join()} />

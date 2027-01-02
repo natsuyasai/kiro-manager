@@ -134,7 +134,7 @@
     かつ 使うツールに「claude」を選んである
     かつ settings.jsonが見つかる
     もし アプリ設定の「許可のルール」を開く
-    かつ 「内容を見る: C:\Users\me\.claude\settings.json」を押す
+    かつ 「内容を表示: C:\Users\me\.claude\settings.json」を押す
     ならば 「settings.jsonの取り込み」という窓が開く
     かつ 「node *」と表示される
     かつ 「mcp__github__*」と表示される

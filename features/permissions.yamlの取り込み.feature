@@ -68,7 +68,7 @@
   シナリオ: 中身と使えない項目を見てから取り込む
     前提 permissions.yamlが見つかる
     かつ アプリ設定の「許可のルール」を開いている
-    もし 「内容を見る: C:\Users\me\.kiro\settings\permissions.yaml」を押す
+    もし 「内容を表示: C:\Users\me\.kiro\settings\permissions.yaml」を押す
     ならば 「permissions.yamlの取り込み」という窓が開く
     かつ 「node *」と表示される
     かつ 「mcp」と表示される
@@ -80,7 +80,7 @@
   シナリオ: 読めないファイルには、取り込むボタンがない
     前提 読めないpermissions.yamlが見つかる
     かつ アプリ設定の「許可のルール」を開いている
-    もし 「内容を見る: C:\Users\me\.kiro\settings\permissions.yaml」を押す
+    もし 「内容を表示: C:\Users\me\.kiro\settings\permissions.yaml」を押す
     ならば 「2番目のルールに、知らない項目「efect」があります」と表示される
     かつ 取り込むボタンはない
 
