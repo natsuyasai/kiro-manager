@@ -2286,6 +2286,12 @@ export const screenSteps: Steps<ScreenWorld> = {
       if (part === null) throw new Error(`図に「${name}」がありません`);
       void expect(shows(part, text)).toBe(true);
     }, SLOW),
+  '構成の図の「{}」に、「{}」とは出ていない': async (w, name, text) => {
+    const box = await w.canvas.findByRole('figure', { name: '構成の図' }, SLOW);
+    const part = box.querySelector(`[data-box="${name}"]`);
+    if (part === null) throw new Error(`図に「${name}」がありません`);
+    await expect(shows(part, text)).toBe(false);
+  },
   '窓の構成の図に、「{}」と出ている': async (w, text) =>
     await waitFor(() => {
       const dialog = within(w.canvas.getByRole('dialog'));
