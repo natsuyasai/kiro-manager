@@ -46,7 +46,7 @@ const pressCtrl = (at: HTMLElement, key: string): void => {
 };
 const showTerms = async (): Promise<void> =>
   await userEvent.click(
-    await within(pane()).findByRole('button', { name: /^ターミナル( \d+つ)?$/ }, SLOW),
+    await within(pane()).findByRole('tab', { name: /^ターミナル( \d+つ)?$/ }, SLOW),
   );
 const openAt = async (w: ScreenWorld, name: string): Promise<void> => {
   const place = (await w.client.view('j1')).places.find((p) => p.name === name);

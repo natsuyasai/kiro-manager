@@ -2665,6 +2665,16 @@ export const screenSteps: Steps<ScreenWorld> = {
     const step = { id: 's2', title: name, state: 'running' as const, text, marks };
     addTask(w.client, { title, talk: { ...talkOf(''), canCut: false, steps: [step] } });
   },
+  '段「{}」が終わり、段「{}」が始まる': async (w, over, next) => {
+    await waitFor(() => expect(pane()).toHaveTextContent(over), SLOW);
+    talkTo(w, (talk) => ({
+      ...talk,
+      steps: [
+        ...talk.steps.map((s) => ({ ...s, state: 'completed' as const })),
+        { id: 's3', title: next, state: 'running', text: '', marks: [] },
+      ],
+    }));
+  },
   '作業「{}」が、長い返事を書いている': (w, title) =>
     addTask(w.client, { title, talk: talkOf(lines(Array(300).fill('続きです。').join('／'))) }),
   '作業「{}」の返事が「{}」まで進む': (w, _title, text) =>
@@ -2803,7 +2813,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   // 押す、選ぶ、入力する
   '「{}」を押す': async (w, name) => await press(w, name),
   '詳細の「{}」に切り替える': async (_w, name) => {
-    await userEvent.click(await within(pane()).findByRole('button', { name }, SLOW));
+    await userEvent.click(await within(pane()).findByRole('tab', { name }, SLOW));
   },
   '会話の相手を「{}」に切り替える': async (w, name) =>
     await userEvent.selectOptions(await w.canvas.findByLabelText('会話の相手'), [
@@ -3901,6 +3911,18 @@ export const screenSteps: Steps<ScreenWorld> = {
       backs: [{ id: 'b1', title, state: 'failed', at: start ?? '', ended: end ?? '' }],
     });
   },
+  'メインセッションの応答が、「{}」が終わるのを、{}秒待っている': (w, title, n) => {
+    const tool = { id: 'c1', title, status: 'in_progress' as const };
+    silent(w, Number(n), { tools: [tool], front: [tool] });
+  },
+  '作業「{}」が、裏で「{}」を動かしている': (w, title, command) =>
+    addTask(w.client, {
+      title,
+      act: {
+        ...acting('s1'),
+        backs: [{ id: 'b1', title: command, state: 'running', at: ago(40) }],
+      },
+    }),
   '裏の「{}」の停止が、アプリに伝わる': async () =>
     await waitFor(() =>
       expect(sent('stopBack')).toEqual([{ project: 'j1', task: null, id: 'b1' }]),
@@ -3966,7 +3988,24 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '「{}」という選択はない': async (w, label) =>
     await expect(w.canvas.queryByLabelText(label)).toBeNull(),
+  '差分を読み込もうとすると、失敗する': (w) => {
+    w.client.noDiff = true;
+  },
+  '差分を読み込めるようになり、「{}」を押す': async (w, name) => {
+    w.client.noDiff = false;
+    await press(w, name);
+  },
+  '設定のワークスペース「{}」に、キーボードの位置がある': async (w, name) => {
+    const box = (await w.canvas.findByRole('button', { name: `${name}の設定を編集` })).closest(
+      'li',
+    );
+    await waitFor(() => expect(box).toHaveFocus(), SLOW);
+  },
   // エージェントとスキル
+  'エージェントの一覧を読もうとすると、失敗する': (w) => {
+    w.noKit = 'フォルダを読めませんでした。';
+    window.dispatchEvent(new Event('focus'));
+  },
   'プロジェクトのフォルダとワークスペースに、エージェント、スキル、保存した指示がある': (w) => {
     const root = { place: null, where: 'プロジェクトのフォルダ', about: '', text: '', bad: '' };
     const back = { ...root, place: 'l1', where: 'backend', care: '' };
