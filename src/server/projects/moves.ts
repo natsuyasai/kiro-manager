@@ -95,8 +95,38 @@ export class Moves {
     this.#parts = parts;
   }
 
-  /** このアプリがフォルダの名前を変えた後と、既定のフォルダごと動かしたものを見つけた時。中のものは、すべて付いていく */
+  /** このアプリがフォルダの名前を変えた後。中のものは、すべて付いていく */
   async follow(p: Project, dir: string): Promise<void> {
+    const from = p.dir;
+    await this.#follow(p, dir);
+    // 利用者がアプリの中で変えたので、許可はそのまま使う。元のパスを書いたルールだけは、効かなくなる
+    const old = this.#oldRules(p, from);
+    if (old !== '') this.#core.log(p.id, 'manager', 'main', `フォルダ名を変更しました。${old}`);
+  }
+
+  /**
+   * 起動した時に、既定のフォルダごと動かしたプロジェクトを見つけた。名前で見つけただけなので、
+   * 利用者が付け直した時と同じに、前の場所のための許可は引き継がない
+   */
+  async found(p: Project, dir: string): Promise<void> {
+    const from = p.dir;
+    const back = [
+      ...(p.autoKeep === true && p.autoLast === true ? ['自動承認はオフ'] : []),
+      ...(trustOf(p) === 'all' ? [`任せ方は「${TRUST.plan}」`] : []),
+    ];
+    const carries = await this.#follow(p, dir);
+    const moving = new Set(carries.map((c) => c.place.id));
+    const tasks = this.#core.store.all(
+      'task',
+      (t) => t.project === p.id || moving.has(t.place ?? ''),
+    );
+    this.#forgetTasks(tasks);
+    this.#forgetProject(p);
+    const more = back.length === 0 ? '' : `${back.join('、')}に戻しました。`;
+    this.#tell({ p, only: null, from, dir, carries }, more);
+  }
+
+  async #follow(p: Project, dir: string): Promise<Carry[]> {
     const from = p.dir;
     const to = movedTo(from, dir);
     const carries = this.#inside(from).map((place) => ({
@@ -115,6 +145,38 @@ export class Moves {
           copies.map((a) => a.dir),
         );
     }
+    return carries;
+  }
+
+  /** 前の場所で「次から確認しない」にしたコマンドと、フォルダがなくて止まった理由を片付ける */
+  #forgetTasks(tasks: readonly Task[]): void {
+    for (const t of tasks) {
+      const stuck = t.state === 'stopped' && t.why.startsWith(MISSING);
+      if (t.remember.length > 0 || stuck)
+        this.#core.setTask(t, { remember: [], ...(stuck ? { why: RELINKED } : {}) });
+    }
+  }
+
+  /** 前のプロジェクトのフォルダのために出した許可を、引き継がない。利用者が付け直した時も、起動した時に見つけた時も同じ */
+  #forgetProject(p: Project): void {
+    const stuck = p.main === 'stopped' && p.mainWhy.startsWith(NO_FOLDER);
+    this.#parts.permits.autoOn.delete(p.id);
+    this.#core.setProject(p, {
+      skipPlan: false,
+      ...(p.namesakes === undefined ? {} : { namesakes: [] }),
+      ...(p.autoLast === undefined ? {} : { autoLast: false }),
+    });
+    // 止まった時刻は変えない。会話の中のカードの場所が動く
+    if (stuck) this.#core.setProject(p, { mainWhy: RELINKED });
+  }
+
+  /** 元のパスを書いた許可のルールがあることの知らせ。なければ空 */
+  #oldRules(p: Project, from: string): string {
+    const all = [...this.#parts.book.setOf(p.id).rules, ...this.#parts.book.setOf(null).rules];
+    const old = all.filter((r) => names(r, from));
+    return old.length === 0
+      ? ''
+      : `元のパスを書いた許可のルールが${old.length}件あります。書き換えないので、移動先には効きません。必要なら、「許可のルール」で直してください。`;
   }
 
   /** このフォルダの中を、ワークスペースに使っているプロジェクト */
@@ -408,27 +470,13 @@ export class Moves {
         this.#parts.queue.rest(t, RELINKED);
         this.#core.waitsForUser(t);
       }
-      this.#parts.permits.autoOn.delete(p.id);
     }
-    for (const t of tasks) {
-      const stuck = t.state === 'stopped' && t.why.startsWith(MISSING);
-      if (t.remember.length > 0 || stuck)
-        this.#core.setTask(t, { remember: [], ...(stuck ? { why: RELINKED } : {}) });
-    }
+    this.#forgetTasks(tasks);
     this.#write(only === null ? p : null, from, dir, carries);
     if (only === null) {
-      const stuck = p.main === 'stopped' && p.mainWhy.startsWith(NO_FOLDER);
+      this.#forgetProject(p);
       // 利用者が選んだ場所なので、既定のフォルダと一緒に探したり、アプリが作ったものとして消したりしない
-      this.#core.setProject(p, {
-        dir,
-        free: true,
-        made: false,
-        skipPlan: false,
-        ...(p.namesakes === undefined ? {} : { namesakes: [] }),
-        ...(p.autoLast === undefined ? {} : { autoLast: false }),
-      });
-      // 止まった時刻は変えない。会話の中のカードの場所が動く
-      if (stuck) this.#core.setProject(p, { mainWhy: RELINKED });
+      this.#core.setProject(p, { dir, free: true, made: false });
     }
     this.#tell(c);
   }
@@ -461,15 +509,18 @@ export class Moves {
     }
   }
 
-  /** 続いている会話に、場所が変わったことを伝える。始まる前なら、初めに渡す文に入る */
-  #tell({ p, only, from, dir, carries }: Course): void {
+  /** 続いている会話に、場所が変わったことを伝える。始まる前なら、初めに渡す文に入る。moreは、会話だけに足す文 */
+  #tell(
+    { p, only, from, dir, carries }: Pick<Course, 'p' | 'only' | 'from' | 'dir' | 'carries'>,
+    more = '',
+  ): void {
     const what =
       only === null ? 'プロジェクトのフォルダ' : `ワークスペース「${only.name}」のフォルダ`;
     const now = carries
       .filter((c) => c.place.project === p.id && c.place.id !== only?.id)
       .map((c) => `\n- ${c.place.name}: ${c.dir}`);
     const text = `利用者が、${what}を ${from} から ${dir} に移しました。これからは、移動先だけを使ってください。前のパスは、もう使えません。${now.length === 0 ? '' : `\n一緒に移ったワークスペース:${now.join('')}`}`;
-    const shown = `${what}を付け直しました: ${from} → ${dir}`;
+    const shown = `${what}を付け直しました: ${from} → ${dir}${more === '' ? '' : `。${more}`}`;
     if (p.started) this.#parts.main.inform(p.id, text, shown, true);
     else this.#core.log(p.id, 'manager', 'main', shown);
     const guests = Map.groupBy(

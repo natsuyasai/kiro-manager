@@ -4776,6 +4776,10 @@ export const appSteps: Steps<AppWorld> = {
     const p = (await w.view()).projects.find((x) => x.name === name);
     expect([p?.auto, p === undefined ? null : trustOf(p)]).toEqual([false, 'plan']);
   },
+  'プロジェクト「{}」は、自動承認がオフで、計画を任せる設定も残っていない': async (w, name) => {
+    const p = (await w.view()).projects.find((x) => x.name === name);
+    expect([p?.auto, p === undefined ? null : trustOf(p) === 'all']).toEqual([false, false]);
+  },
   'プロジェクト「{}」に、フォルダ「{}」の中への書き込みを拒否するルールがある': async (
     w,
     name,
