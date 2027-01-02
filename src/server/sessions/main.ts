@@ -303,7 +303,8 @@ export class MainSession {
     const route = jobs.route(p, { ...o, ...(job === undefined ? {} : { job }) });
     // 新しい依頼として送った文は、前の依頼の質問への答えではない
     if (target === null) {
-      if (o.fresh !== true) jobs.answered(p, question);
+      if (o.fresh !== true)
+        jobs.answered(p, question, route.how === 'given' ? route.job?.id : undefined);
     } else if (target.question !== undefined) jobs.answered(p, target.question.id);
     if (route.job !== null) this.#core.tie(said, route.job.id);
     if (route.how !== 'given')

@@ -136,10 +136,15 @@ export class Jobs {
     this.#core.setProject(p, withQuestions(all));
   }
 
-  /** 答えた質問を片づける。番号のない返事は、質問が1つだけの時に、その答えとみなす */
-  answered(p: Project, id: string | undefined): void {
+  /**
+   * 答えた質問を片づける。番号のない返事は、質問が1つだけの時に、その答えとみなす。
+   * 送り先に別の依頼を選んだ文は、ほかの依頼の質問への答えにしない
+   */
+  answered(p: Project, id: string | undefined, job?: string): void {
     const all = questionsOf(p);
-    const hit = id === undefined && all.length > 0 && this.#oneJob(all) ? all[0] : undefined;
+    const [first] = all;
+    const mine = job === undefined || first?.job === undefined || first.job === job;
+    const hit = id === undefined && this.#oneJob(all) && mine ? first : undefined;
     const rest = all.filter((q) => (id === undefined ? q !== hit : q.id !== id));
     if (rest.length !== all.length) this.#core.setProject(p, withQuestions(rest));
   }
