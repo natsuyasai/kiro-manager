@@ -79,7 +79,7 @@ export function Sidebar({
         </div>
         {/* 会話を開いていない時は、どこへの依頼になるかが、ここでしか分からない */}
         {project === undefined ? (
-          <p className="mut list-to">先にプロジェクトを作成してください</p>
+          <p className="mut list-to">先にプロジェクトを作成してください。</p>
         ) : now === null ? (
           <p className="mut list-to one-line" title={project.name}>
             「{project.name}」に送信

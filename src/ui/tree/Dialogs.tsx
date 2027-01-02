@@ -79,26 +79,30 @@ export function NewProjectDialog({
   const moveRoot = async (to: string): Promise<void> => {
     if ((await saving.run('setSettings', { root: to })) !== null) setMoving(false);
   };
-  /** 指定したフォルダを、まだ調べていない */
-  const checking = free && look === null;
+  /** 指定したフォルダを、まだ調べていない。調べるまでは、作成できない */
+  const unchecked = free && look === null;
   const named = name !== '' && problem === null;
   /** 作成すると使うフォルダ。図で見せる */
   const target = free ? (look?.dir ?? '') : folder === '' ? '' : inside(root, folder);
+  /** まだ作成できない時の、次にすること。欄の下に誤りが出ている時は、書かない */
+  const why = unchecked
+    ? search.error !== null
+      ? ''
+      : dir.trim() === ''
+        ? 'フォルダのパスを入力してください。'
+        : '先に「フォルダを確認」を押してください。'
+    : name.trim() === ''
+      ? '表示名を入力してください。'
+      : '';
   return (
     <FormDialog
       title="新しいプロジェクト"
-      action={checking ? 'フォルダを確認' : 'プロジェクトを作成'}
-      ready={checking ? dir.trim() !== '' : named && (free || badFolder === null)}
-      why={
-        checking && dir.trim() === ''
-          ? 'フォルダのパスを入力してください'
-          : name.trim() === ''
-            ? '表示名を入力してください'
-            : ''
-      }
+      action="プロジェクトを作成"
+      ready={named && (free ? look !== null : badFolder === null)}
+      why={why}
       busy={action.busy || search.busy || saving.busy}
       dirty={name !== '' || written !== null || dir !== ''}
-      onSubmit={() => void (checking ? check(dir) : make())}
+      onSubmit={() => void make()}
       onClose={onClose}
     >
       <p className="mut">
@@ -129,10 +133,19 @@ export function NewProjectDialog({
             value={dir}
             onChange={type}
             onPick={(at) => void check(at)}
+            onEnter={() => {
+              if (!search.busy && dir.trim() !== '') void check(dir);
+            }}
             hint="このフォルダが、そのままプロジェクトのフォルダになります。まだなければ、新しく作成します。"
             error={search.error ?? action.errorOf('dir')}
           />
-          {look === null ? null : (
+          {look === null ? (
+            <div className="actions">
+              <Button disabled={search.busy || dir.trim() === ''} onClick={() => void check(dir)}>
+                フォルダを確認
+              </Button>
+            </div>
+          ) : (
             <ul className="notes">
               {look.notes.map((n) => (
                 <li key={n}>{n}</li>
@@ -280,10 +293,10 @@ export function NewSessionDialog({
   const why =
     where === null
       ? dir.trim() === ''
-        ? 'フォルダのパスを入力してください'
-        : '先に「フォルダを確認」を押してください'
+        ? 'フォルダのパスを入力してください。'
+        : '先に「フォルダを確認」を押してください。'
       : goal.trim() === ''
-        ? '作業の内容を入力してください'
+        ? '作業の内容を入力してください。'
         : '';
   const submit = (): void => {
     if (ready && !action.busy) void make();
