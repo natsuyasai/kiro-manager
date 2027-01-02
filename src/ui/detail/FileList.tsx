@@ -34,6 +34,8 @@ interface Handed {
 type Reading = { made: Made; given?: undefined } | { made?: undefined; given: Handed };
 
 const nameOf = (file: string): string => file.split(/[\\/]/).at(-1) ?? file;
+/** フォルダの部分。終わりの区切りまで */
+const dirOf = (file: string): string => file.slice(0, file.length - nameOf(file).length);
 
 /** 新しい順。同じファイルは、いちばん新しい変更だけ */
 export function madeIn(view: View, project: string): Made[] {
@@ -97,8 +99,11 @@ function Reader({
   const { made, given } = read;
   const name = made === undefined ? given.file.name : nameOf(made.file);
   const [content, setContent] = useState<FileContent | null>(null);
+  /** 中身を読み込めなかった理由 */
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  /** 読み込み直した回数 */
+  const [tries, setTries] = useState(0);
+  const [told, setTold] = useState('');
   useEffect(() => {
     let gone = false;
     const load = async (): Promise<void> => {
@@ -116,13 +121,13 @@ function Reader({
     return () => {
       gone = true;
     };
-  }, [client, made, given]);
+  }, [client, made, given, tries]);
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(content?.path ?? '');
-      setCopied(true);
+      setTold('コピーしました');
     } catch {
-      setError('コピーできませんでした。パスを選択してコピーしてください');
+      setTold('コピーできませんでした。パスを選択してコピーしてください。');
     }
   };
   return (
@@ -133,14 +138,28 @@ function Reader({
           <Button small onClick={() => void copy()}>
             パスをコピー
           </Button>
-          <output>{copied ? 'コピーしました' : ''}</output>
+          <output className="mut">{told}</output>
         </p>
       )}
-      <Alert>{error}</Alert>
       {content === null ? (
         error === null ? (
-          <p className="mut">読み込み中…</p>
-        ) : null
+          <p className="mut">読み込んでいます…</p>
+        ) : (
+          <>
+            <Alert>ファイルの中身を読み込めませんでした。{error}</Alert>
+            <div className="actions">
+              <Button
+                small
+                onClick={() => {
+                  setError(null);
+                  setTries(tries + 1);
+                }}
+              >
+                もう一度読み込む
+              </Button>
+            </div>
+          </>
+        )
       ) : (
         <Content name={name} content={content} />
       )}
@@ -228,6 +247,8 @@ export function FileList({
                     <File size={16} aria-hidden="true" />
                   )}
                   <span className="file-name" title={m.file}>
+                    {/* 同じ名前のファイルを、フォルダで見分けられるようにする */}
+                    <span className="file-dir">{dirOf(m.file)}</span>
                     {nameOf(m.file)}
                   </span>
                   <span className="mut one-line">

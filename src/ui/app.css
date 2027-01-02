@@ -1093,6 +1093,9 @@ button.file-line:hover {
 .file-name {
   overflow-wrap: anywhere;
 }
+.file-dir {
+  color: var(--mut);
+}
 .file-text {
   max-height: 60vh;
   overflow: auto;
