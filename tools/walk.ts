@@ -50,7 +50,7 @@ await part('chat', async () => {
   await wait(700);
   await shot(p, 'b1-empty');
   const box = p.getByRole('textbox').last();
-  await box.fill('注文に配送日を足してください'); await box.press('Enter');
+  await box.fill((await x.view()).examples[0] ?? '注文に配送日を足して'); await box.press('Enter');
   await x.until((v) => v.plans?.some((q) => q.state === 'proposed') ?? false, 'plan', 60000);
   await shot(p, 'b2-plan');
   await p.getByRole('button', { name: /承認して/ }).first().click();
