@@ -331,7 +331,7 @@ function MainPart({ view, project }: { view: View; project: ProjectView }): Reac
   const tool = toolOf(view, project);
   const target = { name: 'メインセッション', project: project.id, place: null, tool };
   return (
-    <section className="stack" aria-label="メインセッションのモデル">
+    <section className="stack" aria-label="メインセッション">
       <h2>メインセッション</h2>
       <p className="mut">
         モデルとエージェントは、メインセッションと、下のワークスペースごとに選べます。{MODEL_HINT}

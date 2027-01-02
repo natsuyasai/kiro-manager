@@ -62,7 +62,7 @@ export const 注意が要るコマンド: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('ファイルやフォルダを削除するコマンドです')).toBeVisible();
+    await expect(canvas.getByText('ファイルやフォルダを削除するコマンドです。')).toBeVisible();
     await expect(canvas.queryByRole('checkbox')).toBeNull();
     // 選べない時は、その理由が分かる
     await expect(canvas.getByText(/許可のルールではなくせません/)).toBeVisible();
