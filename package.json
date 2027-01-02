@@ -1,8 +1,8 @@
 {
   "name": "kiro-manager",
-  "version": "2.60.0",
+  "version": "2.61.0",
   "private": true,
-  "description": "1つのメインから、いろいろな場所のKiro CLIやClaude Codeをまとめて動かす、WindowsとLinux向けの画面つきツール（非公式）",
+  "description": "1つのメインセッションから、いろいろなフォルダのKiro CLIやClaude Codeをまとめて動かす、WindowsとLinux向けの画面つきツール（非公式）",
   "type": "module",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning dist/app.js",
