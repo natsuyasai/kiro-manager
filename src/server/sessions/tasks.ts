@@ -160,8 +160,20 @@ export class Tasks {
     const { models } = this.#parts;
     const tool = models.toolToStart(t.project, t.place, t.chat);
     const chosen = models.chosen(tool, () => this.#core.placeOf(t.place));
-    if (old !== undefined && !old.agent.leaving && old.tool === tool && !this.#recast(old, t))
-      return { actor: old, text };
+    const { actors } = this.#parts;
+    const same = old !== undefined && old.tool === tool;
+    const reset = same ? actors.reset(old) : '';
+    const recast = (same && actors.outgrown(old, chosen.agentName())) || reset !== '';
+    if (old !== undefined && !old.agent.leaving && same && !recast) return { actor: old, text };
+    // メインセッションと同じに、黙って始め直さず、会話に残す
+    if (recast)
+      this.#core.log(
+        t.project,
+        'manager',
+        'main',
+        `作業「${t.title}」は、${reset === '' ? 'エージェント' : `${reset}の設定`}を変えたため、記録を引き継いだ新しいセッションで進めます。`,
+        { task: t.id, quiet: true },
+      );
     const fitted = this.#fit(t, tool);
     const behind = this.#parts.actors.behind(old);
     await this.#parts.actors.stopActor(t.id);
