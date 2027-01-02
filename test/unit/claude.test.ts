@@ -262,6 +262,11 @@ describe('返事の訳し方', () => {
     expect(failureOf('authentication_failed', '').kind).toContain('サインイン');
     expect(failureOf('', 'Please run /login').kind).toContain('サインイン');
     expect(failureOf('rate_limit', '').kind).toContain('利用上限');
+    expect(failureOf('', '5-hour limit reached ∙ resets 3pm').kind).toContain('利用上限');
+    // Kiroと同じ順で見分ける。利用上限の文にサインインの案内があっても、利用上限
+    expect(failureOf('', 'Usage limit reached. Sign in to upgrade.').kind).toContain('利用上限');
+    for (const text of ['Error while logging', 'Unknown author', 'Context limit reached'])
+      expect(failureOf('', text).kind).toBe('Claude Codeがエラーを返した');
     expect(failureOf('', 'boom')).toMatchObject({
       kind: 'Claude Codeがエラーを返した',
       message: 'boom',

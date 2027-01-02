@@ -164,6 +164,14 @@ describe('Kiroとのやり取り', () => {
     ['Please log in', 'Kiro CLIへのサインインが必要'],
     ['Blocked by administrator', '管理者のルールで拒否された'],
     ['なにか', 'Kiroがエラーを返した'],
+    ['Error while logging the request', 'Kiroがエラーを返した'],
+    ['Unknown author of the commit', 'Kiroがエラーを返した'],
+    ['Context limit reached for this conversation', 'Kiroがエラーを返した'],
+    ['Input exceeds the context length limit', 'Kiroがエラーを返した'],
+    ['Monthly limit reached. Log in to your account to upgrade.', 'Kiroの利用上限に達した'],
+    ['Request was throttled', 'Kiroの利用上限に達した'],
+    ['Unauthorized', 'Kiro CLIへのサインインが必要'],
+    ['login_required', 'Kiro CLIへのサインインが必要'],
   ])('エラー %s は「%s」', (message, kind) => {
     expect(failureOf({ message }).kind).toBe(kind);
     expect(failureOf({ message: 'x', data: { why: message } }).kind).toBe(kind);
