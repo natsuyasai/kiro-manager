@@ -10,7 +10,6 @@ import {
   costText,
   creditText,
   filledText,
-  FULL,
   partLabel,
   SANDBOX_LABEL,
   totalCost,
@@ -108,7 +107,7 @@ export function ChatFacts({
       await navigator.clipboard.writeText(chat.id);
       setTold('コピーしました');
     } catch {
-      setTold('コピーできませんでした。IDを選択してコピーしてください');
+      setTold('コピーできませんでした。IDを選択してコピーしてください。');
     }
   };
   const {
@@ -132,7 +131,6 @@ export function ChatFacts({
             max={100}
             value={Math.min(100, filled)}
             aria-label={`${name}のコンテキスト使用量`}
-            className={main && filled >= FULL ? 'full' : undefined}
           />
         )}
         <span className={filled === null ? 'mut' : 'num'}>{filledText(filled)}</span>

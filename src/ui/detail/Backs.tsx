@@ -3,7 +3,7 @@ import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ActorView, BackState, BackView, CodeLook, ToolView } from '../../shared/types.ts';
 import { ClientContext, messageOf, useAction } from '../common/client.ts';
-import { Alert, Button, Care, duration, useNow } from '../common/parts.tsx';
+import { Alert, Button, Care, ConfirmDialog, duration, useNow } from '../common/parts.tsx';
 
 const STATE: Record<BackState, string> = {
   running: '裏で実行中',
@@ -31,7 +31,13 @@ function Back({ target, back }: { target: BackTarget; back: BackView }): ReactNo
   const [out, setOut] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 止める前に確かめている。止めたコマンドは、続きから再開できない */
+  const [asking, setAsking] = useState(false);
   const { id, title, state } = back;
+  const stop = async (): Promise<void> => {
+    await action.run('stopBack', { ...target, id });
+    setAsking(false);
+  };
   const look = async (): Promise<void> => {
     setBusy(true);
     try {
@@ -54,11 +60,11 @@ function Back({ target, back }: { target: BackTarget; back: BackView }): ReactNo
       <div className="actions">
         <Button
           small
-          label={`${title}の${out === null ? '出力を見る' : '出力を更新'}`}
+          label={`${title}の${out === null ? '出力を表示' : '出力を更新'}`}
           disabled={busy}
           onClick={() => void look()}
         >
-          {out === null ? '出力を見る' : '出力を更新'}
+          {out === null ? '出力を表示' : '出力を更新'}
         </Button>
         {out === null ? null : (
           <Button small tone="quiet" label={`${title}の出力を閉じる`} onClick={() => setOut(null)}>
@@ -70,7 +76,7 @@ function Back({ target, back }: { target: BackTarget; back: BackView }): ReactNo
             small
             label={`${title}を停止`}
             disabled={action.busy}
-            onClick={() => void action.run('stopBack', { ...target, id })}
+            onClick={() => setAsking(true)}
           >
             停止
           </Button>
@@ -83,6 +89,18 @@ function Back({ target, back }: { target: BackTarget; back: BackView }): ReactNo
         </pre>
       )}
       <Alert>{error ?? action.error}</Alert>
+      {asking && state === 'running' ? (
+        <ConfirmDialog
+          title={`「${title}」を停止しますか？`}
+          action="コマンドを停止"
+          danger
+          busy={action.busy}
+          onYes={() => void stop()}
+          onClose={() => setAsking(false)}
+        >
+          <p>停止したコマンドは、続きから再開できません。</p>
+        </ConfirmDialog>
+      ) : null}
     </li>
   );
 }
@@ -149,11 +167,11 @@ export function CodeIndex({
       <div className="actions">
         <Button
           small
-          label={`${name}のコードの索引の様子を見る`}
+          label={`${name}のコードの索引の様子を表示`}
           disabled={action.busy}
           onClick={() => void ask()}
         >
-          コードの索引の様子を見る
+          コードの索引の様子を表示
         </Button>
         <output className="mut">{action.busy ? `${tool}に確認しています…` : ''}</output>
       </div>

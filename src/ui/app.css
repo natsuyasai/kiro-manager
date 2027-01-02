@@ -2177,14 +2177,8 @@ dialog:has(.large-picture) {
 .chat-facts meter::-webkit-meter-optimum-value {
   background: var(--act);
 }
-.chat-facts meter.full::-webkit-meter-optimum-value {
-  background: var(--you);
-}
 .chat-facts meter::-moz-meter-bar {
   background: var(--act);
-}
-.chat-facts meter.full::-moz-meter-bar {
-  background: var(--you);
 }
 .chats {
   display: grid;

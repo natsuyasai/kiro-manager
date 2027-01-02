@@ -64,7 +64,8 @@ export function LaterSection({ project }: { project: ProjectView }): ReactNode {
         {dropping === null ? null : (
           <ConfirmDialog
             title="後でやることから削除しますか？"
-            action="削除"
+            action="後でやることを削除"
+            danger
             onYes={() => {
               setDropping(null);
               void action.run('dropLater', of(dropping.id));
