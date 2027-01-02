@@ -502,6 +502,12 @@ export class MainSession {
     this.inform(p.id, text, '', false, { job: talk.job?.id });
   }
 
+  /** 今の応答が、どの依頼のものか。応答していなければ、ない */
+  turnJob(project: string): string | undefined {
+    if (this.#core.projectOf(project).main !== 'running') return undefined;
+    return this.#turns.get(project)?.job?.id;
+  }
+
   /** 応答か、その操作の途中で、利用者が止めた */
   halted(project: string): boolean {
     return this.#halted.has(project);

@@ -13,7 +13,7 @@ import {
   questionLabel,
   requestState,
 } from '../shared/requests.ts';
-import { STATE_LABEL, isLive, needsUser } from '../shared/states.ts';
+import { STATE_LABEL, isLive, lastJob, needsUser } from '../shared/states.ts';
 import type {
   ActorView,
   Disk,
@@ -312,10 +312,13 @@ export class Overview {
         const plans = this.#parts.plans.all(p.id);
         const tasks = this.#core.tasksOf(p.id).filter((t) => t.state !== 'dropped');
         const mine = turns.filter((t) => t.project === p.id);
-        const newest = (p.jobs ?? []).at(-1);
+        // 会話だけの依頼も、メインセッションがその依頼に応答している間は、進行中と出す。
+        // 直接追加して中止したセッションや、今の応答と関係のない依頼は、出さない
+        const newest = lastJob(p);
+        const talking = this.#parts.main.turnJob(p.id);
         return (p.jobs ?? []).flatMap((job): RequestItem[] => {
           const now = requestState(job, { tasks, plans }, mine);
-          const state = now === 'talk' && p.main === 'running' && job === newest ? 'run' : now;
+          const state = now === 'talk' && job === newest && job.id === talking ? 'run' : now;
           if (state === 'talk') return [];
           const work = tasks.filter((t) => t.job === job.id);
           const plan = plans.findLast((x) => x.job === job.id && isGoing(x));
