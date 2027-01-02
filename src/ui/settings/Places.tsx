@@ -28,12 +28,12 @@ import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
 import { MissingPlace, MoveButton } from '../common/MoveDialog.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
-import { Groups } from './Groups.tsx';
+import { Groups, PLACES } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
 import { AutoSection, TrustChoice } from './Ease.tsx';
 import { toolOf, ToolScope } from '../common/tool.tsx';
 import { ProjectMemory } from './Memory.tsx';
-import { isOwn, spots } from '../common/select.ts';
+import { isOwn, placeSpot, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
 
 function PlaceRow({
@@ -56,7 +56,7 @@ function PlaceRow({
     await action.run('removePlace', { id: place.id });
   };
   return (
-    <li className="box stack">
+    <li className="box stack" id={placeSpot(place.id)} tabIndex={-1}>
       <p className="row">
         <b>{place.name}</b>
         <span className="mut">
@@ -439,7 +439,7 @@ export function ProjectSettings({
           ],
           [NOTES, <ProjectMemory key="memory" view={view} project={project} />],
           [
-            'ワークスペースとモデル',
+            PLACES,
             <>
               <section className="stack" aria-label="ワークスペース">
                 <h2>ワークスペース</h2>

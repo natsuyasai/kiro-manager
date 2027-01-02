@@ -1,7 +1,8 @@
 // 詳細の「会話」。選んだセッションとのやり取りを1本に並べ、作業を止めずに、その場で指示を送る。
 import { SendHorizontal, SkipForward, Square } from 'lucide-react';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { isHome } from '../../shared/places.ts';
 import { isLive, isOpen } from '../../shared/states.ts';
 import { isQuiet, quietNote } from '../../shared/quiet.ts';
 import { entriesOf, isUnread, wayText } from '../../shared/talk.ts';
@@ -16,6 +17,7 @@ import { Subs } from '../common/Subs.tsx';
 import { ReadingContext, Thought } from '../common/Thought.tsx';
 import { toolOfTask, ToolScope, useToolName } from '../common/tool.tsx';
 import { Tools } from '../common/Tools.tsx';
+import { Backs } from './Backs.tsx';
 import { OlderNote, useOlder } from './older.tsx';
 
 /** いちばん下を見ているとみなす幅 */
@@ -90,7 +92,15 @@ function Line({ entry, live }: { entry: Entry; live: boolean }): ReactNode {
 const inLine = (task: TaskView): boolean => task.state === 'queued' || task.next !== undefined;
 
 /** 今していること。止めるボタンも、ここに置く */
-function Now({ task, step }: { task: TaskView; step: StepTalk | undefined }): ReactNode {
+function Now({
+  task,
+  step,
+  onModel,
+}: {
+  task: TaskView;
+  step: StepTalk | undefined;
+  onModel: () => void;
+}): ReactNode {
   const action = useAction();
   const name = useToolName();
   const waits = inLine(task);
@@ -106,7 +116,7 @@ function Now({ task, step }: { task: TaskView; step: StepTalk | undefined }): Re
       : task.checking
         ? 'このアプリが、変更とテスト結果を検査しています'
         : task.state === 'preparing'
-          ? `作業フォルダを準備し、${name}を起動しています`
+          ? `作業の準備をして、${name}を起動しています`
           : step !== undefined && step.state !== 'running'
             ? 'この段は終わり、ほかの段が進んでいます'
             : `${name}が作業を実行しています`;
@@ -126,7 +136,12 @@ function Now({ task, step }: { task: TaskView; step: StepTalk | undefined }): Re
         <Care>
           {duration(act.quiet * 1000)}、{name}から応答がありません。
           {act.stage === undefined ? null : quietNote(act, name)}
-          続くようなら、停止してから再開してください。モデルは、ワークスペースの「モデルとエフォート」で変えられます。
+          続くようなら、停止してから再開してください。モデルは、
+          {isHome(task.place) ? 'メインセッション' : 'ワークスペース'}
+          の「モデルとエフォート」で変えられます。{' '}
+          <button type="button" className="link" onClick={onModel}>
+            「モデルとエフォート」を開く
+          </button>
         </Care>
       ) : null}
       <Alert>{action.error}</Alert>
@@ -174,33 +189,73 @@ function hintFor(task: TaskView, step: StepTalk | undefined, away: boolean, name
     : `作業を止めずに渡します。${name}は、今の操作が終わると読みます。`;
 }
 
+/** 送信する前に、セッションが終わった。書いた文をなくさずに、ほかへ移せるようにする */
+function Unsent({ text, onDrop }: { text: string; onDrop: () => void }): ReactNode {
+  const [told, setTold] = useState('');
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setTold('コピーしました');
+    } catch {
+      setTold('コピーできませんでした。文を選択してコピーしてください');
+    }
+  };
+  return (
+    <section className="box stack" aria-label="送信していない文">
+      <p className="mut">送信していない文があります。</p>
+      <p className="lines unsent">{text}</p>
+      <div className="actions">
+        <Button small onClick={() => void copy()}>
+          文をコピー
+        </Button>
+        <Button small tone="quiet" onClick={onDrop}>
+          文を削除
+        </Button>
+        <output className="mut">{told}</output>
+      </div>
+    </section>
+  );
+}
+
+/** 終わったセッションから、続きを送る所 */
+export interface Onward {
+  text: string;
+  action: string;
+  go: () => void;
+}
+
 function Composer({
   task,
   step,
   away,
-  onRequest,
+  onward,
 }: {
   task: TaskView;
   step: StepTalk | undefined;
   away: boolean;
-  onRequest: (() => void) | undefined;
+  onward: Onward | undefined;
 }): ReactNode {
   const action = useAction();
   const name = useToolName();
-  const [text, setText, sent] = useDraft(`tell:${task.id}:${step?.id ?? ''}`);
+  const [text, setText, sent] = useDraft(`tell:${task.id}`);
   if (task.state === 'proposed') return null;
   if (!isOpen(task.state) && !inLine(task)) {
-    return onRequest === undefined ? (
-      <p className="mut">
-        このセッションは終わっています。続きは、メインセッションに依頼するか、新しいセッションを追加してください。
-      </p>
-    ) : (
-      <p className="with-button">
-        <span className="mut">このセッションは終わっています。続きは、依頼に送信します。</span>
-        <Button small onClick={onRequest}>
-          依頼を開く
-        </Button>
-      </p>
+    return (
+      <>
+        {onward === undefined ? (
+          <p className="mut">
+            このセッションは終わっています。続きは、メインセッションに依頼するか、新しいセッションを追加してください。
+          </p>
+        ) : (
+          <p className="with-button">
+            <span className="mut">このセッションは終わっています。{onward.text}</span>
+            <Button small onClick={onward.go}>
+              {onward.action}
+            </Button>
+          </p>
+        )}
+        {text.trim() === '' ? null : <Unsent text={text} onDrop={() => setText('')} />}
+      </>
     );
   }
   const off = action.busy || task.checking || text.trim() === '';
@@ -320,15 +375,17 @@ export function TalkFoot({
   task,
   step,
   away = false,
-  onRequest,
+  onModel,
+  onward,
 }: {
   view: View;
   task: TaskView;
   step: StepTalk | undefined;
   /** 「会話」のほかの欄を見ていて、「会話の相手」が出ていない */
   away?: boolean;
-  /** 終わったセッションから、続きを送る依頼を開く */
-  onRequest?: (() => void) | undefined;
+  /** この作業のモデルを選ぶ所を開く */
+  onModel: () => void;
+  onward?: Onward | undefined;
 }): ReactNode {
   const unread = entriesOf(view.msgs, task, step?.id).filter(
     (e) => e.kind === 'order' && isUnread(e.message),
@@ -336,9 +393,11 @@ export function TalkFoot({
   return (
     <ToolScope tool={toolOfTask(view, task)}>
       <div className="talk-foot">
-        <Now task={task} step={step} />
+        <Backs target={{ project: task.project, task: task.id }} act={task.act} name={task.title} />
+        <Now task={task} step={step} onModel={onModel} />
         <Cut task={task} count={unread} />
-        <Composer key={step?.id ?? ''} task={task} step={step} away={away} onRequest={onRequest} />
+        {/* 段が替わっても、書きかけの文とキーボードの位置を残す */}
+        <Composer task={task} step={step} away={away} onward={onward} />
       </div>
     </ToolScope>
   );

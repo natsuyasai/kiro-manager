@@ -96,7 +96,7 @@ function UndoList({
         {own.length === 0 ? null : <ul className="plain">{own.map(row)}</ul>}
         {other.length === 0 ? null : (
           <>
-            <h3>編集機能以外による変更</h3>
+            <h3>コマンドなどで変わったファイル</h3>
             <p className="mut">
               コマンド、あなた、またはほかのプログラムが変更した可能性があります。差分を確認してから選んでください。
             </p>
@@ -105,7 +105,7 @@ function UndoList({
         )}
         {outside.length === 0 ? null : (
           <>
-            <h3>コマンドが動いていない間の変更</h3>
+            <h3>作業とは別に変わった可能性があるファイル</h3>
             <p className="mut">
               あなた、またはほかのプログラムが変更した可能性があります。選んで元に戻す時は、上書きの前に確認します。
             </p>
@@ -119,14 +119,19 @@ function UndoList({
             元に戻せませんでした: {result.failed.map((f) => `${f.file}（${f.why}）`).join('、')}
           </Alert>
         ) : null}
-        <div className="actions">
-          <Button
-            disabled={action.busy || held !== null || picked.length === 0}
-            onClick={() => void undo(picked, false)}
-          >
-            選んだ{picked.length}件を元に戻す
-          </Button>
-        </div>
+        {live.length === 0 ? null : (
+          <div className="actions">
+            <Button
+              disabled={action.busy || held !== null || picked.length === 0}
+              onClick={() => void undo(picked, false)}
+            >
+              選んだ{picked.length}件を元に戻す
+            </Button>
+            {picked.length === 0 && held === null ? (
+              <span className="mut">元に戻すファイルを選んでください。</span>
+            ) : null}
+          </div>
+        )}
       </div>
       {result !== null && result.changed.length > 0 ? (
         <ConfirmDialog
@@ -152,7 +157,13 @@ function UndoList({
   );
 }
 
-/** 変更の一覧と差分。止まっている作業でも使う。mainは、プロジェクトのメインセッションの今の状態 */
+/** 変わったファイルの数。元に戻したものは、数えずに添える */
+function countOf({ files }: Check): string {
+  const back = files.filter((f) => f.undone).length;
+  return `変更 ${files.length - back}ファイル${back === 0 ? '' : `（ほかに${back}件は元に戻しました）`}`;
+}
+
+/** 変更の一覧と差分。止まっている作業でも使う。作業用コピーかバックアップを削除した後は、名前だけを出す。mainは、プロジェクトのメインセッションの今の状態 */
 export function Changes({
   task,
   area,
@@ -171,11 +182,24 @@ export function Changes({
         <Care key={n}>{n}</Care>
       ))}
       <p className="mut">
-        変更 {check.files.length}ファイル
+        {countOf(check)}
         {check.log.length === 0 ? '' : `、コミット ${check.log.length}件: `}
         {check.log.map((c) => c.subject).join('、')}
       </p>
-      {check.files.length === 0 ? null : (
+      {area?.gone === true && check.files.length > 0 ? (
+        <>
+          <p className="mut">
+            {area.mode === 'plain' ? '変更前のバックアップ' : '作業用コピー'}
+            を削除したため、差分は表示できません。
+            {area.mode === 'plain' ? '元に戻すこともできません。' : ''}
+          </p>
+          <ul className="notes" aria-label="変更したファイル">
+            {check.files.map((f) => (
+              <li key={f.file}>{f.file}</li>
+            ))}
+          </ul>
+        </>
+      ) : check.files.length === 0 ? null : (
         <div className="files">
           {check.files.map((f, i) => (
             <FileDiff

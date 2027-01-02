@@ -28,12 +28,12 @@ import { Alert, Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx
 import { Pane } from './detail/Pane.tsx';
 import type { Side } from './detail/Pane.tsx';
 import { NOTES, ProjectSettings } from './settings/Places.tsx';
-import { MAIN, openNow, requestSpot, settingUp, turnOf } from './common/select.ts';
+import { MAIN, openNow, placeSpot, requestSpot, settingUp, turnOf } from './common/select.ts';
 import { appTool, toolOf, ToolScope } from './common/tool.tsx';
 import { FirstTool } from './settings/AppTool.tsx';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
-import { GroupsContext } from './settings/Groups.tsx';
+import { GroupsContext, PLACES } from './settings/Groups.tsx';
 import { SettingsPage } from './settings/SettingsPage.tsx';
 import { Sidebar } from './tree/Sidebar.tsx';
 import { treeInput } from './tree/Tree.tsx';
@@ -159,7 +159,7 @@ function ProjectPage({
   onComposed: () => void;
   onAddPlace: () => void;
   onSession: (place: string) => void;
-  onSettings: () => void;
+  onSettings: (place: string) => void;
   refresh: () => void;
   seek: string;
   onSought: () => void;
@@ -481,6 +481,15 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   };
   /** 設定のページごとの、前に見ていた項目 */
   const [groups] = useState(() => new Map<string, string>());
+  /** プロジェクト設定を開いたら見せる、ワークスペース */
+  const spot = useRef('');
+  useEffect(() => {
+    if (page !== 'project-settings' || spot.current === '') return;
+    const box = document.getElementById(placeSpot(spot.current));
+    spot.current = '';
+    box?.scrollIntoView({ block: 'start' });
+    box?.focus({ preventScroll: true });
+  }, [page]);
   const openFound = ({ kind, id, project: of }: Found): void => {
     setFinding(false);
     if (kind === 'note') {
@@ -677,7 +686,11 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                       onComposed={composed}
                       onAddPlace={() => setPlacing(project.id)}
                       onSession={(place) => setStarting({ project: project.id, place })}
-                      onSettings={() => setPage('project-settings')}
+                      onSettings={(place) => {
+                        groups.set('project', PLACES);
+                        spot.current = place;
+                        setPage('project-settings');
+                      }}
                       refresh={refresh}
                       seek={seek}
                       onSought={sought}

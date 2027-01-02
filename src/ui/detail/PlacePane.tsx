@@ -4,7 +4,7 @@ import { TOOLS } from '../../shared/tools.ts';
 import type { PlaceView, ProjectView, TaskView, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { Alert, Button, PathText } from '../common/parts.tsx';
-import { AgentSection } from '../common/Kit.tsx';
+import { AgentPicker } from '../common/Kit.tsx';
 import { ModelSection } from '../common/Models.tsx';
 import { MissingPlace } from '../common/MoveDialog.tsx';
 import { toolOf } from '../common/tool.tsx';
@@ -18,6 +18,7 @@ export function PlacePane({
   project,
   place,
   tasks,
+  shell,
   onOpen,
   onSession,
   onSettings,
@@ -27,6 +28,8 @@ export function PlacePane({
   project: ProjectView;
   place: PlaceView;
   tasks: readonly TaskView[];
+  /** ターミナルの欄で選んだシェル。なければ、初めのもの */
+  shell: string | null;
   onOpen: (task: string) => void;
   onSession: () => void;
   onSettings: () => void;
@@ -40,7 +43,7 @@ export function PlacePane({
     const made = await action.run('openTerm', {
       project: project.id,
       place: place.id,
-      shell: null,
+      shell: view.shells.find((s) => s === shell) ?? null,
     });
     if (made !== null) onTerm(made.id);
   };
@@ -96,8 +99,8 @@ export function PlacePane({
         </dl>
         <Alert>{action.error}</Alert>
         <div className="actions">
-          <Button label={`${place.name}の設定を開く`} onClick={onSettings}>
-            設定を開く
+          <Button label={`${place.name}をプロジェクト設定で編集`} onClick={onSettings}>
+            プロジェクト設定で編集
           </Button>
           <Button
             label={`${place.name}でターミナルを開く`}
@@ -114,14 +117,7 @@ export function PlacePane({
         view={view}
       />
       {TOOLS[tool].can.agents ? (
-        <AgentSection
-          key={`agent ${place.id}`}
-          name={place.name}
-          project={place.project}
-          place={place.id}
-          agent={place.agent}
-          tool={tool}
-        />
+        <AgentPicker key={`agent ${place.id}`} target={{ ...target, agent: place.agent }} headed />
       ) : null}
     </>
   );

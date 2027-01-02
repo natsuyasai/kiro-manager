@@ -6,10 +6,10 @@ import { ClientContext, messageOf, useAction } from '../common/client.ts';
 import { Alert, Button, Care, duration, useNow } from '../common/parts.tsx';
 
 const STATE: Record<BackState, string> = {
-  running: '実行中',
+  running: '裏で実行中',
   completed: '完了',
   failed: '失敗',
-  cancelled: '停止した',
+  cancelled: '停止',
   unknown: '終わり方が不明',
 };
 
@@ -107,6 +107,25 @@ function Front({ target, tool }: { target: BackTarget; tool: ToolView }): ReactN
       </div>
       <Alert>{action.error}</Alert>
     </li>
+  );
+}
+
+/** 応答を待たせているコマンドだけを並べる。なければ何も出さない */
+export function Fronts({
+  target,
+  act,
+}: {
+  target: BackTarget;
+  act: Pick<ActorView, 'front'>;
+}): ReactNode {
+  const { front = [] } = act;
+  if (front.length === 0) return null;
+  return (
+    <ul className="plain backs" aria-label="応答を待たせているコマンド">
+      {front.map((tool) => (
+        <Front key={tool.id} target={target} tool={tool} />
+      ))}
+    </ul>
   );
 }
 
