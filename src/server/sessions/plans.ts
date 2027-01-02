@@ -167,6 +167,8 @@ export class Plans {
       });
     }
     this.#parts.jobs.reopen(plan.project, plan.job);
+    // 止まっているメインセッションは、計画を再開した時と同じに、承認でも動かす。止めたままだと、何も始まらない
+    if (shown === undefined) this.#rouse(plan.project);
     this.#parts.main.inform(
       plan.project,
       planApproved(plan.goal, told, how),
@@ -280,8 +282,7 @@ export class Plans {
       if (t.state === 'check' && unchecked(t) && !t.checking)
         void this.#parts.checks.inspect(t, this.#core.areaOf(t), 0);
     }
-    this.#parts.main.goOn(p.id);
-    if (p.main === 'stopped') this.#core.setProject(p, { main: 'idle', mainWhy: '' });
+    this.#rouse(p.id);
     const name = (at: string | null): string => (at === null ? '' : this.#core.placeOf(at).name);
     this.#parts.main.inform(
       plan.project,
@@ -290,6 +291,13 @@ export class Plans {
       false,
       { asked: since, job: plan.job },
     );
+  }
+
+  /** 利用者が計画を進めると決めた。止まっているか、止めている途中のメインセッションを、また動かす */
+  #rouse(project: string): void {
+    const p = this.#core.projectOf(project);
+    this.#parts.main.goOn(p.id);
+    if (p.main === 'stopped') this.#core.setProject(p, { main: 'idle', mainWhy: '' });
   }
 
   /** もう一度任せる。続けるたびに、上限の分だけ余裕を足す */
