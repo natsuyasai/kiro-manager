@@ -53,7 +53,9 @@ Q = [
     *[('tools', 'tools_alias', p, NG) for p in 'pickFits noOldPick'.split()],
     ('tools', 'tools_stale', 'pickFits flowFits neverSilent oneTool', OK),
     ('tools', 'tools_stale', 'noOldPick', NG),
-    ('tools', 'tools_now', 'pickFits flowFits neverSilent oneTool noOldPick', OK),
+    ('tools', 'tools_one', 'pickFits flowFits neverSilent oneTool noOldPick', OK),
+    ('tools', 'tools_one', 'eachStays', NG),
+    ('tools', 'tools_now', 'pickFits flowFits neverSilent oneTool noOldPick eachStays', OK),
     ('agents', 'agents_before', 'kiroKeepsTalk neverNeedless neverRefused', OK),
     *[('agents', 'agents_before', p, NG) for p in 'rightAgent hooksFollow'.split()],
     # アプリが入れる部分の書き換え。別の任せ方にしている間に書き換えたアプリの決まりが、続いている会話に渡るか。
@@ -67,7 +69,9 @@ Q = [
     # 会話を続けると決めた後で、まとめ終わるのを待っていた版。待つ間に選び直すと、止まるか、前の設定のhooksで動く
     ('agents', 'agents_pack', 'rightAgent kiroKeepsTalk neverNeedless', OK),
     *[('agents', 'agents_pack', p, NG) for p in 'neverRefused hooksFollow'.split()],
-    ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow neverRefused', OK),
+    ('agents', 'agents_kiro', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow neverRefused', OK),
+    ('agents', 'agents_kiro', 'kiroFollows', NG),
+    ('agents', 'agents_now', 'rightAgent kiroKeepsTalk neverNeedless hooksFollow kiroFollows neverRefused', OK),
     # Claude Codeのhooks。オフにした後に会話をまとめる時と、hooksに変えられた内容で、もう一度聞かれた時
     ('hooks', 'hooks_before', 'noRogueHook unseenOnlyHooked', OK),
     *[('hooks', 'hooks_before', p, NG) for p in 'hooksFollow seenIsJudged everyRunNoted'.split()],
@@ -81,8 +85,8 @@ Q = [
     ('hooks', 'hooks_naive', 'unseenOnlyHooked', NG),
     ('hooks', 'hooks_now', 'hooksFollow seenIsJudged noRogueHook everyRunNoted unseenOnlyHooked', OK),
     ('terms', 'terms_before', 'atMost quitLeavesNone noHidden goneMeansGone', OK),
-    ('terms', 'terms_before', 'neverHurt', NG),
-    ('terms', 'terms_now', 'atMost quitLeavesNone noHidden neverHurt goneMeansGone', OK),
+    *[('terms', 'terms_before', p, NG) for p in 'neverHurt neverAstray'.split()],
+    ('terms', 'terms_now', 'atMost quitLeavesNone noHidden neverHurt goneMeansGone neverAstray', OK),
     # 順番を待つ指示と、検査のやり直し
     ('told', 'told_before', 'calmHolds stopHolds cardAgain', OK),
     *[('told', 'told_before', p, NG) for p in 'neverLost noSilentWait'.split()],
@@ -93,7 +97,7 @@ Q = [
     *[('checks', 'checks_before', p, NG) for p in 'oneTest stopStops freshOnly'.split()],
     ('checks', 'checks_now', 'oneTest stopStops freshOnly noStuck', OK),
     # 閉じたターミナルのシェルが終わるまでの間に、Linuxではフォルダ名を変えられ、削除と終了も待たなかった版
-    ('terms', 'terms_linux', 'atMost noHidden goneMeansGone', OK),
+    ('terms', 'terms_linux', 'atMost noHidden goneMeansGone neverAstray', OK),
     *[('terms', 'terms_linux', p, NG) for p in 'neverHurt quitLeavesNone'.split()],
     # モデルが動いていることの確かめ。破れるはず
     *[('tasks', 'tasks_now', p, NG) for p in ('sawAllDone', 'sawFull')],
