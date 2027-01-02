@@ -1,5 +1,5 @@
 // ワークフローを使うかの選択と、始める前の計画の承認。
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { FIRST_ROUNDS, ROUNDS } from '../../shared/states.ts';
 import { TOOLS } from '../../shared/tools.ts';
@@ -7,7 +7,7 @@ import type { ToolId } from '../../shared/tools.ts';
 import type { Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
-import { Alert, Button, Card, Checkbox, Field } from '../common/parts.tsx';
+import { Alert, Button, Card, Field } from '../common/parts.tsx';
 
 /** 作業の進め方。どちらもなければ、1つの会話で進める */
 export interface Way {
@@ -15,7 +15,7 @@ export interface Way {
   rounds?: number;
 }
 
-/** 作業を始める時に、ワークフローを使うか、できるまで繰り返すかを選ぶ。両方は選べない */
+/** 作業を始める時に、ワークフローを使うか、できるまで繰り返すかを選ぶ。1つだけを選ぶ */
 export function FlowChoice({
   tool,
   way,
@@ -29,16 +29,27 @@ export function FlowChoice({
   const { flow = false, rounds } = way;
   const looped = rounds !== undefined;
   const { name, unit, can } = TOOLS[tool];
+  const group = useId();
   if (!can.flows && !can.goals) return null;
+  const ways: readonly (readonly [string, boolean, Way])[] = [
+    ['ふつうに進める', !flow && !looped, {}],
+    ...(can.flows ? [['ワークフローを使う', flow, { flow: true }] as const] : []),
+    ...(can.goals
+      ? [[`できるまで繰り返す（${name}のゴール）`, looped, { rounds: FIRST_ROUNDS }] as const]
+      : []),
+  ];
   return (
     <div>
       <div className="ways">
-        <Checkbox checked={flow} onChange={(on) => onChange(on ? { flow: true } : {})}>
-          ワークフローを使う
-        </Checkbox>
-        <Checkbox checked={looped} onChange={(on) => onChange(on ? { rounds: FIRST_ROUNDS } : {})}>
-          できるまで繰り返す（{name}のゴール）
-        </Checkbox>
+        <fieldset className="choices line">
+          <legend>進め方</legend>
+          {ways.map(([text, on, next]) => (
+            <label key={text}>
+              <input type="radio" name={group} checked={on} onChange={() => onChange(next)} />
+              <span>{text}</span>
+            </label>
+          ))}
+        </fieldset>
         {looped ? (
           <label className="send-to">
             繰り返しの上限
@@ -57,7 +68,7 @@ export function FlowChoice({
           ? `作業をいくつかの段に分け、段ごとに別のセッションが進めます。始まる前に計画を確認できます。通常より多く${unit}を使います。`
           : looped
             ? `完了の条件を満たすまで、${name}が確かめてはやり直します。計画の確認はなく、すぐに始まります。繰り返すほど${unit}を使います。`
-            : `どちらも、通常より多く${unit}を使います。選ぶと、進め方の説明が出ます。`}
+            : '1つのセッションが、終わりまで進めます。'}
       </p>
     </div>
   );
