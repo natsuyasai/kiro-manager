@@ -542,7 +542,7 @@ export class Tasks {
     }
     const said = text.trim();
     must(said !== '', '内容を入力してください。', 'text');
-    must(t.halt === null, 'この作業は停止しています。停止した後に送信してください。');
+    must(t.halt === null, 'この作業は、停止の途中です。停止が終わってから送信してください。');
     this.#parts.orders.give(t, 'user', said, step);
     this.#parts.main.report(
       t,
@@ -644,7 +644,15 @@ export class Tasks {
     if (!isLive(t.state) && !t.checking && t.next !== undefined) {
       const { since } = t;
       this.#parts.queue.rest(t, STOPPED);
-      this.#core.chose(t, since, 'の順番待ちをやめて、停止しました。');
+      // 承認しただけのワークフローの計画は、停止にはならず、計画のカードに戻る
+      const back = this.#core.taskOf(id).state === 'plan';
+      this.#core.chose(
+        t,
+        since,
+        back
+          ? 'の順番待ちをやめました。計画は、もう一度確認してください。'
+          : 'の順番待ちをやめて、停止しました。',
+      );
       this.#core.waitsForUser(t);
       return;
     }
