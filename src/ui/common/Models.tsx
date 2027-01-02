@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import {
   AUTO,
   effortLabel,
+  effortLocked,
   EFFORTS,
   FOLLOW,
   followText,
@@ -92,6 +93,7 @@ export function ModelPicker({
     await action.run('setPick', { project, place, ...next });
   };
   const problem = models === null ? null : pickProblem(pick, models);
+  const why = effortLocked(pick, standard, models);
   return (
     <div className="stack">
       <div className="model-pick">
@@ -130,6 +132,7 @@ export function ModelPicker({
             aria-label={`${name}のエフォート`}
             value={effort}
             disabled={levels.length === 0 || action.busy}
+            aria-describedby={why === '' ? undefined : `${id}-why`}
             onChange={(e) => void save({ model, effort: e.target.value })}
           >
             <option value="">{effortNote(pick, standard, models, tool)}</option>
@@ -144,6 +147,11 @@ export function ModelPicker({
           </select>
         </div>
       </div>
+      {why === '' ? null : (
+        <p id={`${id}-why`} className="hint">
+          {why}
+        </p>
+      )}
       {problem === null ? null : <Care>{problem}このままでは、次の応答を始めずに停止します。</Care>}
       <Alert>{action.error}</Alert>
     </div>

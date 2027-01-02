@@ -43,14 +43,7 @@ function useKit(project: string): Loaded {
   return loaded.of === project ? loaded : { items: null, error: null };
 }
 
-/** 詳細の、会話を進めるエージェント。フォルダに定義がなければ、何も出さない */
-export function AgentSection({
-  name,
-  project,
-  place,
-  agent = '',
-  tool,
-}: {
+export interface AgentTarget {
   /** 「メインセッション」か、ワークスペースの名前 */
   name: string;
   project: string;
@@ -59,21 +52,46 @@ export function AgentSection({
   agent: string | undefined;
   /** そこで使うツール。標準の名前と、定義を置くフォルダが決まる */
   tool: ToolId;
+}
+
+/** エージェントを選ぶ欄の説明 */
+export const agentHint = (tool: ToolId): string => {
+  const { name, kit, agentOnce } = TOOLS[tool];
+  return `フォルダの ${kit.agents} にある定義で進めます。変更は、次の応答から効きます。${
+    agentOnce
+      ? `${name}では、会話の途中でエージェントを変えられないため、変えた後は、記録を引き継いだ新しいセッションで進めます。`
+      : ''
+  }`;
+};
+
+/**
+ * 会話を進めるエージェントを選ぶ欄。詳細と、プロジェクト設定で使う。選ぶと、すぐに保存する。
+ * フォルダに定義がなければ、見出しも含めて何も出さない。ツールがエージェントを選べない時は、呼ぶ側で出さない
+ */
+export function AgentPicker({
+  target: { name, project, place, agent = '', tool },
+  headed = false,
+}: {
+  target: AgentTarget;
+  /** 見出しを付けて、1つの項目にする */
+  headed?: boolean;
 }): ReactNode {
   const id = useId();
-  const { name: toolName, kit, agentOnce } = TOOLS[tool];
+  const { name: toolName, kit } = TOOLS[tool];
   const action = useAction();
-  const { items } = useKit(project);
+  const { items, error } = useKit(project);
   const all = (items ?? []).filter((i) => i.kind === 'agent' && i.place === place);
-  if (items === null || (all.length === 0 && agent === '')) return null;
+  if (items === null || (all.length === 0 && agent === '' && error === null)) return null;
   const now = all.find((i) => i.name === agent);
   const problem =
-    agent === '' ? '' : (now?.bad ?? `フォルダの ${kit.agents} に、定義がありません。`);
+    agent === '' || error !== null
+      ? ''
+      : (now?.bad ?? `フォルダの ${kit.agents} に、定義がありません。`);
   const usable = all.filter((i) => i.bad === '' || i.name === agent);
   const blocked = all.filter((i) => !usable.includes(i));
-  return (
-    <section className="stack" aria-label="エージェント">
-      <h3>エージェント</h3>
+  const body = (
+    <>
+      {error === null ? null : <Alert>エージェントの一覧を読み込めませんでした。{error}</Alert>}
       <select
         aria-label={`${name}のエージェント`}
         aria-describedby={`${id}-hint`}
@@ -99,12 +117,17 @@ export function AgentSection({
       ))}
       <Alert>{action.error}</Alert>
       <p id={`${id}-hint`} className="hint">
-        フォルダの {kit.agents} にある定義で進めます。変更は、次の応答から効きます。
-        {agentOnce
-          ? `${toolName}では、会話の途中でエージェントを変えられないため、変えた後は、記録を引き継いだ新しいセッションで進めます。`
-          : ''}
+        {agentHint(tool)}
       </p>
+    </>
+  );
+  return headed ? (
+    <section className="stack" aria-label="エージェント">
+      <h3>エージェント</h3>
+      {body}
     </section>
+  ) : (
+    <div className="stack">{body}</div>
   );
 }
 
