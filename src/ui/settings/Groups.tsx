@@ -13,7 +13,7 @@ export const APP_PARTS = {
   rules: '許可のルール',
   guides: 'セッションへの指示',
   desktop: '通知とインストール',
-  data: '保存先と記録',
+  data: 'フォルダと記録',
 } as const;
 /** プロジェクト設定の項目の名前 */
 export const PROJECT_PARTS = {

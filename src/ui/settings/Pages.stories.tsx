@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { NewProjectDialog, NewSessionDialog } from '../tree/Dialogs.tsx';
 import { Home } from '../home/Home.tsx';
+import { APP_PARTS } from './Groups.tsx';
 import { ProjectSettings } from './Places.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
 import {
@@ -344,7 +345,7 @@ export const アプリ設定: Story = {
     await userEvent.click(canvas.getByRole('tab', { name: 'ツールとモデル' }));
     await userEvent.click(canvas.getByRole('radio', { name: '3つ' }));
     await expect(calls).toHaveBeenLastCalledWith('setSettings', { max: 3 });
-    await userEvent.click(canvas.getByRole('tab', { name: '保存先と記録' }));
+    await userEvent.click(canvas.getByRole('tab', { name: APP_PARTS.data }));
     const wt = canvas.getByLabelText('作業用コピーの保存先');
     await userEvent.clear(wt);
     await userEvent.type(wt, 'kw');

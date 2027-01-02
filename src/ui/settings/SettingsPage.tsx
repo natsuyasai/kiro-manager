@@ -327,8 +327,8 @@ function DataPart({ view }: { view: View }): ReactNode {
   const tool = TOOLS[appTool(view)];
   return (
     <>
-      <section className="stack" aria-label="保存先">
-        <h2>保存先</h2>
+      <section className="stack" aria-label="フォルダ">
+        <h2>フォルダ</h2>
         <FolderSetting
           label="既定のフォルダ"
           field="root"
@@ -349,7 +349,7 @@ function DataPart({ view }: { view: View }): ReactNode {
       <section className="stack" aria-label="変更前のバックアップ">
         <h2>変更前のバックアップ</h2>
         <p>
-          今は{megabytes(view.kept)}
+          全プロジェクトの合計で、今は{megabytes(view.kept)}
           です。Gitのないフォルダの変更を元に戻すために残しています。「プロジェクト設定」の「
           {PROJECT_PARTS.data}」から、プロジェクトごとに削除できます。
         </p>
