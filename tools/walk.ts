@@ -53,7 +53,7 @@ await part('chat', async () => {
   await box.fill((await x.view()).examples[0] ?? '注文に配送日を足して'); await box.press('Enter');
   await x.until((v) => v.plans?.some((q) => q.state === 'proposed') ?? false, 'plan', 60000);
   await shot(p, 'b2-plan');
-  await p.getByRole('button', { name: /承認して/ }).first().click();
+  await p.getByRole('button', { name: /許可して進める|承認して/ }).first().click();
   for (let i = 0; i < 60; i++) { const v = await x.view(); if (v.asks.length > 0) break; await wait(500); }
   await shot(p, 'b3-ask');
   const v = await x.view();
