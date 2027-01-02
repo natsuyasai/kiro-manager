@@ -100,7 +100,7 @@ export class Projects {
       const dir = realDir(path.join(root, folderOf(p.dir)));
       if (dir === null || path.dirname(dir) !== realDir(root)) continue;
       if (all.some((x) => foldDir(x.dir) === foldDir(dir))) continue;
-      await this.#parts.moves.follow(p, dir);
+      await this.#parts.moves.found(p, dir);
       // 名前で見つけただけなので、このアプリが作ったフォルダとは言い切れない
       this.#core.setProject(p, { made: false });
     }

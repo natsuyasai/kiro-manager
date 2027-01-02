@@ -329,7 +329,9 @@ export class RuleBook {
       own: this.#core.options.data,
       auto: this.#parts.permits.autoOn.has(project),
       range: rangeOf(p),
-      copy: true,
+      // プロジェクトのフォルダは、作業用コピーではない。何も変えないコマンドは、本当の求めと同じに通す
+      copy: false,
+      calm: true,
     });
     if (v.auto === 'reject') return { effect: 'deny', why: [v.note] };
     if (v.auto === 'allow') {

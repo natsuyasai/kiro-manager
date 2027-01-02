@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Area, ChangedFile, Commit, CopiedFile, GitPlace } from '../../shared/types.ts';
+import { Bad } from '../common/errors.ts';
 import { foldPath, run, WIN } from '../common/proc.ts';
 import type { RunResult } from '../common/proc.ts';
 import { shorten } from '../common/text.ts';
@@ -25,12 +26,13 @@ export async function tryGit(cwd: string, args: string[]): Promise<RunResult> {
   });
 }
 
+/** 失敗は、このアプリの誤りではない。Gitの理由を添えて、そのまま画面に出す */
 export async function git(cwd: string, args: string[]): Promise<string> {
   const r = await tryGit(cwd, args);
   if (r.code !== 0) {
     const name = args.find((a, i) => !a.startsWith('-') && args[i - 1] !== '-c') ?? '';
     const why = r.err.toString().trim().slice(0, 400);
-    throw new Error(`Gitの操作に失敗しました（${name}）: ${why}`);
+    throw new Bad(`Gitの操作に失敗しました（${name}）: ${why}`);
   }
   return r.out.toString();
 }
@@ -231,7 +233,7 @@ export async function forgetWorktree(top: string, dir: string): Promise<string> 
 export async function removeWorktree(repo: GitPlace, wt: Place): Promise<void> {
   const r = await removable(wt);
   if (r.gone) return;
-  if (r.dirty.length > 0) throw new Error('コミットしていない変更があるため、削除できません。');
+  if (r.dirty.length > 0) throw new Bad('コミットしていない変更があるため、削除できません。');
   for (const { rel } of wt.copied) {
     if (!isUntouchedCopy(wt, rel)) continue;
     const tracked = await git(wt.dir, ['ls-files', '--', rel]);

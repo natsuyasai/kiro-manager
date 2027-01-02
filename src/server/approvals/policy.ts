@@ -36,8 +36,15 @@ import { MAX_LENGTH, parseCommand } from './shell.ts';
 
 export type Verdict =
   | { auto: 'allow'; note: string }
-  /** tellは、範囲で拒否した時に、Kiroに伝える理由 */
-  | { auto: 'reject'; note: string; kinds?: OpKind[]; tell?: string; stray?: Namesake }
+  /** tellは、ツールに伝える理由。stopなら、別の方法で続けさせずに、続行できないと報告させる */
+  | {
+      auto: 'reject';
+      note: string;
+      kinds?: OpKind[];
+      tell?: string;
+      stop?: true;
+      stray?: Namesake;
+    }
   /** strayは、ワークスペースと同じ名前の別のフォルダ。許可したら、次からは聞かない */
   | { auto: null; care: string[]; stray?: Namesake };
 
@@ -86,10 +93,16 @@ const named = (kinds: readonly OpKind[]): string =>
     .map((k) => `「${KINDS[k].name}」`)
     .join('');
 
-const ruleTell = (wide: AutoRange | null, { note }: Decision): { tell?: string } =>
-  wide === null
-    ? {}
-    : { tell: `利用者が決めた許可のルールで、この操作を拒否しました（${note}）。` };
+/** 範囲を広げていない時の拒否。初めの決まりどおり、別の方法では続けさせない */
+const halt = (tell: string): { tell: string; stop: true } => ({ tell, stop: true });
+
+const ruleTell = (wide: AutoRange | null, { note }: Decision): { tell: string; stop?: true } => {
+  const tell = `利用者が決めた許可のルールで、この操作を拒否しました（${note}）。`;
+  return wide === null ? halt(tell) : { tell };
+};
+
+/** プッシュの拒否を変えられる所。履歴と会話に出る */
+const PUSH_SETTING = 'プロジェクト設定の「任せ方と自動承認」にある「1つずつ決める」で変えられます';
 
 /** 範囲で拒否した。理由を伝えて、別の方法で続けさせる */
 const refuse = (kinds: OpKind[], why: readonly string[]): Verdict => ({
@@ -277,11 +290,19 @@ function judgeLong(command: string, scope: Scope): Verdict {
   // 引用符などで切った書き方も、プッシュかもしれないものとして扱う
   if (range.push === 'deny' && /push|send-pack/i.test(command.replaceAll(/["'^\\`]/g, '')))
     return wide === null
-      ? { auto: 'reject', note: 'プッシュかもしれない、長すぎるコマンドは拒否します' }
+      ? {
+          auto: 'reject',
+          note: 'プッシュかもしれない、長すぎるコマンドは拒否します',
+          ...halt(`${TOO_LONG}。プッシュかもしれないため、拒否しました。`),
+        }
       : { ...refuse(['push'], [TOO_LONG]), ...tell };
   const denied = mayDeny(scope.rules ?? [], command);
   if (denied !== null)
-    return { auto: 'reject', note: `${TOO_LONG}。${denied.note}に当たるかもしれません`, ...tell };
+    return {
+      auto: 'reject',
+      note: `${TOO_LONG}。${denied.note}に当たるかもしれません`,
+      ...(wide === null ? halt(tell.tell) : tell),
+    };
   // 拒否にした種類に当たるかを、確かめられない
   if (wide !== null && KIND_LIST.some((k) => k !== 'push' && wide[k] === 'deny'))
     return { auto: 'reject', note: `${RANGE}長すぎるコマンドは拒否`, ...tell };
@@ -302,7 +323,11 @@ function judgeCommand(tool: Json, scope: Scope): Verdict {
   const wide = widened(scope);
   if (never !== undefined && push === 'deny') {
     if (wide !== null) return refuse(['push'], [`${never}は、利用者が禁止しています`]);
-    return { auto: 'reject', note: `${never}は、今の設定では常に拒否します` };
+    return {
+      auto: 'reject',
+      note: `${never}は、今の設定では拒否します。${PUSH_SETTING}`,
+      ...halt(`${never}は、利用者の設定で拒否しています。`),
+    };
   }
   const denied = commandRule(rules, 'deny', command);
   if (denied !== null) return { auto: 'reject', note: denied.note, ...ruleTell(wide, denied) };
@@ -575,7 +600,11 @@ function judgePlain(tool: Json, scope: Scope): Verdict {
     [root, ...reads].some((r) => inside(r, f) !== null || whole(r, f));
   const readable = (f: string): boolean => within(f) && !guarded;
   if (edits === 'read' && (kind === 'edit' || kind === 'delete' || kind === 'move')) {
-    return { auto: 'reject', note: '調査だけの作業のため、変更は自動で拒否します' };
+    return {
+      auto: 'reject',
+      note: '調査だけの作業のため、変更は自動で拒否します',
+      ...halt('調査だけの作業なので、ファイルの変更は拒否しました。'),
+    };
   }
   const asked = ruled(tool, scope, 'ask');
   if (asked !== null) return ask(asked.note);

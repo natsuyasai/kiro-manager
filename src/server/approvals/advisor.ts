@@ -122,7 +122,8 @@ export class Advisor {
     const run = (command: string, r: AutoRange, with_: typeof own): RuleEffect => {
       const { auto } = judge(
         { kind: 'execute', rawInput: { command } },
-        { root: p.dir, cwd: p.dir, copy: true, auto: true, range: r, rules: with_ },
+        // プロジェクトのフォルダで求められた時と、同じに判断する
+        { root: p.dir, cwd: p.dir, copy: false, auto: true, range: r, rules: with_ },
       );
       return auto === 'allow' ? 'allow' : auto === 'reject' ? 'deny' : 'ask';
     };

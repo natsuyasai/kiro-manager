@@ -171,7 +171,13 @@ describe('コマンドのルール', () => {
     'cmd /c bash -c "rm a"',
   ])('拒否「rm *」は、%s に効く', (command) => {
     const v = run(command, [allow('*'), deny('rm *')], { auto: true });
-    expect(v).toEqual({ auto: 'reject', note: 'ルール: 拒否「rm *」（アプリ全体）' });
+    // 範囲を広げていない時は、別の方法で続けさせずに、理由を伝える
+    expect(v).toEqual({
+      auto: 'reject',
+      note: 'ルール: 拒否「rm *」（アプリ全体）',
+      tell: '利用者が決めた許可のルールで、この操作を拒否しました（ルール: 拒否「rm *」（アプリ全体））。',
+      stop: true,
+    });
   });
   test.each(['echo rm', 'npm run rm-old', 'git commit -m "rm a"', 'cat form a'])(
     '拒否「rm *」は、%s には効かない',

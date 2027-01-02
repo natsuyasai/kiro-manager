@@ -11,7 +11,7 @@ import { readHave } from '../shared/wire.ts';
 import { openAt } from './address.ts';
 import type { Address, AddressBook } from './address.ts';
 import { CONSOLE } from './common/entry.ts';
-import { Bad, messageOf } from './common/errors.ts';
+import { Bad, reasonOf } from './common/errors.ts';
 import { asJson, asText, parseJson } from './common/json.ts';
 import type { Manager } from './manager.ts';
 import { isDoable } from './ops.ts';
@@ -255,7 +255,8 @@ export async function serve(m: Manager, o: ServeOptions): Promise<Serving> {
         return;
       }
       const field = e instanceof Bad ? e.field : undefined;
-      const body: OpError = { error: messageOf(e), ...(field === undefined ? {} : { field }) };
+      // 入力の誤りや今はできない操作のほかは、英語の理由をそのまま出さずに、アプリの中の誤りとして伝える
+      const body: OpError = { error: reasonOf(e), ...(field === undefined ? {} : { field }) };
       json(res, e instanceof Bad ? 409 : 500, body);
     }
   };

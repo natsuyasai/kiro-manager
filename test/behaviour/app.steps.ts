@@ -23,6 +23,7 @@ import { TRUST, trustOf } from '../../src/shared/trust.ts';
 import { haveText } from '../../src/shared/wire.ts';
 import type { Wire } from '../../src/shared/wire.ts';
 import { judge } from '../../src/server/approvals/policy.ts';
+import { STOPPED_BY } from '../../src/server/approvals/push-stop.ts';
 import { makeSamples } from '../../src/server/samples.ts';
 import {
   askedNow,
@@ -1400,6 +1401,10 @@ export const appSteps: Steps<AppWorld> = {
   'コマンドの許可に、すべて「許可」と答える': (w) => w.answerAll(() => true),
   'コミットだけを拒否し、ほかは許可する': (w) =>
     w.answerAll((a) => !/commit/.test(a.command ?? '')),
+  'フォルダ「{}」は、Gitで管理していない': async (w, name) => {
+    await w.tool();
+    fs.rmSync(path.join(await w.dir(name), '.git'), { recursive: true, force: true });
+  },
   'フォルダ「{}」に、MCPサーバーの登録がある': async (w, name) => {
     const dir = await w.dir(name);
     fs.mkdirSync(path.join(dir, '.kiro/settings'), { recursive: true });
@@ -1431,6 +1436,9 @@ export const appSteps: Steps<AppWorld> = {
   '作業「{}」は、配送日の依頼のまま': async (w, title) => {
     const { jobs = [] } = (await w.view()).projects[0] ?? {};
     expect((await w.task(title)).job).toBe(jobs[0]?.id);
+  },
+  'フォルダ「{}」の元にするブランチを、ほかの名前に変える': async (w, name) => {
+    git(await w.dir(name), 'branch', '-m', 'main', 'trunk');
   },
   '作業「{}」を開始する': async (w, title) => await w.start(title),
   '作業「{}」を、テストコマンドなしで開始する': async (w, title) =>
@@ -1516,9 +1524,10 @@ export const appSteps: Steps<AppWorld> = {
   },
   '作業「{}」をもう一度検査する': async (w, title) => {
     const x = await w.tool();
-    const { id } = await w.task(title);
+    const { id, state } = await w.task(title);
     await x.do('recheck', { id });
-    await x.task(id, 'check');
+    // 共通仕様は、検査の後も、承認を待つ状態に戻る
+    await x.task(id, state === 'agree' ? 'agree' : 'check');
   },
   '作業「{}」をもう一度検査し、その途中でアプリが落ちて、もう一度起動する': async (w, title) => {
     const { id } = await w.task(title);
@@ -1528,6 +1537,10 @@ export const appSteps: Steps<AppWorld> = {
   '作業「{}」は、「{}」という理由で承認できない': async (w, title, why) => {
     const { id } = await w.task(title);
     await expect((await w.tool()).do('accept', { id })).rejects.toThrow(why);
+  },
+  '作業「{}」は、「{}」という理由で、共通仕様にできない': async (w, title, why) => {
+    const { id } = await w.becomes(title, '共通仕様の承認待ち');
+    await expect((await w.tool()).do('approveAgreement', { id })).rejects.toThrow(why);
   },
   'フォルダ「{}」を、ワークスペースに追加する': async (w, name) => {
     const x = await w.tool();
@@ -1892,6 +1905,9 @@ export const appSteps: Steps<AppWorld> = {
   },
   作業用コピーは作られていない: async (w) => {
     expect((await w.view()).areas).toEqual([]);
+  },
+  '作業「{}」の作業用コピーは、作られていない': async (w, title) => {
+    expect((await w.task(title)).area).toBeNull();
   },
   元のフォルダは変わっていない: (w) => w.untouched(),
   '内容が空のセッションは、追加できない': async (w) => {
@@ -3313,6 +3329,13 @@ export const appSteps: Steps<AppWorld> = {
       [kindNamed(b)]: effectNamed(y),
     });
   },
+  '範囲を「{}」にした時の例では、「{}」は「{}」になる': async (w, name, command, effect) => {
+    const x = await w.tool();
+    const args = { project: x.project, range: rangeNamed(name), rules: [] };
+    const { samples } = await x.do('lookRange', args);
+    const after = samples.find((s) => s.command === command)?.after;
+    expect(after === undefined ? '' : EFFECT_LABEL[after]).toBe(effect);
+  },
   '相談のツールは、どのファイルも変えていない': async (w) => {
     const x = await w.tool();
     await x.until((v) => v.running === 0, '相談のKiroの終わり');
@@ -3628,6 +3651,11 @@ export const appSteps: Steps<AppWorld> = {
     const { preview, changed } = await (await w.tool()).do('deleteProject', args);
     expect(changed).toBe(true);
     if (preview !== null) w.loss = { id, preview };
+  },
+  'プッシュを止めるGitの設定は、外れていない': async (w) => {
+    const x = await w.tool();
+    const file = path.join(x.data, 'git-push', `${x.project}.gitconfig`);
+    expect(fs.readFileSync(file, 'utf8')).toContain(STOPPED_BY);
   },
   'プロジェクト「{}」の記録は、1つも残っていない': async (w, name) => {
     expect(await recorded(w, name)).toEqual([]);
@@ -4779,6 +4807,10 @@ export const appSteps: Steps<AppWorld> = {
   ) => {
     const p = (await w.view()).projects.find((x) => x.name === name);
     expect([p?.auto, p === undefined ? null : trustOf(p)]).toEqual([false, 'plan']);
+  },
+  'プロジェクト「{}」は、自動承認がオフで、計画を任せる設定も残っていない': async (w, name) => {
+    const p = (await w.view()).projects.find((x) => x.name === name);
+    expect([p?.auto, p === undefined ? null : trustOf(p) === 'all']).toEqual([false, false]);
   },
   'プロジェクト「{}」に、フォルダ「{}」の中への書き込みを拒否するルールがある': async (
     w,

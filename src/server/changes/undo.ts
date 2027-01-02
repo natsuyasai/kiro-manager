@@ -29,7 +29,9 @@ export class Undo {
   }
 
   #afterUndo(t: Task, keep: Keep, r: UndoResult, what: string): UndoResult {
-    if (t.check !== null) this.#core.setTask(t, { check: { ...t.check, files: keep.list() } });
+    // 戻した後の一覧が、利用者の見ている内容になる
+    if (t.check !== null)
+      this.#core.setTask(t, { check: { ...t.check, files: keep.list(), head: keep.digest() } });
     if (r.done.length > 0) {
       const done = `${what}: ${r.done.join('、')}`;
       this.#parts.main.report(

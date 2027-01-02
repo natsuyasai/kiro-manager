@@ -197,6 +197,28 @@ describe('戻す時の守り', () => {
   });
 });
 
+describe('見せた後の変更', () => {
+  test('調べた中身の印は、同じ中身なら同じで、変わるか戻すと変わる', () => {
+    const b = bench({ 'a.txt': '1', 'b.txt': '1' });
+    edit(b, 'a.txt', '2');
+    b.keep.scan();
+    const shown = b.keep.digest();
+    b.keep.scan();
+    expect(b.reopen().digest()).toBe(shown);
+    write(b.root, 'b.txt', '2');
+    // 調べ直すまでは、見せた時のまま
+    expect(b.keep.digest()).toBe(shown);
+    b.keep.scan();
+    const later = b.keep.digest();
+    expect(later).not.toBe(shown);
+    write(b.root, 'b.txt', '3');
+    b.keep.scan();
+    expect(b.keep.digest()).not.toBe(later);
+    b.keep.undo(['a.txt'], false);
+    expect(b.keep.digest()).not.toBe(later);
+  });
+});
+
 describe('大きいフォルダ', () => {
   const small: Limits = { files: 2, bytes: 100_000, one: 1000 };
   const files = { 'a.txt': '1', 'b.txt': '1', 'c.txt': '1' };

@@ -185,6 +185,31 @@ describe('許可の判断', () => {
       note: expect.stringContaining('調査だけ'),
     });
   });
+  test('確認せずに拒否する時は、理由をツールに伝え、別の方法では続けさせない', () => {
+    expect(judge(command('git push'), { root })).toEqual({
+      auto: 'reject',
+      note: 'プッシュは、今の設定では拒否します。プロジェクト設定の「任せ方と自動承認」にある「1つずつ決める」で変えられます',
+      tell: 'プッシュは、利用者の設定で拒否しています。',
+      stop: true,
+    });
+    expect(judge(file('edit', 'a'), { root, edits: 'read' })).toEqual({
+      auto: 'reject',
+      note: '調査だけの作業のため、変更は自動で拒否します',
+      tell: '調査だけの作業なので、ファイルの変更は拒否しました。',
+      stop: true,
+    });
+    const long = `git push ${'a'.repeat(20_000)}`;
+    expect(judge(command(long), { root })).toMatchObject({
+      auto: 'reject',
+      tell: expect.stringContaining('プッシュかもしれないため、拒否しました'),
+      stop: true,
+    });
+    // 範囲を広げている時は、今までどおり、別の方法で続けさせる
+    const wide = { root, auto: true, range: RANGES.most.range };
+    const v = judge(command('git push'), wide);
+    expect(v).toMatchObject({ auto: 'reject', tell: expect.stringContaining('プッシュ') });
+    expect(v).not.toHaveProperty('stop');
+  });
   test('1つでも外や設定があれば、まとめて聞く', () => {
     expect(judge(many('read', 'a', '/etc/passwd'), { root }).auto).toBeNull();
     expect(judge(many('edit', 'a', '.kiro/x'), { root }).auto).toBeNull();
