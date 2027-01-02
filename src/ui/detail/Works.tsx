@@ -116,17 +116,15 @@ export function TaskLine({
   const { talk } = task;
   const note = subsNote([...(talk?.marks ?? []), ...(talk?.steps ?? []).flatMap((s) => s.marks)]);
   return (
-    <button
-      type="button"
-      className="item work"
-      data-work={task.id}
-      aria-label={
-        own ? (task.title === OWN_NAME ? OWN_NAME : `${task.title}（${OWN_NAME}）`) : undefined
-      }
-      onClick={() => onOpen(task.id)}
-    >
+    <button type="button" className="item work" data-work={task.id} onClick={() => onOpen(task.id)}>
       <span className="work-top">
-        <span className="work-name">{plain ? OWN_NAME : task.title}</span>
+        <span className="work-name">
+          {plain ? OWN_NAME : task.title}
+          {/* 見える名前は短くし、読み上げでは、どの依頼のものかも伝える */}
+          {plain && task.title !== OWN_NAME ? (
+            <span className="sr">（依頼「{task.title}」）</span>
+          ) : null}
+        </span>
         <When at={task.since} over={task.state === 'done'} />
       </span>
       {own ? (
