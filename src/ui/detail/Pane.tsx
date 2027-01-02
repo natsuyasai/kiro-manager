@@ -42,9 +42,10 @@ import { TalkFoot, TalkLog } from './Talk.tsx';
 import { panelOf, TabList } from '../common/Tabs.tsx';
 import { Structure } from '../common/Structure.tsx';
 import { HOME, Terms, termsOf } from './Terms.tsx';
-import { MANY, WorkList } from './Works.tsx';
+import { keepShell, keptShell, useKept } from './shelf.ts';
+import { MANY, When, WorkList } from './Works.tsx';
 import type { Many } from './Works.tsx';
-import { grouped, sought, worksOf } from '../common/works.ts';
+import { grouped, OWN_NAME, sought, worksOf } from '../common/works.ts';
 import type { Work } from '../common/works.ts';
 import { TOOLS } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
@@ -127,7 +128,7 @@ function Drop({ task, area }: { task: TaskView; area: Area | null }): ReactNode 
   if (isLive(task.state) || task.checking || task.state === 'done') return null;
   return (
     <div className="actions end">
-      <DropTask task={task} area={area} tone="danger" />
+      <DropTask task={task} area={area} />
     </div>
   );
 }
@@ -156,6 +157,8 @@ const READS: ReadonlySet<TaskView['state']> = new Set([
 const talksFirst = (task: TaskView): boolean => !task.checking && !READS.has(task.state);
 
 type Tab = 'talk' | 'flow' | 'info';
+/** 止まった理由を、見出しにも出す状態。順番待ちの理由は、下の「今していること」に出る */
+const WHYS: ReadonlySet<TaskView['state']> = new Set(['stopped', 'blocked', 'unread']);
 /** 段を選んでいない時の、会話の相手 */
 const WHOLE = '';
 
@@ -248,6 +251,9 @@ function TaskPane({
     flowGoing(task) ? 'flow' : talksFirst(task) ? 'talk' : 'info',
   );
   const tab = picked === 'flow' && flow === null ? 'talk' : picked;
+  /** 1度でも見た欄。切り替えても消さずに隠し、読んでいた所、読み込んだ前の会話、開いた差分、付けたチェックを残す */
+  const [seen, setSeen] = useState<readonly Tab[]>([tab]);
+  if (!seen.includes(tab)) setSeen([...seen, tab]);
   const steps = stepsOf(view, task);
   const running = steps.find((s) => s.state === 'running')?.id ?? WHOLE;
   /** 選ぶまでは、動いている段を追いかける */
@@ -260,10 +266,11 @@ function TaskPane({
     task.state === 'stopped' && task.paused === true
       ? view.plans.find((p) => p.id === task.plan && p.state === 'paused')
       : undefined;
+  // ワークフローは後から増えるので、終わりに足す。前からある見出しの位置を動かさない
   const tabs: readonly [Tab, string][] = [
     ['talk', '会話'],
-    ...(flow === null ? [] : [['flow', 'ワークフロー'] as [Tab, string]]),
     ['info', '変更と情報'],
+    ...(flow === null ? [] : [['flow', 'ワークフロー'] as [Tab, string]]),
   ];
   return (
     <div className="pane-talk">
@@ -278,12 +285,16 @@ function TaskPane({
               {area.branch}
             </span>
           ) : null}
+          <When at={task.since} over={task.state === 'done'} />
         </p>
+        {WHYS.has(task.state) && task.why !== '' ? <p className="lines">理由: {task.why}</p> : null}
         {waits === undefined ? null : (
           <Waiting onShow={() => onShow(task.id)}>
             {waits.calm === true
               ? 'マージを待っています。会話の中のカードで、完了にできます。'
-              : '確認が必要です。会話の中のカードで回答します。'}
+              : task.state === 'stopped'
+                ? '停止しています。会話の中のカードで、再開か中止を選びます。'
+                : '確認が必要です。会話の中のカードで回答します。'}
           </Waiting>
         )}
         {halted === undefined ? null : (
@@ -314,29 +325,41 @@ function TaskPane({
           <TaskChat task={task} />
         )}
       </div>
-      <div {...panelOf(id, tab)} className="pane-body">
-        {tab === 'talk' ? (
-          <TalkLog key={step?.id ?? WHOLE} view={view} task={task} step={step} />
-        ) : (
+      {seen.includes('talk') ? (
+        <div {...panelOf(id, 'talk')} className="pane-body" hidden={tab !== 'talk'}>
+          <TalkLog
+            key={step?.id ?? WHOLE}
+            view={view}
+            task={task}
+            step={step}
+            shown={tab === 'talk'}
+          />
+        </div>
+      ) : null}
+      {seen.includes('info') ? (
+        <div {...panelOf(id, 'info')} className="pane-body" hidden={tab !== 'info'}>
           <div className="pane-scroll">
-            {tab === 'flow' && flow !== null ? (
-              <ToolScope tool={toolOfTask(view, task)}>
-                <FlowMap
-                  task={task}
-                  flow={flow}
-                  talks={new Set(steps.map((s) => s.id))}
-                  onTalk={(id) => {
-                    setChosen(id);
-                    setTab('talk');
-                  }}
-                />
-              </ToolScope>
-            ) : (
-              <Info view={view} task={task} area={area} />
-            )}
+            <Info view={view} task={task} area={area} carded={waits !== undefined} />
           </div>
-        )}
-      </div>
+        </div>
+      ) : null}
+      {tab === 'flow' && flow !== null ? (
+        <div {...panelOf(id, 'flow')} className="pane-body">
+          <div className="pane-scroll">
+            <ToolScope tool={toolOfTask(view, task)}>
+              <FlowMap
+                task={task}
+                flow={flow}
+                talks={new Set(steps.map((s) => s.id))}
+                onTalk={(id) => {
+                  setChosen(id);
+                  setTab('talk');
+                }}
+              />
+            </ToolScope>
+          </div>
+        </div>
+      ) : null}
       {/* 書いている間に段が替わっても、相手が入れ替わらないようにする */}
       <div
         className="foot-hold"
@@ -366,8 +389,30 @@ function TaskPane({
 const mainOf = (view: View, task: TaskView): MainState =>
   view.projects.find((p) => p.id === task.project)?.main ?? 'idle';
 
+/** まだ検査していない作業の、「変更」に出す文 */
+function noCheckText(task: TaskView, carded: boolean): string {
+  if (task.state === 'done') return '変更の記録はありません。';
+  if (task.state !== 'stopped')
+    return 'まだありません。作業が終わると、変更したファイルがここに並びます。';
+  if (task.area === null) return 'まだ何も変更していません。';
+  return carded
+    ? '停止中のため、まだ検査していません。会話の中のカードの「ここまでの変更を検査」を押すと、ここまでの変更がここに並びます。'
+    : '停止中のため、まだ検査していません。再開して作業が終わると、変更したファイルがここに並びます。';
+}
+
 /** 作業の内容、変更、許可の履歴 */
-function Info({ view, task, area }: { view: View; task: TaskView; area: Area | null }): ReactNode {
+function Info({
+  view,
+  task,
+  area,
+  carded,
+}: {
+  view: View;
+  task: TaskView;
+  area: Area | null;
+  /** 会話の中に、この作業のカードが出ている */
+  carded: boolean;
+}): ReactNode {
   const place = spots(view).find((p) => p.id === task.place) ?? null;
   const perms = view.perms.filter((p) => p.actor === task.id);
   const use = task.act?.use ?? task.used;
@@ -406,11 +451,7 @@ function Info({ view, task, area }: { view: View; task: TaskView; area: Area | n
           {task.checking ? (
             <p className="mut">検査が終わると、変更したファイルがここに並びます。</p>
           ) : task.check === null ? (
-            <p className="mut">
-              {task.state === 'done'
-                ? '変更の記録はありません。'
-                : 'まだありません。作業が終わると、変更したファイルがここに並びます。'}
-            </p>
+            <p className="mut">{noCheckText(task, carded)}</p>
           ) : (
             <Changes task={task} area={area} main={mainOf(view, task)} />
           )}
@@ -418,6 +459,12 @@ function Info({ view, task, area }: { view: View; task: TaskView; area: Area | n
       )}
       {perms.length === 0 ? null : (
         <Fold title={`許可の履歴（${perms.length}件）`}>
+          {view.permsLeft === 0 ? null : (
+            <p className="mut">
+              このプロジェクトの新しい{view.perms.length}
+              件の中から表示しています。これより古い履歴は、記録にだけ残っています。
+            </p>
+          )}
           <ul className="plain rules">
             {perms.toReversed().map((p) => (
               <li key={p.id}>
@@ -443,7 +490,10 @@ function OwnPane({ view, task }: { view: View; task: TaskView }): ReactNode {
   const area = view.areas.find((a) => a.id === task.area) ?? null;
   return (
     <section className="stack" aria-label="成果物">
-      <p>メインセッションが、プロジェクトのフォルダで変更したファイルです。</p>
+      <p>
+        {task.title === OWN_NAME ? '' : `依頼「${task.title}」で、`}
+        メインセッションが、プロジェクトのフォルダで変更したファイルです。
+      </p>
       <Changes task={task} area={area} main={mainOf(view, task)} />
     </section>
   );
@@ -671,7 +721,7 @@ interface Props {
 
 type Hop = 'back' | 'next';
 
-/** 一覧の行へ戻る。閉じた中にあれば、開いてから移る */
+/** 一覧の行へ戻る。閉じた中にあれば、開いてから移る。たたんだ依頼の中の作業なら、その依頼の行へ移る */
 const backTo = (root: HTMLElement, id: string): boolean => {
   const row = [...root.querySelectorAll<HTMLElement>('[data-work]')].find(
     (e) => e.dataset['work'] === id,
@@ -681,9 +731,29 @@ const backTo = (root: HTMLElement, id: string): boolean => {
     fold.open = true;
     fold = fold.parentElement?.closest('details') ?? null;
   }
-  row.focus();
+  const shut = row.closest('.work-in[hidden]');
+  const to = shut === null ? row : shut.parentElement?.querySelector<HTMLElement>('.work-main');
+  if (to === null || to === undefined) return false;
+  to.focus();
   return true;
 };
+
+const isSide = (x: string): x is Side => SIDES.some((s) => s === x);
+
+/** 詳細を閉じても残しておく、開き方。プロジェクトごとに覚える */
+interface Kept {
+  /** 選んだ欄。選んでいなければ空 */
+  side: string;
+  /** 自分で開け閉めした依頼 */
+  toggled: Readonly<Record<string, boolean>>;
+  /** 完了を並べている数。作業を開いて戻っても、同じ所まで並べる */
+  many: number;
+  /** 選んだターミナル。選んでいなければ空 */
+  term: string;
+  /** ターミナルを開くフォルダ */
+  folder: string;
+}
+const FIRST: Kept = { side: '', toggled: {}, many: MANY, term: '', folder: HOME };
 
 export function Pane({
   view,
@@ -736,14 +806,20 @@ export function Pane({
     else if (!backTo(box.current, was.from))
       box.current.querySelector<HTMLElement>('.back, .tab[aria-selected="true"]')?.focus();
   }, [now]);
-  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
-  /** 完了を並べている数。作業を開いて戻っても、同じ所まで並べる */
-  const [many, setMany] = useState(MANY);
+  const [kept, keep] = useKept(`pane:${project.id}`, FIRST);
+  const toggled: ReadonlyMap<string, boolean> = new Map(Object.entries(kept.toggled));
   /** 選んだターミナル */
-  const [term, setTerm] = useState<string | null>(null);
-  const [shell, setShell] = useState<string | null>(null);
-  /** ターミナルを開くフォルダ */
-  const [folder, setFolder] = useState(HOME);
+  const term = kept.term === '' ? null : kept.term;
+  /** 詳細を開いてから、ターミナルを選んだ。開き直しただけでは、キーボードの位置をターミナルに移さない */
+  const [termed, setTermed] = useState(false);
+  /** 選んだシェル。ブラウザーごとに覚える */
+  const [shell, setShell] = useState(keptShell);
+  /** 欄を選ぶ前に、今の欄の中を触った。触っている間に、依頼が始まっても欄を替えない */
+  const [held, setHeld] = useState<Side | null>(null);
+  // 会話の側で欄が決まった時（Shift+F6など）も、覚えておく
+  useEffect(() => {
+    if (chosen !== null) keep({ side: chosen });
+  }, [chosen, keep]);
   const id = useId();
   useEffect(() => {
     if (mapped === 0) return;
@@ -759,8 +835,10 @@ export function Pane({
   /** 作業を開く前に見ていた、ワークスペースか依頼 */
   const [base, setBase] = useState<Selected>(MAIN);
   if (task === undefined && base !== now) setBase(now);
+  /** 選んだ欄。このページを開き直した後は、残しておいたものを使う */
+  const picked = chosen ?? (isSide(kept.side) ? kept.side : null) ?? held;
   // 絞っている間は、いつも一覧を見せる
-  const side = find === '' ? (chosen ?? (works.length === 0 ? 'info' : 'works')) : 'works';
+  const side = find === '' ? (picked ?? (works.length === 0 ? 'info' : 'works')) : 'works';
   const from = task?.place === base ? view.places.find((p) => p.id === base) : undefined;
   const parent = works.find((w) => w.job !== undefined && w.id === task?.job);
   const back =
@@ -783,6 +861,7 @@ export function Pane({
       onPick={(to) => {
         onFind('');
         onSide(to);
+        keep({ side: to });
       }}
     />
   );
@@ -795,7 +874,18 @@ export function Pane({
       walk(MAIN);
     }
   };
-  const title = task?.title ?? place?.name ?? request?.title;
+  const own = task !== undefined && isOwn(task);
+  const title = own ? OWN_NAME : (task?.title ?? place?.name ?? request?.title);
+  /** 開いているものの種類。依頼、作業、ワークスペースのページは形が似ているので、見出しの上に書く */
+  const kind = own
+    ? null
+    : task !== undefined
+      ? '作業'
+      : place !== undefined
+        ? 'ワークスペース'
+        : request !== undefined
+          ? '依頼'
+          : null;
   // 一覧に見えている順に、前後のものへ移る
   const row = Object.values(grouped(find.trim() === '' ? works : sought(works, find, view))).flat();
   const at = row.findIndex((w) => w.id === now);
@@ -831,6 +921,7 @@ export function Pane({
             )}
           </p>
         )}
+        {kind === null ? null : <p className="kind mut small-text">{kind}</p>}
         <h2>{title ?? project.name}</h2>
       </div>
       {at === -1 || row.length < 2 ? null : (
@@ -882,11 +973,18 @@ export function Pane({
               view={view}
               project={project}
               picked={term}
+              focus={termed}
               shell={shell}
-              place={folder}
-              onPick={setTerm}
-              onShell={setShell}
-              onPlace={setFolder}
+              place={kept.folder}
+              onPick={(to) => {
+                setTermed(true);
+                keep({ term: to ?? '' });
+              }}
+              onShell={(name) => {
+                setShell(name);
+                keepShell(name);
+              }}
+              onPlace={(folder) => keep({ folder })}
             />
           </div>
         </div>
@@ -905,14 +1003,25 @@ export function Pane({
               onSettings={() => onSettings(place.id)}
               shell={shell}
               onTerm={(id) => {
-                setTerm(id);
+                setTermed(true);
+                keep({ term: id, side: 'term' });
                 onSide('term');
                 // キーボードの位置は、開いたターミナルが受け取る
                 onPick(MAIN);
               }}
             />
           ) : task === undefined && side !== 'term' ? (
-            <div {...panelOf(id, side)} className="side-panel">
+            <div
+              {...panelOf(id, side)}
+              className="side-panel"
+              onFocusCapture={() => setHeld(side)}
+              onPointerDownCapture={() => setHeld(side)}
+              onBlurCapture={(e) => {
+                // キーボードの位置が、この欄の外へ移ったら、触り終えたとみなす
+                if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget))
+                  setHeld(null);
+              }}
+            >
               <Overview
                 view={view}
                 project={project}
@@ -922,12 +1031,12 @@ export function Pane({
                 find={find}
                 onFind={onFind}
                 toggled={toggled}
-                onToggle={(id, open) => setToggled((m) => new Map(m).set(id, open))}
+                onToggle={(id, open) => keep({ toggled: { ...kept.toggled, [id]: open } })}
                 onOpen={walk}
                 onShow={onShow}
                 onAddPlace={onAddPlace}
-                many={many}
-                onMany={setMany}
+                many={kept.many}
+                onMany={(many) => keep({ many })}
               />
             </div>
           ) : task === undefined ? null : (

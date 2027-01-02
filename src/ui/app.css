@@ -1093,6 +1093,9 @@ button.file-line:hover {
 .file-name {
   overflow-wrap: anywhere;
 }
+.file-dir {
+  color: var(--mut);
+}
 .file-text {
   max-height: 60vh;
   overflow: auto;
@@ -1971,6 +1974,10 @@ dialog:has(.large-picture) {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
 }
+/* 見ていない欄は、消さずに隠す。読んでいた所や、開いた差分を残す */
+.pane-body[hidden] {
+  display: none;
+}
 .side-panel {
   display: grid;
   gap: 20px;
@@ -2174,14 +2181,8 @@ dialog:has(.large-picture) {
 .chat-facts meter::-webkit-meter-optimum-value {
   background: var(--act);
 }
-.chat-facts meter.full::-webkit-meter-optimum-value {
-  background: var(--you);
-}
 .chat-facts meter::-moz-meter-bar {
   background: var(--act);
-}
-.chat-facts meter.full::-moz-meter-bar {
-  background: var(--you);
 }
 .chats {
   display: grid;

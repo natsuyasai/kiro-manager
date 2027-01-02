@@ -14,7 +14,7 @@ import type { Selected } from '../common/select.ts';
 import type { Work } from '../common/works.ts';
 import { OlderNote, useOlder } from './older.tsx';
 import { TalkFoot, TalkLog } from './Talk.tsx';
-import { Inside, Outcome, RequestActs, RequestFacts } from './Works.tsx';
+import { Inside, Outcome, RequestActs, RequestFacts, When } from './Works.tsx';
 
 /** いちばん下を見ているとみなす幅 */
 const NEAR = 40;
@@ -171,7 +171,7 @@ function MainFoot({ project, work }: { project: ProjectView; work: Work }): Reac
           value={text}
           onChange={setText}
           onSend={() => void send()}
-          hint="この依頼への指示として、メインセッションに送信します。承認や許可は、会話の中のカードで答えます。"
+          hint="この依頼への指示として、メインセッションに送信します。承認や許可は、会話の中のカードで回答します。"
           error={action.error ?? undefined}
         />
         <div className="actions end">
@@ -225,6 +225,7 @@ export function RequestPane({
         {top}
         <p className="meta">
           <RequestFacts view={view} work={work} />
+          <When at={work.at} over={work.state === 'done' || work.state === 'merge'} />
         </p>
         <div className="request-steps">
           <Outcome work={work} />

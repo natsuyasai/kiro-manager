@@ -44,6 +44,7 @@ import {
   look,
   MODELS,
   place,
+  plainArea,
   project,
   task,
   turn,
@@ -1630,6 +1631,23 @@ export const screenSteps: Steps<ScreenWorld> = {
     const kept = area({ id: 'f7', place: '', mode: 'plain', dir: project().dir, branch: '' });
     w.client.change((v) => ({ ...v, tasks: [...v.tasks, made], areas: [...v.areas, kept] }));
   },
+  // 本物と同じように、成果物の記録には、依頼と同じ題名が付く
+  'その依頼で、メインセッションが「{}」を作っている': (w, file) => {
+    const files = [{ file, add: 3, del: 0, origin: 'kiro' as const, undone: false }];
+    const kept = area({ id: 'f7', place: '', mode: 'plain', dir: project().dir, branch: '' });
+    w.client.change((v) => {
+      const job = v.projects.find((p) => p.id === 'j1')?.jobs?.at(-1);
+      const own = { id: 't7', title: job?.title ?? '', job: job?.id ?? '', own: true };
+      const made = task({
+        ...own,
+        place: null,
+        area: 'f7',
+        state: 'done',
+        check: check({ test: null, log: [], files }),
+      });
+      return { ...v, tasks: [...v.tasks, made], areas: [...v.areas, kept] };
+    });
+  },
 
   // 進み具合の一覧
   '詳細の一覧で「{}」を選ぶ': async (_w, title) => await pickWork(title),
@@ -2580,6 +2598,48 @@ export const screenSteps: Steps<ScreenWorld> = {
       },
       true,
     ),
+  'Gitのないワークスペースの作業「{}」が、「{}」を変えて、結果の確認を待っている': (
+    w,
+    title,
+    names,
+  ) => {
+    const files = each(names).map((file) => ({
+      file,
+      add: 2,
+      del: 0,
+      origin: 'kiro' as const,
+      undone: false,
+    }));
+    w.client.change((v) => ({ ...v, areas: [...v.areas, plainArea({ id: 'f2' })] }));
+    addTask(
+      w.client,
+      {
+        id: 't2',
+        place: 'l2',
+        area: 'f2',
+        title,
+        state: 'check',
+        report: { ...done, options: [] },
+        check: check({ test: null, log: [], files }),
+      },
+      true,
+    );
+  },
+  'そのうち「{}」は、元に戻してある': (w, file) =>
+    w.client.change((v) => ({
+      ...v,
+      tasks: v.tasks.map((t) =>
+        t.check === null
+          ? t
+          : {
+              ...t,
+              check: {
+                ...t.check,
+                files: t.check.files.map((f) => (f.file === file ? { ...f, undone: true } : f)),
+              },
+            },
+      ),
+    })),
   '作業「{}」の共通仕様が、承認を待っている': (w, title) =>
     addTask(
       w.client,
@@ -3281,6 +3341,27 @@ export const screenSteps: Steps<ScreenWorld> = {
     await isShown(pane, 'name: o.name };');
     await isShown(pane, 'deliveryDate: o.deliveryDate ?? null };');
   },
+  '差分の一覧の「{}」に、「{}」と出ている': async (_w, file, text) =>
+    await isShown(() => {
+      const row = [...pane().querySelectorAll('.files .file > summary')].find(
+        (e) => e.querySelector('.name')?.textContent === file,
+      );
+      if (row === undefined) throw new Error(`差分の一覧に「${file}」がありません`);
+      return row;
+    }, text),
+  '詳細では、「{}」が選ばれている': async (_w, name) =>
+    await waitFor(
+      () => expect(within(pane()).getByRole('tab', { name, selected: true })).toBeVisible(),
+      SLOW,
+    ),
+  '詳細の見出しに、今の状態になってからの長さが出ている': async () =>
+    await waitFor(() => {
+      const when = one('.pane .pane-head .meta .when');
+      void expect(when.textContent).toMatch(/前$/);
+      void expect(seen(when)).toBe(true);
+    }, SLOW),
+  '詳細の見出しに、種類「{}」が付いている': async (_w, kind) =>
+    await waitFor(() => expect(one('.pane .pane-top .kind').textContent).toBe(kind), SLOW),
   詳細は出ていない: async () =>
     await waitFor(() => expect(document.querySelector('.pane')).toBeNull()),
   '詳細が、画面の幅いっぱいに出る': async () =>
@@ -3418,6 +3499,11 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '作業「{}」の停止が、アプリに伝わる': async (_w, title) =>
     await waitFor(() => expect(sent('stop')).toEqual([{ id: idOf(title) }])),
+  '作業「{}」の「{}」を元に戻すことが、アプリに伝わる': async (_w, _title, names) =>
+    await waitFor(
+      () => expect(sent('undo')).toEqual([{ id: 't2', files: each(names), force: false }]),
+      SLOW,
+    ),
   '作業「{}」の中止が、アプリに伝わる': async () =>
     await waitFor(() => expect(sent('dropTask')).toEqual([{ id: 't1' }])),
   '送信キー「Ctrl＋Enter」が、アプリに記録される': async () =>
@@ -3634,6 +3720,12 @@ export const screenSteps: Steps<ScreenWorld> = {
     await userEvent.click(
       await within(pane()).findByRole('button', { name: new RegExp(name) }, SLOW),
     ),
+  '窓の「パスをコピー」を押すと、「{}」がコピーされる': async (w, path) => {
+    clipboard(async (copied) => await Promise.resolve(void w.copied.push(copied)));
+    const dialog = within(await w.canvas.findByRole('dialog'));
+    await userEvent.click(await dialog.findByRole('button', { name: 'パスをコピー' }, SLOW));
+    await waitFor(() => expect(w.copied).toEqual([path]), SLOW);
+  },
   '「{}」の窓に、見出し「{}」が整って出る': async (_w, name, title) => {
     const dialog = within(await screen.findByRole('dialog', { name }, SLOW));
     await expect(await dialog.findByRole('heading', { name: title }, SLOW)).toBeVisible();
@@ -4041,6 +4133,13 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   '差分を読み込めるようになり、「{}」を押す': async (w, name) => {
     w.client.noDiff = false;
+    await press(w, name);
+  },
+  'ファイルの中身を読み込もうとすると、失敗する': (w) => {
+    w.client.noContent = true;
+  },
+  'ファイルの中身を読み込めるようになり、「{}」を押す': async (w, name) => {
+    w.client.noContent = false;
     await press(w, name);
   },
   '設定のワークスペース「{}」に、キーボードの位置がある': async (w, name) => {

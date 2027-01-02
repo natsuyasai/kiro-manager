@@ -103,7 +103,7 @@ function Step({
         {!works ? null : step.watch === true ? (
           <p className="doing">外の変化を待っています</p>
         ) : doing === null ? (
-          <p className="doing mut">していることは、まだ届いていません</p>
+          <p className="doing mut">今の操作は、まだ届いていません</p>
         ) : (
           <p className="doing">
             {doing.text}
