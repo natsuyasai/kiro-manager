@@ -178,7 +178,7 @@ function Picture({
         <LoaderCircle className="mark run" size={16} aria-hidden="true" />
       )}
       <span className={large ? undefined : 'sr'}>
-        {failed ? '画像を表示できません' : '読み込み中…'}
+        {failed ? '画像を表示できません' : '読み込んでいます…'}
       </span>
     </span>
   );

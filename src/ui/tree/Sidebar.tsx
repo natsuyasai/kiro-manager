@@ -1,5 +1,5 @@
 // 左の欄。どのページでも同じ場所に、新しい依頼と、プロジェクトのツリーを置く。作業は、右の一覧に出す。
-import { FolderPlus, PanelLeftClose, Search, SquarePen } from 'lucide-react';
+import { PanelLeftClose, Plus, Search, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ProjectView, View } from '../../shared/types.ts';
@@ -93,8 +93,9 @@ export function Sidebar({
       </div>
       <div className="tree-head">
         <h2>プロジェクト</h2>
+        {/* フォルダに＋の絵は、ワークスペースの追加に使う */}
         <IconButton label="新しいプロジェクト" onClick={onNewProject}>
-          <FolderPlus size={16} aria-hidden="true" />
+          <Plus size={16} aria-hidden="true" />
         </IconButton>
       </div>
       <Tree

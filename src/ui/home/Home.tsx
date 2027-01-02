@@ -40,7 +40,8 @@ const exampleIn = (shop: string): Pick<PlaceView, 'id' | 'name' | 'dir' | 'git' 
     name,
     dir: `${shop}${shop.includes('\\') ? '\\' : '/'}${name}`,
     git: { top: '', sub: '', base: 'main' },
-    disk: { found: true, kiro: true, claude: false },
+    // 例では、使うツールの設定フォルダがあることにする
+    disk: { found: true, kiro: true, claude: true },
   }));
 
 /** 初めての時の案内。手順と、できあがる構成の例 */
