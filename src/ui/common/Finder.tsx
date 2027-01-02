@@ -147,7 +147,9 @@ export function Finder({
             </div>
           ))}
         </div>
-        {query !== '' && of === query && items.length === 0 && error === null ? (
+        {query === '' || error !== null ? null : of !== query ? (
+          <output className="mut">探しています…</output>
+        ) : items.length === 0 ? (
           <output className="mut">「{query}」に一致するものはありません。</output>
         ) : null}
         <p className="hint">
