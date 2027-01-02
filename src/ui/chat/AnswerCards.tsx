@@ -1,6 +1,7 @@
 // 作業かメインセッションが、利用者の返事を待っている時のカード。
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { questionLabel } from '../../shared/requests.ts';
 import type { Area, ProjectView, Question, Task, View } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
 import { useDraft } from '../common/drafts.ts';
@@ -264,7 +265,7 @@ export function MainQuestionCard({
   };
   return (
     <Card title={question.text} {...(question.at === undefined ? {} : { since: question.at })}>
-      <p className="mut">メインセッションからの質問です。</p>
+      <p className="mut">{questionLabel(question)}です。</p>
       <Answer
         draft={`${project.id}:${question.text}`}
         options={question.options}

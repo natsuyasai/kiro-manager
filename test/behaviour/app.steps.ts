@@ -28,6 +28,7 @@ import {
   askedNow,
   finishesOf,
   pressing,
+  questionsOf,
   REQUEST_LABEL,
   requestsIn,
   requestState,
@@ -1444,6 +1445,9 @@ export const appSteps: Steps<AppWorld> = {
     const text = await x.until((v) => v.tasks.find((t) => t.id === id)?.proposal, '回答の提案');
     await x.do('sendProposal', { id, text });
   },
+  '作業「{}」に、メインセッションの提案は付いていない': async (w, title) => {
+    expect((await w.task(title)).proposal).toBeNull();
+  },
   '作業「{}」に「{}」と修正を依頼する': async (w, title, text) => {
     const { id } = await w.task(title);
     await (await w.tool()).do('answer', { id, text });
@@ -2120,6 +2124,12 @@ export const appSteps: Steps<AppWorld> = {
   '停止した作業「{}」を中止する': async (w, title) => {
     await (await w.tool()).do('dropTask', { id: (await w.task(title)).id });
   },
+  '中止した作業「{}」には、もう一度の中止も、送信も、「{}」と断られる': async (w, title, why) => {
+    const x = await w.tool();
+    const { id } = await w.task(title);
+    await expect(x.do('dropTask', { id })).rejects.toThrow(why);
+    await expect(x.do('answer', { id, text: '続けて' })).rejects.toThrow(why);
+  },
   '順番待ちの作業「{}」を中止する': async (w, title) => {
     await (await w.tool()).do('dropTask', { id: (await w.task(title)).id });
   },
@@ -2214,6 +2224,9 @@ export const appSteps: Steps<AppWorld> = {
   },
   計画を中止する: async (w) => {
     await (await w.tool()).do('dropPlan', { id: (await w.planned()).id });
+  },
+  一時停止した計画を中止する: async (w) => {
+    await (await w.tool()).do('dropPlan', { id: (await w.going('paused')).id });
   },
   計画を再開する: async (w) => {
     await (await w.tool()).do('resumePlan', { id: (await w.going('paused')).id });
@@ -2380,6 +2393,11 @@ export const appSteps: Steps<AppWorld> = {
     expect(REQUEST_LABEL[item?.state ?? 'talk']).toBe(label);
     expect(item?.report).toBeDefined();
   },
+  'メインセッションが応答している間、ホームで「進行中」と出る依頼は「{}」だけ': async (w, title) => {
+    const x = await w.tool();
+    const v = await x.until((n) => n.projects[0]?.main === 'running' && n, '応答');
+    expect(v.requests.filter((r) => r.state === 'run').map((r) => r.title)).toEqual([title]);
+  },
   '依頼「{}」をマージ済みにする': async (w, title) => {
     expect(await mergeAll(w, title)).toEqual([]);
   },
@@ -2413,6 +2431,11 @@ export const appSteps: Steps<AppWorld> = {
   },
   'メインセッションが「{}」と質問する': async (w, text) => {
     await (await w.tool()).until((v) => v.projects[0]?.question?.text === text, text, 40_000);
+  },
+  '質問のカードは、1つも出ていない': async (w) => {
+    const v = await w.view();
+    expect(v.projects.flatMap((p) => questionsOf(p))).toEqual([]);
+    expect(v.turns.filter((t) => t.kind === 'question')).toEqual([]);
   },
   'メインセッションの質問に「{}」と回答する': async (w, answer) => {
     const x = await w.tool();
@@ -2883,6 +2906,15 @@ export const appSteps: Steps<AppWorld> = {
   '依頼「{}」を停止する': async (w, title) => {
     const x = await w.tool();
     await x.do('stopRequest', { project: x.project, job: await requestId(w, title) });
+  },
+  'メインセッションが応答している間に、その依頼を停止しようとすると、「{}」と断られる': async (
+    w,
+    why,
+  ) => {
+    const x = await w.tool();
+    const v = await x.until((n) => n.projects[0]?.main === 'running' && n, '応答');
+    const job = requestList(v, x.project).at(-1)?.job.id ?? '';
+    await expect(x.do('stopRequest', { project: x.project, job })).rejects.toThrow(why);
   },
   '依頼「{}」を再開する': async (w, title) => {
     const x = await w.tool();

@@ -12,9 +12,11 @@ import {
   isRunning,
   outcomes,
   pressing,
+  questionLabel,
   questionsOf,
   REQUEST_LABEL,
   requestState,
+  withNewQuestion,
   withQuestions,
 } from '../../src/shared/requests.ts';
 import type { Around } from '../../src/shared/requests.ts';
@@ -70,6 +72,48 @@ describe('質問', () => {
       expect(new Set(all.map((q) => q.job)).size).toBe(now.length);
     },
   );
+});
+
+describe('質問を足す', () => {
+  const q = (id: string, by?: 'app'): Question => ({
+    text: id,
+    options: [],
+    id,
+    ...(by === undefined ? {} : { by }),
+  });
+  const ids = (all: readonly Question[]): string[] => all.map((x) => x.id ?? '');
+  test('上限までは、そのまま後ろに足す', () => {
+    expect(ids(withNewQuestion([q('a'), q('b')], q('c'), 3))).toEqual(['a', 'b', 'c']);
+  });
+  test('上限を超えたら、新しい質問を残して、いちばん古いものを捨てる', () => {
+    expect(ids(withNewQuestion([q('a'), q('b'), q('c')], q('d'), 3))).toEqual(['b', 'c', 'd']);
+  });
+  test('アプリが出した確認は、古くても捨てない', () => {
+    expect(ids(withNewQuestion([q('a', 'app'), q('b'), q('c')], q('d'), 3))).toEqual([
+      'a',
+      'c',
+      'd',
+    ]);
+  });
+  test('アプリが出した確認は、いっぱいの時に足しても残る', () => {
+    expect(ids(withNewQuestion([q('a'), q('b'), q('c')], q('d', 'app'), 3))).toEqual([
+      'b',
+      'c',
+      'd',
+    ]);
+  });
+  prop.prop([fc.array(question), question, fc.integer({ min: 1, max: 12 })])(
+    '足した後の数は上限を超えず、足した質問は残る',
+    (all, added, max) => {
+      const out = withNewQuestion(all.slice(0, max), added, max);
+      expect(out.length).toBeLessThanOrEqual(max);
+      expect(out.at(-1)).toBe(added);
+    },
+  );
+  test('見出しは、アプリが出した確認と、メインセッションの質問で分ける', () => {
+    expect(questionLabel(q('a', 'app'))).toBe('アプリからの確認');
+    expect(questionLabel(q('a'))).toBe('メインセッションからの質問');
+  });
 });
 
 describe('依頼の状態', () => {

@@ -16,7 +16,7 @@ import type {
 import type { Core } from '../common/core.ts';
 import { found, must } from '../common/errors.ts';
 import { unchecked } from '../changes/checks.ts';
-import { now, STOPPED } from '../common/values.ts';
+import { forTool, now, STOPPED } from '../common/values.ts';
 import type { Action } from '../agents/blocks.ts';
 import { planApproved, planNow, planResumed } from '../agents/lead-prompts.ts';
 import type { Parts } from '../parts.ts';
@@ -167,6 +167,8 @@ export class Plans {
       });
     }
     this.#parts.jobs.reopen(plan.project, plan.job);
+    // 止まっているメインセッションは、計画を再開した時と同じに、承認でも動かす。止めたままだと、何も始まらない
+    if (shown === undefined) this.#rouse(plan.project);
     this.#parts.main.inform(
       plan.project,
       planApproved(plan.goal, told, how),
@@ -206,12 +208,25 @@ export class Plans {
       });
   }
 
-  dropPlan({ id }: Ops['dropPlan']): void {
+  async dropPlan({ id }: Ops['dropPlan']): Promise<void> {
     const plan = this.of(id);
-    must(
-      plan.state === 'proposed' || plan.state === 'paused',
-      '進行中の計画は、先にすべて停止してから中止してください。',
+    const droppable = (): void =>
+      must(
+        plan.state === 'proposed' || plan.state === 'paused',
+        '進行中の計画は、先にすべて停止してから中止してください。',
+      );
+    droppable();
+    // 上限で一時停止した計画では、作業がまだ動いている。中止した後も、ファイルを変え続けないようにする
+    const busy = this.tasks(plan).filter((t) => isLive(t.state) || t.checking);
+    await Promise.all(
+      busy.map(async (t) => {
+        this.keepForResume(t);
+        await this.#parts.tasks.stop({ id: t.id });
+      }),
     );
+    // 止めている間に、再開されたかもしれない
+    droppable();
+    const isAdded = (x: Plan): boolean => x.id === plan.adds;
     const { since } = plan;
     this.set(plan, { state: 'over', pause: null });
     this.release(plan);
@@ -219,10 +234,19 @@ export class Plans {
       if (t.state === 'queued') this.#parts.starts.drop(t);
       else if (t.next !== undefined) this.#core.setTask(t, { next: undefined });
     }
+    // 進行中の計画への追加を断っただけなら、元の計画は、そのまま進む
+    const base = plan.adds === null ? undefined : this.going(plan.project).find(isAdded);
+    // 中止した依頼の質問は、もう答えを待たない
+    if (base === undefined)
+      this.#parts.jobs.dropQuestions(this.#core.projectOf(plan.project), plan.job);
     this.#parts.main.inform(
       plan.project,
-      `利用者が計画「${plan.goal}」を中止しました。残りの作業は始めないでください。`,
-      `計画「${plan.goal}」を中止しました。`,
+      base === undefined
+        ? `利用者が計画「${plan.goal}」を中止しました。残りの作業は始めないでください。`
+        : `利用者が、計画「${base.goal}」への追加「${plan.goal}」を取りやめました。追加の手順は始めないでください。元の計画は、そのまま進めてください。`,
+      base === undefined
+        ? `計画「${plan.goal}」を中止しました。`
+        : `計画「${base.goal}」への追加を取りやめました。`,
       true,
       { asked: since, job: plan.job },
     );
@@ -261,16 +285,22 @@ export class Plans {
       if (t.state === 'check' && unchecked(t) && !t.checking)
         void this.#parts.checks.inspect(t, this.#core.areaOf(t), 0);
     }
-    this.#parts.main.goOn(p.id);
-    if (p.main === 'stopped') this.#core.setProject(p, { main: 'idle', mainWhy: '' });
+    this.#rouse(p.id);
     const name = (at: string | null): string => (at === null ? '' : this.#core.placeOf(at).name);
     this.#parts.main.inform(
       plan.project,
-      planResumed(pause?.why ?? '', planNow(plan, this.tasks(plan), name)),
+      planResumed(forTool(pause?.why ?? ''), planNow(plan, this.tasks(plan), name)),
       `計画「${plan.goal}」を再開しました。`,
       false,
       { asked: since, job: plan.job },
     );
+  }
+
+  /** 利用者が計画を進めると決めた。止まっているか、止めている途中のメインセッションを、また動かす */
+  #rouse(project: string): void {
+    const p = this.#core.projectOf(project);
+    this.#parts.main.goOn(p.id);
+    if (p.main === 'stopped') this.#core.setProject(p, { main: 'idle', mainWhy: '' });
   }
 
   /** もう一度任せる。続けるたびに、上限の分だけ余裕を足す */
@@ -326,9 +356,13 @@ export class Plans {
     const mine = this.#core.tasksOf(project).filter((t) => t.job === job);
     const busy = mine.filter((t) => isLive(t.state) || t.checking);
     const waiting = this.#parts.queue.loose(project).filter((t) => t.job === job);
+    // メインセッションが応答しているだけの依頼は、ここでは止められない。止め方を伝える
+    const talking = this.#core.projectOf(project).main === 'running';
     must(
       plan?.state === 'active' || busy.length > 0 || waiting.length > 0,
-      'この依頼で動いているものは、今はありません。',
+      talking
+        ? 'この依頼では、メインセッションが応答しているところです。止める時は、入力欄の上の「応答を停止」を押してください。'
+        : 'この依頼で動いているものは、今はありません。',
     );
     if (plan !== undefined) this.pause(plan, 'stop', STOPPED);
     this.#stopWaiting(waiting);

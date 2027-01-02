@@ -1,7 +1,7 @@
 // Claude Codeの言葉を、共通の形（ACPの session/update）に直す。ここには状態を持たせない。
 import os from 'node:os';
 import path from 'node:path';
-import { Fail } from '../../common/errors.ts';
+import { Fail, troubleIn } from '../../common/errors.ts';
 import { asList, asText, dig, isText } from '../../common/json.ts';
 import type { Json } from '../../common/json.ts';
 import type { ModelItem } from '../../../shared/types.ts';
@@ -169,14 +169,13 @@ export const agentsIn = (agents: unknown): string[] =>
 /** Claude Codeが返したエラーを、画面に出す理由に直す */
 export function failureOf(kind: string, text: string): Fail {
   const detail = text.slice(0, 300);
-  const all = `${kind} ${text}`;
-  if (/authentication|oauth|\/login|log.?in|sign.?in|api key/i.test(all))
+  const trouble = troubleIn(`${kind} ${text}`);
+  if (trouble === 'limit') return new Fail('Claude Codeの利用上限に達した', detail);
+  if (trouble === 'signin')
     return new Fail(
       'Claude Codeへのサインインが必要',
       `ターミナルで claude を開き、サインインしてから再開してください。${detail}`,
     );
-  if (/rate.?limit|usage limit|limit reached|quota|billing|credit/i.test(all))
-    return new Fail('Claude Codeの利用上限に達した', detail);
   return new Fail('Claude Codeがエラーを返した', detail);
 }
 

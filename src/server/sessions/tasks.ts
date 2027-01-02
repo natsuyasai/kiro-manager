@@ -14,7 +14,7 @@ import { againText, Fail, found, isPassing, must, reasonOf } from '../common/err
 import { WIN, killTree } from '../common/proc.ts';
 import { asText } from '../common/json.ts';
 import { cut } from '../common/text.ts';
-import { placesIn } from '../common/values.ts';
+import { forTool, placesIn } from '../common/values.ts';
 import { MAKERS } from '../agents/tools.ts';
 import { askedBy } from '../agents/actors.ts';
 import type { Actor, ActorOptions } from '../agents/actors.ts';
@@ -160,8 +160,20 @@ export class Tasks {
     const { models } = this.#parts;
     const tool = models.toolToStart(t.project, t.place, t.chat);
     const chosen = models.chosen(tool, () => this.#core.placeOf(t.place));
-    if (old !== undefined && !old.agent.leaving && old.tool === tool && !this.#recast(old, t))
-      return { actor: old, text };
+    const { actors } = this.#parts;
+    const same = old !== undefined && old.tool === tool;
+    const reset = same ? actors.reset(old) : '';
+    const recast = (same && actors.outgrown(old, chosen.agentName())) || reset !== '';
+    if (old !== undefined && !old.agent.leaving && same && !recast) return { actor: old, text };
+    // メインセッションと同じに、黙って始め直さず、会話に残す
+    if (recast)
+      this.#core.log(
+        t.project,
+        'manager',
+        'main',
+        `作業「${t.title}」は、${reset === '' ? 'エージェント' : `${reset}の設定`}を変えたため、記録を引き継いだ新しいセッションで進めます。`,
+        { task: t.id, quiet: true },
+      );
     const fitted = this.#fit(t, tool);
     const behind = this.#parts.actors.behind(old);
     await this.#parts.actors.stopActor(t.id);
@@ -413,7 +425,7 @@ export class Tasks {
         this.#parts.queue.add(t, GO_ON);
         return;
       }
-      const text = `作業 ${t.id} が停止しました。理由: ${why}。再開は利用者が行います。`;
+      const text = `作業 ${t.id} が停止しました。理由: ${forTool(why)}。再開は利用者が行います。`;
       this.#parts.main.report(t, text, `作業「${t.title}」が停止しました。理由: ${why}`, {
         hold: halt !== null,
       });
@@ -422,6 +434,8 @@ export class Tasks {
   }
 
   async #received(t: Task, w: Area, r: ReadReport | Unread, open: number): Promise<void> {
+    // 前の質問への返事の案は、新しい報告には合わない
+    if (t.proposal !== null) this.#core.setTask(t, { proposal: null });
     if (!r.ok) {
       this.#core.setTask(t, { state: 'unread', why: `決められた形式の報告がない（${r.why}）` });
       if (t.led === true) {
@@ -499,6 +513,8 @@ export class Tasks {
   #send(t: Task, text: string, own: boolean): void {
     must(text.trim() !== '', '内容を入力してください。', 'text');
     must(!isLive(t.state) && !t.checking, 'この作業は実行中です。終わってから送信してください。');
+    must(t.state !== 'dropped', 'この作業は、もう中止しています。');
+    must(t.state !== 'proposed', 'まだ開始していません。開始してから送信してください。');
     must(isOpen(t.state) || t.state === 'queued', 'この作業は、もう完了しています。');
     if (t.state === 'plan' && t.next === undefined) this.#mustFlow(t);
     const said = text.trim();
@@ -526,7 +542,7 @@ export class Tasks {
     }
     const said = text.trim();
     must(said !== '', '内容を入力してください。', 'text');
-    must(t.halt === null, 'この作業は停止しています。停止した後に送信してください。');
+    must(t.halt === null, 'この作業は、停止の途中です。停止が終わってから送信してください。');
     this.#parts.orders.give(t, 'user', said, step);
     this.#parts.main.report(
       t,
@@ -601,6 +617,8 @@ export class Tasks {
       since,
       yes ? 'の計画を承認しました。' : 'をワークフローを使わずに進めます。',
     );
+    // 進め方が決まらずに止まった計画は、ほかのカードに答えた時と同じに、また任せる
+    this.#parts.plans.answered(t);
   }
 
   resume({ id }: Ops['resume']): void {
@@ -615,6 +633,7 @@ export class Tasks {
       since,
       over ? 'を再開しました。繰り返しは使わず、ふつうの進め方で続けます。' : 'を再開しました。',
     );
+    this.#parts.plans.answered(t);
   }
 
   /** 計画の再開に合わせて続ける。まだ止め終わっていなければ、止まった後に続ける */
@@ -628,7 +647,15 @@ export class Tasks {
     if (!isLive(t.state) && !t.checking && t.next !== undefined) {
       const { since } = t;
       this.#parts.queue.rest(t, STOPPED);
-      this.#core.chose(t, since, 'の順番待ちをやめて、停止しました。');
+      // 承認しただけのワークフローの計画は、停止にはならず、計画のカードに戻る
+      const back = this.#core.taskOf(id).state === 'plan';
+      this.#core.chose(
+        t,
+        since,
+        back
+          ? 'の順番待ちをやめました。計画は、もう一度確認してください。'
+          : 'の順番待ちをやめて、停止しました。',
+      );
       this.#core.waitsForUser(t);
       return;
     }
@@ -659,7 +686,7 @@ export class Tasks {
     const t = this.#core.taskOf(id);
     must(t.state === 'unread' && !t.checking, '報告を読み取れなかった作業だけで使える操作です。');
     this.#parts.queue.mustBeTold(t);
-    const summary = '利用者が返信を読み、作業が終わったと判断しました';
+    const summary = '返事を読んで、完了と判断しました';
     const report = { status: 'done', summary, question: '', options: [] } as const;
     const { since } = t;
     this.#core.setTask(t, { report: { ...report, options: [] }, why: '' });
@@ -669,7 +696,7 @@ export class Tasks {
       void this.#parts.actors.stopActor(id);
       this.#parts.main.report(
         t,
-        `調査 ${id} は、${summary}。\n${cut(t.result, MAX_RESULT)}`,
+        `調査 ${id} は、利用者が返事を読んで、完了と判断しました。\n${cut(t.result, MAX_RESULT)}`,
         `調査「${t.title}」を完了にしました。`,
         { asked: since },
       );

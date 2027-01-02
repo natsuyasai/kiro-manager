@@ -5,7 +5,7 @@ import type { ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { CodeLook, CutShort, KiroMemory, SandboxState } from '../../shared/types.ts';
-import { Fail, fell, messageOf, silent } from '../common/errors.ts';
+import { Fail, fell, messageOf, silent, unable } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import { descendants, killTree, procs, same } from '../common/proc.ts';
 import type { Proc } from '../common/proc.ts';
@@ -132,7 +132,7 @@ export abstract class Link implements Host {
   // ここから下は、できないツールもある。画面は、できることの一覧（shared/tools.ts）を見て、できない操作を出さない
 
   protected cannot(): Fail {
-    return new Fail(`${this.o.name}では使えない操作`);
+    return new Fail(unable(this.o.name));
   }
   async fork(_session: string, _cwd: string, _onUpdate: OnUpdate, _at = ''): Promise<Session> {
     return await Promise.reject(this.cannot());

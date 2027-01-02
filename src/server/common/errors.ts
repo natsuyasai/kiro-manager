@@ -25,6 +25,19 @@ export function againText(e: unknown): string {
     : `${e.kind}${RETRY}`;
 }
 
+const OVER_LIMIT =
+  /rate.?limit|usage limit|quota|credit|throttl|billing|(?<!context(?: window| length)? )(?<!token )(?<!length )limit reached/i;
+const SIGNED_OUT =
+  /(?<![a-z])log[ _-]?in(?![a-z])|(?<![a-z])sign[ _-]?in(?![a-z])|not logged in|unauthori[sz]ed|authenticat|oauth|api key/i;
+/**
+ * ツールが返したエラーの文から、利用上限か、サインインが要るのかを見分ける。どのツールでも、同じ順で調べる。
+ * 「logging」や「author」、会話の長さの上限（context limit）は、どちらでもない
+ */
+export function troubleIn(text: string): 'limit' | 'signin' | null {
+  if (OVER_LIMIT.test(text)) return 'limit';
+  return SIGNED_OUT.test(text) ? 'signin' : null;
+}
+
 /** 今はできない操作や、入力の誤り。文をそのまま画面に出す */
 export class Bad extends Error {
   override name = 'Bad';
@@ -35,6 +48,9 @@ export class Bad extends Error {
     this.field = field;
   }
 }
+
+/** そのツールにない操作を頼んだ時の理由。nameは、画面でのツールの名前 */
+export const unable = (name: string): string => `この操作は、${name}では使えません`;
 
 /** メインセッションが、フォルダがなくて止まった理由 */
 export const NO_FOLDER = 'プロジェクトのフォルダが見つからない';

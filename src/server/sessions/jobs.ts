@@ -9,6 +9,7 @@ import {
   requestsIn,
   requestState,
   REQUEST_LABEL,
+  withNewQuestion,
   withQuestions,
 } from '../../shared/requests.ts';
 import type { Around } from '../../shared/requests.ts';
@@ -129,17 +130,25 @@ export class Jobs {
       this.#core.setProject(p, { finishes: finishes.filter((f) => f.job !== job) });
   }
 
-  ask(p: Project, job: Job | undefined, question: Pick<Question, 'text' | 'options'>): void {
+  ask(
+    p: Project,
+    job: Job | undefined,
+    question: Pick<Question, 'text' | 'options' | 'by'>,
+  ): void {
     const id = `q${this.#core.store.next('question')}`;
     const q = { ...question, id, at: now(), ...(job === undefined ? {} : { job: job.id }) };
-    const all = [...questionsOf(p), q].slice(0, MAX_QUESTIONS);
-    this.#core.setProject(p, withQuestions(all));
+    this.#core.setProject(p, withQuestions(withNewQuestion(questionsOf(p), q, MAX_QUESTIONS)));
   }
 
-  /** 答えた質問を片づける。番号のない返事は、質問が1つだけの時に、その答えとみなす */
-  answered(p: Project, id: string | undefined): void {
+  /**
+   * 答えた質問を片づける。番号のない返事は、質問が1つだけの時に、その答えとみなす。
+   * 送り先に別の依頼を選んだ文は、ほかの依頼の質問への答えにしない
+   */
+  answered(p: Project, id: string | undefined, job?: string): void {
     const all = questionsOf(p);
-    const hit = id === undefined && all.length > 0 && this.#oneJob(all) ? all[0] : undefined;
+    const [first] = all;
+    const mine = job === undefined || first?.job === undefined || first.job === job;
+    const hit = id === undefined && this.#oneJob(all) && mine ? first : undefined;
     const rest = all.filter((q) => (id === undefined ? q !== hit : q.id !== id));
     if (rest.length !== all.length) this.#core.setProject(p, withQuestions(rest));
   }
@@ -151,6 +160,18 @@ export class Jobs {
   settled(p: Project, job: string, before: ReadonlySet<string>): void {
     const rest = questionsOf(p).filter((q) => q.job !== job || !before.has(q.id ?? ''));
     if (rest.length !== questionsOf(p).length) this.#core.setProject(p, withQuestions(rest));
+  }
+
+  /**
+   * 終わった依頼か、中止した依頼の質問は、もう答えを待たない。
+   * beforeを渡した時は、その中の質問だけを片づける。同じ応答で出した質問は残す
+   */
+  dropQuestions(p: Project, job: string | undefined, before?: ReadonlySet<string>): void {
+    const all = questionsOf(p);
+    const rest = all.filter(
+      (q) => q.job !== job || (before !== undefined && !before.has(q.id ?? '')),
+    );
+    if (rest.length !== all.length) this.#core.setProject(p, withQuestions(rest));
   }
 
   finish(p: Project, job: Job | undefined, text: string): void {

@@ -36,6 +36,7 @@ import {
 import { rangeNote } from '../agents/range-prompts.ts';
 import { subsOnly } from '../agents/spoken.ts';
 import type { Parts } from '../parts.ts';
+import { soloAskForTool } from './lead.ts';
 
 /** 今の応答1回分。どの依頼のことかは、応答を読むまで決まらないことがある */
 export interface Talk {
@@ -294,16 +295,19 @@ export class MainSession {
         return;
       }
     }
-    const whole = [text.trim(), this.#parts.attached.note(project, files)]
-      .filter((x) => x !== '')
-      .join('\n\n');
-    const quote = target === null ? '' : replies.quote(p, target, lead.leads(p));
+    // アプリが出した確認の文は、利用者に向けて書いてある。答えに入っていれば、ツールに渡す形に直す
+    const whole = soloAskForTool(
+      [text.trim(), this.#parts.attached.note(project, files)].filter((x) => x !== '').join('\n\n'),
+    );
+    const quote =
+      target === null ? '' : soloAskForTool(replies.quote(p, target, lead.leads(p)));
     jobs.readOn(p);
     const job = o.job ?? target?.job;
     const route = jobs.route(p, { ...o, ...(job === undefined ? {} : { job }) });
     // 新しい依頼として送った文は、前の依頼の質問への答えではない
     if (target === null) {
-      if (o.fresh !== true) jobs.answered(p, question);
+      if (o.fresh !== true)
+        jobs.answered(p, question, route.how === 'given' ? route.job?.id : undefined);
     } else if (target.question !== undefined) jobs.answered(p, target.question.id);
     if (route.job !== null) this.#core.tie(said, route.job.id);
     if (route.how !== 'given')
@@ -498,6 +502,12 @@ export class MainSession {
     this.inform(p.id, text, '', false, { job: talk.job?.id });
   }
 
+  /** 今の応答が、どの依頼のものか。応答していなければ、ない */
+  turnJob(project: string): string | undefined {
+    if (this.#core.projectOf(project).main !== 'running') return undefined;
+    return this.#turns.get(project)?.job?.id;
+  }
+
   /** 応答か、その操作の途中で、利用者が止めた */
   halted(project: string): boolean {
     return this.#halted.has(project);
@@ -661,6 +671,8 @@ export class MainSession {
         watch.ended(id, tool);
       },
     });
+    // 起動した時に、ツールがエージェントの設定を書き換えた。作業と同じに、気づけるようにする
+    if (actor.note !== '') this.#core.log(p.id, 'manager', 'main', actor.note);
     watch.join(
       id,
       { dir: p.dir, cwd: p.dir },

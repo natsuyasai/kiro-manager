@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as Git from '../changes/git.ts';
 import type { Core } from '../common/core.ts';
-import { Bad, Fail, found, must, reasonOf } from '../common/errors.ts';
+import { Bad, Fail, found, must, reasonOf, unable } from '../common/errors.ts';
 import type { Json } from '../common/json.ts';
 import { WIN } from '../common/proc.ts';
 import type { ProcRecord } from '../common/store.ts';
 import type { KiroMemory, CodeLook, CutShort, KiroStage, KiroUse } from '../../shared/types.ts';
 import { isMain, random } from '../common/values.ts';
 import { hooksOn, TOOLS } from '../../shared/tools.ts';
-import type { ToolId } from '../../shared/tools.ts';
+import type { Abilities, ToolId } from '../../shared/tools.ts';
 import { VERSION } from '../../shared/version.ts';
 import type { Parts } from '../parts.ts';
 import type { Link, OnAsk } from './link.ts';
@@ -51,6 +51,8 @@ const TEACH_EVERY = 12;
 
 /** 自動承認の範囲を相談するKiroの名前の初め */
 export const ADVISER = 'advice-';
+/** 指示の書き換えを相談するツールの名前の初め */
+export const FIXED_ADVISER = `${ADVISER}fixed-`;
 /** 作業でもメインセッションでもない、短く使うKiro */
 const isAside = (id: string): boolean => id.startsWith(LISTER) || id.startsWith(ADVISER);
 
@@ -263,11 +265,13 @@ export class Actors {
     let actor: Actor;
     const kind = id.startsWith(LISTER)
       ? 'モデルの一覧'
-      : isAside(id)
-        ? '自動承認の相談'
-        : isMain(id)
-          ? 'メインセッション'
-          : '作業';
+      : id.startsWith(FIXED_ADVISER)
+        ? '指示の書き換えの相談'
+        : isAside(id)
+          ? '自動承認の相談'
+          : isMain(id)
+            ? 'メインセッション'
+            : '作業';
     const trace = this.trace.open(kind);
     trace.note(`起動 ${name} ${plainVersion(program.version)} アプリ ${VERSION}`);
     const setup = { ...this.#setupOf(tool), ...(hooks ? {} : { hooks: false }) };
@@ -502,6 +506,14 @@ export class Actors {
     return found(actor.session, 'このセッションは、今は動いていません。');
   }
 
+  /** そのツールにない操作は、ツールに頼む前に断る。動いている会話と、ツールの名前を返す */
+  #able(id: string, what: keyof Abilities): { session: Session; name: string } {
+    const session = this.#talking(id);
+    const { name, can } = TOOLS[found(this.running.get(id), '').tool];
+    must(can[what], `${unable(name)}。`);
+    return { session, name };
+  }
+
   /** 裏で動くコマンドへの求め。Kiroの都合でできない時も、このアプリの言葉で伝える */
   async #background<T>(work: Promise<T>): Promise<T> {
     try {
@@ -514,17 +526,17 @@ export class Actors {
   }
 
   async backOut(id: string, job: string): Promise<{ text: string }> {
-    const session = this.#talking(id);
+    const { session } = this.#able(id, 'backs');
     found(session.backs.get(job), 'このコマンドは、もうありません。');
     return { text: await this.#background(session.backOutput(job)) };
   }
 
   async lookCode(id: string): Promise<CodeLook> {
-    return await this.#background(this.#talking(id).lookCode());
+    return await this.#background(this.#able(id, 'code').session.lookCode());
   }
 
   async memories(id: string): Promise<{ items: KiroMemory[] }> {
-    this.#talking(id);
+    this.#able(id, 'memory');
     const { agent } = found(this.running.get(id), 'このセッションは、今は動いていません。');
     return { items: await this.#background(agent.memories()) };
   }
@@ -536,21 +548,21 @@ export class Actors {
   }
 
   async stopBack(id: string, job: string): Promise<void> {
-    const session = this.#talking(id);
+    const { session, name } = this.#able(id, 'backs');
     const back = found(session.backs.get(job), 'このコマンドは、もうありません。');
     if (back.state !== 'running') return;
     const done = await this.#background(session.stopBack(job));
-    must(done, 'Kiroが、コマンドを止めたと確かめられませんでした。');
+    must(done, `${name}が、コマンドを止めたと確かめられませんでした。`);
   }
 
   async moveBack(id: string, tool: string): Promise<void> {
-    const session = this.#talking(id);
+    const { session, name } = this.#able(id, 'backs');
     must(
       session.turn && session.tools.get(tool)?.['status'] === 'in_progress',
       'このコマンドは、もう終わっています。',
     );
     const done = await this.#background(session.moveBack(tool));
-    must(done, 'Kiroが、このコマンドを裏に回せませんでした。');
+    must(done, `${name}が、このコマンドを裏に回せませんでした。`);
   }
 
   /** 1回の応答。枠を読めなければ、1回だけ理由を示して聞き直す */

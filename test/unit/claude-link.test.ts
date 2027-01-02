@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { ClaudeLink } from '../../src/server/agents/claude/link.ts';
+import { BOOT_MS } from '../../src/server/agents/link.ts';
+import { Fail } from '../../src/server/common/errors.ts';
 import { Line } from '../../src/server/agents/trace.ts';
 
 /** 途中の指示が届いた時には、もう応答を終えていて、続けて読み始める相手 */
@@ -144,6 +146,62 @@ test('「すぐに渡す」を押した後に書いた指示は、途中では�
   expect(await late).toBe(false);
   expect((await first).cancelled).toBe(true);
   expect(await session.prompt('つぎの文')).toMatchObject({ cancelled: false, text: 'つぎ' });
+  await link.stop();
+});
+
+/** 起動の求めには答えるが、モデルの指定には、いつまでも答えない相手 */
+const MUTE = `
+import { createInterface } from 'node:readline';
+const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.type !== 'control_request' || m.request.subtype !== 'initialize') return;
+  out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { hooks_applied: true, hook_on_failure_supported: true, models: [] } } });
+});
+`;
+
+test('モデルの指定は、起動の時と同じ長さだけ、答えを待つ', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'link-'));
+  const file = path.join(dir, 'mute.mjs');
+  fs.writeFileSync(file, MUTE);
+  const link = new ClaudeLink(
+    {
+      name: 'Claude Code',
+      cwd: dir,
+      cmd: process.execPath,
+      args: [file],
+      env: process.env,
+      hooks: false,
+      onAsk: async () => await Promise.resolve(true),
+      onOffer: nop,
+      onFlow: nop,
+      onDone: nop,
+      onPassed: nop,
+      onDead: nop,
+      onCutShort: nop,
+      trace: new Line(nop),
+    },
+    's1',
+  );
+  await link.boot();
+  const session = await link.open(dir, nop);
+  // 起動の時の長さは、ほかの求めを待つ長さ（10秒）より長い
+  expect(BOOT_MS).toBeGreaterThan(20_000);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let failed: unknown = null;
+    const chosen = link.choose(session, 'model', 'x').catch((e: unknown) => {
+      failed = e;
+    });
+    await vi.advanceTimersByTimeAsync(BOOT_MS - 1000);
+    expect(failed).toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    await chosen;
+    expect(failed).toBeInstanceOf(Fail);
+    expect(String(failed)).toContain(`${Math.round(BOOT_MS / 1000)}秒待ちました`);
+  } finally {
+    vi.useRealTimers();
+  }
   await link.stop();
 });
 
