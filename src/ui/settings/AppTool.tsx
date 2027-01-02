@@ -92,6 +92,11 @@ export function FirstTool({ view }: { view: View }): ReactNode {
         disabled={action.busy}
         onPick={setPicked}
       />
+      {view.tools.length < TOOL_IDS.length ? (
+        <p className="hint">
+          見つからないツールは、インストールしてから、このアプリを起動し直すと選べます。
+        </p>
+      ) : null}
       {picked === undefined ? null : <Lost tool={picked} />}
       {/* 前の版で、会話をしたか、ツールを選んだことがある時だけ */}
       {view.projects.every((p) => p.tool === undefined && p.chat === undefined) ? null : (

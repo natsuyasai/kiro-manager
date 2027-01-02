@@ -45,7 +45,8 @@ export function usePast(latest: View, project: string): PastView {
         const { msgs, older } = await client.past(project, oldest.id, from);
         setKept({ msgs: joined(msgs, view.msgs), older });
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        const why = e instanceof Error ? e.message : String(e);
+        setError(`前の会話を読み込めませんでした。もう一度試してください（${why}）。`);
       } finally {
         setBusy(false);
       }
