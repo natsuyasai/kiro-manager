@@ -50,7 +50,10 @@ export class Lead {
   readonly #refusals = new Map<string, number>();
   /** 承認を待たずに足した、計画と作業の数。依頼で引く */
   readonly #extras = new Map<string, number>();
-  readonly #calm = new Set<string>();
+  /** 自分からは進めないプロジェクトと、その訳 */
+  readonly #calm = new Map<string, 'stop' | 'restart'>();
+  /** 自分から進めないことを、もう会話に残したプロジェクト。利用者が次に何かをするまで、繰り返さない */
+  readonly #calmTold = new Set<string>();
 
   constructor(parts: Parts) {
     this.#core = parts.core;
@@ -68,8 +71,9 @@ export class Lead {
   }
 
   /** すべて停止したか、起動し直した。利用者が次に何かをするまで、自分からは進めない */
-  calm(project: string): void {
-    this.#calm.add(project);
+  calm(project: string, by: 'stop' | 'restart' = 'stop'): void {
+    this.#calm.set(project, by);
+    this.#calmTold.delete(project);
   }
 
   calmed(project: string): boolean {
@@ -80,6 +84,7 @@ export class Lead {
   heard(p: Project, job?: string): void {
     this.#refusals.delete(p.id);
     this.#calm.delete(p.id);
+    this.#calmTold.delete(p.id);
     this.#core.setProject(p, { solo: 0 });
     for (const j of requestsIn(p))
       if (job === undefined || j.id === job) this.#extras.delete(`${p.id} ${j.id}`);
@@ -639,8 +644,12 @@ export class Lead {
     if (plan === undefined && open.length === 0) return;
     if (open.some((t) => this.#moves(t))) return;
     if (this.#waits(p, job)) return;
-    if (this.#calm.has(p.id)) {
-      this.#letGo(p, job, '停止した後なので、メインセッションは自分から進めません');
+    const calm = this.#calm.get(p.id);
+    if (calm !== undefined) {
+      const after = calm === 'restart' ? 'アプリを起動し直した後' : '停止した後';
+      // 依頼がいくつあっても、会話に残すのは1回
+      const why = `${after}なので、メインセッションは自分から進めません`;
+      if (this.#letGo(p, job, why, this.#calmTold.has(p.id))) this.#calmTold.add(p.id);
       return;
     }
     if (this.#parts.jobs.find(p, job)?.nudged === true) {
@@ -664,8 +673,8 @@ export class Lead {
     );
   }
 
-  /** 任せるのをやめ、残りを利用者のカードに戻す */
-  #letGo(p: Project, job: string | undefined, why: string): void {
+  /** 任せるのをやめ、残りを利用者のカードに戻す。quietなら、会話には残さない。理由を会話に残したかを返す */
+  #letGo(p: Project, job: string | undefined, why: string, quiet = false): boolean {
     const plan = this.#active(p, job);
     this.#parts.jobs.set(p.id, job, { nudged: undefined });
     if (plan !== undefined) this.#parts.plans.pause(plan, 'stuck', why);
@@ -675,7 +684,10 @@ export class Lead {
         (t) => t.led === true && t.plan === undefined && (job === undefined || t.job === job),
       );
     for (const t of rest) this.#core.setTask(t, { led: false });
-    if (rest.some((t) => isOpen(t.state)))
-      this.#core.log(p.id, 'manager', 'main', `${why}。残りは、カードで確認してください。`);
+    // 計画を一時停止した時は、その記録に、同じ理由がもう残っている
+    if (plan !== undefined) return true;
+    if (quiet || !rest.some((t) => isOpen(t.state))) return false;
+    this.#core.log(p.id, 'manager', 'main', `${why}。残りは、カードで確認してください。`);
+    return true;
   }
 }

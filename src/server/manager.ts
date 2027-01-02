@@ -321,7 +321,7 @@ export class Manager {
     }
     for (const p of this.#core.store.all('project')) {
       this.#parts.plans.halt(p.id, why);
-      this.#parts.lead.calm(p.id);
+      this.#parts.lead.calm(p.id, 'restart');
       if (p.main === 'running') this.#core.setProject(p, { main: 'stopped', mainWhy: why });
     }
   }
