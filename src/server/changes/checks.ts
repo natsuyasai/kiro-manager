@@ -92,7 +92,7 @@ const fix = (why: string): Pick<Check, 'bar'> => ({ bar: { by: 'fix', why } });
 
 /** 作業の間に、コマンドも編集機能も動いていない時に変わったファイルの注意 */
 export const OUTSIDE =
-  'コマンドが動いていない間の変更です。あなた、またはほかのプログラムが変更した可能性があります。元に戻す前に確認します。';
+  'コマンドが動いていない間に変わりました。あなたか、ほかのプログラムが変更した可能性があります。元に戻す前に確認します。';
 
 export class Checks {
   readonly #core: Core;
@@ -240,7 +240,7 @@ export class Checks {
       const unknown = s.files.filter((f) => f.origin === 'unknown' && !f.undone).length;
       if (unknown > 0) {
         notes.push(
-          `${unknown}件は、編集機能以外による変更です。コマンド、あなた、またはほかのプログラムが変更した可能性があります。`,
+          `${unknown}件は、コマンドなどで変わったファイルです。あなたか、ほかのプログラムが変更した可能性もあります。`,
         );
       }
       const outside = s.files.filter((f) => f.origin === 'outside' && !f.undone).length;

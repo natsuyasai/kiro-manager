@@ -854,7 +854,11 @@ async function consult(w: ScreenWorld): Promise<void> {
   );
   await press(w, '相談する');
 }
-const openProject = async (w: ScreenWorld, name: string, part = '任せ方と許可'): Promise<void> => {
+const openProject = async (
+  w: ScreenWorld,
+  name: string,
+  part = '任せ方と自動承認',
+): Promise<void> => {
   await open(w, name);
   await press(w, 'プロジェクト設定');
   await choosePart(w, part);
@@ -1759,7 +1763,7 @@ export const screenSteps: Steps<ScreenWorld> = {
   'アプリ全体に、ルール「許可 コマンド {}」がある': async (w, pattern) => {
     const rule = { ...RESET, id: 'r1', effect: 'allow' as const, match: [pattern] };
     w.client.change((v) => ({ ...v, ruleSet: { rules: [rule], sources: [] } }));
-    await openSettings(w, '許可とルール');
+    await openSettings(w, '許可のルール');
   },
   '効果「{}」を選ぶ': async (_w, name) =>
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('radio', { name })),
@@ -1835,11 +1839,11 @@ export const screenSteps: Steps<ScreenWorld> = {
   },
   'モデルの一覧があり、アプリ設定を開いている': async (w) => {
     w.client.change((v) => ({ ...v, models: { kiro: MODELS } }));
-    await openSettings(w, '全般');
+    await openSettings(w, 'ツールとモデル');
   },
   'モデルの一覧にAutoがなく、アプリ設定を開いている': async (w) => {
     w.client.change((v) => ({ ...v, models: { kiro: MODELS.filter((m) => m.id !== 'auto') } }));
-    await openSettings(w, '全般');
+    await openSettings(w, 'ツールとモデル');
   },
   '「{}」に「{}」と出ている': async (w, label, text) =>
     await waitFor(() => expect(w.canvas.getByLabelText(label)).toHaveDisplayValue(text), SLOW),
@@ -1904,10 +1908,11 @@ export const screenSteps: Steps<ScreenWorld> = {
     await told(null, 'b', 'low'),
   'ワークスペース「{}」のモデル「{}」とエフォート「」が、アプリに伝わる': async (_w, at, model) =>
     await told(at, model, ''),
-  '「モデルとエフォート」に、{}、{}、{}が並ぶ': async (w, ...names) => {
-    const list = within(await w.canvas.findByRole('region', { name: 'モデルとエフォート' }));
-    for (const name of names) await expect(list.getByLabelText(`${name}のモデル`)).toBeVisible();
-    await expect(list.getAllByRole('combobox')).toHaveLength(names.length * 2);
+  '{}、{}、{}のモデルが、それぞれの欄に並ぶ': async (w, ...names) => {
+    for (const name of names) {
+      await expect(await w.canvas.findByLabelText(`${name}のモデル`)).toBeVisible();
+      await expect(w.canvas.getByLabelText(`${name}のエフォート`)).toBeVisible();
+    }
   },
 
   // セッションへの指示
@@ -2417,6 +2422,28 @@ export const screenSteps: Steps<ScreenWorld> = {
       expect(sent('setRange')).toEqual([{ project: 'j1', range, rules: [], sure: true }]),
     );
   },
+
+  '「{}」を「拒否」に直した案が、続きの相談と一緒に伝わる': async (_w, name) => {
+    const kind = KIND_LIST.find((k) => KINDS[k].name === name) ?? 'push';
+    const range = { ...ADVICE.range, [kind]: 'deny' as const };
+    await waitFor(() =>
+      expect(sent('askAdvice').at(-1)).toMatchObject({ plan: { range, rules: ADVICE.rules } }),
+    );
+  },
+
+  // 設定の分け方
+  '設定の項目は「{}」になる': async (w, names) => {
+    const tabs = within(await w.canvas.findByRole('tablist', { name: '設定の項目' }));
+    await expect(tabs.getAllByRole('tab').map((t) => t.textContent)).toEqual(names.split('、'));
+  },
+  '「{}」の欄に、「{}」と出ている': async (w, name, text) =>
+    await expect(await w.canvas.findByRole('region', { name })).toHaveTextContent(text),
+  '「{}」の欄に、「{}」とは出ていない': async (w, name, text) =>
+    await expect(await w.canvas.findByRole('region', { name })).not.toHaveTextContent(text),
+  'ワークスペース「{}」の使用許可の取り消しが、アプリに伝わる': async (_w, id) =>
+    await waitFor(() => expect(sent('removePlace')).toEqual([{ id }])),
+  '許可の履歴に、表示していない古い記録が{}件ある': (w, count) =>
+    w.client.change((v) => ({ ...v, permsLeft: Number(count) })),
 
   // 確認のカードからのルール
   'コマンド「{}」の確認が、会話に出ている': async (w, command) => {
@@ -2973,6 +3000,10 @@ export const screenSteps: Steps<ScreenWorld> = {
     const tab = w.canvas.getByRole('button', { name: new RegExp(`^${name}`) });
     await expect(tab.textContent).toBe(name);
   },
+  '「{}」と入力したまま、画面を読み込み直している': (_w, text) =>
+    sessionStorage.setItem('km-draft:say:j1', text),
+  '読み込み直した後に出る、書きかけの文はない': async () =>
+    await waitFor(() => expect(sessionStorage.getItem('km-draft:say:j1')).toBeNull()),
   ホームを開く: async (w) =>
     await userEvent.click(w.canvas.getByRole('button', { name: /^ホーム/ })),
   'ホームで、「{}」の確認を選ぶ': async (w, name) => {
@@ -3124,7 +3155,11 @@ export const screenSteps: Steps<ScreenWorld> = {
     w.client.change((v) => ({
       ...v,
       main: null,
-      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, main: 'idle' } : p)),
+      projects: v.projects.map((p) => {
+        if (p.id !== 'j1') return p;
+        const { asideBar: _bar, ...rest } = p;
+        return { ...rest, main: 'idle' };
+      }),
     })),
   '「{}」のスイッチが{}になる': async (w, name, on) =>
     await waitFor(() => {
@@ -3320,6 +3355,7 @@ export const screenSteps: Steps<ScreenWorld> = {
     await expect(item).toHaveTextContent('ファイルを変更');
   },
   '確認と許可の進め方に、「{}」はあり、「{}」はない': async (w, one, other) => {
+    await userEvent.click(await w.canvas.findByText('確認と許可の進め方'));
     const rules = within(await w.canvas.findByRole('region', { name: '確認と許可の進め方' }));
     await expect(rules.getByText(one)).toBeVisible();
     await expect(rules.queryByText(other)).toBeNull();
@@ -3877,6 +3913,8 @@ export const screenSteps: Steps<ScreenWorld> = {
       ),
     }));
   },
+  '分けた相談の終わりが、アプリに伝わる': async () =>
+    await waitFor(() => expect(sent('closeAside')).toEqual([{ project: 'j1' }])),
   // Claude Codeのhooks
   'Claude Codeのhooksを使う印は、付いていない': async (w) =>
     await expect(
@@ -4127,7 +4165,13 @@ export const screenSteps: Steps<ScreenWorld> = {
     replies(w, text);
     w.title = document.title;
   },
-  'メインセッションが、「{}」まで書いている': (w, text) => writing(w, lines(text)),
+  'メインセッションが、「{}」まで書いている': (w, text) => {
+    writing(w, lines(text));
+    w.client.change((v) => ({
+      ...v,
+      projects: v.projects.map((p) => (p.id === 'j1' ? { ...p, asideBar: 'busy' as const } : p)),
+    }));
+  },
   'メインセッションの返答の続き「{}」が届く': async (w, more) => {
     await waitFor(() => reply());
     writing(w, `${(await w.client.view('j1')).main?.live ?? ''}${lines(more)}`);

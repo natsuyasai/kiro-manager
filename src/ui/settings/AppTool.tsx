@@ -92,6 +92,11 @@ export function FirstTool({ view }: { view: View }): ReactNode {
         disabled={action.busy}
         onPick={setPicked}
       />
+      {view.tools.length < TOOL_IDS.length ? (
+        <p className="hint">
+          見つからないツールは、インストールしてから、このアプリを起動し直すと選べます。
+        </p>
+      ) : null}
       {picked === undefined ? null : <Lost tool={picked} />}
       {/* 前の版で、会話をしたか、ツールを選んだことがある時だけ */}
       {view.projects.every((p) => p.tool === undefined && p.chat === undefined) ? null : (
@@ -99,7 +104,7 @@ export function FirstTool({ view }: { view: View }): ReactNode {
           前の版で、メインセッションやワークスペースごとに選んだツールは使わなくなり、ここで選んだツールにそろいます。進行中の会話は、次の応答から、記録を引き継いだ新しいセッションで続けます。
         </p>
       )}
-      <p className="hint">あとから、アプリ設定の「全般」で変えられます。</p>
+      <p className="hint">あとから、アプリ設定の「ツールとモデル」で変えられます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions end">
         <Button
@@ -115,7 +120,7 @@ export function FirstTool({ view }: { view: View }): ReactNode {
 }
 
 export const TOOL_HINT =
-  '変更は、次の応答から効きます。これまでの記録を引き継いだ、新しいセッションで続けます。動いている応答は、今のツールのまま終わります。モデルとエージェントは、ツールごとに選び直します。';
+  '変更は、次の応答から効きます。これまでの記録を引き継いだ、新しいセッションで続けます。動いている応答は、今のツールのまま終わります。裏で動いているコマンドは止まります。モデルとエージェントは、ツールごとに覚えています。';
 
 /** アプリ設定の欄。変える前に、確かめる */
 export function AppToolSection({ view }: { view: View }): ReactNode {

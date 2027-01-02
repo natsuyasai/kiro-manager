@@ -10,6 +10,7 @@ import type {
   ProjectView,
   View,
 } from '../../shared/types.ts';
+import { TOOLS } from '../../shared/tools.ts';
 import { useAction } from '../common/client.ts';
 import type { Action } from '../common/client.ts';
 import { NewSessionDialog } from '../tree/Dialogs.tsx';
@@ -27,8 +28,9 @@ import {
 import { DeleteDialog } from '../tree/DeleteDialog.tsx';
 import { AddPlacesDialog } from './AddPlaces.tsx';
 import { MissingPlace, MoveButton } from '../common/MoveDialog.tsx';
+import { AgentPicker } from '../common/Kit.tsx';
 import { LoadModels, MODEL_HINT, ModelPicker } from '../common/Models.tsx';
-import { Groups, PLACES } from './Groups.tsx';
+import { Groups, PROJECT_PARTS } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
 import { AutoSection, TrustChoice } from './Ease.tsx';
 import { toolOf, ToolScope } from '../common/tool.tsx';
@@ -37,10 +39,12 @@ import { isOwn, placeSpot, spots } from '../common/select.ts';
 import { inputOf, PlaceFields } from './PlaceFields.tsx';
 
 function PlaceRow({
+  view,
   project,
   place,
   onSession,
 }: {
+  view: View;
   project: ProjectView;
   place: PlaceView;
   onSession: () => void;
@@ -52,9 +56,13 @@ function PlaceRow({
       setInput(null);
     }
   };
+  const [dropping, setDropping] = useState(false);
   const remove = async (): Promise<void> => {
     await action.run('removePlace', { id: place.id });
+    setDropping(false);
   };
+  const tool = toolOf(view, place);
+  const target = { name: place.name, project: project.id, place: place.id, tool };
   return (
     <li className="box stack" id={placeSpot(place.id)} tabIndex={-1}>
       <p className="row">
@@ -70,6 +78,8 @@ function PlaceRow({
       {input === null ? (
         <>
           <dl>
+            <dt>説明</dt>
+            <dd>{place.about === '' ? 'なし' : place.about}</dd>
             {place.git === null ? null : (
               <>
                 <dt>準備コマンド</dt>
@@ -92,11 +102,28 @@ function PlaceRow({
             <Button
               label={`${place.name}の使用許可を取り消す`}
               disabled={action.busy}
-              onClick={() => void remove()}
+              onClick={() => setDropping(true)}
             >
               使用許可を取り消す
             </Button>
           </div>
+          <ModelPicker key={tool} target={{ ...target, pick: place.pick }} view={view} />
+          {TOOLS[tool].can.agents ? (
+            <AgentPicker target={{ ...target, agent: place.agent }} headed />
+          ) : null}
+          {dropping ? (
+            <ConfirmDialog
+              title={`「${place.name}」の使用許可を取り消しますか？`}
+              action="使用許可を取り消す"
+              busy={action.busy}
+              onYes={() => void remove()}
+              onClose={() => setDropping(false)}
+            >
+              <p>
+                このプロジェクトから、ワークスペースの登録と設定を削除します。フォルダとファイルは残ります。もう一度使う時は、追加し直します。
+              </p>
+            </ConfirmDialog>
+          ) : null}
         </>
       ) : (
         <form
@@ -299,41 +326,65 @@ function ProjectName({ view, project }: { view: View; project: ProjectView }): R
   );
 }
 
-/** メインセッションと、すべてのワークスペースのモデルを並べる */
-function ModelTable({ view, project }: { view: View; project: ProjectView }): ReactNode {
-  const targets = [
-    {
-      name: 'メインセッション',
-      project: project.id,
-      place: null,
-      pick: project.pick,
-      tool: toolOf(view, project),
-    },
-    ...view.places.map((p) => ({
-      name: p.name,
-      project: project.id,
-      place: p.id,
-      pick: p.pick,
-      tool: toolOf(view, p),
-    })),
-  ];
-  const tools = [...new Set(targets.map((t) => t.tool))];
+/** メインセッションの、モデルとエージェント。一覧の読み込みと説明は、ワークスペースの分もここにまとめる */
+function MainPart({ view, project }: { view: View; project: ProjectView }): ReactNode {
+  const tool = toolOf(view, project);
+  const target = { name: 'メインセッション', project: project.id, place: null, tool };
   return (
-    <section className="stack" aria-label="モデルとエフォート">
-      <h2>モデルとエフォート</h2>
-      <p className="mut">メインセッションと、ワークスペースの作業で使うモデルです。</p>
-      <ul className="plain">
-        {targets.map((t) => (
-          <li key={t.place ?? ''} className="box stack">
-            <b>{t.name}</b>
-            <ModelPicker key={t.tool} target={t} view={view} />
-          </li>
-        ))}
-      </ul>
-      {tools.map((tool) => (
-        <LoadModels key={tool} tool={tool} again={view.models[tool] !== undefined} />
-      ))}
-      <p className="hint">{MODEL_HINT}</p>
+    <section className="stack" aria-label="メインセッションのモデル">
+      <h2>メインセッション</h2>
+      <p className="mut">
+        モデルとエージェントは、メインセッションと、下のワークスペースごとに選べます。{MODEL_HINT}
+      </p>
+      <LoadModels tool={tool} again={view.models[tool] !== undefined} />
+      <div className="box stack">
+        <ModelPicker key={tool} target={{ ...target, pick: project.pick }} view={view} />
+        {TOOLS[tool].can.agents ? (
+          <AgentPicker target={{ ...target, agent: project.agent }} headed />
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** これまでに許可、拒否した操作 */
+function History({ view }: { view: View }): ReactNode {
+  const [onlyAuto, setOnlyAuto] = useState(false);
+  const perms = view.perms.filter((p) => !onlyAuto || p.by.startsWith('自動承認'));
+  return (
+    <section className="stack" aria-label="許可の履歴">
+      <h2>許可の履歴</h2>
+      {view.perms.some((p) => p.by.startsWith('自動承認')) ? (
+        <Checkbox checked={onlyAuto} onChange={setOnlyAuto}>
+          自動承認で決めたものだけを表示
+        </Checkbox>
+      ) : null}
+      {view.perms.length === 0 ? (
+        <p className="mut">
+          まだありません。許可または拒否したコマンドと操作が、ここに表示されます。
+        </p>
+      ) : (
+        <ul className="plain rules">
+          {perms.toReversed().map((p) => (
+            <li key={p.id}>
+              <span className="row">
+                <StatusChip tone={p.yes ? 'ok' : 'ng'}>{p.yes ? '許可' : '拒否'}</StatusChip>
+                <span className="mut">
+                  {day(p.at)} {p.by}
+                  {p.label === undefined ? '' : ` / ${p.label}`}
+                </span>
+              </span>
+              <code>{p.what}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      {view.permsLeft === 0 ? null : (
+        <p className="hint">
+          新しい{view.perms.length}件までを表示しています。これより古い{view.permsLeft}
+          件は、記録にだけ残っています。
+        </p>
+      )}
     </section>
   );
 }
@@ -359,9 +410,6 @@ function Remove({ project, onGone }: { project: ProjectView; onGone: () => void 
   );
 }
 
-/** 指示と記憶の項目の名前。検索から、この項目を開く */
-export const NOTES = '指示と記憶';
-
 export function ProjectSettings({
   view,
   project,
@@ -376,8 +424,6 @@ export function ProjectSettings({
 }): ReactNode {
   const [adding, setAdding] = useState(false);
   const [session, setSession] = useState<string | null>(null);
-  const [onlyAuto, setOnlyAuto] = useState(false);
-  const perms = view.perms.filter((p) => !onlyAuto || p.by.startsWith('自動承認'));
   const open = new Set(
     view.tasks.filter((t) => !['proposed', 'done', 'dropped'].includes(t.state)).map((t) => t.area),
   );
@@ -396,51 +442,29 @@ export function ProjectSettings({
       <h1>プロジェクト設定: {project.name}</h1>
       <Groups
         page="project"
+        lead={`「${project.name}」だけに効く設定です。`}
         groups={[
           [
-            '任せ方と許可',
+            PROJECT_PARTS.trust,
             <>
               <TrustChoice project={project} />
               <ToolScope tool={toolOf(view, project)}>
-                <AutoSection project={project} plain={view.places.some((p) => p.git === null)} />
+                <AutoSection view={view} project={project} />
               </ToolScope>
-              <RuleSection view={view} project={project.id} tryIn={project.id} />
-              <section className="stack" aria-label="許可の履歴">
-                <h2>許可の履歴</h2>
-                {view.perms.some((p) => p.by.startsWith('自動承認')) ? (
-                  <Checkbox checked={onlyAuto} onChange={setOnlyAuto}>
-                    自動承認で決めたものだけを表示
-                  </Checkbox>
-                ) : null}
-                {view.perms.length === 0 ? (
-                  <p className="mut">
-                    まだありません。許可または拒否したコマンドと操作が、ここに表示されます。
-                  </p>
-                ) : (
-                  <ul className="plain rules">
-                    {perms.toReversed().map((p) => (
-                      <li key={p.id}>
-                        <span className="row">
-                          <StatusChip tone={p.yes ? 'ok' : 'ng'}>
-                            {p.yes ? '許可' : '拒否'}
-                          </StatusChip>
-                          <span className="mut">
-                            {day(p.at)} {p.by}
-                            {p.label === undefined ? '' : ` / ${p.label}`}
-                          </span>
-                        </span>
-                        <code>{p.what}</code>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
             </>,
           ],
-          [NOTES, <ProjectMemory key="memory" view={view} project={project} />],
           [
-            PLACES,
+            PROJECT_PARTS.rules,
             <>
+              <RuleSection view={view} project={project.id} tryIn={project.id} />
+              <History view={view} />
+            </>,
+          ],
+          [PROJECT_PARTS.notes, <ProjectMemory key="memory" view={view} project={project} />],
+          [
+            PROJECT_PARTS.places,
+            <>
+              <MainPart view={view} project={project} />
               <section className="stack" aria-label="ワークスペース">
                 <h2>ワークスペース</h2>
                 <p className="mut">
@@ -451,6 +475,7 @@ export function ProjectSettings({
                   {view.places.map((p) => (
                     <PlaceRow
                       key={p.id}
+                      view={view}
                       project={project}
                       place={p}
                       onSession={() => setSession(p.id)}
@@ -464,11 +489,10 @@ export function ProjectSettings({
                   <AddPlacesDialog view={view} project={project} onClose={() => setAdding(false)} />
                 ) : null}
               </section>
-              <ModelTable view={view} project={project} />
             </>,
           ],
           [
-            '名前とデータ',
+            PROJECT_PARTS.data,
             <>
               <ProjectName view={view} project={project} />
               {areas.length === 0 ? null : (

@@ -14,7 +14,7 @@ import { AutoBand } from './chat/Auto.tsx';
 import { BesideBand, LostBand } from './common/Bands.tsx';
 import type { Lost } from './common/Bands.tsx';
 import { ClientContext, Refused } from './common/client.ts';
-import { DraftContext } from './common/drafts.ts';
+import { DraftContext, Drafts } from './common/drafts.ts';
 import { FIRST_TOOL, TOOLS } from '../shared/tools.ts';
 import type { Client } from './common/client.ts';
 import { Chat } from './chat/Chat.tsx';
@@ -27,13 +27,13 @@ import type { OpenProject } from './home/Home.tsx';
 import { Alert, Button, ConfirmDialog, SendKeyContext } from './common/parts.tsx';
 import { Pane } from './detail/Pane.tsx';
 import type { Side } from './detail/Pane.tsx';
-import { NOTES, ProjectSettings } from './settings/Places.tsx';
+import { ProjectSettings } from './settings/Places.tsx';
 import { MAIN, openNow, placeSpot, requestSpot, settingUp, turnOf } from './common/select.ts';
 import { appTool, toolOf, ToolScope } from './common/tool.tsx';
 import { FirstTool } from './settings/AppTool.tsx';
 import type { Selected } from './common/select.ts';
 import { AddPlacesDialog } from './settings/AddPlaces.tsx';
-import { GroupsContext, PLACES } from './settings/Groups.tsx';
+import { GroupsContext, PROJECT_PARTS } from './settings/Groups.tsx';
 import { SettingsPage } from './settings/SettingsPage.tsx';
 import { Sidebar } from './tree/Sidebar.tsx';
 import { treeInput } from './tree/Tree.tsx';
@@ -378,7 +378,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const [find, setFind] = useState('');
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [composing, setComposing] = useState(false);
-  const [drafts] = useState(() => new Map<string, string>());
+  const [drafts] = useState(() => new Drafts());
   const composed = useCallback(() => setComposing(false), []);
   const [paned, setPaned] = useState(() => matchMedia(WIDE).matches);
   usePaneRoom(paned, setPaned);
@@ -493,7 +493,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
   const openFound = ({ kind, id, project: of }: Found): void => {
     setFinding(false);
     if (kind === 'note') {
-      groups.set('project', NOTES);
+      groups.set('project', PROJECT_PARTS.notes);
       setNoted((n) => n + 1);
       setProject(of);
       setPage('project-settings');
@@ -687,7 +687,7 @@ export function App({ start = 'home' }: { start?: Page }): ReactNode {
                       onAddPlace={() => setPlacing(project.id)}
                       onSession={(place) => setStarting({ project: project.id, place })}
                       onSettings={(place) => {
-                        groups.set('project', PLACES);
+                        groups.set('project', PROJECT_PARTS.places);
                         spot.current = place;
                         setPage('project-settings');
                       }}

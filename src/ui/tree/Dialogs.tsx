@@ -21,6 +21,7 @@ import { FlowChoice } from '../chat/FlowCard.tsx';
 import type { Way } from '../chat/FlowCard.tsx';
 import { useAction } from '../common/client.ts';
 import { FolderField, FolderPicker } from '../common/FolderField.tsx';
+import { sampleDir } from '../common/host.ts';
 import { toolOf } from '../common/tool.tsx';
 import { Alert, Button, Care, Field, FormDialog, PathText } from '../common/parts.tsx';
 import { Structure } from '../common/Structure.tsx';
@@ -88,13 +89,20 @@ export function NewProjectDialog({
       title="新しいプロジェクト"
       action={checking ? 'フォルダを確認' : 'プロジェクトを作成'}
       ready={checking ? dir.trim() !== '' : named && (free || badFolder === null)}
+      why={
+        checking && dir.trim() === ''
+          ? 'フォルダのパスを入力してください'
+          : name.trim() === ''
+            ? '表示名を入力してください'
+            : ''
+      }
       busy={action.busy || search.busy || saving.busy}
       dirty={name !== '' || written !== null || dir !== ''}
       onSubmit={() => void (checking ? check(dir) : make())}
       onClose={onClose}
     >
       <p className="mut">
-        メインセッションが動くフォルダを決めます。フロントやバックなど、作業をするフォルダ（ワークスペース）は、次の画面で追加します。
+        メインセッションが動くフォルダを決めます。frontendやbackendなど、作業をするフォルダ（ワークスペース）は、次の画面で追加します。
       </p>
       <Field
         label="表示名"
@@ -117,7 +125,7 @@ export function NewProjectDialog({
       {free ? (
         <div className="box">
           <FolderField
-            label="フォルダのパス（例: C:\work\shop）"
+            label={`フォルダのパス（例: ${sampleDir('shop')}）`}
             value={dir}
             onChange={type}
             onPick={(at) => void check(at)}
@@ -268,6 +276,15 @@ export function NewSessionDialog({
     if (r !== null) onMade(r.id);
   };
   const ready = where !== null && goal.trim() !== '';
+  /** まだ始められない時の、次にすること */
+  const why =
+    where === null
+      ? dir.trim() === ''
+        ? 'フォルダのパスを入力してください'
+        : '先に「フォルダを確認」を押してください'
+      : goal.trim() === ''
+        ? '作業の内容を入力してください'
+        : '';
   const submit = (): void => {
     if (ready && !action.busy) void make();
   };
@@ -277,6 +294,7 @@ export function NewSessionDialog({
       title={`「${project.name}」に新しいセッションを追加`}
       action={isNew ? 'このフォルダの使用を許可して開始' : 'セッションを開始'}
       ready={ready}
+      why={why}
       busy={action.busy}
       dirty={goal !== '' || done !== '' || dir !== ''}
       onSubmit={submit}
@@ -306,7 +324,7 @@ export function NewSessionDialog({
       {isNew ? (
         <div className="box">
           <FolderField
-            label="フォルダのパス（例: C:\work\api）"
+            label={`フォルダのパス（例: ${sampleDir('api')}）`}
             value={dir}
             start={project.dir}
             onChange={type}

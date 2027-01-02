@@ -5,9 +5,10 @@ import { KIND_LIST, rangeOf } from '../../shared/range.ts';
 import { EFFECT_LABEL, ruleName } from '../../shared/rules.ts';
 import type { Advice, AutoRange, ProjectView, RangeLook, RuleBody } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { useDraft } from '../common/drafts.ts';
 import { Alert, Button, Care, Field, Fold, StatusChip } from '../common/parts.tsx';
 import { useToolName } from '../common/tool.tsx';
-import { Blind, EFFECT_TONE, EffectSelect } from './Range.tsx';
+import { Blind, EFFECT_TONE, EffectSelect, useKinds } from './Range.tsx';
 import { Wide } from './Rules.tsx';
 
 type Plan = NonNullable<Advice['plan']>;
@@ -25,7 +26,8 @@ function Changes({
   onChange: (range: AutoRange) => void;
 }): ReactNode {
   // 直している間に行が動かないよう、開いた時の違いで分ける
-  const [first] = useState(() => KIND_LIST.filter((k) => range[k] !== now[k]));
+  const list = KIND_LIST.filter(useKinds());
+  const [first] = useState(() => list.filter((k) => range[k] !== now[k]));
   const rows = (kinds: readonly (typeof KIND_LIST)[number][]): ReactNode => (
     <ul className="plain">
       {kinds.map((kind) => (
@@ -44,8 +46,8 @@ function Changes({
     <>
       <h4>今と変わる操作</h4>
       {first.length === 0 ? <p>ありません。</p> : rows(first)}
-      <Fold title={`変わらない操作（${KIND_LIST.length - first.length}種類）`}>
-        {rows(KIND_LIST.filter((k) => !first.includes(k)))}
+      <Fold title={`変わらない操作（${list.length - first.length}種類）`}>
+        {rows(list.filter((k) => !first.includes(k)))}
       </Fold>
     </>
   );
@@ -76,16 +78,27 @@ function PlanEditor({
   project,
   plan,
   plain,
+  onEdit,
   onUsed,
 }: {
   project: ProjectView;
   plan: Plan;
   plain: boolean;
+  /** 案を直した時。続けて相談する時に、直した案を渡す */
+  onEdit: (plan: Plan) => void;
   onUsed: () => void;
 }): ReactNode {
   const { run, busy, error } = useAction();
-  const [range, setRange] = useState(plan.range);
-  const [rules, setRules] = useState<readonly RuleBody[]>(plan.rules);
+  const [range, putRange] = useState(plan.range);
+  const [rules, putRules] = useState<readonly RuleBody[]>(plan.rules);
+  const setRange = (next: AutoRange): void => {
+    putRange(next);
+    onEdit({ range: next, rules: [...rules] });
+  };
+  const setRules = (next: readonly RuleBody[]): void => {
+    putRules(next);
+    onEdit({ range, rules: [...next] });
+  };
   const [seen, setSeen] = useState<{
     of: AutoRange;
     and: readonly RuleBody[];
@@ -166,10 +179,13 @@ export function AdvicePanel({
   const tool = useToolName();
   const action = useAction();
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`advice:${id}`);
+  /** 画面で直した案。どの返事の案を直したものか */
+  const [edited, setEdited] = useState<{ of: string; plan: Plan } | null>(null);
   const thinking = advice?.state === 'thinking';
   const ask = async (): Promise<void> => {
-    if ((await action.run('askAdvice', { project: id, text })) !== null) setText('');
+    const plan = edited !== null && edited.of === advice?.id ? edited.plan : (advice?.plan ?? null);
+    if ((await action.run('askAdvice', { project: id, text, plan })) !== null) setText('');
   };
   const close = async (): Promise<void> => {
     setOpen(false);
@@ -200,12 +216,13 @@ export function AdvicePanel({
       )}
       {thinking ? <output>{tool}が考えています。</output> : null}
       {advice?.state === 'failed' ? <Alert>{advice.why}</Alert> : null}
-      {advice?.state === 'ready' && advice.plan !== null ? (
+      {advice !== null && !thinking && advice.plan !== null ? (
         <PlanEditor
           key={advice.id}
           project={project}
           plan={advice.plan}
           plain={plain}
+          onEdit={(plan) => setEdited({ of: advice.id, plan })}
           onUsed={() => void close()}
         />
       ) : null}

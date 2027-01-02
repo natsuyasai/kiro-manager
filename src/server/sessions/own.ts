@@ -251,7 +251,7 @@ export class Own {
     const notes: string[] = [];
     if (files.some((f) => f.origin === 'unknown' && !f.undone))
       notes.push(
-        '編集機能以外による変更があります。コマンド、あなた、またはほかのプログラムが変更した可能性があります。',
+        'コマンドなどで変わったファイルがあります。あなたか、ほかのプログラムが変更した可能性もあります。',
       );
     if (files.some((f) => f.origin === 'outside' && !f.undone)) notes.push(`一部は、${OUTSIDE}`);
     if (keep.mode === 'edits')

@@ -271,7 +271,17 @@ const READ: { [K in Doable]: (a: Json) => Ops[K] } = {
     range: range(asJson(a['range'])),
     rules: list(a, 'rules').map(rule),
   }),
-  askAdvice: (a) => ({ ...byProject(a), text: text(a, 'text') }),
+  askAdvice: (a) => {
+    const plan = a['plan'] === null ? null : asJson(a['plan']);
+    return {
+      ...byProject(a),
+      text: text(a, 'text'),
+      plan:
+        plan === null
+          ? null
+          : { range: range(asJson(plan['range'])), rules: list(plan, 'rules').map(rule) },
+    };
+  },
   closeAdvice: byProject,
   setRange: (a) => ({
     ...byProject(a),

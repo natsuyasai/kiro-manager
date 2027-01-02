@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { TRUST, trustOf } from '../../shared/trust.ts';
-import type { ProjectView, Trust } from '../../shared/types.ts';
+import type { ProjectView, Trust, View } from '../../shared/types.ts';
+import { AutoSwitch } from '../chat/Auto.tsx';
 import { useAction } from '../common/client.ts';
 import { Alert, Care, Checkbox, ConfirmDialog } from '../common/parts.tsx';
 import { AdvicePanel } from './Advice.tsx';
@@ -50,7 +51,7 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
           </label>
         ))}
         <p className="hint">
-          どれを選んでも、初めて使うフォルダ、元に戻せない変更、マージは確認します。コマンドなどの操作を確認するかどうかは、下の「自動承認」と「許可のルール」で決まります。
+          どれを選んでも、初めて使うフォルダ、元に戻せない変更、マージは確認します。コマンドなどの操作を確認するかどうかは、下の「自動承認」と、「許可のルール」の項目で決まります。
         </p>
       </fieldset>
       {asking ? (
@@ -84,14 +85,9 @@ export function TrustChoice({ project }: { project: ProjectView }): ReactNode {
   );
 }
 
-export function AutoSection({
-  project,
-  plain,
-}: {
-  project: ProjectView;
+export function AutoSection({ view, project }: { view: View; project: ProjectView }): ReactNode {
   /** Gitのないワークスペースがある */
-  plain: boolean;
-}): ReactNode {
+  const plain = view.places.some((p) => p.git === null);
   const action = useAction();
   const [asking, setAsking] = useState(false);
   const set = async (on: boolean): Promise<void> => {
@@ -101,9 +97,11 @@ export function AutoSection({
     <section className="stack" aria-label="自動承認">
       <h2>自動承認</h2>
       <p className="mut">
-        オンの間は、操作を確認せずに進めます。オンとオフは、会話の入力欄のそばのスイッチで切り替えます。今は
-        {project.auto ? 'オン' : 'オフ'}です。
+        オンの間は、下で選んだ範囲の操作を、確認せずに進めます。会話の入力欄のそばにも、同じスイッチがあります。初めはオフです。
       </p>
+      <div>
+        <AutoSwitch view={view} project={project} />
+      </div>
       <RangeChoice project={project} plain={plain} />
       <AdvicePanel project={project} plain={plain} />
       <div>

@@ -228,6 +228,7 @@ function Start({
       <div className="stack">
         <h2>依頼を始めるまでの手順</h2>
         <Setup
+          here
           project={project.name}
           places={places.map((p) => p.name)}
           add={
@@ -762,7 +763,7 @@ export function Chat({
               project={project}
               onAddPlace={onAddPlace}
               onPick={(example) => {
-                setText(example);
+                write(added(text, example));
                 toInput();
               }}
             />
@@ -885,7 +886,7 @@ export function Chat({
           <Alert>{stopping.error}</Alert>
           {missed ? (
             <p className="with-button">
-              <output>この発言は見つかりませんでした。消したか、古い記録にありません。</output>
+              <output>この発言は見つかりませんでした。削除されたか、古くて残っていません。</output>
               <Button small onClick={() => setMissed(false)}>
                 閉じる
               </Button>
@@ -951,7 +952,7 @@ export function Chat({
           />
           <Attachments project={project.id} attaching={attaching} />
           {attaching.files.length > 0 && text.trim() === '' ? (
-            <p className="mut">ファイルだけでは送れません。ひとこと書いてください。</p>
+            <p className="mut">ファイルだけでは送信できません。文も入力してください。</p>
           ) : null}
           <div className="actions">
             <AttachButton onAdd={attaching.add} />

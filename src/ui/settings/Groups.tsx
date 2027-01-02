@@ -6,15 +6,33 @@ import { panelOf, TabList } from '../common/Tabs.tsx';
 /** 前に見ていた項目。アプリを開いている間だけ、ページごとに覚えておく */
 export const GroupsContext = createContext<Map<string, string> | null>(null);
 
-/** プロジェクト設定の項目の名前。詳細の「プロジェクト設定で編集」から、この項目を開く */
-export const PLACES = 'ワークスペースとモデル';
+/** アプリ設定の項目の名前。ほかの画面の案内と、そこから開く時にも使う */
+export const APP_PARTS = {
+  general: '全般',
+  tool: 'ツールとモデル',
+  rules: '許可のルール',
+  guides: 'セッションへの指示',
+  desktop: '通知とインストール',
+  data: '保存先と記録',
+} as const;
+/** プロジェクト設定の項目の名前 */
+export const PROJECT_PARTS = {
+  trust: '任せ方と自動承認',
+  rules: '許可のルール',
+  notes: '指示と記憶',
+  places: 'ワークスペースとモデル',
+  data: '名前とデータ',
+} as const;
 
 export function Groups({
   page,
+  lead,
   groups,
 }: {
   /** どのページの項目か */
   page: string;
+  /** どこに効く設定か。見出しのすぐ下に出す */
+  lead: string;
   groups: readonly (readonly [string, ReactNode])[];
 }): ReactNode {
   const kept = useContext(GroupsContext);
@@ -26,6 +44,9 @@ export function Groups({
   );
   return (
     <>
+      <p className="mut">
+        {lead}選ぶ欄は、選ぶとすぐに保存します。文を書く欄は、ボタンで保存します。
+      </p>
       <TabList
         id={id}
         label="設定の項目"

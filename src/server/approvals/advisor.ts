@@ -41,7 +41,7 @@ export class Advisor {
     return this.#all.get(project);
   }
 
-  askAdvice({ project, text }: Ops['askAdvice']): void {
+  askAdvice({ project, text, plan }: Ops['askAdvice']): void {
     const p = this.#core.projectOf(project);
     const said = text.trim();
     must(said !== '', '相談の内容を入力してください。', 'text');
@@ -56,7 +56,8 @@ export class Advisor {
       state: 'thinking',
       talk,
       why: '',
-      plan: old?.plan ?? null,
+      // 画面で直した分も、続きの相談に渡す
+      plan: old === undefined ? null : plan,
     };
     this.#put(project, next);
     const rules = this.#parts.book.rulesFor(project);
@@ -97,14 +98,14 @@ export class Advisor {
       if (read.ok) {
         const said = read.body === '' ? '案を作りました。' : read.body;
         const talk = [...asked.talk, { who: 'kiro' as const, text: said.slice(0, MAX_TEXT) }];
-        next = { ...asked, state: 'ready', talk, plan: read.plan };
+        next = { ...asked, state: 'ready', talk, plan: read.plan ?? asked.plan };
       } else {
         const why = `案を読み取れませんでした（${read.why}）。何も変えていません。`;
-        next = { ...asked, state: 'failed', plan: null, why };
+        next = { ...asked, state: 'failed', why };
       }
     } catch (e) {
       const why = `返事を受け取れませんでした（${reasonOf(e)}）。`;
-      next = { ...asked, state: 'failed', plan: null, why };
+      next = { ...asked, state: 'failed', why };
     }
     // やめた相談か、別の相談が始まっていれば、もう残さない
     if (this.#all.get(project)?.id === asked.id) this.#put(project, next);

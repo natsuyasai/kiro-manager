@@ -1715,7 +1715,7 @@ export const appSteps: Steps<AppWorld> = {
   '作業「{}」に、注意点はない': async (w, title) => {
     const notes = (await w.task(title)).check?.notes ?? [];
     // サンプルのメモは、コマンドでも変えるので、その注意だけが出る
-    expect(notes.filter((n) => !n.includes('編集機能以外'))).toEqual([]);
+    expect(notes.filter((n) => !n.includes('コマンドなど'))).toEqual([]);
   },
   'ツールは、始めたワークフローの停止を受け取っている': async (w) => {
     const { data } = await w.tool();
@@ -3272,7 +3272,7 @@ export const appSteps: Steps<AppWorld> = {
   // 自動承認の相談
   '自動承認について「{}」とツールに相談する': async (w, text) => {
     const x = await w.tool();
-    await x.do('askAdvice', { project: x.project, text });
+    await x.do('askAdvice', { project: x.project, text, plan: null });
   },
   '相談の案が届き、「{}」は「{}」、「{}」は「{}」になっている': async (w, a, x, b, y) => {
     const { plan } = await advised(w);
@@ -3306,9 +3306,16 @@ export const appSteps: Steps<AppWorld> = {
     });
   },
   '相談の案が届いたら、続けて「{}」と話す': async (w, text) => {
-    await advised(w);
+    const { plan } = await advised(w);
     const x = await w.tool();
-    await x.do('askAdvice', { project: x.project, text });
+    await x.do('askAdvice', { project: x.project, text, plan });
+  },
+  '相談の案が届いたら、「{}」を「{}」に直し、続けて「{}」と話す': async (w, kind, to, text) => {
+    const { plan } = await advised(w);
+    const x = await w.tool();
+    if (plan === null) throw new Error('案がありません');
+    const range = { ...plan.range, [kindNamed(kind)]: effectNamed(to) };
+    await x.do('askAdvice', { project: x.project, text, plan: { ...plan, range } });
   },
   '相談のツールが、{}案を返す': (w, act) => {
     const bad = BAD_ADVICE[act];
@@ -3323,7 +3330,7 @@ export const appSteps: Steps<AppWorld> = {
   '自動承認の相談を、返事を待たずに終えて、すぐに「{}」と相談し直す': async (w, text) => {
     const x = await w.tool();
     const closed = x.do('closeAdvice', { project: x.project });
-    await x.do('askAdvice', { project: x.project, text });
+    await x.do('askAdvice', { project: x.project, text, plan: null });
     await closed;
   },
   '相談の案が届いたら、相談を終える': async (w) => {

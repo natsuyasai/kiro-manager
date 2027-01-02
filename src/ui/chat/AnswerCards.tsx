@@ -159,7 +159,7 @@ export function ReplyCard({
       {task.state === 'unread' ? (
         <div className="actions">
           <Button disabled={action.busy} onClick={() => void finished()}>
-            作業は終わっている。検査へ進む
+            終わったものとして検査する
           </Button>
         </div>
       ) : null}
@@ -261,7 +261,7 @@ export function MainQuestionCard({
     return ok !== null;
   };
   return (
-    <Card title={question.text}>
+    <Card title={question.text} {...(question.at === undefined ? {} : { since: question.at })}>
       <p className="mut">メインセッションからの質問です。</p>
       <Answer
         draft={`${project.id}:${question.text}`}
@@ -286,14 +286,26 @@ export function MainStoppedCard({ project, view, onDone }: MainProps & { view?: 
     if ((await action.run('resumeMain', { project: project.id, ...change })) !== null) onDone();
   };
   return (
-    <Card title="メインセッションが停止しています" chip={<StatusChip tone="ng">停止中</StatusChip>}>
-      <p>{project.mainWhy}</p>
+    <Card
+      title="メインセッションが停止しています"
+      chip={<StatusChip tone="ng">停止中</StatusChip>}
+      {...(project.mainAt === undefined ? {} : { since: project.mainAt })}
+    >
+      <dl>
+        {project.mainWhy === '' ? null : (
+          <>
+            <dt>理由</dt>
+            <dd>{project.mainWhy}</dd>
+          </>
+        )}
+        <dt>再開すると</dt>
+        <dd>これまでの記録を渡し、続きから進めます。会話は残っています。</dd>
+      </dl>
       {project.disk.found ? null : (
         <p>
           先に、会話の上の「フォルダを付け直す」で、移動先を選んでください。その後で、続きから再開できます。
         </p>
       )}
-      <p className="mut">会話は残っています。再開すると、これまでの記録を渡して続けます。</p>
       <Alert>{action.error}</Alert>
       <div className="actions">
         {view === undefined || !MODEL_TROUBLE.test(project.mainWhy) ? null : (

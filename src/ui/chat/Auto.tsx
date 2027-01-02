@@ -77,7 +77,7 @@ export function AutoSwitch({ view, project }: { view: View; project: ProjectView
           <p>操作の許可を求められた時に、確認を表示せず、自動で「今回だけ許可」を返します。</p>
           <p>
             今の範囲は「{rangeLabel(project)}
-            」です。「プロジェクト設定」の「任せ方と許可」で変えられます。
+            」です。「プロジェクト設定」の「任せ方と自動承認」で変えられます。
           </p>
           {known ? null : <RangeColumns range={rangeOf(project)} />}
           <dl>

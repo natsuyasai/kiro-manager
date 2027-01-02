@@ -312,6 +312,7 @@ export const 許可の履歴: Story = {
     );
   },
   play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: '許可のルール' }));
     const rows = within(canvas.getByRole('region', { name: '許可の履歴' })).getAllByRole(
       'listitem',
     );
@@ -338,10 +339,12 @@ export const アプリ設定: Story = {
     }),
   ],
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('radio', { name: '3つ' }));
-    await expect(calls).toHaveBeenLastCalledWith('setSettings', { max: 3 });
     await userEvent.click(canvas.getByRole('radio', { name: /^Ctrl\+Enterで送信/ }));
     await expect(calls).toHaveBeenLastCalledWith('setSettings', { sendKey: 'ctrl-enter' });
+    await userEvent.click(canvas.getByRole('tab', { name: 'ツールとモデル' }));
+    await userEvent.click(canvas.getByRole('radio', { name: '3つ' }));
+    await expect(calls).toHaveBeenLastCalledWith('setSettings', { max: 3 });
+    await userEvent.click(canvas.getByRole('tab', { name: '保存先と記録' }));
     const wt = canvas.getByLabelText('作業用コピーの保存先');
     await userEvent.clear(wt);
     await userEvent.type(wt, 'kw');

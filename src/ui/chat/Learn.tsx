@@ -154,7 +154,7 @@ export function LearnPart({
             />
           ))}
           <fieldset className="choices">
-            <legend>使う所</legend>
+            <legend>ルールを使う範囲</legend>
             {[false, true].map((all) => (
               <label key={String(all)}>
                 <input
@@ -170,7 +170,8 @@ export function LearnPart({
           <div aria-live="polite">{look === null ? null : <Looked look={look} />}</div>
           <Alert>{error}</Alert>
           <p className="mut">
-            許可のルールとして保存します。設定の「許可のルール」で、後から編集も削除もできます。
+            許可のルールとして保存します。後から、「{app ? 'アプリ設定' : 'プロジェクト設定'}
+            」の「許可のルール」で、編集も削除もできます。
           </p>
         </div>
       )}

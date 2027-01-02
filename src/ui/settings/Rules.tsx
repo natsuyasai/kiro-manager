@@ -31,11 +31,13 @@ import {
   Care,
   ConfirmDialog,
   Field,
+  Fold,
   FormDialog,
   PathText,
   StatusChip,
 } from '../common/parts.tsx';
 import type { ChipTone } from '../common/parts.tsx';
+import { PROJECT_PARTS } from './Groups.tsx';
 
 type Home = string | null;
 
@@ -441,6 +443,10 @@ function ToolFiles({
       left = true;
     };
   }, [run, project, mark, open]);
+  // 前に別のツールのファイルから取り込んでいれば、今のツールの説明とは分けて出す
+  const ours = (f: RuleFile): boolean => /\.json$/i.test(f.file) === (id === 'claude');
+  const mine = files?.filter(ours) ?? [];
+  const others = files?.filter((f) => !ours(f)) ?? [];
   return (
     <section className="stack" aria-label={`${tool.name}の許可の設定`}>
       <h3>{tool.name}の許可の設定</h3>
@@ -450,14 +456,25 @@ function ToolFiles({
         error === null ? (
           <p className="mut">読み込み中…</p>
         ) : null
-      ) : files.length === 0 ? (
+      ) : mine.length === 0 ? (
         <p>見つかりませんでした。</p>
       ) : (
         <ul className="plain">
-          {files.map((f) => (
+          {mine.map((f) => (
             <FileRow key={f.file} file={f} onOpen={() => setOpen(f.file)} />
           ))}
         </ul>
+      )}
+      {others.length === 0 ? null : (
+        <>
+          <h4>ほかのツールから取り込んだファイル</h4>
+          <p className="mut">取り込んだルールは、{tool.name}で進める間も効きます。</p>
+          <ul className="plain">
+            {others.map((f) => (
+              <FileRow key={f.file} file={f} onOpen={() => setOpen(f.file)} />
+            ))}
+          </ul>
+        </>
       )}
       <Field
         label="ほかのファイルのパス"
@@ -575,13 +592,6 @@ export function RuleSection({
           : `このプロジェクトだけで使います。アプリ設定のルール（${view.ruleSet.rules.length}件）と合わせて当てはめます。`}
         合うものがいくつもある時は、拒否、確認、許可の順に強く効きます。
       </p>
-      <p className="mut">
-        プッシュの拒否は、ルールではなく、プロジェクト設定の「自動承認」で変えます。Gitと{tool.name}
-        の設定フォルダ（{tool.folder}）を使う時の確認は、ルールでは外れません。
-        {tool.permits === 'permissions.yaml'
-          ? `${tool.name}が自分の設定（permissions.yaml）で許可した操作は、このアプリに届かないので、ここのルールは効きません。`
-          : `${tool.name}の設定（settings.json）で許可されている操作にも、このアプリのルールが先に効きます。${tool.name}の設定で拒否されている操作は、ここで許可しても動きません。`}
-      </p>
       {rules.length === 0 ? (
         <p>まだありません。</p>
       ) : (
@@ -599,6 +609,23 @@ export function RuleSection({
           </Button>
         )}
       </div>
+      <Fold title="ルールでは変えられないこと">
+        <ul className="notes">
+          <li>
+            プッシュの拒否。「プロジェクト設定」の「{PROJECT_PARTS.trust}
+            」で、プロジェクトごとに変えます。
+          </li>
+          <li>
+            Gitと{tool.name}の設定フォルダ（{tool.folder}
+            ）を使う時の確認。許可のルールがあっても確認します。
+          </li>
+          <li>
+            {tool.permits === 'permissions.yaml'
+              ? `${tool.name}が自分の設定（permissions.yaml）で許可した操作。このアプリに届かないので、ここのルールは効きません。`
+              : `${tool.name}の設定（settings.json）で拒否した操作。ここで許可しても動きません。許可した操作には、ここのルールが先に効きます。`}
+          </li>
+        </ul>
+      </Fold>
       {tried === undefined ? null : (
         <TryRule project={tried.id} name={project === null ? tried.name : null} mark={mark} />
       )}

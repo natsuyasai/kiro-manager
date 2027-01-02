@@ -72,10 +72,12 @@ function Consult({
   const tool = useToolName();
   const action = useAction();
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`fixed-ask:${id}`);
   // ほかの部分の相談は、この部分には出さない
   const mine = talk?.item === id ? talk : undefined;
   const thinking = mine?.state === 'thinking';
+  /** ほかの部分で続いている相談。相談は、1つずつ進める */
+  const other = talk !== undefined && talk.item !== id ? talk : undefined;
   const ask = async (): Promise<void> => {
     if ((await action.run('askFixed', { project, id, now, text })) !== null) setText('');
   };
@@ -104,6 +106,13 @@ function Consult({
       <p className="mut">
         {`「${FIXED[id].name}」をどう書き換えるかの案を、${tool}が作ります。案を欄に入れて保存するまで、何も変わりません。返事のたびに、利用量を少し使います。`}
       </p>
+      {other === undefined ? null : (
+        <Care>
+          {other.state === 'thinking'
+            ? `「${FIXED[other.item].name}」の相談の返事を待っています。返事が届くと、この部分の相談を始められます。`
+            : `「${FIXED[other.item].name}」の相談が残っています。ここで相談を始めると、その内容は消えます。`}
+        </Care>
+      )}
       {mine === undefined ? null : (
         <ul className="plain" aria-label="相談の内容">
           {mine.talk.map(({ who, text: said }, i) => (
@@ -154,7 +163,7 @@ function Consult({
         {thinking ? null : (
           <Button
             tone={plan === null ? 'primary' : 'plain'}
-            disabled={action.busy || text.trim() === ''}
+            disabled={action.busy || other?.state === 'thinking' || text.trim() === ''}
             onClick={() => void ask()}
           >
             {mine === undefined ? '相談する' : '続けて相談する'}
@@ -191,6 +200,9 @@ function Part({
   const setText = (next: string): void => keep(next === item.text ? '' : `=${next}`);
   const [saved, setSaved] = useState(false);
   const changed = tidy(text) !== item.text;
+  const keepMine = async (): Promise<void> => {
+    if ((await action.run('setFixed', { id, text: item.text })) !== null) await onSaved();
+  };
   const save = async (): Promise<void> => {
     const next = tidy(text);
     if ((await action.run('setFixed', { id, text: next === first ? null : next })) === null) return;
@@ -236,6 +248,11 @@ function Part({
             <Lines name="増えた行" lines={news.added} level={3} />
             <Lines name="なくなった行" lines={news.gone} level={3} />
           </Fold>
+          <div className="actions">
+            <Button disabled={action.busy} onClick={() => void keepMine()}>
+              この部分は、自分の内容のまま使う
+            </Button>
+          </div>
         </div>
       )}
       <Field

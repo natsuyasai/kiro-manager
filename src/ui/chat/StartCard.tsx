@@ -5,6 +5,7 @@ import { FIRST_TOOL } from '../../shared/tools.ts';
 import type { ToolId } from '../../shared/tools.ts';
 import type { AreaMode, Look, Place, PlaceInput, Task } from '../../shared/types.ts';
 import { useAction } from '../common/client.ts';
+import { useFormDraft } from '../common/drafts.ts';
 import { Alert, Button, Card, Care, Field, Fold, QuietEnterContext } from '../common/parts.tsx';
 import { FlowChoice } from './FlowCard.tsx';
 import type { Way } from './FlowCard.tsx';
@@ -39,24 +40,32 @@ export function StartCard({
   onDone,
 }: Props): ReactNode {
   const action = useAction();
-  const [title, setTitle] = useState(task.title);
-  const [goal, setGoal] = useState(task.goal);
-  const [done, setDone] = useState(task.done);
-  const [way, setWay] = useState<Way>(task.flow === undefined ? {} : { flow: true });
-  const [editing, setEditing] = useState(false);
   const where = place ?? task.look;
   const isNew = place === null && task.look !== null;
-  const [input, setInput] = useState<PlaceInput | null>(
-    isNew && where !== null ? inputOf(where) : null,
+  const words = { title: task.title, goal: task.goal, done: task.done };
+  const written = useFormDraft<typeof words & { way: Way; input: PlaceInput | null }>(
+    `start:${task.id}`,
+    {
+      ...words,
+      way: task.flow === undefined ? {} : { flow: true },
+      input: isNew && where !== null ? inputOf(where) : null,
+    },
   );
+  const { title, goal, done, way, input } = written.now;
+  const reworded = title !== task.title || goal !== task.goal || done !== task.done;
+  const [editing, setEditing] = useState(reworded);
+  const over = (): void => {
+    written.reset();
+    onDone();
+  };
   const { field } = action;
   const open = editing || field === 'title' || field === 'goal' || field === 'done';
   const start = async (): Promise<void> => {
     const args = { id: task.id, title, goal, done, place: input, ...way };
-    if ((await action.run('approveStart', args)) !== null) onDone();
+    if ((await action.run('approveStart', args)) !== null) over();
   };
   const drop = async (): Promise<void> => {
-    if ((await action.run('dropTask', { id: task.id })) !== null) onDone();
+    if ((await action.run('dropTask', { id: task.id })) !== null) over();
   };
   const name = place?.name ?? task.look?.name ?? '';
   return (
@@ -74,21 +83,21 @@ export function StartCard({
               <Field
                 label="作業名"
                 value={title}
-                onChange={setTitle}
+                onChange={(next) => written.change({ title: next })}
                 error={action.errorOf('title')}
               />
               <Field
                 label="内容"
                 rows={4}
                 value={goal}
-                onChange={setGoal}
+                onChange={(next) => written.change({ goal: next })}
                 error={action.errorOf('goal')}
               />
               <Field
                 label="完了の条件"
                 rows={2}
                 value={done}
-                onChange={setDone}
+                onChange={(next) => written.change({ done: next })}
                 error={action.errorOf('done')}
               />
             </div>
@@ -146,19 +155,38 @@ export function StartCard({
                     open={field === 'name' || field === 'base'}
                     title="ワークスペースの名前と、実行するコマンドを変更"
                   >
-                    <PlaceFields place={where} value={input} onChange={setInput} action={action} />
+                    <PlaceFields
+                      place={where}
+                      value={input}
+                      onChange={(next) => written.change({ input: next })}
+                      action={action}
+                    />
                   </Fold>
                 </>
               )}
             </div>
           )}
-          {task.kind === 'agree' ? null : <FlowChoice tool={tool} way={way} onChange={setWay} />}
+          {task.kind === 'agree' ? null : (
+            <FlowChoice tool={tool} way={way} onChange={(next) => written.change({ way: next })} />
+          )}
           <Alert>{action.general(['title', 'goal', 'done', 'name', 'base'])}</Alert>
           <div className="actions">
             <Button type="submit" tone="primary" disabled={action.busy}>
               {isNew ? 'このフォルダの使用を許可して開始' : '作業を開始'}
             </Button>
-            {open ? null : <Button onClick={() => setEditing(true)}>内容を編集</Button>}
+            {open ? (
+              <Button
+                disabled={action.busy}
+                onClick={() => {
+                  written.change(words);
+                  setEditing(false);
+                }}
+              >
+                元の内容に戻す
+              </Button>
+            ) : (
+              <Button onClick={() => setEditing(true)}>内容を編集</Button>
+            )}
             <span className="far" />
             <Button disabled={action.busy} onClick={() => void drop()}>
               開始せずに中止

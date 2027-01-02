@@ -29,8 +29,15 @@ const COLUMNS: readonly [RuleEffect, string][] = [
   ['deny', '拒否する'],
 ];
 
+/** 今のツールで起こる操作の種類か。ワークフローのないツールでは、その種類を出さない */
+export const useKinds = (): ((kind: OpKind) => boolean) => {
+  const { can } = useTool();
+  return (kind) => can.flows || KINDS[kind].flow !== true;
+};
+
 /** 種類を、答えごとに3つの列に分けて見せる */
 export function RangeColumns({ range }: { range: AutoRange }): ReactNode {
+  const shown = useKinds();
   return (
     <div className="range-cols">
       {COLUMNS.map(([effect, title]) => (
@@ -38,9 +45,11 @@ export function RangeColumns({ range }: { range: AutoRange }): ReactNode {
           <StatusChip tone={EFFECT_TONE[effect]}>{title}</StatusChip>
           <ul className="plain tight">
             {effect === 'allow' ? <li>安全と分かっているコマンド</li> : null}
-            {kindsWith(range, effect).map((k) => (
-              <li key={k}>{KINDS[k].name}</li>
-            ))}
+            {kindsWith(range, effect)
+              .filter(shown)
+              .map((k) => (
+                <li key={k}>{KINDS[k].name}</li>
+              ))}
           </ul>
         </section>
       ))}
@@ -139,7 +148,8 @@ function WidenDialog({
   onYes: () => void;
   onClose: () => void;
 }): ReactNode {
-  const loose = loosened(rangeOf(project), next);
+  const shown = useKinds();
+  const loose = loosened(rangeOf(project), next).filter(shown);
   const free = loose.filter((k) => next[k] === 'allow');
   const asked = loose.filter((k) => next[k] === 'ask');
   return (
@@ -167,7 +177,7 @@ function WidenDialog({
         )}
         <div>
           <dt>拒否する操作</dt>
-          <dd>{names(kindsWith(next, 'deny'))}</dd>
+          <dd>{names(kindsWith(next, 'deny').filter(shown))}</dd>
         </div>
         <div>
           <dt>これからも確認</dt>
@@ -194,6 +204,7 @@ export function RangeChoice({
   plain: boolean;
 }): ReactNode {
   const action = useAction();
+  const shown = useKinds();
   const [asking, setAsking] = useState<AutoRange | null>(null);
   const range = rangeOf(project);
   const now = rangeName(range);
@@ -241,7 +252,7 @@ export function RangeChoice({
       <RangeColumns range={range} />
       <Fold title="1つずつ決める">
         <ul className="plain">
-          {KIND_LIST.map((kind) => (
+          {KIND_LIST.filter(shown).map((kind) => (
             <EffectSelect
               key={kind}
               kind={kind}

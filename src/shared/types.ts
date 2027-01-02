@@ -1414,7 +1414,12 @@ export interface Ops {
     learn?: { patterns: string[]; app: boolean; sure: boolean };
   };
   /** 自動承認の範囲をKiroに相談する。続けて話すこともできる */
-  askAdvice: { project: string; text: string };
+  /** planは、画面で直した後の案。まだなければnull */
+  askAdvice: {
+    project: string;
+    text: string;
+    plan: { range: AutoRange; rules: RuleBody[] } | null;
+  };
   /** 相談を終え、案を捨てる */
   closeAdvice: { project: string };
   /** この範囲とルールにした時に、何が変わるかを調べる。何も保存しない */

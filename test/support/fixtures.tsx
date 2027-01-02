@@ -483,8 +483,8 @@ export class FakeClient implements Client {
             patterns,
           );
         },
-        askAdvice: ({ project: of, text }) => {
-          const plan = this.badAdvice ? null : ADVICE;
+        askAdvice: ({ project: of, text, plan: last }) => {
+          const plan = this.badAdvice ? null : (last ?? ADVICE);
           this.change((v) => ({
             ...v,
             projects: v.projects.map((p) =>

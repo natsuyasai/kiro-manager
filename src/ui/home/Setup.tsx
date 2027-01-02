@@ -36,6 +36,7 @@ export function Setup({
   project,
   places,
   top = false,
+  here = false,
   create = null,
   add,
   ask,
@@ -46,6 +47,8 @@ export function Setup({
   places: readonly string[];
   /** ページの題のすぐ下に置く */
   top?: boolean;
+  /** 下に入力欄がある。書く所を示す */
+  here?: boolean;
   create?: ReactNode;
   add: ReactNode;
   ask: ReactNode;
@@ -78,8 +81,8 @@ export function Setup({
         <Step top={top} title="メインセッションに依頼する" state={later(ready)}>
           <p>
             {added
-              ? '「APIはbackend、画面はfrontendで」のように書いて送信します。計画が出て、承認するまでワークスペースは変更しません。'
-              : '調べものや文書の作成は、このまま依頼できます。成果物は、プロジェクトのフォルダにできます。'}
+              ? `${here ? '下の入力欄に、' : ''}「APIはbackend、画面はfrontendで」のように書いて送信します。計画が出て、承認するまでワークスペースは変更しません。`
+              : `調べものや文書の作成は、このまま依頼できます。${here ? '下の入力欄に書いて送信してください。' : ''}成果物は、プロジェクトのフォルダにできます。`}
           </p>
           {ready ? ask : null}
         </Step>

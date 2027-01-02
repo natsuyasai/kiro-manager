@@ -77,6 +77,14 @@ export function Sidebar({
             <PanelLeftClose size={16} aria-hidden="true" />
           </IconButton>
         </div>
+        {/* 会話を開いていない時は、どこへの依頼になるかが、ここでしか分からない */}
+        {project === undefined ? (
+          <p className="mut list-to">先にプロジェクトを作成してください</p>
+        ) : now === null ? (
+          <p className="mut list-to one-line" title={project.name}>
+            「{project.name}」に送信
+          </p>
+        ) : null}
         <Button tone="quiet" onClick={onFind}>
           <Search size={16} aria-hidden="true" />
           検索

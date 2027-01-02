@@ -7,7 +7,7 @@ import { hooksOn, TOOLS } from '../../shared/tools.ts';
 import type { Ops, SendKey, Theme, View } from '../../shared/types.ts';
 import { AppToolSection } from './AppTool.tsx';
 import { GuideSection } from './Guides.tsx';
-import { Groups } from './Groups.tsx';
+import { APP_PARTS, Groups, PROJECT_PARTS } from './Groups.tsx';
 import { RuleSection } from './Rules.tsx';
 import { InstallSection, NotifySection } from './Desktop.tsx';
 import { useAction } from '../common/client.ts';
@@ -16,12 +16,12 @@ import type { Action } from '../common/client.ts';
 import { StandardSection } from '../common/Models.tsx';
 import { appTool } from '../common/tool.tsx';
 import { FolderField } from '../common/FolderField.tsx';
-import { Alert, Button, Checkbox, megabytes, PathText } from '../common/parts.tsx';
+import { Alert, Button, Care, Checkbox, Fold, megabytes, PathText } from '../common/parts.tsx';
 
 const RULES: readonly [string, string][] = [
   [
     'ワークフロー',
-    '開始する時に選んだ作業だけで使います。計画を承認するまで始まりません。段の中の操作も、下の同じルールで確認します。',
+    '開始する時に選んだ作業だけで使います。計画を承認するまで始まりません。段の中の操作も、同じルールで確認します。',
   ],
   [
     '確認せずに許可',
@@ -37,7 +37,7 @@ const RULES: readonly [string, string][] = [
   ],
   [
     '自動承認',
-    'プロジェクトごとにオンにできます。どこまで確認せずに進めるかは、プロジェクト設定で、操作の種類ごとに決めます。初めは、知っているコマンドを、ワークスペースの中だけで使う時に限ります。',
+    'プロジェクトごとにオンにできます。どこまで確認せずに進めるかは、「プロジェクト設定」の「任せ方と自動承認」で、操作の種類ごとに決めます。初めは、知っているコマンドを、ワークスペースの中だけで使う時に限ります。',
   ],
   [
     '許可のルール',
@@ -45,7 +45,7 @@ const RULES: readonly [string, string][] = [
   ],
   [
     'プッシュとマージ',
-    'このアプリは行いません。セッションからのプッシュは、初めは拒否します。プロジェクト設定の「自動承認」の「1つずつ決める」で変えられます。',
+    'このアプリは行いません。セッションからのプッシュは、初めは拒否します。「プロジェクト設定」の「任せ方と自動承認」にある「1つずつ決める」で変えられます。',
   ],
 ];
 
@@ -161,11 +161,10 @@ function FolderSetting({
 
 function General({ view, action }: { view: View; action: Action }): ReactNode {
   const s = view.settings;
-  const set = (change: Ops['setSettings']): void => void action.run('setSettings', change);
   return (
     <>
-      <AppToolSection view={view} />
-      <section className="stack" aria-label="全般">
+      <section className="stack" aria-label="画面と入力">
+        <h2>画面と入力</h2>
         <Pick
           legend="テーマ"
           name="theme"
@@ -180,16 +179,7 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           items={KEYS.map((k) => [k, KEY_HINT[k]] as const)}
           now={s.sendKey}
           hint="日本語の変換を確定するEnterでは、どちらの設定でも送信しません。"
-          onPick={(sendKey) => set({ sendKey })}
-        />
-        <Pick
-          legend="同時に実行する作業の数（全プロジェクトの合計）"
-          name="max"
-          items={COUNTS.map((n) => [n, `${n}つ`] as const)}
-          now={s.max}
-          line
-          hint="増やすと、並んで進む分だけ利用量が速く増え、PCの動作も重くなります。"
-          onPick={(max) => set({ max })}
+          onPick={(sendKey) => void action.run('setSettings', { sendKey })}
         />
         <Alert>{action.error}</Alert>
       </section>
@@ -206,13 +196,137 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           ))}
         </dl>
       </section>
+    </>
+  );
+}
+
+/** ツールの機能を使うか。名前、何が起きるか、初めの値を、どれも同じ並びで出す */
+function Ability({
+  name,
+  checked,
+  first,
+  busy,
+  label,
+  children,
+  onChange,
+}: {
+  name: string;
+  checked: boolean;
+  /** 初めの値 */
+  first: boolean;
+  busy: boolean;
+  label: string;
+  children: ReactNode;
+  onChange: (on: boolean) => void;
+}): ReactNode {
+  return (
+    <section className="box stack" aria-label={name}>
+      <h3>{name}</h3>
+      <Checkbox checked={checked} disabled={busy} onChange={onChange}>
+        {label}
+      </Checkbox>
+      <p className="mut">
+        初めは{first ? 'オン' : 'オフ'}です。{children}
+      </p>
+    </section>
+  );
+}
+
+/** 選んだツールと、その動かし方。どれも、次の応答から効く */
+function ToolPart({ view, action }: { view: View; action: Action }): ReactNode {
+  const s = view.settings;
+  const id = appTool(view);
+  const { name, can, folder } = TOOLS[id];
+  const set = (change: Ops['setSettings']): void => void action.run('setSettings', change);
+  return (
+    <>
+      <AppToolSection view={view} />
       {/* 既定は、ツールごとに持つ。今使うツールの分だけを出す */}
       <StandardSection
-        key={appTool(view)}
-        tool={appTool(view)}
-        pick={standardFor(appTool(view), s)}
-        models={view.models[appTool(view)] ?? null}
+        key={id}
+        tool={id}
+        pick={standardFor(id, s)}
+        models={view.models[id] ?? null}
       />
+      <section className="stack" aria-label="同時に実行する作業">
+        <h2>同時に実行する作業</h2>
+        <Pick
+          legend="同時に実行する作業の数（全プロジェクトの合計）"
+          name="max"
+          items={COUNTS.map((n) => [n, `${n}つ`] as const)}
+          now={s.max}
+          line
+          hint="初めは2つです。増やすと、並んで進む分だけ利用量が速く増え、PCの動作も重くなります。"
+          onPick={(max) => set({ max })}
+        />
+      </section>
+      <section className="stack" aria-label={`${name}の機能`}>
+        <h2>{name}の機能</h2>
+        <p className="mut">
+          変更は、次の応答から効きます。その時、メインセッションと作業は、記録を引き継いだ新しいセッションで進みます。
+          {can.backs ? '裏で動いているコマンドは止まります。' : ''}
+        </p>
+        {id === 'claude' ? (
+          <Ability
+            name={`${name}のhooks`}
+            checked={hooksOn(id, s)}
+            first={false}
+            busy={action.busy}
+            label={`${name}のhooksを使う`}
+            onChange={(claudeHooks) => set({ claudeHooks })}
+          >
+            オンにすると、フォルダの {folder}{' '}
+            の設定、ユーザー全体の設定、プラグインのhooksが、確認なしで実行されます。
+          </Ability>
+        ) : (
+          <Ability
+            name={`${name}のhooks`}
+            checked={hooksOn(id, s)}
+            first
+            busy={action.busy}
+            label={`${name}のhooksを使う`}
+            onChange={(hooks) => set({ hooks })}
+          >
+            オンの間は、ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます。
+          </Ability>
+        )}
+        {id === 'claude' ? <ClaudeHooksNote /> : null}
+        {can.backs ? (
+          <Ability
+            name="時間のかかるコマンド"
+            checked={s.backs}
+            first={false}
+            busy={action.busy}
+            label={`${name}の判断で、裏で続けてよい`}
+            onChange={(backs) => set({ backs })}
+          >
+            開発用サーバーなどを動かしたまま、先へ進めます。実行の許可は、今までどおり確認します。オフの間は、「裏で続ける」を押したコマンドだけが裏に回ります。
+          </Ability>
+        ) : null}
+        {can.code ? (
+          <Ability
+            name="コードの索引"
+            checked={s.code}
+            first={false}
+            busy={action.busy}
+            label="コードの索引を使う"
+            onChange={(code) => set({ code })}
+          >
+            関数や型の名前から、定義や使われている所を探せるようになります。ワークスペースの中を探す操作は、確認なしで実行されます。
+          </Ability>
+        ) : null}
+        <Alert>{action.error}</Alert>
+      </section>
+    </>
+  );
+}
+
+/** フォルダと記録の場所 */
+function DataPart({ view }: { view: View }): ReactNode {
+  const s = view.settings;
+  const tool = TOOLS[appTool(view)];
+  return (
+    <>
       <section className="stack" aria-label="保存先">
         <h2>保存先</h2>
         <FolderSetting
@@ -227,10 +341,25 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
           now={s.wtRoot}
           hint={
             onWindows()
-              ? 'Windowsではパスが長いと失敗することがあるため、短いパスをお勧めします。'
+              ? 'Gitの作業用コピーを、この中に作成します。パスが長いと失敗することがあるため、短いパスをお勧めします。'
               : 'Gitの作業用コピーを、この中に作成します。'
           }
         />
+      </section>
+      <section className="stack" aria-label="変更前のバックアップ">
+        <h2>変更前のバックアップ</h2>
+        <p>
+          今は{megabytes(view.kept)}
+          です。Gitのないフォルダの変更を元に戻すために残しています。「プロジェクト設定」の「
+          {PROJECT_PARTS.data}」から、プロジェクトごとに削除できます。
+        </p>
+      </section>
+      <section className="stack" aria-label={`${tool.name}とのやり取りの記録`}>
+        <h2>{tool.name}とのやり取りの記録</h2>
+        <p>
+          止まった原因を調べるために、やり取りの種類、順番、時刻、大きさだけを、1日1つのファイルに残します。文の中身、コマンド、パス、名前は残しません。7日分を超えると、古いものから消します。
+        </p>
+        <PathText>{view.logDir}</PathText>
       </section>
     </>
   );
@@ -239,14 +368,9 @@ function General({ view, action }: { view: View; action: Action }): ReactNode {
 /** Claude Codeのhooksをオンにすると、何が起きるか。初めはオフ */
 function ClaudeHooksNote(): ReactNode {
   return (
-    <>
-      <p className="mut">
-        初めはオフです。hooksは、このアプリの確認を通らずにコマンドを動かせます。このアプリが許可した操作を、別の内容に変えて実行することもできます。変えられた時は、実行の後で、会話と許可の履歴に出します。止めることはできません。
-      </p>
-      <p className="mut">
-        このアプリが拒否した操作は、hooksが許可しても動きません。プラグインのhooksだけを外すことはできません。変更は、次の応答から効きます。その時、メインセッションと作業は、記録を引き継いだ新しいセッションで進みます。
-      </p>
-    </>
+    <Care>
+      hooksは、このアプリの確認を通らずにコマンドを動かせます。このアプリが許可した操作を、別の内容に変えて実行することもできます。変えられた時は、実行の後で、会話と許可の履歴に出します。止めることはできません。このアプリが拒否した操作は、hooksが許可しても動きません。プラグインのhooksだけを外すことはできません。
+    </Care>
   );
 }
 
@@ -258,88 +382,40 @@ export function SettingsPage({
   /** 送信する全文の例に使うプロジェクト */
   project?: string;
 }): ReactNode {
-  const action = useAction();
-  const hooks = useAction();
-  const id = appTool(view);
-  const tool = TOOLS[id];
-  const found = view.tools.find((t) => TOOLS[t.id] === tool)?.version;
+  const look = useAction();
+  const run = useAction();
+  const { can } = TOOLS[appTool(view)];
   return (
     <div className="page">
       <h1>アプリ設定</h1>
       <Groups
         page="app"
+        lead="どのプロジェクトにも効く設定です。"
         groups={[
-          ['全般', <General key="general" view={view} action={action} />],
+          [APP_PARTS.general, <General key="general" view={view} action={look} />],
+          [APP_PARTS.tool, <ToolPart key="tool" view={view} action={run} />],
           [
-            '許可とルール',
+            APP_PARTS.rules,
             <>
               <RuleSection view={view} project={null} tryIn={project} />
-              <section className="stack" aria-label={`${tool.name}のhooks`}>
-                <h2>{tool.name}のhooks</h2>
-                <Checkbox
-                  checked={hooksOn(id, view.settings)}
-                  disabled={hooks.busy}
-                  onChange={(on) =>
-                    void hooks.run(
-                      'setSettings',
-                      id === 'claude' ? { claudeHooks: on } : { hooks: on },
-                    )
-                  }
-                >
-                  {tool.name}
-                  {id === 'claude'
-                    ? 'のhooksを使う（フォルダの .claude の設定、ユーザー全体の設定、プラグインのhooksが、確認なしで実行されます）'
-                    : 'のhooksを使う（ワークスペースのhooksと、ユーザー全体のhooksが、確認なしで実行されます）'}
-                </Checkbox>
-                {id === 'claude' ? <ClaudeHooksNote /> : null}
-                <Alert>{hooks.error}</Alert>
-              </section>
-              {tool.can.backs ? (
-                <section className="stack" aria-label="時間のかかるコマンド">
-                  <h2>時間のかかるコマンド</h2>
-                  <Checkbox
-                    checked={view.settings.backs}
-                    disabled={hooks.busy}
-                    onChange={(on) => void hooks.run('setSettings', { backs: on })}
-                  >
-                    {tool.name}
-                    の判断で、裏で続けてよい（開発用サーバーなど。実行の許可は、今までどおり確認します）
-                  </Checkbox>
-                  <p className="hint">
-                    オフの間は、「詳細」の「裏で続ける」を押したコマンドだけが裏に回ります。変更は、次に起動するセッションから効きます。
-                  </p>
+              <Fold title="確認と許可の進め方">
+                <section aria-label="確認と許可の進め方">
+                  <dl>
+                    {RULES.filter(([name]) => can.flows || name !== 'ワークフロー').map(
+                      ([name, text]) => (
+                        <div key={name}>
+                          <dt>{name}</dt>
+                          <dd>{text}</dd>
+                        </div>
+                      ),
+                    )}
+                  </dl>
                 </section>
-              ) : null}
-              {tool.can.code ? (
-                <section className="stack" aria-label="コードの索引">
-                  <h2>コードの索引</h2>
-                  <Checkbox
-                    checked={view.settings.code}
-                    disabled={hooks.busy}
-                    onChange={(on) => void hooks.run('setSettings', { code: on })}
-                  >
-                    コードの索引を使う（関数や型の名前から、定義や使われている所を探せるようになります）
-                  </Checkbox>
-                  <p className="hint">
-                    ワークスペースの中を探す操作は、確認なしで実行されます。変更は、次に起動するセッションから効きます。
-                  </p>
-                </section>
-              ) : null}
-              <section className="stack" aria-label="確認と許可の進め方">
-                <h2>確認と許可の進め方</h2>
-                <dl>
-                  {RULES.map(([name, text]) => (
-                    <div key={name}>
-                      <dt>{name}</dt>
-                      <dd>{text}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
+              </Fold>
             </>,
           ],
           [
-            'セッションへの指示',
+            APP_PARTS.guides,
             <GuideSection
               key="guides"
               project={project}
@@ -347,38 +423,13 @@ export function SettingsPage({
             />,
           ],
           [
-            '通知とインストール',
+            APP_PARTS.desktop,
             <>
               <NotifySection />
               <InstallSection temporary={view.temporary} />
             </>,
           ],
-          [
-            '記録と状態',
-            <>
-              <section className="stack" aria-label={`${tool.name}とのやり取りの記録`}>
-                <h2>{tool.name}とのやり取りの記録</h2>
-                <p>
-                  止まった原因を調べるために、やり取りの種類、順番、時刻、大きさだけを、1日1つのファイルに残します。文の中身、コマンド、パス、名前は残しません。7日分を超えると、古いものから消します。
-                </p>
-                <PathText>{view.logDir}</PathText>
-              </section>
-              <section className="stack" aria-label="現在の状態">
-                <h2>現在の状態</h2>
-                <dl>
-                  <dt>{tool.cli}</dt>
-                  <dd>
-                    {found ??
-                      `見つかりません。${tool.name}をインストールして、このアプリを起動し直してください。`}
-                  </dd>
-                  <dt>実行中のセッション</dt>
-                  <dd>{view.running}</dd>
-                  <dt>変更前のバックアップ</dt>
-                  <dd>{megabytes(view.kept)}（プロジェクト設定から削除できます）</dd>
-                </dl>
-              </section>
-            </>,
-          ],
+          [APP_PARTS.data, <DataPart key="data" view={view} />],
         ]}
       />
     </div>
