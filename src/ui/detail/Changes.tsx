@@ -96,7 +96,7 @@ function UndoList({
         {own.length === 0 ? null : <ul className="plain">{own.map(row)}</ul>}
         {other.length === 0 ? null : (
           <>
-            <h3>コマンドなどで変わったファイル</h3>
+            <h4>コマンドなどで変わったファイル</h4>
             <p className="mut">
               コマンド、あなた、またはほかのプログラムが変更した可能性があります。差分を確認してから選んでください。
             </p>
@@ -105,7 +105,7 @@ function UndoList({
         )}
         {outside.length === 0 ? null : (
           <>
-            <h3>作業とは別に変わった可能性があるファイル</h3>
+            <h4>作業とは別に変わった可能性があるファイル</h4>
             <p className="mut">
               あなた、またはほかのプログラムが変更した可能性があります。選んで元に戻す時は、上書きの前に確認します。
             </p>
@@ -125,7 +125,7 @@ function UndoList({
               disabled={action.busy || held !== null || picked.length === 0}
               onClick={() => void undo(picked, false)}
             >
-              選んだ{picked.length}件を元に戻す
+              選んだ{picked.length}ファイルを元に戻す
             </Button>
             {picked.length === 0 && held === null ? (
               <span className="mut">元に戻すファイルを選んでください。</span>
@@ -160,7 +160,27 @@ function UndoList({
 /** 変わったファイルの数。元に戻したものは、数えずに添える */
 function countOf({ files }: Check): string {
   const back = files.filter((f) => f.undone).length;
-  return `変更 ${files.length - back}ファイル${back === 0 ? '' : `（ほかに${back}件は元に戻しました）`}`;
+  return `変更 ${files.length - back}ファイル${back === 0 ? '' : `（ほかに${back}ファイルは元に戻しました）`}`;
+}
+
+/** 変更がどこにあるか。Gitの有無で、変更の見え方と戻し方が違う理由を、1行で伝える */
+function whereText(task: Task, area: Area | null, canUndo: boolean): string | null {
+  if (area === null) return null;
+  const over = task.state === 'done';
+  if (area.mode === 'worktree') {
+    if (area.gone) return `コミットした変更は、ブランチ「${area.branch}」に残っています。`;
+    return `変更は、作業用コピー（ブランチ「${area.branch}」）にあります。${
+      over ? '' : '元のフォルダには、マージするまで入りません。'
+    }`;
+  }
+  if (area.mode !== 'plain') return null;
+  const own = task.own === true;
+  const undo = canUndo
+    ? `下の「変更を元に戻す」で、選んだファイルを${own ? '依頼の前' : '始める前'}の内容に戻せます。`
+    : '';
+  // メインセッションの成果物では、どこを変えたかを、上に書いてある
+  if (own) return undo === '' ? null : undo;
+  return `ワークスペースのフォルダを直接${over ? '変更しました' : '変更しています'}。${undo}`;
 }
 
 /** 変更の一覧と差分。止まっている作業でも使う。作業用コピーかバックアップを削除した後は、名前だけを出す。mainは、プロジェクトのメインセッションの今の状態 */
@@ -175,6 +195,11 @@ export function Changes({
 }): ReactNode {
   const { check } = task;
   if (check === null) return null;
+  /** 選んだファイルを、始める前の内容に戻せる */
+  const canUndo = area?.mode === 'plain' && !area.gone && check.files.length > 0;
+  const where = whereText(task, area, canUndo);
+  /** 初めに開いておく差分。元に戻したものは、開かない */
+  const first = check.files.find((f) => !f.undone)?.file;
   return (
     <div className="stack">
       <TestResult check={check} />
@@ -186,6 +211,7 @@ export function Changes({
         {check.log.length === 0 ? '' : `、コミット ${check.log.length}件: `}
         {check.log.map((c) => c.subject).join('、')}
       </p>
+      {where === null ? null : <p className="mut">{where}</p>}
       {area?.gone === true && check.files.length > 0 ? (
         <>
           <p className="mut">
@@ -201,19 +227,19 @@ export function Changes({
         </>
       ) : check.files.length === 0 ? null : (
         <div className="files">
-          {check.files.map((f, i) => (
+          {check.files.map((f) => (
             <FileDiff
               key={f.file}
               task={task.id}
               file={f}
               // 元に戻した後と、再適用した後にも、読み直す
               stamp={`${check.at}:${f.undone ? 'undone' : ''}`}
-              open={i === 0}
+              open={f.file === first}
             />
           ))}
         </div>
       )}
-      {area?.mode === 'plain' && !area.gone && check.files.length > 0 ? (
+      {canUndo ? (
         <UndoList key={check.at} task={task} check={check} held={whyNoUndo(task, main)} />
       ) : null}
     </div>

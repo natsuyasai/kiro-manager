@@ -163,7 +163,7 @@ export const Gitなしの変更を元に戻す: Story = {
     await expect(canvas.getByRole('checkbox', { name: 'まとめ.md' })).toBeChecked();
     // 誰が変えたか分からないものは、選ばないでおく
     await expect(canvas.getByRole('checkbox', { name: '件数.txt' })).not.toBeChecked();
-    await userEvent.click(canvas.getByRole('button', { name: '選んだ2件を元に戻す' }));
+    await userEvent.click(canvas.getByRole('button', { name: '選んだ2ファイルを元に戻す' }));
     await expect(calls).toHaveBeenLastCalledWith('undo', {
       id: 't1',
       files: ['まとめ.md', '10月.txt'],

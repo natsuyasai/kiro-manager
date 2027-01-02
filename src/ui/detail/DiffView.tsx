@@ -5,7 +5,7 @@ import { parseDiff } from '../../shared/diff.ts';
 import type { DiffLine } from '../../shared/diff.ts';
 import type { ChangedFile } from '../../shared/types.ts';
 import { ClientContext, messageOf } from '../common/client.ts';
-import { Alert, Button } from '../common/parts.tsx';
+import { Alert, Button, StatusChip } from '../common/parts.tsx';
 
 const MARK: Record<DiffLine['kind'], string> = { same: '', add: '+', del: '−', gap: '⋯', note: '' };
 const SAY: Record<DiffLine['kind'], string> = {
@@ -94,6 +94,7 @@ export function FileDiff({
       <summary>
         <ChevronRight className="twist" size={16} aria-hidden="true" />
         <span className="name">{file.file}</span>
+        {file.undone ? <StatusChip tone="end">元に戻しました</StatusChip> : null}
         <Counts file={file} />
       </summary>
       {shown ? (
